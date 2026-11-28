@@ -124,6 +124,15 @@ type EDIDStatus struct {
 	Presets    []EDIDPreset `json:"presets"`
 	Selected   string       `json:"selected"`
 	PowerCycle bool         `json:"power_cycle_required"`
+	// An MS2130 capture card (chip "ms2130") is written in the background:
+	// Writing with the preset Pending, Phase and Progress (0..100); Error is
+	// the last write's failure.
+	Chip     string `json:"chip,omitempty"`
+	Writing  bool   `json:"writing,omitempty"`
+	Pending  string `json:"pending,omitempty"`
+	Phase    string `json:"phase,omitempty"`
+	Progress int    `json:"progress,omitempty"`
+	Error    string `json:"error,omitempty"`
 }
 
 type USBIdentity struct {

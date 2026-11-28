@@ -2,8 +2,11 @@ package controller
 
 import (
 	"fmt"
+	"time"
 
+	"usbridge-client/internal/api"
 	"usbridge-client/internal/gui/view"
+	"usbridge-client/internal/models"
 
 	"fyne.io/fyne/v2"
 	"github.com/sirupsen/logrus"
@@ -12,7 +15,8 @@ import (
 // The monitor (EDID) and USB device the KVM shows the PC: pickers in the
 // headers of the Video and HID cards (dashboardVideoHeaderPickers,
 // dashboardHIDHeaderPickers), only where the KVM has the API -- the EDID one
-// only where its HDMI chip can be written (NanoKVM, not the UE revision).
+// only where its HDMI chip can be written (NanoKVM other than the UE
+// revision, or a board with an MS2130 / MS2109 capture card).
 
 const usbIdentityOwn = "USBridge"
 
@@ -39,6 +43,11 @@ func (dw *DiskWidget) loadIdentityOptions() {
 		dw.edidStatus = edid
 		dw.usbIdentity = usbID
 		dw.refreshDashboard()
+		// A capture-card write already running (started here before a
+		// restart, or from another client): follow it to the end.
+		if edid != nil && edid.Writing {
+			go dw.followEDID(client, edid, nil)
+		}
 	})
 }
 
@@ -70,11 +79,22 @@ func (dw *DiskWidget) newDashboardEDIDPicker() fyne.CanvasObject {
 	}
 	labels := make([]string, len(s.Presets))
 	selected := s.Presets[0].Label
+	current := s.Selected
+	if s.Writing {
+		current = s.Pending
+	}
 	for i, p := range s.Presets {
 		labels[i] = p.Label
-		if p.ID == s.Selected {
+		if p.ID == current {
 			selected = p.Label
 		}
+	}
+	if s.Writing {
+		// Writing into the capture card: the picker shows it and waits.
+		w := fmt.Sprintf("%s (writing %d%%)", selected, s.Progress)
+		picker := view.NewDeviceDashboardModePicker([]string{w}, w, func(string) {})
+		picker.SetDisabled(true)
+		return picker
 	}
 	var picker *view.HeaderDropdown
 	picker = view.NewDeviceDashboardModePicker(labels, selected, func(label string) {
@@ -87,8 +107,17 @@ func (dw *DiskWidget) newDashboardEDIDPicker() fyne.CanvasObject {
 				id = p.ID
 			}
 		}
-		view.ShowConfirmYesLeft("Monitor (EDID)",
-			fmt.Sprintf("Write the %s EDID into the KVM's HDMI chip?\n\nThe PC sees the new monitor after the KVM is unplugged from power and plugged back in.", label),
+		msg := fmt.Sprintf("Write the %s EDID into the KVM's HDMI chip?\n\nThe PC sees the new monitor after the KVM is unplugged from power and plugged back in.", label)
+		switch s.Chip {
+		case "ms2130":
+			msg = fmt.Sprintf("Write the %s EDID into the KVM's capture card?\n\nIt takes about 4 minutes: keep the card plugged in meanwhile. The PC sees the new monitor after the card is unplugged and plugged back in (or the KVM is unplugged from power).", label)
+		case "ms2109":
+			msg = fmt.Sprintf("Write the %s EDID into the KVM's capture card?\n\nIt takes a few seconds. The PC sees the new monitor after the card is unplugged and plugged back in (or the KVM is unplugged from power).", label)
+			if id == s.Presets[0].ID {
+				msg = "Put the capture card's own EDID back?\n\nThe PC sees it after the card is unplugged and plugged back in (or the KVM is unplugged from power)."
+			}
+		}
+		view.ShowConfirmYesLeft("Monitor (EDID)", msg,
 			func(ok bool) {
 				if !ok {
 					picker.SetSelected(selected)
@@ -109,17 +138,54 @@ func (dw *DiskWidget) applyEDID(id string) {
 	}
 	go func() {
 		s, err := client.SetEDID(id)
-		fyne.Do(func() {
-			if err != nil {
-				view.ShowErrorDialog(err, dw.window)
-				dw.refreshDashboard()
-				return
-			}
-			dw.edidStatus = s
-			dw.refreshDashboard()
-			view.ShowInfoDialog("Monitor (EDID)", "Written. Unplug the KVM from power and plug it back in: the PC then sees the new monitor.", dw.window)
-		})
+		dw.followEDID(client, s, err)
 	}()
+}
+
+// followEDID polls a capture-card write until it ends, showing its progress
+// in the picker, then reports how it went.
+func (dw *DiskWidget) followEDID(client *api.USBClient, s *models.EDIDStatus, err error) {
+	for err == nil && s != nil && s.Writing && dw.usbClient == client {
+		cur := s
+		fyne.Do(func() {
+			dw.edidStatus = cur
+			dw.refreshDashboard()
+		})
+		time.Sleep(2 * time.Second)
+		var next *models.EDIDStatus
+		if next, err = client.GetEDID(); err != nil {
+			// The KVM may be busy or the link short of breath: keep asking.
+			logrus.Debugf("EDID status: %v", err)
+			time.Sleep(3 * time.Second)
+			next, err = client.GetEDID()
+		}
+		if err == nil {
+			s = next
+		}
+	}
+	if dw.usbClient != client {
+		return
+	}
+	fyne.Do(func() {
+		if err == nil && s != nil && s.Error != "" {
+			err = fmt.Errorf("%s", s.Error)
+		}
+		if err != nil {
+			view.ShowErrorDialog(err, dw.window)
+			dw.refreshDashboard()
+			return
+		}
+		if s == nil {
+			return
+		}
+		dw.edidStatus = s
+		dw.refreshDashboard()
+		if s.Chip == "ms2130" || s.Chip == "ms2109" {
+			view.ShowInfoDialog("Monitor (EDID)", "Written into the capture card. Unplug the card and plug it back in (or unplug the KVM from power): the PC then sees the new monitor.", dw.window)
+			return
+		}
+		view.ShowInfoDialog("Monitor (EDID)", "Written. Unplug the KVM from power and plug it back in: the PC then sees the new monitor.", dw.window)
+	})
 }
 
 // newDashboardUSBIdentityPickers is the USB device picker in use: the

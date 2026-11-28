@@ -10,9 +10,14 @@ import (
 // web/identity_api.go). Older firmware has neither: the calls fail and the
 // client shows no picker.
 
+// edidEndpoint: async=1 tells the KVM this client follows a capture-card
+// write (writing/progress) and keeps the user from unplugging the card;
+// without it the KVM doesn't offer capture-card writes at all.
+const edidEndpoint = "/api/device/edid?async=1"
+
 func (c *USBClient) GetEDID() (*models.EDIDStatus, error) {
 	var s models.EDIDStatus
-	resp, err := c.makeRequest("GET", "/api/device/edid", nil)
+	resp, err := c.makeRequest("GET", edidEndpoint, nil)
 	if err := apiData(resp, err, "EDID", &s); err != nil {
 		return nil, err
 	}
@@ -24,7 +29,7 @@ func (c *USBClient) GetEDID() (*models.EDIDStatus, error) {
 func (c *USBClient) SetEDID(id string) (*models.EDIDStatus, error) {
 	body, _ := json.Marshal(map[string]string{"id": id})
 	var s models.EDIDStatus
-	resp, err := c.makeRequest("POST", "/api/device/edid", body)
+	resp, err := c.makeRequest("POST", edidEndpoint, body)
 	if err := apiData(resp, err, "EDID", &s); err != nil {
 		return nil, err
 	}
