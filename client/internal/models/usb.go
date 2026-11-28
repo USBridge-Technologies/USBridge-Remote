@@ -603,6 +603,11 @@ type VideoDeviceConfig struct {
 	// capture device -- see VideoStartRequest.UpscaleMode's doc comment.
 	UpscaleMode   string `json:"upscale_mode,omitempty"`
 	LastAppliedAt int64  `json:"last_applied_at,omitempty"`
+	// HostScope names the host these settings were saved on (a hash of its
+	// API secret, see controller.videoHostScope). Device paths such as
+	// "display:0" or "winid:0" repeat across hosts, so without it one host's
+	// PyroWave pick was applied to the next host's same-named monitor.
+	HostScope string `json:"host_scope,omitempty"`
 }
 
 func (c VideoDeviceConfig) ToVideoStartRequest() *VideoStartRequest {

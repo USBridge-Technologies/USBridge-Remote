@@ -1,10 +1,15 @@
 package controller
 
 import (
-	"sync/atomic"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
+
+	"usbridge-client/internal/api"
 
 	"usbridge-client/internal/models"
 	"usbridge-client/internal/service"
@@ -133,9 +138,57 @@ func loadSavedVideoDeviceConfig(devicePath, deviceName string) models.VideoDevic
 	return cfg
 }
 
+// videoPrefsClient is the host the video settings are read and saved for
+// (VideoWidget.UpdateClient).
+var videoPrefsClient atomic.Pointer[api.USBClient]
+
+func setVideoPrefsClient(c *api.USBClient) { videoPrefsClient.Store(c) }
+
+// videoHostScope identifies the connected host: a hash of its API secret
+// (the same on every route to it), or its address before the secret is
+// known. "" when no host is connected.
+func videoHostScope() string {
+	c := videoPrefsClient.Load()
+	if c == nil {
+		return ""
+	}
+	if secret := c.APISecret(); len(secret) > 0 {
+		sum := sha256.Sum256(append([]byte("usbridge-video-prefs:"), secret...))
+		return hex.EncodeToString(sum[:8])
+	}
+	if u, err := url.Parse(c.BaseURL()); err == nil && u.Hostname() != "" {
+		return "addr:" + u.Hostname()
+	}
+	return ""
+}
+
+// pyroWaveMinBitrateKbps: bitrates above the regular codecs' range
+// (view.bitrateMaxKbps) are PyroWave's.
+const pyroWaveMinBitrateKbps = 150000
+
+// scopeVideoConfigToHost keeps a PyroWave pick only on the host it was made
+// on. PyroWave is a deliberate choice for one fast local link (see
+// mergeVideoConfigWithInfo); a config saved on another host -- or before
+// configs recorded their host -- starts on H.265 with the regular default
+// bitrate instead.
+func scopeVideoConfigToHost(cfg models.VideoDeviceConfig) models.VideoDeviceConfig {
+	scope := videoHostScope()
+	if cfg.VideoMode != models.VideoModePyroWave || scope == "" || cfg.HostScope == scope {
+		return cfg
+	}
+	logrus.Infof("🎯 [CODEC-TRACE] saved %s config for %s is from another host (%q, now %q): H.265 instead of PyroWave",
+		cfg.VideoMode, cfg.DevicePath, cfg.HostScope, scope)
+	cfg.VideoMode = models.VideoModeH265
+	if kbps, ok := parseBitrateKbps(cfg.VideoBitrate); !ok || kbps > pyroWaveMinBitrateKbps {
+		cfg.VideoBitrate = "20000K"
+	}
+	return cfg
+}
+
 func loadSavedVideoDeviceConfigRaw(devicePath, deviceName string) models.VideoDeviceConfig {
 	prefs := loadVideoPreferences()
 	if cfg, ok := prefs.Devices[devicePath]; ok {
+		cfg = scopeVideoConfigToHost(cfg)
 		if cfg.DeviceName == "" {
 			cfg.DeviceName = deviceName
 		}
@@ -173,6 +226,9 @@ func saveVideoDeviceConfig(cfg models.VideoDeviceConfig) {
 	}
 
 	cfg.LastAppliedAt = time.Now().Unix()
+	if scope := videoHostScope(); scope != "" {
+		cfg.HostScope = scope
+	}
 	prefs.SelectedDevice = cfg.DevicePath
 	prefs.Devices[cfg.DevicePath] = cfg
 	saveVideoPreferences(prefs)

@@ -1403,6 +1403,7 @@ func (vw *VideoWidget) SetOnResolutionChanged(fn func(width, height int)) {
 // UpdateClient updates the USB client.
 func (vw *VideoWidget) UpdateClient(usbClient *api.USBClient) {
 	vw.usbClient = usbClient
+	setVideoPrefsClient(usbClient)
 	if usbClient != nil {
 		vw.isClosing.Store(false)
 		vw.userStoppedVideo.Store(false)
