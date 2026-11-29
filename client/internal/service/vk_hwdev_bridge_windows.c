@@ -195,6 +195,35 @@ static int win_vk_hwdev_ensure(void) {
             return 0;
         }
     }
+    {
+        // ffmpeg drops a requested device extension the driver lacks instead
+        // of failing. Without the win32 memory/semaphore pair there is no
+        // D3D11->Vulkan interop, and without a video decode queue no Vulkan
+        // Video: every decoded frame would then reach the Vulkan overlay
+        // through a CPU copy. The D3D11 renderer shows the same D3D11VA
+        // frames on the GPU instead, so take it (GPU safe mode 2, this
+        // process only) before the overlay picks Vulkan. Seen on Snapdragon
+        // X (Adreno X1-85): Vulkan 1.4 with neither.
+        int mem = 0, sem = 0, vdec = 0;
+        for (int i = 0; i < vkctx->nb_enabled_dev_extensions; i++) {
+            if (!strcmp(vkctx->enabled_dev_extensions[i], VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME)) mem = 1;
+            if (!strcmp(vkctx->enabled_dev_extensions[i], VK_KHR_EXTERNAL_SEMAPHORE_WIN32_EXTENSION_NAME)) sem = 1;
+        }
+        for (int i = 0; i < vkctx->nb_qf; i++) {
+            if (vkctx->qf[i].flags & VK_QUEUE_VIDEO_DECODE_BIT_KHR) vdec = 1;
+        }
+        if (!(mem && sem) && !vdec) {
+            VkPhysicalDeviceProperties pr;
+            vkGetPhysicalDeviceProperties(vkctx->phys_dev, &pr);
+            char msg[256];
+            snprintf(msg, sizeof(msg), "libavcodec/win: Vulkan device %s has no D3D11 interop (memory=%d semaphore=%d) and no video decode queue -- decode+overlay go to D3D11VA/D3D11", pr.deviceName, mem, sem);
+            goVTLog(msg);
+            win_gpu_safe_mode_raise(2);
+            av_buffer_unref(&hw_ctx);
+            LeaveCriticalSection(&g_vk_cs);
+            return 0;
+        }
+    }
     g_vk_hw_ctx = hw_ctx;
     g_vk_hwdev_ok = 1;
     {

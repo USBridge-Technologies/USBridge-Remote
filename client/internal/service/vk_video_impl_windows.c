@@ -72,6 +72,7 @@ extern int  dxp_render(int vsync, float aspect, int hud_pct, int dest[6]);
 // the long comment at vk_video_init_common's call site for why this is the
 // ONLY device-sharing direction that's actually been proven to work.
 extern int win_vk_hwdev_get(void **out_inst, void **out_phys, void **out_dev, uint32_t *out_gfx_qf);
+extern int win_gpu_safe_mode(void);
 // vk_frame_release_avframe (moonlight_cgo_windows.go) — drops the AVFrame ref
 // that was keeping a zero-copy decoded VkImage's memory alive, once our own
 // GPU read of it has retired. Passed back via the pending-frame slot below.
@@ -4929,6 +4930,11 @@ static int vk_video_init_common(int x, int y, int w, int h) {
             goVKLog("vk_video: adopted shared Vulkan hwaccel device (decode+render on one VkDevice)", 0);
         } else {
             g_ext_device = 0;
+            // The shared device was refused because decoded frames could
+            // only reach Vulkan through a CPU copy (vk_hwdev_bridge_windows.c
+            // raised GPU safe mode 2): the D3D11 backend is next in the
+            // fallback list, so don't settle for a Vulkan device of our own.
+            if (win_gpu_safe_mode() >= 2) { goVKLog("vk_video: no zero-copy decode path into Vulkan on this GPU -- using the D3D11 renderer", 1); goto fail; }
             if (!vk_create_instance()) { goVKLog("vk_video: vkCreateInstance failed", 2); goto fail; }
             if (!vk_select_device())   { goVKLog("vk_video: no suitable GPU found", 2);   goto fail; }
             if (!vk_create_device())   { goVKLog("vk_video: vkCreateDevice failed", 2);   goto fail; }
