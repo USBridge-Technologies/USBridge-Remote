@@ -32,6 +32,8 @@ func Platform() string {
 		return "linux-x86_64"
 	case runtime.GOOS == "windows" && runtime.GOARCH == "amd64":
 		return "windows-x86_64"
+	case runtime.GOOS == "windows" && runtime.GOARCH == "arm64":
+		return "windows-arm64"
 	case runtime.GOOS == "darwin" && runtime.GOARCH == "arm64":
 		return "macos-arm64"
 	default:

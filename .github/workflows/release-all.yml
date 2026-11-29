@@ -387,6 +387,58 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  agent-windows-arm64:
+    # Windows on ARM (Snapdragon X), MSYS2 CLANGARM64 on GitHub's ARM64
+    # runner. build_windows.sh picks arm64 from MSYSTEM and bundles Mesa's
+    # OpenGL-on-D3D12 + dxil.dll (built by client/scripts, cached). Not a
+    # release gate, like client-windows-arm64.
+    runs-on: windows-11-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: CLANGARM64
+          update: true
+          install: >-
+            mingw-w64-clang-aarch64-go
+            mingw-w64-clang-aarch64-clang
+            mingw-w64-clang-aarch64-python
+            p7zip
+            git
+            zip
+            unzip
+            python
+      - name: Cache the d3d12-only Mesa build
+        uses: actions/cache@v4
+        with:
+          path: agent/.cache/mesa-d3d12-arm64
+          key: mesa-d3d12-arm64-${{ hashFiles('client/scripts/build_mesa_windows_arm64.sh') }}
+      - name: Build (Windows ARM64, MSYS2 CLANGARM64)
+        shell: msys2 {0}
+        working-directory: agent
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ./scripts/build_windows.sh
+      - name: Install Inno Setup
+        shell: pwsh
+        run: if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - name: Build installer (Inno Setup)
+        shell: msys2 {0}
+        working-directory: agent
+        run: ./scripts/build_windows_installer.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-agent-windows-arm64
+          path: agent/dist/USBridgeAgent-Windows-arm64-*.zip
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-agent-windows-arm64-setup
+          path: agent/dist/USBridgeAgent-Windows-arm64-Setup-*.exe
+          if-no-files-found: error
+          retention-days: 7
+
   # ── Client ───────────────────────────────────────────────────────────────
 
   client-linux:
@@ -1107,6 +1159,36 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  bundle-windows-arm64:
+    needs: [agent-windows-arm64, client-windows-arm64]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*-windows-arm64*
+          path: artifacts
+      - name: Install Inno Setup
+        shell: pwsh
+        run: if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - name: Build the Client + Agent setup (arm64)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (Get-Content client/VERSION -Raw).Trim()
+          $zip = Get-ChildItem artifacts/release-client-windows-arm64/USBridgeClient-Windows-arm64-*.zip | Select-Object -First 1
+          $agentSetup = Get-ChildItem artifacts/release-agent-windows-arm64-setup/USBridgeAgent-Windows-arm64-Setup-*.exe | Select-Object -First 1
+          Expand-Archive $zip.FullName -DestinationPath "$env:RUNNER_TEMP\client"
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DAppVersion=$version" "/DArch=arm64" "/DClientDir=$env:RUNNER_TEMP\client" "/DAgentSetup=$($agentSetup.FullName)" "/DOutputDir=$PWD\dist" scripts/windows-installer/USBridge.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC exited with $LASTEXITCODE" }
+          Get-ChildItem dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-bundle-windows-arm64
+          path: dist/USBridge-Windows-arm64-Setup-*.exe
+          if-no-files-found: error
+          retention-days: 7
+
   bundle-macos:
     # Both apps are already Developer ID signed, notarized and stapled by
     # their own jobs; this only lays them out side by side on one disk
@@ -1170,6 +1252,8 @@ jobs:
       - client-linux
       - client-snap
       - client-flatpak
+      - agent-windows-arm64
+      - bundle-windows-arm64
       - client-windows
       - client-windows-arm64
       - client-android

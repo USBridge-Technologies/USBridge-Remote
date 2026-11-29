@@ -16,7 +16,6 @@ ICON_PNG_32="$REPO_ROOT/assets/icons/appicon-32.png"
 ICON_PNG_256="$REPO_ROOT/assets/icons/appicon-256.png"
 ICON_ICO="$REPO_ROOT/cmd/usbridge_agent/appicon.ico"
 ICON_RC="$REPO_ROOT/cmd/usbridge_agent/appicon.rc"
-ICON_SYSO="$REPO_ROOT/cmd/usbridge_agent/appicon_windows_amd64.syso"
 
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
@@ -44,14 +43,21 @@ fi
 # entirely (see fetch_rustshine.sh's own removal) so there is exactly one
 # way RustShine ever reaches an agent install: the subscription-gated
 # download, never a build artifact.
-echo -e "${GREEN}Building usbridge_agent for Windows (MSYS2 UCRT64)${NC}"
+# amd64 in MSYS2 UCRT64 (gcc); arm64 (Windows on ARM, Snapdragon) in MSYS2
+# CLANGARM64 (clang/libc++ -- there is no gcc for that target).
+case "${MSYSTEM:-}" in
+    CLANGARM64) WIN_GOARCH=arm64; WIN_ARCH_LABEL=arm64; MSYS_PREFIX=/clangarm64 ;;
+    *) WIN_GOARCH=amd64; WIN_ARCH_LABEL=x86_64; MSYS_PREFIX=/ucrt64 ;;
+esac
+ICON_SYSO="$REPO_ROOT/cmd/usbridge_agent/appicon_windows_${WIN_GOARCH}.syso"
+echo -e "${GREEN}Building usbridge_agent for Windows ${WIN_ARCH_LABEL} (MSYS2 ${MSYSTEM:-UCRT64})${NC}"
 
 if [[ "${OS:-}" != "Windows_NT" ]] && [[ "$(uname -s 2>/dev/null || true)" != MINGW* ]] && [[ "$(uname -s 2>/dev/null || true)" != MSYS* ]]; then
     echo -e "${RED}Этот скрипт рассчитан на запуск в Windows/MSYS2 UCRT64${NC}"
     exit 1
 fi
 
-if [[ "${MSYSTEM:-}" != "UCRT64" ]]; then
+if [[ "${MSYSTEM:-}" != "UCRT64" && "${MSYSTEM:-}" != "CLANGARM64" ]]; then
     echo -e "${RED}Запустите скрипт именно из оболочки MSYS2 UCRT64${NC}"
     echo "Текущий MSYSTEM: ${MSYSTEM:-<empty>}"
     echo "Откройте 'MSYS2 UCRT64' и выполните:"
@@ -68,7 +74,7 @@ add_to_path_if_exists() {
     esac
 }
 
-add_to_path_if_exists "/ucrt64/bin"
+add_to_path_if_exists "$MSYS_PREFIX/bin"
 add_to_path_if_exists "/usr/bin"
 
 if ! command -v go >/dev/null 2>&1; then
@@ -79,6 +85,12 @@ if ! command -v go >/dev/null 2>&1; then
 fi
 
 CC_BIN="${CC:-}"
+CXX_BIN="${CXX:-}"
+if [[ "$WIN_GOARCH" == "arm64" ]]; then
+    command -v clang >/dev/null 2>&1 || { echo -e "${RED}clang не найден: pacman -S --needed mingw-w64-clang-aarch64-clang${NC}"; exit 1; }
+    CC_BIN="${CC_BIN:-clang}"
+    CXX_BIN="${CXX_BIN:-clang++}"
+fi
 if [[ -z "$CC_BIN" ]]; then
     if command -v x86_64-w64-mingw32-gcc >/dev/null 2>&1; then
         CC_BIN="x86_64-w64-mingw32-gcc"
@@ -92,7 +104,6 @@ if [[ -z "$CC_BIN" ]]; then
     fi
 fi
 
-CXX_BIN="${CXX:-}"
 if [[ -z "$CXX_BIN" ]]; then
     if command -v x86_64-w64-mingw32-g++ >/dev/null 2>&1; then
         CXX_BIN="x86_64-w64-mingw32-g++"
@@ -121,7 +132,9 @@ if [[ -f "$ICON_PNG_16" && -f "$ICON_PNG_32" && -f "$ICON_PNG_256" ]]; then
     fi
 
     WINDRES_BIN=""
-    if command -v x86_64-w64-mingw32-windres >/dev/null 2>&1; then
+    if [[ "$WIN_GOARCH" == "arm64" ]] && command -v llvm-windres >/dev/null 2>&1; then
+        WINDRES_BIN="$(command -v llvm-windres)"
+    elif command -v x86_64-w64-mingw32-windres >/dev/null 2>&1; then
         WINDRES_BIN="$(command -v x86_64-w64-mingw32-windres)"
     elif command -v windres >/dev/null 2>&1 && [[ "$(command -v windres)" == /ucrt64/bin/* ]]; then
         WINDRES_BIN="$(command -v windres)"
@@ -137,7 +150,7 @@ if [[ -f "$ICON_PNG_16" && -f "$ICON_PNG_32" && -f "$ICON_PNG_256" ]]; then
 RC
     (
         cd "$REPO_ROOT/cmd/usbridge_agent"
-        "$WINDRES_BIN" appicon.rc -O coff -o appicon_windows_amd64.syso
+        "$WINDRES_BIN" appicon.rc -O coff -o "$(basename "$ICON_SYSO")"
     )
 elif [[ -f "$REPO_ROOT/assets/icons/Icon.png" ]]; then
     echo -e "${RED}Windows icon set is incomplete. Expected: appicon-16.png, appicon-32.png, appicon-256.png${NC}"
@@ -145,15 +158,15 @@ elif [[ -f "$REPO_ROOT/assets/icons/Icon.png" ]]; then
 fi
 
 export GOOS=windows
-export GOARCH=amd64
+export GOARCH=$WIN_GOARCH
 export CGO_ENABLED=1
 export CC="$CC_BIN"
 export CXX="$CXX_BIN"
 export CC_FOR_TARGET="$CC_BIN"
 export CXX_FOR_TARGET="$CXX_BIN"
-export CC_FOR_windows_amd64="$CC_BIN"
-export CXX_FOR_windows_amd64="$CXX_BIN"
-export GOCACHE="${GOCACHE:-$REPO_ROOT/.cache/go-build/windows-amd64}"
+export "CC_FOR_windows_${WIN_GOARCH}=$CC_BIN"
+export "CXX_FOR_windows_${WIN_GOARCH}=$CXX_BIN"
+export GOCACHE="${GOCACHE:-$REPO_ROOT/.cache/go-build/windows-${WIN_GOARCH}}"
 
 LDFLAGS="${USBRIDGE_WINDOWS_LDFLAGS:--H=windowsgui} -X main.version=$VERSION"
 
@@ -169,6 +182,10 @@ TOOL_PREFIX="${CC_BIN%gcc*}"
 bintool() {
     if command -v "${TOOL_PREFIX}$1" >/dev/null 2>&1; then echo "${TOOL_PREFIX}$1"; else echo "$1"; fi
 }
+# arm64 skips all of this: no Snapdragon driver has OpenGL, so Mesa's
+# D3D12 OpenGL ships next to the exe and is the opengl32.dll from the start
+# (see the Mesa section below) -- nothing to switch at runtime.
+if [[ "$WIN_GOARCH" == "amd64" ]]; then
 DELAYLIB_DIR="$REPO_ROOT/.cache/delaylib"
 mkdir -p "$DELAYLIB_DIR"
 OPENGL32_IMPLIB="$("$CC_BIN" -print-file-name=libopengl32.a)"
@@ -187,20 +204,22 @@ if command -v cygpath >/dev/null 2>&1; then
 fi
 export CGO_LDFLAGS="${CGO_LDFLAGS:-} -L$DELAYLIB_LDDIR"
 echo -e "${GREEN}✓${NC} opengl32.dll delay-loaded ($(grep -cv '^LIBRARY\|^EXPORTS' "$DELAYLIB_DIR/opengl32.def") exports)"
+fi
 
 "$SCRIPT_DIR/stage_webclient.sh"  # embedded browser client (internal/webclient)
 echo -e "${YELLOW}Compiling...${NC}"
 go build -trimpath -ldflags "$LDFLAGS" -o "$OUTPUT_PATH" "$BUILD_PKG"
 
 # A normal import of opengl32.dll would undo the software OpenGL fallback.
-if "$(bintool objdump)" -p "$OUTPUT_PATH" | sed -n '/^The Import Tables/,/^The Delay Import Tables\|^PE File Base Relocations\|^There is a/p' | grep -qi 'DLL Name: opengl32.dll'; then
+if [[ "$WIN_GOARCH" == "amd64" ]] && "$(bintool objdump)" -p "$OUTPUT_PATH" | sed -n '/^The Import Tables/,/^The Delay Import Tables\|^PE File Base Relocations\|^There is a/p' | grep -qi 'DLL Name: opengl32.dll'; then
     echo -e "${RED}✗${NC} $OUTPUT_PATH imports opengl32.dll directly; it must be delay-loaded" >&2
     exit 1
 fi
 
 # ── DLL utilities ─────────────────────────────────────────────────────────────
 OBJDUMP_BIN="${OBJDUMP_BIN:-}"
-for _od in \
+[[ "$WIN_GOARCH" == "arm64" ]] && command -v llvm-objdump >/dev/null 2>&1 && OBJDUMP_BIN="$(command -v llvm-objdump)"
+[[ -n "$OBJDUMP_BIN" ]] || for _od in \
     "/ucrt64/bin/objdump.exe" \
     "/mingw64/bin/objdump.exe" \
     "/c/msys64/ucrt64/bin/objdump.exe"
@@ -213,9 +232,12 @@ fi
 
 # Directories to search for DLLs
 DLL_SEARCH_DIRS=()
-for _pfx in "/ucrt64/bin" "/mingw64/bin" "/clang64/bin" \
-             "/c/msys64/ucrt64/bin" "/c/msys64/mingw64/bin" \
-             "C:/msys64/ucrt64/bin" "C:/msys64/mingw64/bin"; do
+if [[ "$WIN_GOARCH" == "arm64" ]]; then
+    _dll_prefixes=("/clangarm64/bin" "/c/msys64/clangarm64/bin")
+else
+    _dll_prefixes=("/ucrt64/bin" "/mingw64/bin" "/clang64/bin" "/c/msys64/ucrt64/bin" "/c/msys64/mingw64/bin" "C:/msys64/ucrt64/bin" "C:/msys64/mingw64/bin")
+fi
+for _pfx in "${_dll_prefixes[@]}"; do
     [[ -d "$_pfx" ]] && DLL_SEARCH_DIRS+=("$_pfx")
 done
 
@@ -297,7 +319,8 @@ _walk_deps() {
             else
                 queue+=("$_existing")
             fi
-        done < <("$OBJDUMP_BIN" -p "$file" 2>/dev/null | grep -i 'DLL Name:' | awk '{print $NF}' | tr -d '\r')
+        # Case-sensitive: llvm-objdump also prints the export table's own "DLL name:".
+        done < <("$OBJDUMP_BIN" -p "$file" 2>/dev/null | grep 'DLL Name:' | awk '{print $NF}' | tr -d '\r')
     done
 }
 
@@ -306,10 +329,12 @@ _walk_deps() {
 # machine without MSYS2 these runtime DLLs are missing → silent crash on launch.
 echo -e "\n${YELLOW}Bundling MinGW runtime DLLs...${NC}"
 _runtime_copied=0
-for _dll in \
-    "libgcc_s_seh-1.dll" \
-    "libwinpthread-1.dll" \
-    "libstdc++-6.dll"
+if [[ "$WIN_GOARCH" == "arm64" ]]; then
+    _runtime_dlls=("libc++.dll" "libunwind.dll" "libwinpthread-1.dll")
+else
+    _runtime_dlls=("libgcc_s_seh-1.dll" "libwinpthread-1.dll" "libstdc++-6.dll")
+fi
+for _dll in "${_runtime_dlls[@]}"
 do
     _src="$(_resolve_dll "$_dll")"
     if [[ -n "$_src" && -f "$_src" ]]; then
@@ -337,6 +362,21 @@ fi
 # remote desktop session): Fyne can't open a window there. The GUI checks the
 # system OpenGL at start and loads these from softgl\ only when it falls
 # short (cmd/usbridge_agent/softgl_windows.go). mesa-dist-win, MIT.
+if [[ "$WIN_GOARCH" == "arm64" ]]; then
+    # Snapdragon: Mesa's D3D12 OpenGL (GPU, not llvmpipe) next to the exe,
+    # plus the dxil.dll it signs shaders with -- the client's own build
+    # scripts, shared.
+    CLIENT_SCRIPTS="$REPO_ROOT/../client/scripts"
+    MESA_CACHE="$REPO_ROOT/.cache/mesa-d3d12-arm64"
+    "$CLIENT_SCRIPTS/build_mesa_windows_arm64.sh" "$MESA_CACHE" > "$REPO_ROOT/.cache/build_mesa.log" 2>&1 \
+        || { echo -e "${RED}✗${NC} Mesa build failed (.cache/build_mesa.log)" >&2; exit 1; }
+    cp "$MESA_CACHE/opengl32.dll" "$MESA_CACHE/libgallium_wgl.dll" "$DIST_DIR/"
+    _walk_deps "$DIST_DIR" "$DIST_DIR/libgallium_wgl.dll"
+    "$CLIENT_SCRIPTS/fetch_dxil.sh" "$REPO_ROOT/.cache/dxil-arm64" arm64
+    cp "$REPO_ROOT/.cache/dxil-arm64/dxil.dll" "$DIST_DIR/"
+    rm -rf "$DIST_DIR/softgl"
+    echo -e "${GREEN}✓${NC} OpenGL on D3D12 (Mesa) + dxil.dll next to the exe"
+else
 MESA_VERSION="26.2.4"
 MESA_SHA256="36a30a04d8cab6e2bea2d3c747c326d15024d9711dd80f45ef97ac6f2c3c5086"
 MESA_ARCHIVE="$REPO_ROOT/.cache/mesa3d-${MESA_VERSION}-release-mingw.7z"
@@ -356,6 +396,7 @@ fi
 cp "$MESA_TMP/x64/opengl32.dll" "$MESA_TMP/x64/libgallium_wgl.dll" "$DIST_DIR/softgl/"
 rm -rf "$MESA_TMP"
 echo -e "${GREEN}✓${NC} Software OpenGL in softgl/ (Mesa $MESA_VERSION)"
+fi
 
 # ── Streaming hosts: none bundled ─────────────────────────────────────────────
 # Sunshine and RustShine are both downloaded by the agent at runtime -- see
@@ -371,7 +412,7 @@ cat > "$DIST_DIR/README.txt" <<'README'
 USBridgeAgent for Windows
 =========================
 
-Built from MSYS2 UCRT64.
+Built from MSYS2 (UCRT64 for x86_64, CLANGARM64 for arm64).
 
 Run:
   USBridgeAgent.exe
@@ -393,7 +434,7 @@ Logs:
   If USBRIDGE_LOG_DIR is set, logs are written there instead.
 README
 
-ARCHIVE="$REPO_ROOT/dist/USBridgeAgent-Windows-x86_64-${VERSION}.zip"
+ARCHIVE="$REPO_ROOT/dist/USBridgeAgent-Windows-${WIN_ARCH_LABEL}-${VERSION}.zip"
 ARCHIVE_TMP="${ARCHIVE}.tmp.$$"
 rm -f "$ARCHIVE_TMP"
 echo -e "${YELLOW}Creating archive...${NC}"

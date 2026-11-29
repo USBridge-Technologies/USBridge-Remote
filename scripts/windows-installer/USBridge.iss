@@ -26,8 +26,19 @@
 #ifndef ClientDir
   #define ClientDir "..\..\client\dist\windows"
 #endif
+; Target CPU: x64 (default) or arm64 (/DArch=arm64, Windows on ARM).
+#ifndef Arch
+  #define Arch "x64"
+#endif
+#if Arch == "arm64"
+  #define ArchLabel "arm64"
+  #define InnoArch "arm64"
+#else
+  #define ArchLabel "x86_64"
+  #define InnoArch "x64compatible"
+#endif
 #ifndef AgentSetup
-  #define AgentSetup "..\..\agent\dist\USBridgeAgent-Windows-x86_64-Setup.exe"
+  #define AgentSetup "..\..\agent\dist\USBridgeAgent-Windows-" + ArchLabel + "-Setup.exe"
 #endif
 #ifndef OutputDir
   #define OutputDir "..\..\dist"
@@ -50,8 +61,8 @@ DisableProgramGroupPage=yes
 DisableWelcomePage=yes
 DisableDirPage=yes
 DisableReadyPage=yes
-ArchitecturesAllowed=x64compatible
-ArchitecturesInstallIn64BitMode=x64compatible
+ArchitecturesAllowed={#InnoArch}
+ArchitecturesInstallIn64BitMode={#InnoArch}
 ; Per user: {autopf} is %LOCALAPPDATA%\Programs.
 PrivilegesRequired=lowest
 MinVersion=10.0.18362
@@ -60,7 +71,7 @@ SetupIconFile=USBridge.ico
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}
 OutputDir={#OutputDir}
-OutputBaseFilename=USBridge-Windows-x86_64-Setup-{#AppVersion}
+OutputBaseFilename=USBridge-Windows-{#ArchLabel}-Setup-{#AppVersion}
 Compression=lzma2/max
 SolidCompression=yes
 CloseApplications=yes

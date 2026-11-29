@@ -33,9 +33,25 @@
 
 ; usbip-win2 release pinned by version and SHA-256 (attestation-signed by
 ; Microsoft, so no test-signing mode is needed). Bump both together.
+; Target CPU: x64 (default) or arm64 (Windows on ARM: /DArch=arm64, built from
+; MSYS2 CLANGARM64's dist\windows).
+#ifndef Arch
+  #define Arch "x64"
+#endif
+#if Arch == "arm64"
+  #define ArchLabel "arm64"
+  #define InnoArch "arm64"
+#else
+  #define ArchLabel "x86_64"
+  #define InnoArch "x64compatible"
+#endif
 #define UsbipVersion "0.9.8.1"
-#define UsbipUrl "https://github.com/vadimgrn/usbip-win2/releases/download/v." + UsbipVersion + "/USBip-" + UsbipVersion + "-x64.exe"
-#define UsbipSha256 "38cad6d4432b52d5bb9409d9ad03b72fdffc4ada4cd3a48fbeca1a2752a8518a"
+#define UsbipUrl "https://github.com/vadimgrn/usbip-win2/releases/download/v." + UsbipVersion + "/USBip-" + UsbipVersion + "-" + Arch + ".exe"
+#if Arch == "arm64"
+  #define UsbipSha256 "cab7ff97f79275eeb5c5b8bb2eb3111ff6b6c4eead07d9bec9be5bd1e3a35800"
+#else
+  #define UsbipSha256 "38cad6d4432b52d5bb9409d9ad03b72fdffc4ada4cd3a48fbeca1a2752a8518a"
+#endif
 ; usbip-win2's own Inno Setup AppId -- used to detect an existing install.
 #define UsbipAppId "{199505b0-b93d-4521-a8c7-897818e0205a}_is1"
 
@@ -53,8 +69,8 @@ DisableProgramGroupPage=yes
 DisableWelcomePage=yes
 DisableDirPage=auto
 DisableReadyPage=yes
-ArchitecturesAllowed=x64compatible
-ArchitecturesInstallIn64BitMode=x64compatible
+ArchitecturesAllowed={#InnoArch}
+ArchitecturesInstallIn64BitMode={#InnoArch}
 PrivilegesRequired=admin
 MinVersion=10.0.18362
 WizardStyle=modern
@@ -62,7 +78,7 @@ SetupIconFile=..\..\cmd\usbridge_agent\appicon.ico
 UninstallDisplayIcon={app}\{#AppExeName}
 UninstallDisplayName={#AppName}
 OutputDir={#OutputDir}
-OutputBaseFilename=USBridgeAgent-Windows-x86_64-Setup-{#AppVersion}
+OutputBaseFilename=USBridgeAgent-Windows-{#ArchLabel}-Setup-{#AppVersion}
 Compression=lzma2/max
 SolidCompression=yes
 CloseApplications=yes

@@ -20,7 +20,12 @@
 [CmdletBinding()]
 param(
     [string]$DriverDir,
-    [string]$DriverUrl = "https://github.com/VirtualDrivers/Virtual-Display-Driver/releases/download/25.7.23/VirtualDisplayDriver-x86.Driver.Only.zip",
+    # The release's ARM64 build on Windows on ARM (Snapdragon), x86 (x64) otherwise.
+    [string]$DriverUrl = $(if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") {
+        "https://github.com/VirtualDrivers/Virtual-Display-Driver/releases/download/25.7.23/VirtualDisplayDriver-ARM64.Driver.Only.zip"
+    } else {
+        "https://github.com/VirtualDrivers/Virtual-Display-Driver/releases/download/25.7.23/VirtualDisplayDriver-x86.Driver.Only.zip"
+    }),
     [string]$ConfigDir = "C:\VirtualDisplayDriver",
     # Transcript of this run, for a caller that can't see the elevated
     # console (the USBridge agent's "Download" button).
