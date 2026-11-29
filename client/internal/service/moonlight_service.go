@@ -511,7 +511,7 @@ func (m *MoonlightService) ConnectToMoonlight() error {
 	// wasn't even the fix for the control-stream disconnects it was
 	// suspected of — reconnects were reproduced on both paths.
 	moonlightHost := m.client.Host
-	if m.tailscaleSvc != nil && isLikelyTailnetHost(m.client.Host) {
+	if m.tailscaleSvc != nil && needsEmbeddedTailnet(m.client.Host) {
 		rtspPort := 48010 // default; parse from sessionUrl for accuracy
 		if _, portStr, splitErr := net.SplitHostPort(sessionUrl); splitErr == nil {
 			if p, perr := strconv.Atoi(portStr); perr == nil && p > 0 {
@@ -916,7 +916,7 @@ func (m *MoonlightService) prepareGameStreamClient() {
 	// no login/tailnet session, dialing such a host through it hangs indefinitely
 	// (srv.HTTPClient() has no request timeout), which looked like a silent black
 	// screen: GetServerInfo() below never returned and never logged an error.
-	if m.tailscaleSvc != nil && isLikelyTailnetHost(m.client.Host) {
+	if m.tailscaleSvc != nil && needsEmbeddedTailnet(m.client.Host) {
 		if tsHTTP, err := m.tailscaleSvc.HTTPClient(); err == nil && tsHTTP.Transport != nil {
 			if tr, ok := tsHTTP.Transport.(*http.Transport); ok && tr.DialContext != nil {
 				m.client.SetDialTransport(tr.DialContext)
@@ -1006,7 +1006,7 @@ func (m *MoonlightService) submitPinToService(pin string) error {
 	// unauthenticated it black-holes the connection), so this must only apply
 	// when the target is actually a tailnet address — see isLikelyTailnetHost.
 	tsHTTPClient := (*http.Client)(nil)
-	if m.tailscaleSvc != nil && isLikelyTailnetHost(host) {
+	if m.tailscaleSvc != nil && needsEmbeddedTailnet(host) {
 		if c, err := m.tailscaleSvc.HTTPClient(); err == nil {
 			tsHTTPClient = c
 		}

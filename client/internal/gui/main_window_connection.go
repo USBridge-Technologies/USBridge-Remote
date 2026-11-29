@@ -19,6 +19,7 @@ import (
 	"usbridge-client/internal/gui/i18n"
 	"usbridge-client/internal/gui/view"
 	"usbridge-client/internal/models"
+	"usbridge-client/internal/service"
 
 	"fyne.io/fyne/v2"
 	"github.com/sirupsen/logrus"
@@ -361,6 +362,14 @@ func isLikelyTailscaleAuthKey(token string) bool {
 	return strings.HasPrefix(token, "tskey-")
 }
 
+// needsEmbeddedTailscale: host is on the tailnet and this machine has no
+// system Tailscale to route to it, so the embedded tsnet node has to carry
+// the connection (and be signed in). With the OS's Tailscale up, a tailnet
+// address is dialed like a LAN one.
+func needsEmbeddedTailscale(host string) bool {
+	return isLikelyTailscaleHost(host) && !service.SystemTailscaleUp()
+}
+
 func isLikelyTailscaleHost(host string) bool {
 	host, _ = splitAPIHostPort(strings.ToLower(host))
 	return host != "" && (strings.HasSuffix(host, ".ts.net") || strings.HasPrefix(host, "100."))
@@ -678,7 +687,7 @@ func (mw *MainWindow) doConnect(waitCtx, apiCtx context.Context, host, masterKey
 	// which triggers an unauthenticated tsnet login and pops an auth browser
 	// window on top of the app.
 	if usesTsnetTransport() && mw.tailscaleService != nil &&
-		(isLikelyTailscaleHost(host) || selectedProtocol == models.ConnectionProtocolTailscale) {
+		(needsEmbeddedTailscale(host) || selectedProtocol == models.ConnectionProtocolTailscale) {
 		// Deliberately not derived from apiCtx (which is bounded by the short
 		// APITimeout meant for the actual API calls below): tsnet coming up
 		// cold — especially first-ever interactive login — can take well
@@ -770,7 +779,7 @@ func (mw *MainWindow) doConnect(waitCtx, apiCtx context.Context, host, masterKey
 		// On Android userspace Tailscale (tsnet), wait for the node to be
 		// online before sending the sync request to a Tailscale host.
 		// tsnet.Up() blocks until Running state (~4s on first launch).
-		if usesTsnetTransport() && isLikelyTailscaleHost(host) && mw.tailscaleService != nil {
+		if usesTsnetTransport() && needsEmbeddedTailscale(host) && mw.tailscaleService != nil {
 			logrus.Info("🛰️ [SYNC] Waiting for Tailscale to be ready...")
 			// Own budget, not apiCtx (see the identical rationale above) — otherwise
 			// this wait alone can exhaust the API timeout, leaving the sync
@@ -1031,7 +1040,7 @@ func (mw *MainWindow) doConnectWithProtocol(ctx context.Context, host, protocol 
 		}
 		mw.usbClient = mw.attachUSBClient(tempClient)
 		mw.videoClient.UpdateHost(host)
-		if isLikelyTailscaleHost(host) {
+		if needsEmbeddedTailscale(host) {
 			mw.connectedProtocol = models.ConnectionProtocolTailscale
 		} else {
 			mw.connectedProtocol = models.ConnectionProtocolDirect
@@ -1215,7 +1224,7 @@ func (mw *MainWindow) connectGameStreamOnly(ctx context.Context, host string) er
 		logrus.Debugf("🎮 [CONNECT] agent API unavailable on GameStream-only host (ignored): %v", err)
 	})
 	mw.usbClient = client
-	if isLikelyTailscaleHost(host) {
+	if needsEmbeddedTailscale(host) {
 		mw.connectedProtocol = models.ConnectionProtocolTailscale
 	} else {
 		mw.connectedProtocol = models.ConnectionProtocolDirect

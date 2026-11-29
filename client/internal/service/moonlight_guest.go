@@ -36,7 +36,7 @@ func (m *MoonlightService) guestAPI() *usbapi.USBClient {
 		port = 8080
 	}
 	c := usbapi.NewUSBClientWithScheme("http", host, port, 10, nil)
-	if m.tailscaleSvc != nil && isLikelyTailnetHost(host) {
+	if m.tailscaleSvc != nil && needsEmbeddedTailnet(host) {
 		if hc, err := m.tailscaleSvc.HTTPClient(); err == nil {
 			c = usbapi.NewUSBClientWithHTTPClient(host, port, 10, hc)
 		}

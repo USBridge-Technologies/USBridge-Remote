@@ -117,6 +117,19 @@ func NewUSBClient(host string, port int, timeout int) *USBClient {
 // applying those tricks anyway forces the socket onto a physical interface
 // that can't reach loopback at all, which fails outright (macOS: connect()
 // returns EADDRNOTAVAIL "can't assign requested address").
+// isTailnetDestHost: destHost (with or without a port) is a Tailscale address
+// (100.64.0.0/10). The direct dialers leave such a socket to the OS route --
+// the system Tailscale's interface -- instead of pinning it to the LAN
+// interface, which would send it where the tailnet isn't.
+func isTailnetDestHost(destHost string) bool {
+	host := destHost
+	if h, _, err := net.SplitHostPort(destHost); err == nil {
+		host = h
+	}
+	ip := net.ParseIP(host).To4()
+	return ip != nil && ip[0] == 100 && ip[1]&0xC0 == 64
+}
+
 func isLoopbackHost(destHost string) bool {
 	host := destHost
 	// destHost may or may not carry a port; net.SplitHostPort handles both

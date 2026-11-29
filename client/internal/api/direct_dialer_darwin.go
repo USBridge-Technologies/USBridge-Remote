@@ -33,6 +33,9 @@ func buildDirectDialer(destHost string) *net.Dialer {
 	if isLoopbackHost(destHost) {
 		return &net.Dialer{}
 	}
+	if isTailnetDestHost(destHost) {
+		return &net.Dialer{}
+	}
 
 	// Find the LAN interface (prefer the one whose subnet contains destHost).
 	ifaceIdx, ifaceName := findLANInterface(destHost)

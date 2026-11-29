@@ -71,6 +71,9 @@ func buildDirectDialer(destHost string) *net.Dialer {
 	if isLoopbackHost(destHost) {
 		return &net.Dialer{}
 	}
+	if isTailnetDestHost(destHost) {
+		return &net.Dialer{}
+	}
 
 	host := destHost
 	if h, _, err := net.SplitHostPort(destHost); err == nil {

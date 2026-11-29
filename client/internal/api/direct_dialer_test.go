@@ -41,3 +41,19 @@ func TestBuildDirectDialer_LoopbackGetsUnconstrainedDialer(t *testing.T) {
 		}
 	}
 }
+
+func TestIsTailnetDestHost(t *testing.T) {
+	for host, want := range map[string]bool{
+		"100.81.182.91":      true,
+		"100.81.182.91:8080": true,
+		"100.127.255.255":    true,
+		"100.63.0.1":         false,
+		"100.128.0.1":        false,
+		"192.168.1.10:8080":  false,
+		"localhost":          false,
+	} {
+		if got := isTailnetDestHost(host); got != want {
+			t.Errorf("isTailnetDestHost(%q) = %v, want %v", host, got, want)
+		}
+	}
+}

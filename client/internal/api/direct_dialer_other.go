@@ -11,6 +11,9 @@ func buildDirectDialer(destHost string) *net.Dialer {
 	if isLoopbackHost(destHost) {
 		return &net.Dialer{}
 	}
+	if isTailnetDestHost(destHost) {
+		return &net.Dialer{}
+	}
 	srcIP := findLANSourceIP(destHost)
 	if srcIP == nil {
 		return &net.Dialer{}
