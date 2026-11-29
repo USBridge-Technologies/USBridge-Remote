@@ -20,6 +20,18 @@ mkdir -p "$OUT_DIR"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 curl -fsSL -o "$WORK/dxc.zip" "https://github.com/microsoft/DirectXShaderCompiler/releases/download/$DXC_TAG/$DXC_ZIP"
-unzip -q -o "$WORK/dxc.zip" "bin/$ARCH/dxil.dll" -d "$WORK"
-cp "$WORK/bin/$ARCH/dxil.dll" "$OUT_DIR/dxil.dll"
+# Microsoft packs dxc.zip with Windows backslashes (bin\arm64\dxil.dll), which
+# Info-ZIP unzip on MSYS2 does not match against bin/arm64/dxil.dll.
+PY="$(command -v python3 || command -v python)"
+"$PY" - "$WORK/dxc.zip" "$ARCH" "$OUT_DIR/dxil.dll" <<'PY'
+import sys, zipfile
+zip_path, arch, out_path = sys.argv[1], sys.argv[2].lower(), sys.argv[3]
+target = f"bin/{arch}/dxil.dll"
+with zipfile.ZipFile(zip_path) as zf:
+    match = next((n for n in zf.namelist() if n.replace("\\", "/").lower() == target), None)
+    if not match:
+        raise SystemExit(f"dxil.dll not found for {arch} in {zip_path}")
+    with zf.open(match) as src, open(out_path, "wb") as dst:
+        dst.write(src.read())
+PY
 echo "    -> $OUT_DIR/dxil.dll ($DXC_TAG, $ARCH)"
