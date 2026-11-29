@@ -3,8 +3,7 @@
 package service
 
 /*
-#cgo CFLAGS: -I/ucrt64/include
-#cgo LDFLAGS: -L/ucrt64/lib -lvulkan-1 -lgdi32 -luser32
+#cgo LDFLAGS: -lvulkan-1 -lgdi32 -luser32
 
 #include <stdint.h>
 

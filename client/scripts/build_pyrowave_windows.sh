@@ -33,12 +33,42 @@ fi
 
 GENERATOR=()
 command -v ninja >/dev/null 2>&1 && GENERATOR=(-G Ninja)
+CC_BIN=gcc; CXX_BIN=g++
+[ "${MSYSTEM:-}" = "CLANGARM64" ] && { CC_BIN=clang; CXX_BIN=clang++; }
 cmake -S "${SRC_DIR}" -B "${BUILD_DIR}" "${GENERATOR[@]}" -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ \
+    -DCMAKE_C_COMPILER="${CC_BIN}" -DCMAKE_CXX_COMPILER="${CXX_BIN}" \
     -DCMAKE_CXX_STANDARD=17 -DCMAKE_CXX_STANDARD_REQUIRED=ON
 cmake --build "${BUILD_DIR}" --target pyrowave-capi -j "${JOBS}"
 
 cd "${BUILD_DIR}"
+ARCHIVES=(libpyrowave-capi.a pyrowave/libpyrowave.a Granite/vulkan/libgranite-vulkan.a
+    Granite/util/libgranite-util.a Granite/math/libgranite-math.a Granite/third_party/libgranite-volk.a)
+
+if [ "${MSYSTEM:-}" = "CLANGARM64" ]; then
+    # Windows on ARM: lld has no relocatable (-r) COFF output, so the archives can't be merged
+    # into one object and localized as below. Renaming instead does the same job: volk's vk*
+    # globals become pw_vk* in every member (definitions and references alike), so they can no
+    # longer shadow vulkan-1's functions, and the members are then repacked as one archive.
+    llvm-nm -g --defined-only Granite/third_party/libgranite-volk.a 2>/dev/null \
+        | awk '$3 ~ /^vk[A-Z]/ || $3 ~ /^volk/ {print $3" pw_"$3}' | sort -u > volk_symbols.txt
+    rm -rf merge && mkdir merge
+    i=0
+    for a in "${ARCHIVES[@]}"; do
+        i=$((i + 1))
+        mkdir -p "merge/$i"
+        llvm-objcopy --redefine-syms=volk_symbols.txt "$a" "merge/$i/lib.a"
+        (cd "merge/$i" && llvm-ar x lib.a && rm lib.a && for o in *; do mv "$o" "${i}_$o"; done)
+    done
+    rm -f "${OUT_LIB}"
+    llvm-ar rcs "${OUT_LIB}" merge/*/*
+    if llvm-nm -g --defined-only "${OUT_LIB}" 2>/dev/null | awk '$3 ~ /^vk[A-Z]/' | grep -q .; then
+        echo "❌ vk* symbols still global in ${OUT_LIB} -- they would shadow vulkan-1.dll" >&2
+        exit 1
+    fi
+    echo "✅ PyroWave built: ${OUT_LIB} ($(wc -l < volk_symbols.txt) volk symbols renamed)"
+    exit 0
+fi
+
 ld -r -o pyrowave_all.o --whole-archive \
     libpyrowave-capi.a pyrowave/libpyrowave.a Granite/vulkan/libgranite-vulkan.a \
     Granite/util/libgranite-util.a Granite/math/libgranite-math.a Granite/third_party/libgranite-volk.a \

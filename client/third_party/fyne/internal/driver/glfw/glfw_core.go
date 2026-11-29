@@ -1,4 +1,4 @@
-//go:build ((!gles && !arm && !arm64) || darwin) && !wasm && !test_web_driver
+//go:build ((!gles && ((!arm && !arm64) || windows)) || darwin) && !wasm && !test_web_driver
 
 package glfw
 

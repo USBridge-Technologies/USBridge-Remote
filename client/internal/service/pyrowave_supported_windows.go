@@ -7,7 +7,7 @@ package service
 
 /*
 #cgo CFLAGS: -I${SRCDIR}/../../third_party/pyrowave/vendor/pyrowave
-#cgo LDFLAGS: -L${SRCDIR}/../../third_party/pyrowave/build-win -lusbridge-pyrowave -lstdc++
+#cgo LDFLAGS: -L${SRCDIR}/../../third_party/pyrowave/build-win -lusbridge-pyrowave
 #include <stdint.h>
 int pyrowave_win_supported(void);
 int pyrowave_win_color_supported(int c444, int hdr);

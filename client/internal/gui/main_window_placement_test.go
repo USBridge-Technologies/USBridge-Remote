@@ -19,3 +19,21 @@ func TestWindowFrameVisibleOnVirtualDesktop(t *testing.T) {
 		t.Fatal("empty frame should not be visible")
 	}
 }
+
+func TestClampWindowFrame(t *testing.T) {
+	// Saved on a bigger desktop: title bar above the top edge, taller than the screen.
+	got := clampWindowFrame(windowFrame{X: -8, Y: -162, W: 1936, H: 1300}, 0, 0, 1920, 1080)
+	if got.Y != 0 || got.H != 1088 || got.X != -8 || got.W != 1936 {
+		t.Fatalf("clamped to %+v", got)
+	}
+	// Already fine: untouched.
+	ok := windowFrame{X: 400, Y: 80, W: 960, H: 640}
+	if got := clampWindowFrame(ok, 0, 0, 1920, 1080); got != ok {
+		t.Fatalf("moved a visible frame to %+v", got)
+	}
+	// Second monitor on the left: stays there.
+	left := windowFrame{X: -1400, Y: 80, W: 960, H: 640}
+	if got := clampWindowFrame(left, -1920, 0, 3840, 1080); got != left {
+		t.Fatalf("moved a left-monitor frame to %+v", got)
+	}
+}

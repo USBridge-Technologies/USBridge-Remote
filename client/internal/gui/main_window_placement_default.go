@@ -13,3 +13,5 @@ func nativeMoveWindow(fyne.Window, int, int) bool { return false }
 func nativeUnlockWindowSize(fyne.Window) {}
 
 func nativeWindowFrameIsVisible(windowFrame) bool { return false }
+
+func nativeClampWindowFrame(f windowFrame) windowFrame { return f }

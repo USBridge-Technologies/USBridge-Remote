@@ -28,6 +28,16 @@ windows, and on Windows it dereferenced the viewport. The client's keep-alive
 window is never shown, so it has none: any settings change closed the client
 with a nil pointer panic.
 
+## Windows on ARM64: desktop GL, not GLES
+
+Upstream picks OpenGL ES for every arm/arm64 build, meant for Linux boards.
+On Windows ARM64 (Snapdragon X) the WGL driver offers desktop GL, and asking
+for an ES context failed window creation outright (only the GLFW helper window
+existed, the client never showed). The build constraints of
+`internal/driver/glfw/glfw_{core,es}.go` and
+`internal/painter/gl/{gl_core,gl_es,shaders,shaders_es}.go` now exclude
+Windows from that arm rule.
+
 ## Upgrading Fyne
 
 Copy the new version here, reapply the patch and rerun the test:

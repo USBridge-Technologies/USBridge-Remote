@@ -131,6 +131,11 @@ func nativeWindowFrameIsVisible(f windowFrame) bool {
 	return windowFrameVisible(f, vx, vy, vw, vh)
 }
 
+func nativeClampWindowFrame(f windowFrame) windowFrame {
+	return clampWindowFrame(f, getSystemMetric(smXVIRTUALSCREEN), getSystemMetric(smYVIRTUALSCREEN),
+		getSystemMetric(smCXVIRTUALSCREEN), getSystemMetric(smCYVIRTUALSCREEN))
+}
+
 func getSystemMetric(index int) int {
 	r, _, _ := procGetSystemMetrics.Call(uintptr(index))
 	return int(int32(r))

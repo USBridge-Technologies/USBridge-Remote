@@ -486,6 +486,65 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  client-windows-arm64:
+    # Native Windows on ARM build (Snapdragon X), on GitHub's ARM64 Windows
+    # runner in MSYS2 CLANGARM64 (clang + libc++; there is no gcc for this
+    # target). build_windows.sh picks arm64 from MSYSTEM and bundles Mesa's
+    # OpenGL-on-D3D12 plus dxil.dll for the GUI -- no Snapdragon driver ships
+    # OpenGL. Not a release gate: a failure here only leaves the arm64 zip
+    # out (x64 still runs on these machines under emulation).
+    runs-on: windows-11-arm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: CLANGARM64
+          update: true
+          install: >-
+            mingw-w64-clang-aarch64-go
+            mingw-w64-clang-aarch64-clang
+            mingw-w64-clang-aarch64-opus
+            mingw-w64-clang-aarch64-openssl
+            mingw-w64-clang-aarch64-cmake
+            mingw-w64-clang-aarch64-ninja
+            mingw-w64-clang-aarch64-glib2
+            mingw-w64-clang-aarch64-ffmpeg
+            mingw-w64-clang-aarch64-vulkan-headers
+            mingw-w64-clang-aarch64-vulkan-loader
+            mingw-w64-clang-aarch64-libusb
+            mingw-w64-clang-aarch64-mesa
+            mingw-w64-clang-aarch64-python
+            git
+            zip
+            unzip
+      - name: Cache the d3d12-only Mesa build
+        uses: actions/cache@v4
+        with:
+          path: client/.build-cache/mesa-d3d12-arm64
+          key: mesa-d3d12-arm64-${{ hashFiles('client/scripts/build_mesa_windows_arm64.sh') }}
+      - name: Build (Windows ARM64, MSYS2 CLANGARM64)
+        shell: msys2 {0}
+        working-directory: client
+        run: ./scripts/build_windows.sh
+      - name: Dump build log on failure
+        if: failure()
+        shell: msys2 {0}
+        run: cat client/logs/build_windows.log 2>/dev/null || echo "no log file found"
+      - name: Package into a single archive
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          VERSION="$(cat client/VERSION 2>/dev/null || echo 1.0.0)"
+          (cd client/dist/windows && zip -r "../USBridgeClient-Windows-arm64-${VERSION}.zip" .)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-client-windows-arm64
+          path: client/dist/USBridgeClient-Windows-arm64-*.zip
+          if-no-files-found: error
+          retention-days: 7
+
   client-android:
     runs-on: ubuntu-latest
     steps:
@@ -1112,6 +1171,7 @@ jobs:
       - client-snap
       - client-flatpak
       - client-windows
+      - client-windows-arm64
       - client-android
       - client-android-market
       - client-macos

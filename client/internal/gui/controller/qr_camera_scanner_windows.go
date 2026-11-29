@@ -8,8 +8,7 @@
 package controller
 
 /*
-#cgo CFLAGS: -I/ucrt64/include
-#cgo LDFLAGS: -L/ucrt64/lib -lmf -lmfplat -lmfreadwrite -lmfuuid -lole32
+#cgo LDFLAGS: -lmf -lmfplat -lmfreadwrite -lmfuuid -lole32
 
 #include "mfcamera_impl_windows.h"
 extern void goMFCameraLog(char *msg, int level);

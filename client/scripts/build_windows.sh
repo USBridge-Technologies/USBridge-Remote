@@ -42,7 +42,21 @@ DIST_WIN_DLLS="$DIST_WIN/bin"
 DIST_WIN_BIN="$DIST_WIN/bin"
 APP_EXE_NAME="USBridge_Client.exe"
 LAUNCHER_EXE_NAME="USBridge_Client.exe"
-BUILD_CACHE_ROOT="$REPO_ROOT/.cache/build/windows-amd64"
+# Target CPU: amd64 by default (UCRT64 gcc, also the Linux/macOS cross
+# build); arm64 for Windows on ARM (Snapdragon X), built natively in MSYS2
+# CLANGARM64 -- picked automatically from MSYSTEM, or WIN_GOARCH=arm64.
+if [ -z "${WIN_GOARCH:-}" ]; then
+    case "${MSYSTEM:-}" in
+        CLANGARM64) WIN_GOARCH=arm64 ;;
+        *) WIN_GOARCH=amd64 ;;
+    esac
+fi
+case "$WIN_GOARCH" in
+    amd64) WIN_MINGW_TRIPLE=x86_64-w64-mingw32; WIN_MSYS_PREFIXES=("/ucrt64" "/mingw64" "/clang64" "/c/msys64/ucrt64" "/c/msys64/mingw64" "C:/msys64/ucrt64" "C:/msys64/mingw64") ;;
+    arm64) WIN_MINGW_TRIPLE=aarch64-w64-mingw32; WIN_MSYS_PREFIXES=("/clangarm64" "/c/msys64/clangarm64" "C:/msys64/clangarm64") ;;
+    *) echo "❌ WIN_GOARCH=$WIN_GOARCH: only amd64 and arm64 are supported"; exit 1 ;;
+esac
+BUILD_CACHE_ROOT="$REPO_ROOT/.cache/build/windows-$WIN_GOARCH"
 MISSING_DLLS_FOUND=0
 
 RED='\033[0;31m'
@@ -161,7 +175,18 @@ echo -e "${GREEN}✓${NC} Go: $(go version)"
 
 # 2. Check mingw-w64
 echo -e "\n${YELLOW}🛠️ Check mingw-w64...${NC}"
-if ! command -v x86_64-w64-mingw32-gcc &> /dev/null; then
+if [ "$WIN_GOARCH" = "arm64" ]; then
+    # CLANGARM64: clang is the native compiler; there is no gcc for this target.
+    if ! command -v clang &> /dev/null; then
+        echo -e "${RED}❌ clang not found${NC} -- pacman -S mingw-w64-clang-aarch64-clang"
+        exit 1
+    fi
+    echo -e "${GREEN}✓${NC} clang (aarch64) found"
+    export CGO_ENABLED=1
+    export CC=clang CXX=clang++
+    export CC_FOR_TARGET=clang CXX_FOR_TARGET=clang++
+    export CC_FOR_windows_arm64=clang CXX_FOR_windows_arm64=clang++
+elif ! command -v x86_64-w64-mingw32-gcc &> /dev/null; then
     echo -e "${RED}❌ mingw-w64 not found${NC}"
     echo "   For Windows cross-compilation on Linux you need a compiler:"
     echo "   sudo apt-get install -y mingw-w64"
@@ -213,7 +238,8 @@ if [ "${#PKG_CONFIG_EXTRA_DIRS[@]}" -gt 0 ]; then
     export PKG_CONFIG_PATH="$EXTRA_PC:${PKG_CONFIG_PATH:-}"
 fi
 
-if [ "$PKG_CONFIG_BIN" = "pkg-config" ] && [ -z "${PKG_CONFIG_LIBDIR:-}" ]; then
+# Natively inside MSYS2 (MSYSTEM set) the plain pkg-config already is the target one.
+if [ "$PKG_CONFIG_BIN" = "pkg-config" ] && [ -z "${PKG_CONFIG_LIBDIR:-}" ] && [ -z "${MSYSTEM:-}" ]; then
     echo -e "${RED}❌ For Windows cross-compilation you need PKG_CONFIG_LIBDIR or FFMPEG_ROOT${NC}"
     exit 1
 fi
@@ -297,9 +323,9 @@ echo -e "${GREEN}✓${NC} Icon: $ICON_PATH"
 echo -e "\n${YELLOW}🔨 Compilation...${NC}"
 cd "$REPO_ROOT/cmd"
 export GOOS=windows
-export GOARCH=amd64
+export GOARCH=$WIN_GOARCH
 export GOMAXPROCS=12
-export GOCACHE="${GOCACHE:-$REPO_ROOT/.cache/go-build/windows-amd64}"
+export GOCACHE="${GOCACHE:-$REPO_ROOT/.cache/go-build/windows-$WIN_GOARCH}"
 export GOMODCACHE="${GOMODCACHE:-$REPO_ROOT/.cache/go-mod}"
 mkdir -p "$GOCACHE" "$GOMODCACHE"
 export GOFLAGS="${GOFLAGS:-} -buildvcs=false"
@@ -308,6 +334,10 @@ export GOFLAGS="${GOFLAGS:-} -buildvcs=false"
 cp "$REPO_ROOT/VERSION" "$REPO_ROOT/cmd/VERSION" 2>/dev/null || true
 VERSION=$(cat "$REPO_ROOT/VERSION" 2>/dev/null || echo "1.0.0")
 BUILD_LDFLAGS="-H=windowsgui -X main.version=$VERSION -extldflags '-static-libgcc -static-libstdc++ -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic'"
+if [ "$WIN_GOARCH" = "arm64" ]; then
+    # clang: libc++/libunwind come in statically via pyrowave_link_windows_arm64.go.
+    BUILD_LDFLAGS="-H=windowsgui -X main.version=$VERSION -extldflags '-Wl,-Bstatic -lwinpthread -Wl,-Bdynamic'"
+fi
 BUILD_VARIANT="release"
 if [ "${DEBUG_CONSOLE:-0}" = "1" ]; then
     BUILD_LDFLAGS="-H=console -X main.version=$VERSION"
@@ -376,16 +406,16 @@ if [ -z "$GOWINRES_BIN" ]; then
 fi
 
 # 5a. Main app
-APP_SYSO="$REPO_ROOT/cmd/rsrc_windows_amd64.syso"
+APP_SYSO="$REPO_ROOT/cmd/rsrc_windows_$WIN_GOARCH.syso"
 if [ "$REBUILD_WINDOWS_EXE" = "1" ]; then
     echo -e "${YELLOW}🧱 Building main app (Go cache: $GOCACHE)...${NC}"
     echo "   Reason: $REBUILD_WINDOWS_REASON"
-    APP_SYSO="$REPO_ROOT/cmd/rsrc_windows_amd64.syso"
+    APP_SYSO="$REPO_ROOT/cmd/rsrc_windows_$WIN_GOARCH.syso"
     if [ -n "$GOWINRES_BIN" ] && [ -x "$GOWINRES_BIN" ]; then
         rm -f "$APP_SYSO"
         if (cd "$REPO_ROOT/cmd" && \
-            GOOS=windows GOARCH=amd64 \
-            "$GOWINRES_BIN" simply --icon "$ICON_PATH" 2>&1); then
+            GOOS=windows GOARCH=$WIN_GOARCH \
+            "$GOWINRES_BIN" simply --arch "$WIN_GOARCH" --icon "$ICON_PATH" 2>&1); then
             [ -f "$APP_SYSO" ] && echo -e "${GREEN}✓${NC} Icon embedded into main app: $APP_SYSO"
         fi
     else
@@ -518,9 +548,11 @@ rm -f "$DIST_WIN/make_shortcut.vbs"
 echo -e "\n${YELLOW}📚 Copying FFmpeg DLLs (Moonlight HW decode)...${NC}"
 
 # ── DLL utility functions (used by 7a, 7b, 7c) ────────────────────────────────
-OBJDUMP_BIN="${OBJDUMP_BIN:-x86_64-w64-mingw32-objdump}"
+OBJDUMP_BIN="${OBJDUMP_BIN:-$WIN_MINGW_TRIPLE-objdump}"
 if ! command -v "$OBJDUMP_BIN" >/dev/null 2>&1; then
-    if command -v objdump >/dev/null 2>&1; then
+    if [ "$WIN_GOARCH" = "arm64" ] && command -v llvm-objdump >/dev/null 2>&1; then
+        OBJDUMP_BIN="llvm-objdump"
+    elif command -v objdump >/dev/null 2>&1; then
         OBJDUMP_BIN="objdump"
     elif [ -n "$FFMPEG_BIN_DIR" ] && [ -f "$FFMPEG_BIN_DIR/objdump.exe" ]; then
         OBJDUMP_BIN="$FFMPEG_BIN_DIR/objdump.exe"
@@ -534,7 +566,7 @@ echo "=> Using objdump: $OBJDUMP_BIN"
 
 # MSYS2 prefix dirs
 DLL_EXTRA_DIRS=()
-for _pfx in "/ucrt64" "/mingw64" "/clang64" "/c/msys64/ucrt64" "/c/msys64/mingw64" "C:/msys64/ucrt64" "C:/msys64/mingw64"; do
+for _pfx in "${WIN_MSYS_PREFIXES[@]}"; do
     if [ -d "$_pfx/bin" ]; then
         DLL_EXTRA_DIRS+=("$_pfx/bin")
     elif [ -d "$_pfx" ] && ls "$_pfx"/*.dll &>/dev/null 2>&1; then
@@ -572,8 +604,9 @@ is_system_dll() {
 _collect_dll_deps() {
     local file="$1"
     [ -f "$file" ] || return
+    # Case-sensitive: llvm-objdump also prints the export table's own "DLL name:".
     "$OBJDUMP_BIN" -p "$file" \
-        | grep -i 'DLL Name:' \
+        | grep 'DLL Name:' \
         | awk '{print $NF}' \
         | tr -d '\r'
 }
@@ -622,7 +655,8 @@ _copy_dll() {
     local name="$1" target_dir="$2"
     local resolved
     resolved="$(_resolve_dll "$name")"
-    [ -n "$resolved" ] && [ -f "$resolved" ] || return
+    # return 0: a pattern with no match (libgcc_s on clang/arm64) must not trip set -e.
+    [ -n "$resolved" ] && [ -f "$resolved" ] || return 0
     cp -L "$resolved" "$target_dir/" || true
     printf "%s\n" "$(basename "$resolved")"
 }
@@ -796,13 +830,10 @@ fi
 echo -e "\n${YELLOW}📀 Copying QEMU (qemu-nbd, qemu-img)...${NC}"
 
 QEMU_BIN_DIR=""
+_qemu_dirs=()
+for _pfx in "${WIN_MSYS_PREFIXES[@]}"; do _qemu_dirs+=("$_pfx/bin"); done
 for _qd in \
-    "/ucrt64/bin" \
-    "/mingw64/bin" \
-    "/c/msys64/ucrt64/bin" \
-    "/c/msys64/mingw64/bin" \
-    "C:/msys64/ucrt64/bin" \
-    "C:/msys64/mingw64/bin" \
+    "${_qemu_dirs[@]}" \
     "${QEMU_ROOT:-}/bin" \
     "${QEMU_ROOT:-}"
 do
@@ -846,12 +877,53 @@ else
     :
 fi
 
+# 7d2. Windows on ARM: OpenGL for the GUI. No Snapdragon GPU driver ships
+# OpenGL (only D3D11/12 and Vulkan), so the stock opengl32.dll is GDI's
+# software GL 1.1 and Fyne/GLFW can't create a window at all. Mesa's
+# opengl32.dll with its D3D12 driver (GLon12 -- what Microsoft's "OpenGL
+# Compatibility Pack" installs) runs GL on the GPU instead; it is picked up
+# from the exe's own folder. dxil.dll signs the shaders Mesa hands D3D12.
+if [ "$WIN_GOARCH" = "arm64" ]; then
+    echo -e "\n${YELLOW}🎨 Bundling Mesa OpenGL-on-D3D12...${NC}"
+    MESA_COPIED=()
+    MESA_CACHE_DIR="$REPO_ROOT/.build-cache/mesa-d3d12-arm64"
+    mkdir -p "$REPO_ROOT/logs"
+    "$SCRIPTS_DIR/build_mesa_windows_arm64.sh" "$MESA_CACHE_DIR" > "$REPO_ROOT/logs/build_mesa.log" 2>&1 \
+        || echo -e "   ${YELLOW}⚠${NC} d3d12-only Mesa build failed (logs/build_mesa.log) -- bundling MSYS2's Mesa (with libLLVM) instead"
+    for _mdll in opengl32.dll libgallium_wgl.dll; do
+        if [ -f "$MESA_CACHE_DIR/$_mdll" ] && [ -f "$MESA_CACHE_DIR/libgallium_wgl.dll" ]; then
+            cp "$MESA_CACHE_DIR/$_mdll" "$DIST_WIN_DLLS/" && _copied="$_mdll"
+        else
+            _copied="$(_copy_dll "$_mdll" "$DIST_WIN_DLLS")"
+        fi
+        if [ -n "$_copied" ]; then
+            echo -e "   ${GREEN}✓${NC} $_copied"
+            MESA_COPIED+=("$DIST_WIN_DLLS/$_copied")
+        else
+            echo -e "   ${RED}❌ ERROR: $_mdll not found -- pacman -S mingw-w64-clang-aarch64-mesa${NC}" >&2
+            MISSING_DLLS_FOUND=1
+        fi
+    done
+    [ "${#MESA_COPIED[@]}" -gt 0 ] && _walk_deps "$DIST_WIN_DLLS" "${MESA_COPIED[@]}"
+    DXIL_CACHE_DIR="$REPO_ROOT/.build-cache/dxil-arm64"
+    "$SCRIPTS_DIR/fetch_dxil.sh" "$DXIL_CACHE_DIR" arm64 || true
+    if [ -f "$DXIL_CACHE_DIR/dxil.dll" ]; then
+        cp "$DXIL_CACHE_DIR/dxil.dll" "$DIST_WIN_DLLS/dxil.dll"
+        echo -e "   ${GREEN}✓${NC} dxil.dll"
+    else
+        echo -e "   ${RED}❌ ERROR: could not fetch dxil.dll -- the GUI would exit on its first draw${NC}" >&2
+        MISSING_DLLS_FOUND=1
+    fi
+fi
+
 # 7e. Sanity check for known problematic DLLs
 FORCE_DLLS=(
     "libhwy.dll" "libogg-0.dll" "libbrotlienc.dll" "libjxl_cms.dll"
     "libsoxr.dll" "libsharpyuv-0.dll" "libshaderc_shared.dll" "liblcms2-2.dll"
-    "libgomp-1.dll" "libstdc++-6.dll" "libpng16-16.dll"
+    "libpng16-16.dll"
 )
+# gcc's runtimes only exist in the gcc (amd64) toolchain; clang/arm64 has none.
+[ "$WIN_GOARCH" = "amd64" ] && FORCE_DLLS+=("libgomp-1.dll" "libstdc++-6.dll")
 for _fdll in "${FORCE_DLLS[@]}"; do
     _existing="$(find "$DIST_WIN_DLLS" -maxdepth 1 -iname "$_fdll" 2>/dev/null | head -1)"
     if [ -z "$_existing" ]; then
@@ -859,6 +931,7 @@ for _fdll in "${FORCE_DLLS[@]}"; do
         if [ -n "$_copied" ]; then
             _walk_deps "$DIST_WIN_DLLS" "$DIST_WIN_DLLS/$_copied"
         else
+            echo -e "   ${RED}❌ ERROR: Required DLL not found $_fdll${NC}" >&2
             MISSING_DLLS_FOUND=1
         fi
     else

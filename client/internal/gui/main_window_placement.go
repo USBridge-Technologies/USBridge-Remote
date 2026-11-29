@@ -44,6 +44,36 @@ func windowFrameVisible(f windowFrame, vx, vy, vw, vh int) bool {
 	return cx >= vx && cy >= vy && cx < vx+vw && cy < vy+vh
 }
 
+// clampWindowFrame keeps a saved frame whose center is on screen fully
+// reachable: no taller/wider than the virtual desktop and with its top edge
+// (the title bar) not above it. The desktop can shrink between runs (a lower
+// resolution, a higher scale, a remote session): a frame saved on a
+// 2880x1800 desktop reopened at y=-162 on a 1920x1080 one at 200%, title bar
+// off-screen and the UI's top cut away. Windows' invisible resize borders
+// (~8px) may stay past the left/right/bottom edges.
+func clampWindowFrame(f windowFrame, vx, vy, vw, vh int) windowFrame {
+	const border = 8
+	if f.W > vw+2*border {
+		f.W = vw + 2*border
+	}
+	if f.H > vh+border {
+		f.H = vh + border
+	}
+	if f.X < vx-border {
+		f.X = vx - border
+	}
+	if f.X+f.W > vx+vw+border {
+		f.X = vx + vw + border - f.W
+	}
+	if f.Y+f.H > vy+vh+border {
+		f.Y = vy + vh + border - f.H
+	}
+	if f.Y < vy {
+		f.Y = vy
+	}
+	return f
+}
+
 func (mw *MainWindow) savedWindowFrame() (windowFrame, bool) {
 	if mw == nil || mw.app == nil {
 		return windowFrame{}, false
@@ -206,6 +236,7 @@ func (mw *MainWindow) applySavedWindowPlacement() bool {
 	if !ok || !nativeWindowFrameIsVisible(f) {
 		return false
 	}
+	f = nativeClampWindowFrame(f)
 	if view.ForceMobileDesign {
 		// Compact is a locked phone frame. Move only, then pin SE size
 		// again so a leftover wide HWND from the resizable experiment
