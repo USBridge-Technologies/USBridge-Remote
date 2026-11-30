@@ -450,11 +450,8 @@ func newConnectionListNetworkLine(label, value string, valueColor color.Color) f
 	labelText.TextSize = 9
 	labelText.TextStyle.Monospace = true
 
-	valueText := canvas.NewText(value, valueColor)
-	valueText.TextSize = 9
-	valueText.TextStyle.Monospace = true
-
-	return container.New(&DeviceRowControlsLayout{Gap: 6}, labelText, valueText)
+	valueText := newElidedText(value, valueColor, 9, fyne.TextStyle{Monospace: true}, fyne.TextAlignLeading)
+	return container.NewBorder(nil, nil, NewInsetExact(labelText, 0, 6, 0, 0), nil, valueText)
 }
 
 func newConnectionListSyncCell(data ConnectionRowData, onChange func(string), onLocked func(), state ConnectionRowState) fyne.CanvasObject {

@@ -174,6 +174,20 @@ func (m *Manager) Revoke(ctx context.Context, id string) error {
 	return nil
 }
 
+// Delete removes a share permanently from the local store (revoking it first
+// if it was still live so active sessions and certificates are cleaned up).
+func (m *Manager) Delete(ctx context.Context, id string) error {
+	if sh := m.Store.Get(id); sh != nil && sh.Live(time.Now()) {
+		_ = m.Revoke(ctx, id)
+	} else {
+		m.Sessions.End(id, "deleted")
+		m.dropCertificates(id)
+	}
+	m.Store.Remove(id)
+	m.Audit(AuditEvent{ShareID: id, Event: "deleted"})
+	return nil
+}
+
 // dropCertificates removes the Moonlight certificates a share paired. A
 // failed removal puts the fingerprint back so the next sweep tries again.
 func (m *Manager) dropCertificates(id string) {

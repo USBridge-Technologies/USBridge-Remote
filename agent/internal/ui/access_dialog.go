@@ -193,9 +193,13 @@ func (w *Window) buildScopedAccessTab(parent fyne.Window, withAdminPIN func(func
 		}
 		for _, sh := range shares {
 			sh := sh
+			live := sh.Live(now)
+			expired := !live && sh.RevokedAt == 0
 			status := "Active"
-			if !sh.Live(now) {
-				status = "Revoked/Expired"
+			if sh.RevokedAt > 0 {
+				status = "Revoked"
+			} else if expired {
+				status = "Expired"
 			} else if activeMap[sh.ID] {
 				status = "CONNECTED"
 			}
@@ -208,20 +212,27 @@ func (w *Window) buildScopedAccessTab(parent fyne.Window, withAdminPIN func(func
 			summary.TextSize = 9
 
 			btns := container.New(&tightHBoxLayout{gap: 4})
-			if sh.Local && sh.Live(now) {
+			if sh.Local && live {
 				qrBtn := newIconActionButton("QR", nil, func() {
 					w.showScopedTokenQR(parent, sh.DisplayName(), sh.LocalToken())
 				})
 				qrBtn.Compact = true
 				btns.Add(qrBtn)
 			}
-			if sh.Live(now) {
-				editBtn := newIconActionButton("Edit", nil, func() {
+			if live || expired {
+				label := "Edit"
+				if expired {
+					label = "Extend"
+				}
+				editBtn := newIconActionButton(label, nil, func() {
 					withAdminPIN(func(pin string) {
 						w.showPolicyMatrixEditor(parent, &sh, pin, refreshList)
 					})
 				})
 				editBtn.Compact = true
+				if expired {
+					editBtn.Accent = true
+				}
 				btns.Add(editBtn)
 			}
 			if activeMap[sh.ID] {
@@ -237,7 +248,7 @@ func (w *Window) buildScopedAccessTab(parent fyne.Window, withAdminPIN func(func
 				kickBtn.Compact = true
 				btns.Add(kickBtn)
 			}
-			if sh.Live(now) {
+			if live {
 				revBtn := newIconActionButton("Revoke", nil, func() {
 					withAdminPIN(func(pin string) {
 						if err := w.token.RevokeAccessToken(pin, sh.ID); err != nil {
@@ -250,6 +261,19 @@ func (w *Window) buildScopedAccessTab(parent fyne.Window, withAdminPIN func(func
 				revBtn.Compact = true
 				revBtn.Danger = true
 				btns.Add(revBtn)
+			} else {
+				delBtn := newIconActionButton("Delete", nil, func() {
+					withAdminPIN(func(pin string) {
+						if err := w.token.DeleteAccessToken(pin, sh.ID); err != nil {
+							showErrorDialog(err, parent)
+							return
+						}
+						refreshList()
+					})
+				})
+				delBtn.Compact = true
+				delBtn.Danger = true
+				btns.Add(delBtn)
 			}
 
 			rowBg := canvas.NewRectangle(design.ColorGray950)
@@ -454,7 +478,14 @@ func (w *Window) showPolicyMatrixEditor(parent fyne.Window, existing *guestauth.
 		"7 days":    7 * 24 * 3600,
 		"30 days":   30 * 24 * 3600,
 	}
+	isExpiredEdit := existing != nil && !existing.Live(time.Now())
 	selectedExpiry := "No expiry"
+	if existing != nil && !isExpiredEdit {
+		expiryLabels = append([]string{"Keep current"}, expiryLabels...)
+		selectedExpiry = "Keep current"
+	} else if isExpiredEdit {
+		selectedExpiry = "24 hours"
+	}
 	expiryDrop := newDialogDropdown(expiryLabels, selectedExpiry, func(s string) {
 		selectedExpiry = s
 	})
@@ -477,8 +508,10 @@ func (w *Window) showPolicyMatrixEditor(parent fyne.Window, existing *guestauth.
 		}
 		p := readPolicy()
 		if existing != nil {
-			exp := existing.ExpiresAt
-			if sec := expirySecs[selectedExpiry]; sec > 0 {
+			var exp int64
+			if selectedExpiry == "Keep current" {
+				exp = existing.ExpiresAt
+			} else if sec := expirySecs[selectedExpiry]; sec > 0 {
 				exp = time.Now().Add(time.Duration(sec) * time.Second).Unix()
 			}
 			if _, err := w.token.UpdateAccessPolicy(adminPIN, existing.ID, lbl, p, cbConsent.Checked, exp); err != nil {
@@ -504,7 +537,9 @@ func (w *Window) showPolicyMatrixEditor(parent fyne.Window, existing *guestauth.
 	})
 	saveBtn.Compact = true
 	saveBtn.Accent = true
-	if existing != nil {
+	if isExpiredEdit {
+		saveBtn.Text = "Extend & Save"
+	} else if existing != nil {
 		saveBtn.Text = "Save Policy"
 	}
 

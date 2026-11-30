@@ -442,6 +442,19 @@ func (a *App) RevokeAccessToken(adminPIN, id string) error {
 	return err
 }
 
+// DeleteAccessToken permanently removes a share/token from the local store.
+func (a *App) DeleteAccessToken(adminPIN, id string) error {
+	if err := a.checkAdminPIN(adminPIN); err != nil {
+		return err
+	}
+	if a.guests == nil {
+		return errors.New("access manager unavailable")
+	}
+	err := a.guests.Delete(context.Background(), id)
+	a.syncUSBPolicyFile()
+	return err
+}
+
 // KickAccessSession ends a live session without revoking its token.
 func (a *App) KickAccessSession(adminPIN, id string) error {
 	if err := a.checkAdminPIN(adminPIN); err != nil {

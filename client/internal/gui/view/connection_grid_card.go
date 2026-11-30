@@ -874,18 +874,91 @@ func newConnectionStatEditRowCol(label string, entry *StyledEntry, textSize floa
 	return container.NewBorder(nil, nil, labelCol, actionsCol, wrapped)
 }
 
+// elidedText renders a single-line canvas.Text that truncates with an ellipsis
+// whenever the available width is narrower than the full string, preventing
+// long addresses (such as Tailscale MagicDNS hostnames) from painting over the
+// adjacent LAN/TS label.
+type elidedText struct {
+	widget.BaseWidget
+	full      string
+	color     color.Color
+	size      float32
+	style     fyne.TextStyle
+	alignment fyne.TextAlign
+}
+
+func newElidedText(text string, col color.Color, size float32, style fyne.TextStyle, align fyne.TextAlign) *elidedText {
+	w := &elidedText{full: text, color: col, size: size, style: style, alignment: align}
+	w.ExtendBaseWidget(w)
+	return w
+}
+
+func (e *elidedText) CreateRenderer() fyne.WidgetRenderer {
+	t := canvas.NewText(e.full, e.color)
+	t.TextSize = e.size
+	t.TextStyle = e.style
+	t.Alignment = e.alignment
+	return &elidedTextRenderer{e: e, t: t}
+}
+
+type elidedTextRenderer struct {
+	e *elidedText
+	t *canvas.Text
+}
+
+func (r *elidedTextRenderer) MinSize() fyne.Size {
+	h := fyne.MeasureText("Mg", r.e.size, r.e.style).Height
+	return fyne.NewSize(0, h)
+}
+
+func (r *elidedTextRenderer) Layout(size fyne.Size) {
+	text := r.e.full
+	if size.Width > 0 && fyne.MeasureText(text, r.e.size, r.e.style).Width > size.Width {
+		runes := []rune(text)
+		const ell = "…"
+		lo, hi := 0, len(runes)
+		for lo < hi {
+			mid := (lo + hi + 1) / 2
+			if fyne.MeasureText(string(runes[:mid])+ell, r.e.size, r.e.style).Width <= size.Width {
+				lo = mid
+			} else {
+				hi = mid - 1
+			}
+		}
+		if lo <= 0 {
+			text = ell
+		} else {
+			text = string(runes[:lo]) + ell
+		}
+	}
+	if r.t.Text != text {
+		r.t.Text = text
+		r.t.Refresh()
+	}
+	r.t.Resize(size)
+	r.t.Move(fyne.NewPos(0, 0))
+}
+
+func (r *elidedTextRenderer) Refresh() {
+	r.t.Color = r.e.color
+	r.t.TextSize = r.e.size
+	r.t.TextStyle = r.e.style
+	r.t.Alignment = r.e.alignment
+	r.Layout(r.e.Size())
+	r.t.Refresh()
+}
+
+func (r *elidedTextRenderer) Objects() []fyne.CanvasObject { return []fyne.CanvasObject{r.t} }
+func (r *elidedTextRenderer) Destroy()                     {}
+
 func newConnectionStatRow(label, value string, valueColor color.Color) fyne.CanvasObject {
 	c5c8b5Color := color.NRGBA{R: 0xc5, G: 0xc8, B: 0xb5, A: 0xff}
 	labelText := canvas.NewText(label, c5c8b5Color)
 	labelText.TextSize = 10
 	labelText.TextStyle.Monospace = true
 
-	valueText := canvas.NewText(value, valueColor)
-	valueText.TextSize = 10
-	valueText.TextStyle.Monospace = true
-	valueText.Alignment = fyne.TextAlignTrailing
-
-	return container.NewBorder(nil, nil, labelText, nil, valueText)
+	valueText := newElidedText(value, valueColor, 10, fyne.TextStyle{Monospace: true}, fyne.TextAlignTrailing)
+	return container.NewBorder(nil, nil, NewInsetExact(labelText, 0, 8, 0, 0), nil, valueText)
 }
 
 func connectionCardAddressOrNone(address string) string {

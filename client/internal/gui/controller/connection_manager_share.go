@@ -163,7 +163,7 @@ func (cm *ConnectionManager) openShareDialog(idx int) {
 	if idx < 0 || idx >= len(cm.connections) {
 		return
 	}
-	cm.showShareDialog(idx, shareDraft{rights: api.GuestRightsOperator(), expiry: 1, consent: true}, nil)
+	cm.showShareDialog(idx, shareDraft{rights: api.GuestRightsOperator(), expiry: 1, consent: false}, nil)
 }
 
 func (cm *ConnectionManager) showShareDialog(idx int, draft shareDraft, known *api.GuestList) {
@@ -371,12 +371,18 @@ func (cm *ConnectionManager) buildRightsMatrix(rights *api.GuestRights) fyne.Can
 			tg.SetChecked(*fields[i])
 		}
 	}
-	presets := container.NewHBox(
+	presetBtns := []fyne.CanvasObject{
 		widget.NewButton(shortRole(t.ShareRoleViewer), func() { apply(api.GuestRightsViewer()) }),
 		widget.NewButton(shortRole(t.ShareRoleOperator), func() { apply(api.GuestRightsOperator()) }),
 		widget.NewButton(shortRole(t.ShareRoleTechnician), func() { apply(api.GuestRightsTechnician()) }),
 		widget.NewButton(t.ShareRoleVFX, func() { apply(api.GuestRightsVFXTPN()) }),
-	)
+	}
+	var presets fyne.CanvasObject
+	if view.IsMobile() {
+		presets = container.NewGridWithColumns(2, presetBtns...)
+	} else {
+		presets = container.NewHBox(presetBtns...)
+	}
 	scroll := container.NewVScroll(rows)
 	scroll.SetMinSize(fyne.NewSize(0, 240))
 	return container.NewVBox(presets, scroll)

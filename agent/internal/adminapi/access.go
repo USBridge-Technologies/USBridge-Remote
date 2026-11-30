@@ -92,6 +92,18 @@ func (s *Server) registerAccessRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(w, http.StatusOK, struct{}{})
 	})
+	mux.HandleFunc("POST /token/access/delete", func(w http.ResponseWriter, r *http.Request) {
+		var req accessIDReq
+		if err := readJSON(r, &req); err != nil {
+			writeError(w, err)
+			return
+		}
+		if err := s.token.DeleteAccessToken(req.AdminPIN, req.ID); err != nil {
+			writeError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, struct{}{})
+	})
 	mux.HandleFunc("POST /token/access/kick", func(w http.ResponseWriter, r *http.Request) {
 		var req accessIDReq
 		if err := readJSON(r, &req); err != nil {
@@ -185,6 +197,10 @@ func (c *Client) UpdateAccessPolicy(adminPIN, id, label string, policy guestauth
 
 func (c *Client) RevokeAccessToken(adminPIN, id string) error {
 	return c.do(http.MethodPost, "/token/access/revoke", accessIDReq{AdminPIN: adminPIN, ID: id}, nil)
+}
+
+func (c *Client) DeleteAccessToken(adminPIN, id string) error {
+	return c.do(http.MethodPost, "/token/access/delete", accessIDReq{AdminPIN: adminPIN, ID: id}, nil)
 }
 
 func (c *Client) KickAccessSession(adminPIN, id string) error {
