@@ -923,7 +923,7 @@ type LocalizedStrings struct {
 	DevicesUSBEndpointsChipNoRoom  string // cost, free, in-use list
 	DevicesUSBEndpointsChipShared  string
 
-	// Device profiles / presets (Full, High Emulate corporate modes, Custom).
+	// Device profiles / presets (Full, High Emulate anti-cheat friendly modes, Custom).
 	DevicesProfileTitle                   string
 	DevicesProfileFull                    string
 	DevicesProfileHighEmulate             string
@@ -1873,14 +1873,14 @@ func EN() *LocalizedStrings {
 		DevicesProfileFullDesc:                "All KVM functions unlocked: HID, USB audio, storage/ISO, network (RNDIS), MTP backups & snapshots.",
 		DevicesProfileCustomDesc:              "Manual configuration: combine any devices within the KVM's USB endpoint budget.",
 		DevicesProfileHighEmulateKBM:          "Keyboard + Touchpad",
-		DevicesProfileHighEmulateKBMDesc:      "Capture (relative) mouse + keyboard only. Pure composite HID — no audio, disks, network, or MTP.",
+		DevicesProfileHighEmulateKBMDesc:      "Capture (relative) mouse + keyboard only. Pure composite HID — no USB audio (HDMI audio available with a matching monitor EDID on non-NanoKVM), disks, network, or MTP.",
 		DevicesProfileHighEmulateTablet:       "Tablet / Digitizer",
-		DevicesProfileHighEmulateTabletDesc:   "Absolute pointer (HID Digitizer / PTP) + keyboard only. Pure HID — no audio, disks, network, or MTP.",
+		DevicesProfileHighEmulateTabletDesc:   "Absolute pointer (HID Digitizer / PTP) + keyboard only. Pure HID — no USB audio (HDMI audio available with a matching monitor EDID on non-NanoKVM), disks, network, or MTP.",
 		DevicesProfileHighEmulateKBMAudio:     "Keyboard + Mouse + Audio",
 		DevicesProfileHighEmulateKBMAudioDesc: "Capture (relative) mouse + keyboard + USB audio (2.4 GHz composite dongle style). No disks, network, or MTP.",
 		DevicesProfileAvailable:               "Available:",
-		DevicesProfileWarnNoAudio:             "Corporate stealth profile: USB audio, microphone, MIDI, storage/ISO, network (RNDIS), MTP backups & snapshots are locked. Switch to Full or Custom to use them.",
-		DevicesProfileWarnAudio:               "Corporate stealth profile: storage/ISO, network (RNDIS), MTP backups & snapshots are locked. Switch to Full or Custom to use them.",
+		DevicesProfileWarnNoAudio:             "Anti-cheat friendly profile: USB audio, microphone, MIDI, storage/ISO, network (RNDIS), MTP backups & snapshots are locked. Switch to Full or Custom to use them.",
+		DevicesProfileWarnAudio:               "Anti-cheat friendly profile: storage/ISO, network (RNDIS), MTP backups & snapshots are locked. Switch to Full or Custom to use them.",
 		DevicesProfileLinuxTabletHint:         "Note: Wacom/Huion VIDs can trigger vendor drivers on Linux hosts; Perixx PERIPAD works driverless on Windows, macOS, and Linux.",
 		DevicesProfileUSBIdentityLabel:        "USB ID",
 		DevicesProfileEDIDLabel:               "Monitor EDID",

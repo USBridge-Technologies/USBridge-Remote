@@ -136,9 +136,10 @@ type EDIDStatus struct {
 }
 
 type USBIdentity struct {
-	ID    string `json:"id"`
-	Label string `json:"label"`
-	Audio bool   `json:"audio"`
+	ID       string `json:"id"`
+	Label    string `json:"label"`
+	Audio    bool   `json:"audio"`
+	Absolute bool   `json:"absolute,omitempty"`
 }
 
 type USBIdentityStatus struct {

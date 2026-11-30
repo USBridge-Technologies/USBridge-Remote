@@ -88,17 +88,21 @@ func TestMarkProfileCustomIfFull(t *testing.T) {
 func TestPreferredIdentityForProfile(t *testing.T) {
 	var st models.USBIdentityStatus
 	if err := json.Unmarshal([]byte(`{"identities":[
+		{"id":"cherry_touchpad","label":"Cherry G84-5500 Touchpad"},
 		{"id":"dell_km632","label":"Dell KM632"},
-		{"id":"perixx_peripad","label":"Perixx PERIPAD (PTP)"},
-		{"id":"mele_f10_pro","label":"MeLE F10 Pro","audio":true}
+		{"id":"perixx_peripad","label":"Perixx PERIPAD (PTP)","absolute":true},
+		{"id":"wacom_intuos_pro","label":"Wacom Intuos Pro","absolute":true},
+		{"id":"mele_f10_pro","label":"MeLE F10 Pro","audio":true},
+		{"id":"rii_mini_i13","label":"Rii Mini i13","audio":true},
+		{"id":"logitech_g510","label":"Logitech G510","audio":true}
 	]}`), &st); err != nil {
 		t.Fatal(err)
 	}
 	dw := &DiskWidget{usbIdentity: &st}
 
 	kbm, aud, ch := dw.preferredIdentityForProfile(deviceProfileHighEmulateKBM)
-	if !ch || kbm != "dell_km632" || aud != "" {
-		t.Errorf("KBM identity = (%q, %q, %v), want (dell_km632, \"\", true)", kbm, aud, ch)
+	if !ch || kbm != "cherry_touchpad" || aud != "" {
+		t.Errorf("KBM identity = (%q, %q, %v), want (cherry_touchpad, \"\", true)", kbm, aud, ch)
 	}
 	kbm, aud, ch = dw.preferredIdentityForProfile(deviceProfileHighEmulateTablet)
 	if !ch || kbm != "perixx_peripad" || aud != "" {
@@ -107,5 +111,44 @@ func TestPreferredIdentityForProfile(t *testing.T) {
 	kbm, aud, ch = dw.preferredIdentityForProfile(deviceProfileHighEmulateAudio)
 	if !ch || aud != "mele_f10_pro" {
 		t.Errorf("Audio identity = (%q, %q, %v), want (_, mele_f10_pro, true)", kbm, aud, ch)
+	}
+
+	// Relative KBM profile -> only keyboards with touchpads / combos.
+	dw.activeProfile = deviceProfileHighEmulateKBM
+	wa, wabs, mini := dw.effectiveUSBIdentityCategory(false)
+	got := dw.filterUSBIdentities(wa, wabs, mini)
+	if len(got) != 2 || got[0].ID != "cherry_touchpad" || got[1].ID != "dell_km632" {
+		t.Errorf("KBM filtered = %+v, want [cherry_touchpad, dell_km632]", got)
+	}
+
+	// Absolute Tablet profile -> only tablets / PTP.
+	dw.activeProfile = deviceProfileHighEmulateTablet
+	wa, wabs, mini = dw.effectiveUSBIdentityCategory(false)
+	got = dw.filterUSBIdentities(wa, wabs, mini)
+	if len(got) != 2 || got[0].ID != "perixx_peripad" || got[1].ID != "wacom_intuos_pro" {
+		t.Errorf("Tablet filtered = %+v, want [perixx_peripad, wacom_intuos_pro]", got)
+	}
+
+	// Audio profile -> only Chinese composite mini-keyboards (excludes G510 when mini-keyboards exist).
+	dw.activeProfile = deviceProfileHighEmulateAudio
+	wa, wabs, mini = dw.effectiveUSBIdentityCategory(false)
+	got = dw.filterUSBIdentities(wa, wabs, mini)
+	if len(got) != 2 || got[0].ID != "mele_f10_pro" || got[1].ID != "rii_mini_i13" {
+		t.Errorf("Audio filtered = %+v, want [mele_f10_pro, rii_mini_i13]", got)
+	}
+
+	// Full/Custom profile follows mouse mode (absolute -> tablets, relative -> keyboards/touchpads).
+	dw.activeProfile = deviceProfileFull
+	dw.preferredMouseMode = mouseModeAbsolute
+	wa, wabs, mini = dw.effectiveUSBIdentityCategory(false)
+	got = dw.filterUSBIdentities(wa, wabs, mini)
+	if len(got) != 2 || got[0].ID != "perixx_peripad" {
+		t.Errorf("Full+Absolute filtered = %+v, want tablets", got)
+	}
+	dw.preferredMouseMode = mouseModeCapture
+	wa, wabs, mini = dw.effectiveUSBIdentityCategory(false)
+	got = dw.filterUSBIdentities(wa, wabs, mini)
+	if len(got) != 2 || got[0].ID != "cherry_touchpad" {
+		t.Errorf("Full+Relative filtered = %+v, want keyboards/touchpads", got)
 	}
 }

@@ -201,6 +201,7 @@ func (dw *DiskWidget) newDashboardUSBIdentityPickers(usbAudio bool) []fyne.Canva
 	if s == nil || len(s.Identities) == 0 {
 		return nil
 	}
+	wantAudio, wantAbs, miniAudioOnly := dw.effectiveUSBIdentityCategory(usbAudio)
 	picker := func(audio bool, current string) fyne.CanvasObject {
 		prefix := ""
 		if audio {
@@ -209,15 +210,25 @@ func (dw *DiskWidget) newDashboardUSBIdentityPickers(usbAudio bool) []fyne.Canva
 		labels := []string{prefix + usbIdentityOwn}
 		ids := []string{""}
 		selected := labels[0]
-		for _, id := range s.Identities {
-			// The audio identity in the keyboard picker: only as the one in use.
-			if id.Audio != audio && !(id.ID == current && id.Audio) {
-				continue
-			}
+		matchedCurrent := false
+		for _, id := range dw.filterUSBIdentities(audio, wantAbs, miniAudioOnly) {
 			labels = append(labels, prefix+id.Label)
 			ids = append(ids, id.ID)
 			if id.ID == current {
 				selected = prefix + id.Label
+				matchedCurrent = true
+			}
+		}
+		// Keep the currently active identity visible if it came from another
+		// category (e.g. a saved audio identity inherited on a non-audio boot).
+		if !matchedCurrent && current != "" {
+			for _, id := range s.Identities {
+				if id.ID == current && id.Audio && !audio {
+					labels = append(labels, prefix+id.Label)
+					ids = append(ids, id.ID)
+					selected = prefix + id.Label
+					break
+				}
 			}
 		}
 		if len(labels) == 1 {
@@ -245,10 +256,10 @@ func (dw *DiskWidget) newDashboardUSBIdentityPickers(usbAudio bool) []fyne.Canva
 		return p
 	}
 	current := s.KBM
-	if usbAudio || current == "" {
+	if wantAudio || current == "" {
 		current = s.Audio
 	}
-	if p := picker(usbAudio, current); p != nil {
+	if p := picker(wantAudio, current); p != nil {
 		return []fyne.CanvasObject{p}
 	}
 	return nil

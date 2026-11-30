@@ -141,14 +141,105 @@ func (dw *DiskWidget) profileAllowsMouseModeSwitch() bool {
 	return dw == nil || !knownUSBridgeHardware(dw.agentOS) || !dw.isHighEmulateProfile()
 }
 
-// isAbsoluteUSBIdentity identifies tablet / PTP touchpad VID/PID profiles by ID
-// so filtering works with both new and older KVM firmware.
-func isAbsoluteUSBIdentity(id string) bool {
-	switch id {
-	case "perixx_peripad", "xppen_deco_pro", "huion_inspiroy", "wacom_intuos_pro":
+// isAbsoluteUSBIdentity identifies tablet / PTP touchpad VID/PID profiles both
+// via the KVM's Absolute flag and by ID fallback for older firmware.
+func isAbsoluteUSBIdentity(id models.USBIdentity) bool {
+	if id.Absolute {
+		return true
+	}
+	switch id.ID {
+	case "perixx_peripad", "xppen_deco_pro", "huion_inspiroy", "wacom_intuos_pro", "veikk_a15_pro":
 		return true
 	}
 	return false
+}
+
+// isCompositeMiniAudioIdentity reports whether id is a 2.4 GHz composite
+// mini-keyboard dongle with USB audio (as opposed to a full-size keyboard like G510).
+func isCompositeMiniAudioIdentity(id models.USBIdentity) bool {
+	return id.Audio && id.ID != "logitech_g510"
+}
+
+// isAbsoluteMouseActive reports whether the KVM mouse is currently configured
+// for absolute coordinates (tablet/digitizer transport).
+func (dw *DiskWidget) isAbsoluteMouseActive() bool {
+	if dw == nil {
+		return false
+	}
+	for _, d := range dw.allDrives {
+		if d.IsMouse && d.MouseType != "" {
+			return mouseTransportType(d.MouseType) == mouseModeAbsolute
+		}
+	}
+	if dw.preferredMouseMode != "" {
+		return mouseTransportType(dw.preferredMouseMode) == mouseModeAbsolute
+	}
+	return false
+}
+
+// effectiveUSBIdentityCategory resolves which USB identity family should be
+// offered in the HID and profile pickers:
+//   - absolute mouse / tablet profile  -> graphic tablets & PTP touchpads
+//   - relative mouse / KBM profile     -> keyboards with touchpads / combos
+//   - USB audio profile                -> composite 2.4 GHz mini-keyboards with audio
+func (dw *DiskWidget) effectiveUSBIdentityCategory(usbAudio bool) (wantAudio, wantAbs, miniAudioOnly bool) {
+	switch dw.currentProfileID() {
+	case deviceProfileHighEmulateTablet:
+		return false, true, false
+	case deviceProfileHighEmulateKBM:
+		return false, false, false
+	case deviceProfileHighEmulateAudio:
+		return true, false, true
+	default:
+		if usbAudio {
+			return true, false, false
+		}
+		return false, dw.isAbsoluteMouseActive(), false
+	}
+}
+
+// filterUSBIdentities returns the subset of KVM USB identities matching the
+// requested category, falling back gracefully on older KVM firmware that only
+// ships the original identity set.
+func (dw *DiskWidget) filterUSBIdentities(wantAudio, wantAbs, miniAudioOnly bool) []models.USBIdentity {
+	s := dw.usbIdentity
+	if s == nil || len(s.Identities) == 0 {
+		return nil
+	}
+	var out []models.USBIdentity
+	if wantAudio {
+		if miniAudioOnly {
+			for _, id := range s.Identities {
+				if isCompositeMiniAudioIdentity(id) {
+					out = append(out, id)
+				}
+			}
+			if len(out) > 0 {
+				return out
+			}
+		}
+		for _, id := range s.Identities {
+			if id.Audio {
+				out = append(out, id)
+			}
+		}
+		return out
+	}
+	for _, id := range s.Identities {
+		if !id.Audio && isAbsoluteUSBIdentity(id) == wantAbs {
+			out = append(out, id)
+		}
+	}
+	if len(out) > 0 {
+		return out
+	}
+	// Fallback for older firmware without dedicated tablet IDs: show all non-audio IDs.
+	for _, id := range s.Identities {
+		if !id.Audio {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // preferredIdentityForProfile returns the best available USB identity ID on
@@ -158,19 +249,18 @@ func (dw *DiskWidget) preferredIdentityForProfile(profile string) (kbm, audio st
 	if s == nil || len(s.Identities) == 0 {
 		return "", "", false
 	}
-	hasID := func(id string) bool {
-		for _, item := range s.Identities {
-			if item.ID == id {
-				return true
+	findByID := func(id string) *models.USBIdentity {
+		for i := range s.Identities {
+			if s.Identities[i].ID == id {
+				return &s.Identities[i]
 			}
 		}
-		return false
+		return nil
 	}
-	firstMatching := func(wantAudio, wantAbs bool) string {
-		for _, item := range s.Identities {
-			if item.Audio == wantAudio && (!wantAudio && isAbsoluteUSBIdentity(item.ID) == wantAbs || wantAudio) {
-				return item.ID
-			}
+	hasID := func(id string) bool { return findByID(id) != nil }
+	firstMatching := func(wantAudio, wantAbs, miniOnly bool) string {
+		for _, item := range dw.filterUSBIdentities(wantAudio, wantAbs, miniOnly) {
+			return item.ID
 		}
 		return ""
 	}
@@ -178,42 +268,42 @@ func (dw *DiskWidget) preferredIdentityForProfile(profile string) (kbm, audio st
 	kbm, audio = s.KBM, s.Audio
 	switch profile {
 	case deviceProfileHighEmulateKBM:
-		if kbm != "" && !isAbsoluteUSBIdentity(kbm) && hasID(kbm) {
+		if cur := findByID(kbm); cur != nil && !cur.Audio && !isAbsoluteUSBIdentity(*cur) {
 			return kbm, "", audio != ""
 		}
-		for _, pref := range []string{"dell_km632", "cherry_touchpad", "ms_aio_media", "lenovo_combo", "hp_km"} {
+		for _, pref := range []string{"cherry_touchpad", "ms_aio_media", "rii_x8", "dell_km632", "lenovo_combo", "hp_km"} {
 			if hasID(pref) {
 				return pref, "", true
 			}
 		}
-		if fallback := firstMatching(false, false); fallback != "" {
+		if fallback := firstMatching(false, false, false); fallback != "" {
 			return fallback, "", true
 		}
 	case deviceProfileHighEmulateTablet:
-		if kbm != "" && isAbsoluteUSBIdentity(kbm) && hasID(kbm) {
+		if cur := findByID(kbm); cur != nil && !cur.Audio && isAbsoluteUSBIdentity(*cur) {
 			return kbm, "", audio != ""
 		}
-		for _, pref := range []string{"perixx_peripad", "xppen_deco_pro", "huion_inspiroy", "wacom_intuos_pro"} {
+		for _, pref := range []string{"perixx_peripad", "wacom_intuos_pro", "huion_inspiroy", "xppen_deco_pro", "veikk_a15_pro"} {
 			if hasID(pref) {
 				return pref, "", true
 			}
 		}
 		// Older KVM firmware without tablet IDs: keep or pick any non-audio combo.
 		if kbm == "" {
-			if fallback := firstMatching(false, false); fallback != "" {
+			if fallback := firstMatching(false, false, false); fallback != "" {
 				return fallback, "", true
 			}
 		}
 	case deviceProfileHighEmulateAudio:
-		if audio != "" && hasID(audio) {
+		if cur := findByID(audio); cur != nil && isCompositeMiniAudioIdentity(*cur) {
 			return kbm, audio, false
 		}
-		for _, pref := range []string{"mele_f10_pro", "rii_i25a", "logitech_g510"} {
+		for _, pref := range []string{"mele_f10_pro", "rii_i25a", "rii_mini_i13", "air_mouse_mx3", "logitech_g510"} {
 			if hasID(pref) {
 				return kbm, pref, true
 			}
 		}
-		if fallback := firstMatching(true, false); fallback != "" {
+		if fallback := firstMatching(true, false, true); fallback != "" {
 			return kbm, fallback, true
 		}
 	}
@@ -379,15 +469,13 @@ func (dw *DiskWidget) applyHighEmulateProfile(profile string) {
 }
 
 // newProfileUSBIdentityPicker builds the USB Identity dropdown for the High
-// Emulate panel, filtered to real devices matching the active corporate sub-profile.
+// Emulate panel, filtered to real devices matching the active sub-profile.
 func (dw *DiskWidget) newProfileUSBIdentityPicker() fyne.CanvasObject {
 	s := dw.usbIdentity
 	if s == nil || len(s.Identities) == 0 {
 		return nil
 	}
-	profile := dw.currentProfileID()
-	wantAudio := profile == deviceProfileHighEmulateAudio
-	wantAbs := profile == deviceProfileHighEmulateTablet
+	wantAudio, wantAbs, miniAudioOnly := dw.effectiveUSBIdentityCategory(false)
 
 	current := s.KBM
 	if wantAudio {
@@ -398,25 +486,12 @@ func (dw *DiskWidget) newProfileUSBIdentityPicker() fyne.CanvasObject {
 	ids := []string{""}
 	selected := labels[0]
 
-	addMatching := func(filterAbs bool) {
-		for _, id := range s.Identities {
-			if id.Audio != wantAudio {
-				continue
-			}
-			if !wantAudio && filterAbs && isAbsoluteUSBIdentity(id.ID) != wantAbs {
-				continue
-			}
-			labels = append(labels, id.Label)
-			ids = append(ids, id.ID)
-			if id.ID == current {
-				selected = id.Label
-			}
+	for _, id := range dw.filterUSBIdentities(wantAudio, wantAbs, miniAudioOnly) {
+		labels = append(labels, id.Label)
+		ids = append(ids, id.ID)
+		if id.ID == current {
+			selected = id.Label
 		}
-	}
-	addMatching(true)
-	// Fallback for older firmware without dedicated tablet IDs: show all non-audio IDs.
-	if len(labels) == 1 && !wantAudio {
-		addMatching(false)
 	}
 	if len(labels) == 1 {
 		return nil
