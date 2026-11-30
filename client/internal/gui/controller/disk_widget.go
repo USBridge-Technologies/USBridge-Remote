@@ -304,6 +304,10 @@ type DiskWidget struct {
 	agentUSBBroker bool
 	// agentSetupNetwork: the KVM reports setup_network (rndisModes).
 	agentSetupNetwork bool
+	// usbEndpoints: the KVM's USB endpoint budget and its use
+	// (disk_widget_usb_endpoints.go); nil when it reports none.
+	usbEndpoints           *models.USBEndpointsInfo
+	dashboardEndpointMeter *view.DeviceDashboardEndpointMeter
 
 	// mediaStatus: the agent's video/audio state as of the last device poll
 	// (loadMountedDevices). updateDevicesStatus reads it instead of asking
@@ -993,6 +997,10 @@ func (dw *DiskWidget) setPreferredAudioDevice(device models.SystemDevice) {
 
 func (dw *DiskWidget) selectUSBAudio(mode string) {
 	if dw.controlsLocked() {
+		return
+	}
+	// Switching UAC1 <-> UAC2 gives the running function's endpoints back.
+	if dw.refuseForEndpoints(DriveItem{IsUSBAudio: true, USBAudioMode: mode}, "usbaudio") {
 		return
 	}
 	alreadySame := false

@@ -910,6 +910,13 @@ type LocalizedStrings struct {
 	PairingPINTitle   string // "Pairing Required"
 	PairingPINMessage string // "Enter this PIN on your host's pairing page:"
 	PairingPINWaiting string // "Waiting for the host to accept it..."
+
+	// USB endpoint budget of a KVM's gadget (view.DeviceDashboardEndpointMeter).
+	DevicesUSBEndpoints            string
+	DevicesUSBEndpointsFree        string // "%d IN · %d OUT free"
+	DevicesUSBEndpointsNoRoomTitle string
+	DevicesUSBEndpointsNoRoom      string // device, needs, free, in-use list
+	DevicesUSBEndpointKinds        map[string]string
 }
 
 // EN returns English localization
@@ -1813,6 +1820,18 @@ func EN() *LocalizedStrings {
 		PairingPINTitle:   "Pairing Required",
 		PairingPINMessage: "Enter this PIN on the host: in the USBridge agent window press + next to Moonlight, or on the streamer's pairing page.",
 		PairingPINWaiting: "Waiting for the host to accept it...",
+
+		// USB endpoint budget
+		DevicesUSBEndpoints:            "USB endpoints",
+		DevicesUSBEndpointsFree:        "%d IN · %d OUT free",
+		DevicesUSBEndpointsNoRoomTitle: "Not enough USB endpoints",
+		DevicesUSBEndpointsNoRoom:      "%s needs %s, but only %s is free on this KVM's USB port.\n\nIn use now:\n%s\n\nTurn one of them off to make room.",
+		DevicesUSBEndpointKinds: map[string]string{
+			"keyboard": "Keyboard", "mouse_relative": "Mouse", "mouse_absolute": "Mouse",
+			"gamepad": "Gamepad", "rndis": "Network Card", "setup_net": "Network Card (setup)",
+			"drive": "Drive", "mtp": "Backups (MTP)", "usbaudio": "USB sound", "midi": "MIDI",
+			"microphone": "Microphone", "serial": "Serial console", "clone": "Cloned device", "other": "Other",
+		},
 	}
 }
 
@@ -2161,6 +2180,16 @@ func ES() *LocalizedStrings {
 	locale.DevicesEmptyUSB = "Sin USB"
 	locale.DevicesCardUSBPassthrough = "USB-Passthrough"
 	locale.DevicesHardwareOnly = "Solo hardware"
+	locale.DevicesUSBEndpoints = "Endpoints USB"
+	locale.DevicesUSBEndpointsFree = "%d IN · %d OUT libres"
+	locale.DevicesUSBEndpointsNoRoomTitle = "No hay endpoints USB suficientes"
+	locale.DevicesUSBEndpointsNoRoom = "%s necesita %s, pero en el puerto USB de este KVM solo quedan %s.\n\nEn uso ahora:\n%s\n\nApaga alguno para hacer sitio."
+	locale.DevicesUSBEndpointKinds = map[string]string{
+		"keyboard": "Teclado", "mouse_relative": "Raton", "mouse_absolute": "Raton",
+		"gamepad": "Mando", "rndis": "Tarjeta de red", "setup_net": "Tarjeta de red (configuracion)",
+		"drive": "Disco", "mtp": "Copias (MTP)", "usbaudio": "Sonido USB", "midi": "MIDI",
+		"microphone": "Microfono", "serial": "Consola serie", "clone": "Dispositivo clonado", "other": "Otro",
+	}
 	locale.DevicesZadigTitle = "No aparece tu dispositivo?"
 	locale.DevicesZadigMessage = "Si el dispositivo USB no esta en esta lista, instala Zadig y asignale el controlador WinUSB. Al volver a conectarlo, aparecera aqui."
 	locale.DevicesZadigDownload = "Descargar Zadig"
@@ -2746,6 +2775,16 @@ func UKProper() *LocalizedStrings {
 	locale.DevicesEmptyUSB = "Немає USB"
 	locale.DevicesCardUSBPassthrough = "USB-Passthrough"
 	locale.DevicesHardwareOnly = "Лише hardware"
+	locale.DevicesUSBEndpoints = "USB-ендпоінти"
+	locale.DevicesUSBEndpointsFree = "вільно %d IN · %d OUT"
+	locale.DevicesUSBEndpointsNoRoomTitle = "Не вистачає USB-ендпоінтів"
+	locale.DevicesUSBEndpointsNoRoom = "%s потребує %s, а на USB-порту цього KVM вільно лише %s.\n\nЗараз зайнято:\n%s\n\nВимкніть щось із цього, щоб звільнити місце."
+	locale.DevicesUSBEndpointKinds = map[string]string{
+		"keyboard": "Клавіатура", "mouse_relative": "Миша", "mouse_absolute": "Миша",
+		"gamepad": "Геймпад", "rndis": "Мережева карта", "setup_net": "Мережева карта (налаштування)",
+		"drive": "Диск", "mtp": "Резервні копії (MTP)", "usbaudio": "USB-звук", "midi": "MIDI",
+		"microphone": "Мікрофон", "serial": "Послідовна консоль", "clone": "Клонований пристрій", "other": "Інше",
+	}
 	locale.DevicesZadigTitle = "Не бачите свій пристрій?"
 	locale.DevicesZadigMessage = "Якщо USB-пристрій не з’явився в цьому списку, встановіть Zadig і призначте йому драйвер WinUSB. Після повторного підключення він з’явиться тут."
 	locale.DevicesZadigDownload = "Завантажити Zadig"

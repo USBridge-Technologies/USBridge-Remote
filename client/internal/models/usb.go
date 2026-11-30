@@ -486,6 +486,64 @@ type DeviceInfoResponse struct {
 	// SetupNetwork: the Network Card has the "usbsetup" mode -- the KVM's
 	// USB setup network (http://10.55.0.1, the NanoKVM), switchable here.
 	SetupNetwork bool `json:"setup_network,omitempty"`
+	// USBEndpoints: a USBridge KVM whose USB device controller has a known
+	// number of endpoints (the WalnutPi ZeroW's musb: 4 IN + 4 OUT). Every
+	// gadget function takes some; one that doesn't fit takes the whole
+	// gadget off the bus, so the KVM refuses it (409) and the client shows
+	// what is left. Absent: nothing limited.
+	USBEndpoints *USBEndpointsInfo `json:"usb_endpoints,omitempty"`
+}
+
+// USBEndpointCount is a number of IN and OUT endpoints (ep0 not counted).
+type USBEndpointCount struct {
+	In  int `json:"in"`
+	Out int `json:"out"`
+}
+
+// USBEndpointFunction is one function of the KVM's gadget on the bus.
+type USBEndpointFunction struct {
+	// Kind: keyboard, mouse_relative, mouse_absolute, gamepad, rndis,
+	// setup_net, drive, mtp, usbaudio, midi, serial, clone, other.
+	Kind    string `json:"kind"`
+	Name    string `json:"name,omitempty"`
+	In      int    `json:"in"`
+	Out     int    `json:"out"`
+	Unknown bool   `json:"unknown,omitempty"`
+}
+
+// USBEndpointsInfo is the KVM's endpoint budget, its use, and what each
+// kind of device would take (keyboard, mouse_absolute, mouse_relative,
+// gamepad, rndis, setup_net, drive, mtp, usbaudio_uac1, usbaudio_uac2,
+// midi, microphone).
+type USBEndpointsInfo struct {
+	Budget    USBEndpointCount            `json:"budget"`
+	Source    string                      `json:"source"`
+	UDC       string                      `json:"udc,omitempty"`
+	Used      USBEndpointCount            `json:"used"`
+	Functions []USBEndpointFunction       `json:"functions"`
+	Costs     map[string]USBEndpointCount `json:"costs"`
+}
+
+// Free is what is left of the budget.
+func (u *USBEndpointsInfo) Free() USBEndpointCount {
+	if u == nil {
+		return USBEndpointCount{}
+	}
+	return USBEndpointCount{In: u.Budget.In - u.Used.In, Out: u.Budget.Out - u.Used.Out}
+}
+
+// Fits reports whether a device costing kind fits what is left (true when
+// the budget or the cost is unknown).
+func (u *USBEndpointsInfo) Fits(kind string) bool {
+	if u == nil {
+		return true
+	}
+	c, ok := u.Costs[kind]
+	if !ok {
+		return true
+	}
+	free := u.Free()
+	return c.In <= free.In && c.Out <= free.Out
 }
 
 // DeviceStatusResponse device status response (new API)

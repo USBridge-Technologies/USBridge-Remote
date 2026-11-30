@@ -217,6 +217,11 @@ func (dw *DiskWidget) GetDashboardContainer() fyne.CanvasObject {
 	)
 
 	columns := container.New(&view.DeviceDashboardColumnsLayout{Gap: 16, Ratio: 1.4}, narrowColumn, dw.dashboardWideColumn)
+	// The KVM's USB endpoint budget, above both columns (hidden where the
+	// KVM reports none).
+	dw.dashboardEndpointMeter = view.NewDeviceDashboardEndpointMeter()
+	dw.syncEndpointMeter()
+	var dashboardBody fyne.CanvasObject = container.NewVBox(dw.dashboardEndpointMeter, columns)
 	// Scrollable, matching the old list view (view.DevicesListView is a
 	// VScroll internally) -- the narrow column's three stacked cards plus
 	// the wide column's storage list can easily exceed the tab's visible
@@ -226,7 +231,7 @@ func (dw *DiskWidget) GetDashboardContainer() fyne.CanvasObject {
 	if view.IsMobile() {
 		insetL, insetR, insetT, insetB = 12, 12, 10, 8
 	}
-	var padded fyne.CanvasObject = view.NewInset(columns, insetL, insetR, insetT, insetB)
+	var padded fyne.CanvasObject = view.NewInset(dashboardBody, insetL, insetR, insetT, insetB)
 	if view.IsMobile() {
 		padded = view.NewMobileFillWidth(padded)
 	}
@@ -1354,6 +1359,9 @@ func (dw *DiskWidget) toggleDriveMount(index int) {
 		return
 	}
 	drive := dw.allDrives[index]
+	if !drive.IsMounted && dw.refuseForEndpoints(drive, "") {
+		return
+	}
 
 	dw.selectedItemsMu.Lock()
 	dw.selectedItems = map[int]bool{index: true}

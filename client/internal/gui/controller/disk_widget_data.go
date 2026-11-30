@@ -710,6 +710,7 @@ func (dw *DiskWidget) loadMountedDevices() {
 			}
 			dw.setAgentUSBBroker(deviceInfo.USBBroker)
 			dw.setAgentSetupNetwork(deviceInfo.SetupNetwork)
+			dw.setAgentUSBEndpoints(deviceInfo.USBEndpoints)
 			dw.applyLiveAgentIdentity(deviceInfo.AgentOS, deviceInfo.AgentProtocol)
 			dw.usbPassSessions = passSessions
 			if dw.onAgentProtocol != nil && dw.agentProtocol != "" {
