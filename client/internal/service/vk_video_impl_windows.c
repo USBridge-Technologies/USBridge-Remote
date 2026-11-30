@@ -326,18 +326,14 @@ static LRESULT CALLBACK vk_wnd_proc(HWND hw, UINT msg, WPARAM wp, LPARAM lp) {
     }
 
     // Raw Input: fires on every hardware mouse sample (no WM_MOUSEMOVE coalescing).
-    // RIDEV_INPUTSINK delivers even when not foreground; we filter by foreground window
-    // so we don't intercept input from other applications.
+    // RIDEV_INPUTSINK delivers even when not foreground. We allow hover over our
+    // visible video window even when it is in the background (matching macOS and
+    // Linux), gated by WindowFromPoint(screenPt) == hw so a covering window or
+    // another monitor never leaks pointer samples to the remote.
     if (msg == WM_INPUT) {
-        HWND _fg = GetForegroundWindow();
-        // In standalone mode g_parent_hwnd is NULL; check only g_child_hwnd.
-        // IsWindowVisible: when the overlay is hidden (any tab other than
-        // Control, a popup open, app minimised) its client rect is still a
-        // valid rect and RIDEV_INPUTSINK keeps reporting every hardware sample
-        // while the app is foreground -- without this gate the pointer moving
-        // over e.g. the Devices tab was still forwarded to the remote.
-        if ((_fg == g_child_hwnd || (g_parent_hwnd && _fg == g_parent_hwnd)) &&
-            hw && IsWindowVisible(hw)) {
+        if (hw && IsWindowVisible(hw)) {
+            HWND _fg = GetForegroundWindow();
+            BOOL is_fg = (_fg == g_child_hwnd || (g_parent_hwnd && _fg == g_parent_hwnd));
             UINT sz = 0;
             GetRawInputData((HRAWINPUT)lp, RID_INPUT, NULL, &sz, sizeof(RAWINPUTHEADER));
             if (sz > 0 && sz <= 256) {
@@ -347,43 +343,37 @@ static LRESULT CALLBACK vk_wnd_proc(HWND hw, UINT msg, WPARAM wp, LPARAM lp) {
                     if (ri->header.dwType == RIM_TYPEMOUSE) {
                         RAWMOUSE *rm = &ri->data.mouse;
                         if (rm->lLastX != 0 || rm->lLastY != 0) {
-                            POINT cur;
+                            POINT screen_pt;
                             if (rm->usFlags & MOUSE_MOVE_ABSOLUTE) {
                                 // Absolute device: touchpad, RDP, VM, tablet
                                 BOOL vd = (rm->usFlags & MOUSE_VIRTUAL_DESKTOP) != 0;
-                                cur.x = MulDiv((int)rm->lLastX,
+                                screen_pt.x = MulDiv((int)rm->lLastX,
                                     GetSystemMetrics(vd ? SM_CXVIRTUALSCREEN : SM_CXSCREEN), 65535);
-                                cur.y = MulDiv((int)rm->lLastY,
+                                screen_pt.y = MulDiv((int)rm->lLastY,
                                     GetSystemMetrics(vd ? SM_CYVIRTUALSCREEN : SM_CYSCREEN), 65535);
                             } else {
                                 // Relative device: hardware mouse — system tracks absolute pos
-                                GetCursorPos(&cur);
+                                GetCursorPos(&screen_pt);
                             }
-                            if (hw) ScreenToClient(hw, &cur);
-                            // RIDEV_INPUTSINK reports every hardware sample system-wide as
-                            // long as our window is foreground, regardless of where the
-                            // cursor physically is. Foreground alone is not "the pointer is
-                            // over the remote video" -- e.g. the cursor can sit on another
-                            // monitor, the taskbar, or just outside our window edge while
-                            // this window keeps focus. Forwarding those samples anyway
-                            // clamps PositionToAbsolute to the nearest edge and drives the
-                            // remote cursor straight into a corner on every such sample, as
-                            // if the client were stuck replaying its own local pointer
-                            // instead of the real one. Only forward when the cursor is
-                            // actually inside our client area, or a button we own is still
-                            // held (so an in-progress drag that briefly overshoots the edge
-                            // keeps tracking, matching MouseUp's own implicit-capture logic).
+                            POINT cur = screen_pt;
+                            ScreenToClient(hw, &cur);
+                            // Forward when the pointer is directly over our visible
+                            // video window (WindowFromPoint == hw ensures no other
+                            // window is covering it and it's not on another monitor),
+                            // or while foreground with a button we own held down (so
+                            // an in-progress drag that briefly overshoots the edge
+                            // keeps tracking).
                             RECT rc;
                             BOOL inside = FALSE;
-                            if (hw && GetClientRect(hw, &rc)) {
-                                inside = PtInRect(&rc, cur);
+                            if (GetClientRect(hw, &rc) && PtInRect(&rc, cur) && WindowFromPoint(screen_pt) == hw) {
+                                inside = TRUE;
                             }
                             // A Fyne menu shows through a hole: hovering it
                             // must not move the remote cursor.
                             if (inside && g_hole_rgn && PtInRegion(g_hole_rgn, cur.x, cur.y)) {
                                 inside = FALSE;
                             }
-                            if (inside || g_btn_down_mask != 0) {
+                            if (inside || (is_fg && g_btn_down_mask != 0)) {
                                 vk_eq_push(1, cur.x, cur.y, 0);
                             }
                         }

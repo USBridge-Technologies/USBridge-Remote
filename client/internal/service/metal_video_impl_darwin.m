@@ -1538,7 +1538,12 @@ void metal_video_set_holes(const float *xywhr, int n) {
 @end
 @implementation USBridgeMetalView
 
-- (BOOL)acceptsFirstResponder { return YES; }
+// Never steal firstResponder from GLFWContentView: this view has no keyboard
+// handlers, and being firstResponder caused AppKit to route mouseMoved: here
+// even after the cursor left the portal onto Fyne UI, leaving GLFW's cursor
+// position stale inside TouchpadWrapper so the first click on a Fyne control
+// went to the remote host instead.
+- (BOOL)acceptsFirstResponder { return NO; }
 - (BOOL)acceptsFirstMouse:(NSEvent __unused *)event { return YES; }
 
 // Clicks inside a menu hole belong to the Fyne view underneath.
@@ -1613,8 +1618,13 @@ static void video_apply_compositor_mask(CALayer *layer, CGRect b) {
 
 // ── mouse movement (no button held) ───────────────────────────────────────
 - (void)mouseMoved:(NSEvent *)e {
-    // Hovering an open menu must not drive the remote cursor.
-    if (metal_point_in_hole(self, [self convertPoint:e.locationInWindow fromView:nil])) return;
+    NSPoint pt = [self convertPoint:e.locationInWindow fromView:nil];
+    // Outside the portal or hovering an open Fyne menu hole: let GLFWContentView
+    // update Fyne's cursor position and do not drive the remote cursor.
+    if (!NSPointInRect(pt, self.bounds) || metal_point_in_hole(self, pt)) {
+        [super mouseMoved:e];
+        return;
+    }
     [self pushMoveEvent:e];
 }
 // ── drag (button held) ────────────────────────────────────────────────────
