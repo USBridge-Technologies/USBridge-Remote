@@ -115,8 +115,10 @@ type SDCardStatus struct {
 // What the KVM shows the PC (usbridge web/identity_api.go): the monitor's
 // EDID and the USB device's identity.
 type EDIDPreset struct {
-	ID    string `json:"id"`
-	Label string `json:"label"`
+	ID     string `json:"id"`
+	Label  string `json:"label"`
+	MaxRes string `json:"max_res,omitempty"`
+	Audio  bool   `json:"audio,omitempty"`
 }
 
 type EDIDStatus struct {

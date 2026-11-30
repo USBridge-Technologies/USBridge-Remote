@@ -65,7 +65,6 @@ type DeviceDashboardProfileBar struct {
 	state               DeviceProfileBarState
 	onSelectFull        func()
 	onToggleHighEmulate func()
-	onSelectCustom      func()
 	onSelectSubProfile  func(id string)
 
 	root *fyne.Container
@@ -76,13 +75,11 @@ type DeviceDashboardProfileBar struct {
 func NewDeviceDashboardProfileBar(
 	onSelectFull func(),
 	onToggleHighEmulate func(),
-	onSelectCustom func(),
 	onSelectSubProfile func(id string),
 ) *DeviceDashboardProfileBar {
 	b := &DeviceDashboardProfileBar{
 		onSelectFull:        onSelectFull,
 		onToggleHighEmulate: onToggleHighEmulate,
-		onSelectCustom:      onSelectCustom,
 		onSelectSubProfile:  onSelectSubProfile,
 		root:                container.NewMax(),
 	}
@@ -259,14 +256,12 @@ func newProfileSubCard(opt ProfileOption, disabled bool, onTap func()) *profileS
 	desc := widget.NewLabel(opt.Description)
 	desc.Wrapping = fyne.TextWrapWord
 
-	var chips []fyne.CanvasObject
-	for _, a := range opt.Available {
-		chips = append(chips, newProfileAvailChip(a, opt.Active))
-	}
 	var stack []fyne.CanvasObject
 	stack = append(stack, titleRow, desc)
-	if len(chips) > 0 {
-		stack = append(stack, container.New(&profileWrapLayout{GapX: 5, GapY: 4}, chips...))
+	if len(opt.Available) > 0 {
+		avail := widget.NewLabel(strings.Join(opt.Available, " · "))
+		avail.Wrapping = fyne.TextWrapWord
+		stack = append(stack, avail)
 	}
 	c.body = container.NewMax(c.bg, NewInset(container.NewVBox(stack...), 10, 10, 8, 8))
 	c.syncColors()
@@ -411,9 +406,8 @@ func (b *DeviceDashboardProfileBar) rebuild() {
 	}
 	fullBtn := newProfilePillButton(strs.DevicesProfileFull, st.ActiveGroup == "full", false, st.Disabled, b.onSelectFull)
 	highBtn := newProfilePillButton(highLabel, st.ActiveGroup == "high_emulate", true, st.Disabled, b.onToggleHighEmulate)
-	customBtn := newProfilePillButton(strs.DevicesProfileCustom, st.ActiveGroup == "custom", false, st.Disabled, b.onSelectCustom)
 
-	pills := container.New(&DeviceRowControlsLayout{Gap: 6}, fullBtn, highBtn, customBtn)
+	pills := container.New(&DeviceRowControlsLayout{Gap: 6}, fullBtn, highBtn)
 	var header fyne.CanvasObject
 	if IsMobile() {
 		header = container.NewVBox(title, pills)
@@ -457,18 +451,8 @@ func (b *DeviceDashboardProfileBar) rebuild() {
 		sep.SetMinSize(fyne.NewSize(0, 1))
 		rows = append(rows, sep)
 
-		subCards := make([]fyne.CanvasObject, 0, len(st.HighEmulateOptions))
-		for _, opt := range st.HighEmulateOptions {
-			id := opt.ID
-			subCards = append(subCards, newProfileSubCard(opt, st.Disabled, func() {
-				if b.onSelectSubProfile != nil {
-					b.onSelectSubProfile(id)
-				}
-			}))
-		}
-		rows = append(rows, container.New(&DeviceDashboardPairLayout{Gap: 10}, subCards...))
-
-		// USB Identity & Monitor EDID pickers inside the High Emulate panel.
+		// USB Identity & Monitor EDID pickers placed above the sub-profile cards
+		// so dropdown popups and clicks never collide with card bounds.
 		var idControls []fyne.CanvasObject
 		if st.USBIdentityPicker != nil {
 			lbl := canvas.NewText(strs.DevicesProfileUSBIdentityLabel+":", design.ColorTextMuted)
@@ -485,6 +469,18 @@ func (b *DeviceDashboardProfileBar) rebuild() {
 		if len(idControls) > 0 {
 			rows = append(rows, container.New(&profileWrapLayout{GapX: 16, GapY: 6}, idControls...))
 		}
+
+		subCards := make([]fyne.CanvasObject, 0, len(st.HighEmulateOptions))
+		for _, opt := range st.HighEmulateOptions {
+			id := opt.ID
+			subCards = append(subCards, newProfileSubCard(opt, st.Disabled, func() {
+				if b.onSelectSubProfile != nil {
+					b.onSelectSubProfile(id)
+				}
+			}))
+		}
+		rows = append(rows, container.New(&DeviceDashboardPairLayout{Gap: 10}, subCards...))
+
 		if strings.TrimSpace(st.ExtraHint) != "" {
 			hint := widget.NewLabel(st.ExtraHint)
 			hint.Wrapping = fyne.TextWrapWord

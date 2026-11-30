@@ -11,7 +11,6 @@ import (
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/driver/desktop"
-	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 )
 
@@ -85,6 +84,33 @@ func (r *endpointHelpBadgeRenderer) Objects() []fyne.CanvasObject {
 }
 func (r *endpointHelpBadgeRenderer) Destroy() {}
 
+// newStyledTooltipBox wraps tooltip copy in an opaque dark card matching the
+// client's panel style so widget.NewPopUp never renders text over underlying UI.
+func newStyledTooltipBox(tip string, maxW float32) fyne.CanvasObject {
+	if maxW < 120 {
+		maxW = 120
+	}
+	padX := float32(10)
+	padY := float32(8)
+	textW := fyne.MeasureText(tip, 11, fyne.TextStyle{}).Width + 6
+	wrapW := maxW - padX*2
+	if textW < wrapW {
+		wrapW = textW
+	}
+	if wrapW < 80 {
+		wrapW = 80
+	}
+	body := newVideoDialogWrapText(wrapW, 11, false, videoDialogWrapSpan{
+		Text:  tip,
+		Color: color.NRGBA{R: 0xe6, G: 0xe9, B: 0xdc, A: 0xff},
+	})
+	bg := canvas.NewRectangle(design.ColorGray900)
+	bg.CornerRadius = 8
+	bg.StrokeColor = design.ColorBorder
+	bg.StrokeWidth = 1
+	return container.NewStack(bg, NewInset(body, padX, padX, padY, padY))
+}
+
 func (b *endpointHelpBadge) showTip() {
 	if b.popup != nil || i18n.Current == nil || i18n.Current.DevicesUSBEndpointsHelp == "" {
 		return
@@ -94,14 +120,11 @@ func (b *endpointHelpBadge) showTip() {
 		return
 	}
 	tip := i18n.Current.DevicesUSBEndpointsHelp
-	text := widget.NewLabel(tip)
-	text.Wrapping = fyne.TextWrapWord
-	w := float32(320)
+	w := float32(340)
 	if maxW := cnv.Size().Width - 24; maxW > 0 && w > maxW {
 		w = maxW
 	}
-	text.Resize(fyne.NewSize(w, 0))
-	box := container.NewGridWrap(fyne.NewSize(w, text.MinSize().Height+theme.InnerPadding()), text)
+	box := newStyledTooltipBox(tip, w)
 	b.popup = widget.NewPopUp(box, cnv)
 	pos := fyne.CurrentApp().Driver().AbsolutePositionForObject(b)
 	ps := b.popup.MinSize()

@@ -47,8 +47,10 @@ type DiskWidget struct {
 	dashboardHID         *fyne.Container
 	dashboardVideo       *fyne.Container
 	// What the KVM shows the PC (disk_widget_identity.go); nil = no picker.
-	edidStatus  *models.EDIDStatus
-	usbIdentity *models.USBIdentityStatus
+	edidStatus        *models.EDIDStatus
+	edidWriteInFlight atomic.Bool
+	edidProgressDlg   *view.EDIDProgressDialog
+	usbIdentity       *models.USBIdentityStatus
 	// Their pickers, in the Video and HID card headers.
 	dashboardVideoHeaderPickers *fyne.Container
 	dashboardHIDHeaderPickers   *fyne.Container
@@ -1011,7 +1013,6 @@ func (dw *DiskWidget) selectUSBAudio(mode string) {
 	if dw.refuseForEndpoints(DriveItem{IsUSBAudio: true, USBAudioMode: mode}, "usbaudio") {
 		return
 	}
-	dw.markProfileCustomIfFull()
 	alreadySame := false
 	for _, d := range dw.allDrives {
 		if d.IsUSBAudio && d.IsMounted {
@@ -1117,7 +1118,7 @@ func (dw *DiskWidget) SetOnButtonsChanged(fn func()) {
 }
 
 func (dw *DiskWidget) controlsLocked() bool {
-	return dw.userOperationInFlight.Load() || dw.apiMountInProgress.Load()
+	return dw.userOperationInFlight.Load() || dw.apiMountInProgress.Load() || dw.edidWriteInFlight.Load()
 }
 
 func (dw *DiskWidget) setUserOperationInFlight(inFlight bool) {
@@ -1507,6 +1508,11 @@ func (dw *DiskWidget) UpdateClient(usbClient *api.USBClient) {
 		dw.agentProtocol = ""
 		fyne.Do(func() {
 			dw.edidStatus = nil
+			dw.edidWriteInFlight.Store(false)
+			if dw.edidProgressDlg != nil {
+				dw.edidProgressDlg.Close()
+				dw.edidProgressDlg = nil
+			}
 			dw.usbIdentity = nil
 			dw.localDrives = nil
 			dw.mountedDevices = nil

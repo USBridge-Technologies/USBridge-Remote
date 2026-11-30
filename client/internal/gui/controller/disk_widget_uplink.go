@@ -315,7 +315,6 @@ func (dw *DiskWidget) newUplinkToggle(drive DriveItem) *view.DeviceToggle {
 		if on && dw.refuseForEndpoints(drive, "") {
 			return
 		}
-		dw.markProfileCustomIfFull()
 		for i := range dw.allDrives {
 			if dw.allDrives[i].IsUplink && dw.allDrives[i].UplinkKey == key {
 				dw.allDrives[i].IsMounted = on

@@ -12,14 +12,12 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
-// Device profile IDs for USBridge hardware KVMs: game-style presets at the top
-// of the Devices tab ("Full", "High Emulate" with corporate sub-profiles, and
-// "Custom"). Corporate High Emulate profiles hard-lock disallowed devices
-// (storage, RNDIS, MTP backups/snapshots, and audio for no-audio modes) so
-// they cannot be accidentally mounted under corporate DLP/EDR policies.
+// Device profile IDs for USBridge hardware KVMs: presets at the top of the
+// Devices tab ("Full" and "High Emulate" with anti-cheat friendly sub-profiles).
+// High Emulate profiles hard-lock disallowed devices (storage, RNDIS, MTP
+// backups/snapshots, and USB audio for no-audio modes).
 const (
 	deviceProfileFull              = "full"
-	deviceProfileCustom            = "custom"
 	deviceProfileHighEmulateKBM    = "high_emulate_kbm"
 	deviceProfileHighEmulateTablet = "high_emulate_tablet"
 	deviceProfileHighEmulateAudio  = "high_emulate_kbm_audio"
@@ -37,7 +35,7 @@ func isHighEmulateProfileID(id string) bool {
 
 func normalizeDeviceProfileID(id string) string {
 	switch id {
-	case deviceProfileFull, deviceProfileCustom,
+	case deviceProfileFull,
 		deviceProfileHighEmulateKBM, deviceProfileHighEmulateTablet, deviceProfileHighEmulateAudio:
 		return id
 	default:
@@ -80,21 +78,6 @@ func (dw *DiskWidget) saveDeviceProfile() {
 		return
 	}
 	dw.app.Preferences().SetString(deviceProfilePrefPrefix+key, dw.currentProfileID())
-}
-
-// markProfileCustomIfFull switches from Full to Custom when the user manually
-// toggles devices, mirroring graphics presets in games. High Emulate profiles
-// are never silently downgraded: disallowed devices stay hard-locked until the
-// user explicitly switches to Full or Custom.
-func (dw *DiskWidget) markProfileCustomIfFull() {
-	if dw == nil || !knownUSBridgeHardware(dw.agentOS) {
-		return
-	}
-	if dw.currentProfileID() == deviceProfileFull {
-		dw.activeProfile = deviceProfileCustom
-		dw.saveDeviceProfile()
-		dw.syncDashboardProfileBar()
-	}
 }
 
 // profileAllowsDrive reports whether drive can be enabled/configured under the
@@ -148,7 +131,12 @@ func isAbsoluteUSBIdentity(id models.USBIdentity) bool {
 		return true
 	}
 	switch id.ID {
-	case "perixx_peripad", "xppen_deco_pro", "huion_inspiroy", "wacom_intuos_pro", "veikk_a15_pro":
+	case "perixx_peripad", "perixx_peripad_506",
+		"veikk_a15_pro", "veikk_s640", "veikk_a30", "veikk_vk1060",
+		"seenda_touchpad", "keymecher_mano", "protoarc_t1",
+		"cirque_glidepoint", "adesso_easytouch", "cypress_touchpad",
+		"elo_touch", "ilitek_touch",
+		"xppen_deco_pro", "huion_inspiroy", "wacom_intuos_pro":
 		return true
 	}
 	return false
@@ -283,7 +271,7 @@ func (dw *DiskWidget) preferredIdentityForProfile(profile string) (kbm, audio st
 		if cur := findByID(kbm); cur != nil && !cur.Audio && isAbsoluteUSBIdentity(*cur) {
 			return kbm, "", audio != ""
 		}
-		for _, pref := range []string{"perixx_peripad", "wacom_intuos_pro", "huion_inspiroy", "xppen_deco_pro", "veikk_a15_pro"} {
+		for _, pref := range []string{"perixx_peripad", "veikk_a15_pro", "seenda_touchpad", "keymecher_mano", "cirque_glidepoint"} {
 			if hasID(pref) {
 				return pref, "", true
 			}
@@ -331,18 +319,11 @@ func (dw *DiskWidget) handleToggleHighEmulatePanel() {
 	}
 }
 
-func (dw *DiskWidget) handleSelectCustomProfile() {
-	if dw.controlsLocked() {
-		return
-	}
-	dw.activeProfile = deviceProfileCustom
-	dw.highEmulateExpanded = false
-	dw.saveDeviceProfile()
-	dw.refreshDashboard()
-}
-
 func (dw *DiskWidget) handleSelectHighEmulateSubProfile(id string) {
 	if dw.controlsLocked() || !isHighEmulateProfileID(id) {
+		return
+	}
+	if dw.activeProfile == id {
 		return
 	}
 	dw.activeProfile = id
@@ -572,9 +553,6 @@ func (dw *DiskWidget) syncDashboardProfileBar() {
 	case deviceProfileFull:
 		st.Description = strs.DevicesProfileFullDesc
 		st.Available = []string{"Keyboard", "Mouse", "USB Audio", "Mic / MIDI", "Storage / ISO", "Network (RNDIS)", "Backups (MTP)", "Snapshots"}
-	case deviceProfileCustom:
-		st.Description = strs.DevicesProfileCustomDesc
-		st.Available = []string{"Custom USB set", "Video", "Audio", "Storage / ISO", "Network", "Backups"}
 	case deviceProfileHighEmulateKBM:
 		st.Description = strs.DevicesProfileHighEmulateKBMDesc
 		st.Available = []string{"Keyboard", "Mouse (Capture)", "Video (HDMI)"}
@@ -583,7 +561,6 @@ func (dw *DiskWidget) syncDashboardProfileBar() {
 		st.Description = strs.DevicesProfileHighEmulateTabletDesc
 		st.Available = []string{"Keyboard", "Mouse (Absolute / Digitizer)", "Video (HDMI)"}
 		st.Warning = strs.DevicesProfileWarnNoAudio
-		st.ExtraHint = strs.DevicesProfileLinuxTabletHint
 	case deviceProfileHighEmulateAudio:
 		st.Description = strs.DevicesProfileHighEmulateKBMAudioDesc
 		st.Available = []string{"Keyboard", "Mouse (Capture)", "USB Audio", "Microphone", "Video (HDMI)"}

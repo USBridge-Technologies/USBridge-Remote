@@ -44,8 +44,16 @@ func (dw *DiskWidget) loadIdentityOptions() {
 		dw.usbIdentity = usbID
 		dw.refreshDashboard()
 		// A capture-card write already running (started here before a
-		// restart, or from another client): follow it to the end.
+		// restart, or from another client): lock HID controls and follow it to the end.
 		if edid != nil && edid.Writing {
+			pendingLabel := edid.Pending
+			for _, p := range edid.Presets {
+				if p.ID == edid.Pending {
+					pendingLabel = formatEDIDPresetLabel(p)
+					break
+				}
+			}
+			dw.beginEDIDFlashUI(pendingLabel, edid.Phase, edid.Progress)
 			go dw.followEDID(client, edid, nil)
 		}
 	})
@@ -71,6 +79,17 @@ func (dw *DiskWidget) refreshIdentityPickers(hasKeyboardOrMouse, usbAudio bool) 
 	}
 }
 
+func formatEDIDPresetLabel(p models.EDIDPreset) string {
+	label := p.Label
+	if p.MaxRes != "" {
+		label += " · " + p.MaxRes
+	}
+	if p.Audio {
+		label += " ♪ Audio"
+	}
+	return label
+}
+
 // newDashboardEDIDPicker is the monitor picker, nil where the KVM can't change it.
 func (dw *DiskWidget) newDashboardEDIDPicker() fyne.CanvasObject {
 	s := dw.edidStatus
@@ -78,15 +97,15 @@ func (dw *DiskWidget) newDashboardEDIDPicker() fyne.CanvasObject {
 		return nil
 	}
 	labels := make([]string, len(s.Presets))
-	selected := s.Presets[0].Label
+	selected := formatEDIDPresetLabel(s.Presets[0])
 	current := s.Selected
 	if s.Writing {
 		current = s.Pending
 	}
 	for i, p := range s.Presets {
-		labels[i] = p.Label
+		labels[i] = formatEDIDPresetLabel(p)
 		if p.ID == current {
-			selected = p.Label
+			selected = labels[i]
 		}
 	}
 	if s.Writing {
@@ -102,9 +121,10 @@ func (dw *DiskWidget) newDashboardEDIDPicker() fyne.CanvasObject {
 			return
 		}
 		var id string
-		for _, p := range s.Presets {
-			if p.Label == label {
+		for i, p := range s.Presets {
+			if labels[i] == label {
 				id = p.ID
+				break
 			}
 		}
 		msg := fmt.Sprintf("Write the %s EDID into the KVM's HDMI chip?\n\nThe PC sees the new monitor after the KVM is unplugged from power and plugged back in.", label)
@@ -117,38 +137,64 @@ func (dw *DiskWidget) newDashboardEDIDPicker() fyne.CanvasObject {
 				msg = "Put the capture card's own EDID back?\n\nThe PC sees it after the card is unplugged and plugged back in (or the KVM is unplugged from power)."
 			}
 		}
-		view.ShowConfirmYesLeft("Monitor (EDID)", msg,
+		view.ShowEDIDConfirmDialog(dw.window, "Monitor (EDID)", msg, "Write EDID", "Cancel",
 			func(ok bool) {
 				if !ok {
 					picker.SetSelected(selected)
 					return
 				}
-				dw.applyEDID(id)
-			}, dw.window)
+				dw.applyEDID(id, label)
+			})
 	})
 	picker.OnHover = dw.dashboardVideoHover
 	picker.SetDisabled(dw.controlsLocked())
 	return picker
 }
 
-func (dw *DiskWidget) applyEDID(id string) {
+func (dw *DiskWidget) beginEDIDFlashUI(monitorLabel, phase string, pct int) {
+	dw.edidWriteInFlight.Store(true)
+	dw.setButtonsEnabled(false)
+	dw.refreshDashboard()
+	if dw.edidProgressDlg == nil && dw.window != nil {
+		dw.edidProgressDlg = view.ShowEDIDProgressDialog(dw.window, "Flashing Monitor EDID", monitorLabel)
+	}
+	if dw.edidProgressDlg != nil {
+		dw.edidProgressDlg.Update(phase, pct)
+	}
+}
+
+func (dw *DiskWidget) endEDIDFlashUI() {
+	dw.edidWriteInFlight.Store(false)
+	if dw.edidProgressDlg != nil {
+		dw.edidProgressDlg.Close()
+		dw.edidProgressDlg = nil
+	}
+	dw.setButtonsEnabled(true)
+	dw.refreshDashboard()
+}
+
+func (dw *DiskWidget) applyEDID(id, monitorLabel string) {
 	client := dw.usbClient
 	if client == nil {
 		return
 	}
+	dw.beginEDIDFlashUI(monitorLabel, "read", 0)
 	go func() {
 		s, err := client.SetEDID(id)
 		dw.followEDID(client, s, err)
 	}()
 }
 
-// followEDID polls a capture-card write until it ends, showing its progress
-// in the picker, then reports how it went.
+// followEDID polls a capture-card write until it ends, updating the non-closable
+// progress modal and keeping HID controls locked until it finishes.
 func (dw *DiskWidget) followEDID(client *api.USBClient, s *models.EDIDStatus, err error) {
 	for err == nil && s != nil && s.Writing && dw.usbClient == client {
 		cur := s
 		fyne.Do(func() {
 			dw.edidStatus = cur
+			if dw.edidProgressDlg != nil {
+				dw.edidProgressDlg.Update(cur.Phase, cur.Progress)
+			}
 			dw.refreshDashboard()
 		})
 		time.Sleep(2 * time.Second)
@@ -164,6 +210,9 @@ func (dw *DiskWidget) followEDID(client *api.USBClient, s *models.EDIDStatus, er
 		}
 	}
 	if dw.usbClient != client {
+		fyne.Do(func() {
+			dw.endEDIDFlashUI()
+		})
 		return
 	}
 	fyne.Do(func() {
@@ -171,20 +220,21 @@ func (dw *DiskWidget) followEDID(client *api.USBClient, s *models.EDIDStatus, er
 			err = fmt.Errorf("%s", s.Error)
 		}
 		if err != nil {
-			view.ShowErrorDialog(err, dw.window)
-			dw.refreshDashboard()
+			dw.endEDIDFlashUI()
+			view.ShowChromeActionDialog(dw.window, "Monitor (EDID)", "EDID write failed:\n\n"+err.Error(), "OK", nil)
 			return
 		}
 		if s == nil {
+			dw.endEDIDFlashUI()
 			return
 		}
 		dw.edidStatus = s
-		dw.refreshDashboard()
+		dw.endEDIDFlashUI()
 		if s.Chip == "ms2130" || s.Chip == "ms2109" {
-			view.ShowInfoDialog("Monitor (EDID)", "Written into the capture card. Unplug the card and plug it back in (or unplug the KVM from power): the PC then sees the new monitor.", dw.window)
+			view.ShowChromeActionDialog(dw.window, "Monitor (EDID)", "Written into the capture card. Unplug the card and plug it back in (or unplug the KVM from power): the PC then sees the new monitor.", "OK", nil)
 			return
 		}
-		view.ShowInfoDialog("Monitor (EDID)", "Written. Unplug the KVM from power and plug it back in: the PC then sees the new monitor.", dw.window)
+		view.ShowChromeActionDialog(dw.window, "Monitor (EDID)", "Written. Unplug the KVM from power and plug it back in: the PC then sees the new monitor.", "OK", nil)
 	})
 }
 

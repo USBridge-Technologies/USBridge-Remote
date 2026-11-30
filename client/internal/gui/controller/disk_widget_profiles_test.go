@@ -63,25 +63,13 @@ func TestProfileAllowsDriveHardLock(t *testing.T) {
 		}
 	}
 
-	// Custom profile unlocks everything.
-	dw.activeProfile = deviceProfileCustom
+	// Legacy "custom" preference normalizes back to Full (everything unlocked).
+	dw.activeProfile = "custom"
+	if dw.currentProfileID() != deviceProfileFull {
+		t.Fatalf("legacy custom profile = %q, want %q", dw.currentProfileID(), deviceProfileFull)
+	}
 	if !dw.profileAllowsStorage() || !dw.profileAllowsMouseModeSwitch() || !dw.profileAllowsDrive(iso) || !dw.profileAllowsDrive(rndis) {
-		t.Error("Custom profile should unlock all devices")
-	}
-}
-
-func TestMarkProfileCustomIfFull(t *testing.T) {
-	dw := &DiskWidget{agentOS: "usbridge", activeProfile: deviceProfileFull}
-	dw.markProfileCustomIfFull()
-	if dw.currentProfileID() != deviceProfileCustom {
-		t.Fatalf("profile = %q, want %q", dw.currentProfileID(), deviceProfileCustom)
-	}
-
-	// High Emulate must NOT silently degrade to Custom.
-	dw.activeProfile = deviceProfileHighEmulateKBM
-	dw.markProfileCustomIfFull()
-	if dw.currentProfileID() != deviceProfileHighEmulateKBM {
-		t.Fatalf("High Emulate degraded to %q", dw.currentProfileID())
+		t.Error("Full profile should unlock all devices")
 	}
 }
 

@@ -923,13 +923,11 @@ type LocalizedStrings struct {
 	DevicesUSBEndpointsChipNoRoom  string // cost, free, in-use list
 	DevicesUSBEndpointsChipShared  string
 
-	// Device profiles / presets (Full, High Emulate anti-cheat friendly modes, Custom).
+	// Device profiles / presets (Full, High Emulate anti-cheat friendly modes).
 	DevicesProfileTitle                   string
 	DevicesProfileFull                    string
 	DevicesProfileHighEmulate             string
-	DevicesProfileCustom                  string
 	DevicesProfileFullDesc                string
-	DevicesProfileCustomDesc              string
 	DevicesProfileHighEmulateKBM          string
 	DevicesProfileHighEmulateKBMDesc      string
 	DevicesProfileHighEmulateTablet       string
@@ -1869,9 +1867,7 @@ func EN() *LocalizedStrings {
 		DevicesProfileTitle:                   "Device Profile",
 		DevicesProfileFull:                    "Full",
 		DevicesProfileHighEmulate:             "High Emulate",
-		DevicesProfileCustom:                  "Custom",
 		DevicesProfileFullDesc:                "All KVM functions unlocked: HID, USB audio, storage/ISO, network (RNDIS), MTP backups & snapshots.",
-		DevicesProfileCustomDesc:              "Manual configuration: combine any devices within the KVM's USB endpoint budget.",
 		DevicesProfileHighEmulateKBM:          "Keyboard + Touchpad",
 		DevicesProfileHighEmulateKBMDesc:      "Capture (relative) mouse + keyboard only. Pure composite HID — no USB audio, disks, network, or MTP (HDMI audio available with a matching monitor EDID on non-NanoKVM).",
 		DevicesProfileHighEmulateTablet:       "Tablet / Digitizer",
@@ -1879,13 +1875,13 @@ func EN() *LocalizedStrings {
 		DevicesProfileHighEmulateKBMAudio:     "Keyboard + Mouse + Audio",
 		DevicesProfileHighEmulateKBMAudioDesc: "Capture (relative) mouse + keyboard + USB audio (2.4 GHz composite dongle style). No disks, network, or MTP.",
 		DevicesProfileAvailable:               "Available:",
-		DevicesProfileWarnNoAudio:             "Anti-cheat friendly profile: USB audio, microphone, MIDI, storage/ISO, network (RNDIS), MTP backups & snapshots are locked. Switch to Full or Custom to use them.",
-		DevicesProfileWarnAudio:               "Anti-cheat friendly profile: storage/ISO, network (RNDIS), MTP backups & snapshots are locked. Switch to Full or Custom to use them.",
+		DevicesProfileWarnNoAudio:             "Anti-cheat friendly profile: USB audio, microphone, MIDI, storage/ISO, network (RNDIS), MTP backups & snapshots are locked. Switch to Full to use them.",
+		DevicesProfileWarnAudio:               "Anti-cheat friendly profile: storage/ISO, network (RNDIS), MTP backups & snapshots are locked. Switch to Full to use them.",
 		DevicesProfileLinuxTabletHint:         "Note: Wacom/Huion VIDs can trigger vendor drivers on Linux hosts; Perixx PERIPAD works driverless on Windows, macOS, and Linux.",
 		DevicesProfileUSBIdentityLabel:        "USB ID",
 		DevicesProfileEDIDLabel:               "Monitor EDID",
 		DevicesProfileLockedBadge:             "Profile locked",
-		DevicesProfileLockedHint:              "Locked by active High Emulate profile. Switch to Full or Custom to enable this device.",
+		DevicesProfileLockedHint:              "Locked by active High Emulate profile. Switch to Full to enable this device.",
 	}
 }
 

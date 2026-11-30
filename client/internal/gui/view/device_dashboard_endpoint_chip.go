@@ -8,9 +8,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
-	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/driver/desktop"
-	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 )
 
@@ -109,15 +107,11 @@ func (c *EndpointChip) showTip() {
 	if cnv == nil {
 		return
 	}
-	text := widget.NewLabel(c.Tip)
-	text.Wrapping = fyne.TextWrapWord
-	// Wrapped at 300 px; a short note is as wide as its text.
-	w := fyne.MeasureText(c.Tip, theme.TextSize(), fyne.TextStyle{}).Width + 2*theme.InnerPadding()
-	if w > 300 {
-		w = 300
+	w := float32(300)
+	if maxW := cnv.Size().Width - 24; maxW > 0 && w > maxW {
+		w = maxW
 	}
-	text.Resize(fyne.NewSize(w, 0))
-	box := container.NewGridWrap(fyne.NewSize(w, text.MinSize().Height), text)
+	box := newStyledTooltipBox(c.Tip, w)
 	c.popup = widget.NewPopUp(box, cnv)
 	pos := fyne.CurrentApp().Driver().AbsolutePositionForObject(c)
 	ps := c.popup.MinSize()

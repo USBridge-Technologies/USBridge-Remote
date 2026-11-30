@@ -222,7 +222,6 @@ func (dw *DiskWidget) GetDashboardContainer() fyne.CanvasObject {
 	dw.dashboardProfileBar = view.NewDeviceDashboardProfileBar(
 		dw.handleSelectFullProfile,
 		dw.handleToggleHighEmulatePanel,
-		dw.handleSelectCustomProfile,
 		dw.handleSelectHighEmulateSubProfile,
 	)
 	dw.syncDashboardProfileBar()
@@ -1384,7 +1383,6 @@ func (dw *DiskWidget) toggleDriveMount(index int) {
 	if !drive.IsMounted && dw.refuseForEndpoints(drive, "") {
 		return
 	}
-	dw.markProfileCustomIfFull()
 
 	dw.selectedItemsMu.Lock()
 	dw.selectedItems = map[int]bool{index: true}
