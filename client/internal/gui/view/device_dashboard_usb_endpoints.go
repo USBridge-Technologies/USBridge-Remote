@@ -45,7 +45,7 @@ func EndpointKindColor(kind string) color.Color {
 // hardware USB endpoints on hover or tap.
 type endpointHelpBadge struct {
 	widget.BaseWidget
-	popup *widget.PopUp
+	tipOverlay *tooltipHoverOverlay
 }
 
 func newEndpointHelpBadge() *endpointHelpBadge {
@@ -108,52 +108,165 @@ func newStyledTooltipBox(tip string, maxW float32) fyne.CanvasObject {
 	bg.CornerRadius = 8
 	bg.StrokeColor = design.ColorBorder
 	bg.StrokeWidth = 1
+	bg.SetMinSize(fyne.NewSize(wrapW+padX*2, body.MinSize().Height+padY*2))
 	return container.NewStack(bg, NewInset(body, padX, padX, padY, padY))
 }
 
-func (b *endpointHelpBadge) showTip() {
-	if b.popup != nil || i18n.Current == nil || i18n.Current.DevicesUSBEndpointsHelp == "" {
+// tooltipHoverOverlay sits on cnv.Overlays() to display a styled tooltip card
+// without flickering. Fyne's overlay stack intercepts mouse events from the
+// main canvas, which would otherwise immediately fire MouseOut on the anchor
+// widget the moment the tooltip opens. Instead, this overlay tracks the
+// anchor's absolute rect and dismisses itself only once the cursor actually
+// leaves the anchor (or the window, or on tap).
+type tooltipHoverOverlay struct {
+	widget.BaseWidget
+	cnv        fyne.Canvas
+	box        fyne.CanvasObject
+	boxPos     fyne.Position
+	boxSize    fyne.Size
+	anchorMinX float32
+	anchorMinY float32
+	anchorMaxX float32
+	anchorMaxY float32
+	onDismiss  func()
+	dismissed  bool
+}
+
+func (o *tooltipHoverOverlay) dismiss() {
+	if o.dismissed {
 		return
 	}
-	cnv := fyne.CurrentApp().Driver().CanvasForObject(b)
-	if cnv == nil {
-		return
+	o.dismissed = true
+	if o.cnv != nil {
+		o.cnv.Overlays().Remove(o)
 	}
-	tip := i18n.Current.DevicesUSBEndpointsHelp
-	w := float32(340)
-	if maxW := cnv.Size().Width - 24; maxW > 0 && w > maxW {
-		w = maxW
+	if o.onDismiss != nil {
+		o.onDismiss()
 	}
-	box := newStyledTooltipBox(tip, w)
-	b.popup = widget.NewPopUp(box, cnv)
-	pos := fyne.CurrentApp().Driver().AbsolutePositionForObject(b)
-	ps := b.popup.MinSize()
+}
+
+func (o *tooltipHoverOverlay) inAnchor(p fyne.Position) bool {
+	return p.X >= o.anchorMinX && p.X <= o.anchorMaxX &&
+		p.Y >= o.anchorMinY && p.Y <= o.anchorMaxY
+}
+
+func (o *tooltipHoverOverlay) MouseIn(ev *desktop.MouseEvent) {
+	if ev != nil && !o.inAnchor(ev.Position) {
+		o.dismiss()
+	}
+}
+
+func (o *tooltipHoverOverlay) MouseMoved(ev *desktop.MouseEvent) {
+	if ev != nil && !o.inAnchor(ev.Position) {
+		o.dismiss()
+	}
+}
+
+func (o *tooltipHoverOverlay) MouseOut()               { o.dismiss() }
+func (o *tooltipHoverOverlay) Tapped(*fyne.PointEvent) { o.dismiss() }
+
+func (o *tooltipHoverOverlay) CreateRenderer() fyne.WidgetRenderer {
+	return &tooltipHoverOverlayRenderer{o: o}
+}
+
+type tooltipHoverOverlayRenderer struct {
+	o *tooltipHoverOverlay
+}
+
+func (r *tooltipHoverOverlayRenderer) Layout(fyne.Size) {
+	r.o.box.Resize(r.o.boxSize)
+	r.o.box.Move(r.o.boxPos)
+}
+
+func (r *tooltipHoverOverlayRenderer) MinSize() fyne.Size {
+	if r.o.cnv != nil {
+		return r.o.cnv.Size()
+	}
+	return r.o.boxSize
+}
+
+func (r *tooltipHoverOverlayRenderer) Refresh() {
+	r.o.box.Resize(r.o.boxSize)
+	r.o.box.Move(r.o.boxPos)
+	r.o.box.Refresh()
+}
+
+func (r *tooltipHoverOverlayRenderer) Objects() []fyne.CanvasObject {
+	return []fyne.CanvasObject{r.o.box}
+}
+func (r *tooltipHoverOverlayRenderer) Destroy() {}
+
+// showStyledTooltipOverlay adds a hover-tracked styled tooltip card to the
+// canvas overlay stack at a clamped position near anchor.
+func showStyledTooltipOverlay(cnv fyne.Canvas, anchor fyne.CanvasObject, tip string, maxW float32, alignRight bool, onDismiss func()) *tooltipHoverOverlay {
+	if cnv == nil || anchor == nil || tip == "" {
+		return nil
+	}
+	if cw := cnv.Size().Width - 24; cw > 0 && maxW > cw {
+		maxW = cw
+	}
+	box := newStyledTooltipBox(tip, maxW)
+	ps := box.MinSize()
+	pos := fyne.CurrentApp().Driver().AbsolutePositionForObject(anchor)
+	as := anchor.Size()
 	x := pos.X
+	if alignRight {
+		x = pos.X + as.Width - ps.Width
+	}
 	if x+ps.Width > cnv.Size().Width-8 {
 		x = cnv.Size().Width - ps.Width - 8
 	}
 	if x < 4 {
 		x = 4
 	}
-	y := pos.Y + b.Size().Height + 4
-	if y+ps.Height > cnv.Size().Height {
+	y := pos.Y + as.Height + 4
+	if y+ps.Height > cnv.Size().Height-4 {
 		y = pos.Y - ps.Height - 4
 	}
-	b.popup.ShowAtPosition(fyne.NewPos(x, y))
+	if y < 4 {
+		y = 4
+	}
+	o := &tooltipHoverOverlay{
+		cnv:        cnv,
+		box:        box,
+		boxPos:     fyne.NewPos(x, y),
+		boxSize:    ps,
+		anchorMinX: pos.X - 2,
+		anchorMinY: pos.Y - 2,
+		anchorMaxX: pos.X + as.Width + 2,
+		anchorMaxY: pos.Y + as.Height + 2,
+		onDismiss:  onDismiss,
+	}
+	o.ExtendBaseWidget(o)
+	cnv.Overlays().Add(o)
+	return o
+}
+
+func (b *endpointHelpBadge) showTip() {
+	if b.tipOverlay != nil || i18n.Current == nil || i18n.Current.DevicesUSBEndpointsHelp == "" {
+		return
+	}
+	cnv := fyne.CurrentApp().Driver().CanvasForObject(b)
+	if cnv == nil {
+		return
+	}
+	b.tipOverlay = showStyledTooltipOverlay(cnv, b, i18n.Current.DevicesUSBEndpointsHelp, 340, false, func() {
+		b.tipOverlay = nil
+	})
 }
 
 func (b *endpointHelpBadge) hideTip() {
-	if b.popup != nil {
-		b.popup.Hide()
-		b.popup = nil
+	if b.tipOverlay != nil {
+		b.tipOverlay.dismiss()
+		b.tipOverlay = nil
 	}
 }
 
 func (b *endpointHelpBadge) MouseIn(*desktop.MouseEvent)    { b.showTip() }
 func (b *endpointHelpBadge) MouseMoved(*desktop.MouseEvent) {}
-func (b *endpointHelpBadge) MouseOut()                      { b.hideTip() }
+func (b *endpointHelpBadge) MouseOut()                      {}
 func (b *endpointHelpBadge) Tapped(*fyne.PointEvent) {
-	if b.popup != nil {
+	if b.tipOverlay != nil {
 		b.hideTip()
 		return
 	}

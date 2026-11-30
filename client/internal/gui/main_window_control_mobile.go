@@ -48,7 +48,8 @@ func (mw *MainWindow) createMobileConnectedFooter(tabs fyne.CanvasObject) fyne.C
 	})
 	kb.SetIconSize(fyne.NewSize(16, 16))
 	kb.SetBadgeText("")
-	kb.SetHoverStyle(design.ColorAlphaWhite07, btnSize/2)
+	kb.SetIdleStyle(design.ColorGray900, design.ColorStatusBarBorder, 1, 4)
+	kb.SetHoverStyle(design.ColorAlphaWhite07, 4)
 	kb.SetSelectedStyle(design.ColorAlphaWhite12, assets.KeyboardIconFooterActive)
 	mw.mobileKeyboardToggle = kb
 	mw.mobileKeyboardBtn = container.NewGridWrap(fyne.NewSize(btnSize, btnSize), kb)

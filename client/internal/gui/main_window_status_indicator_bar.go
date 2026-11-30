@@ -452,7 +452,11 @@ func (mw *MainWindow) applyControlFooterIconHover() {
 	style(mw.footerVideoSettingsIcon, assets.CameraIconFooterHover)
 	style(mw.fullscreenIcon, assets.FullscreenIconFooterHover)
 	style(mw.videoMonitorToggle, assets.MonitorTabIconHover)
-	style(mw.keyboardIcon, assets.KeyboardIconFooterHover)
+	if mw.keyboardIcon != nil {
+		mw.keyboardIcon.SetIdleStyle(design.ColorGray900, design.ColorStatusBarBorder, 1, 3)
+		mw.keyboardIcon.SetHoverStyle(design.ColorAlphaWhite07, 3)
+		mw.keyboardIcon.SetHoverIcon(assets.KeyboardIconFooterHover)
+	}
 	style(mw.mouseIcon, assets.MouseIconFooterHover)
 	style(mw.inputModeIcon, assets.KeyboardInputModeIconFooterHover)
 	style(mw.clipboardIcon, assets.ClipboardIconFooterHover)

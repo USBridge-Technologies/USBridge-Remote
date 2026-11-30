@@ -24,7 +24,7 @@ type EndpointChip struct {
 	Tip     string
 	NoRoom  bool
 
-	popup *widget.PopUp
+	tipOverlay *tooltipHoverOverlay
 }
 
 // NewEndpointChip returns the plaque for a device taking in IN and out OUT
@@ -100,47 +100,33 @@ func (r *endpointChipRenderer) Objects() []fyne.CanvasObject {
 func (r *endpointChipRenderer) Destroy() {}
 
 func (c *EndpointChip) showTip() {
-	if c.Tip == "" || c.popup != nil {
+	if c.Tip == "" || c.tipOverlay != nil {
 		return
 	}
 	cnv := fyne.CurrentApp().Driver().CanvasForObject(c)
 	if cnv == nil {
 		return
 	}
-	w := float32(300)
-	if maxW := cnv.Size().Width - 24; maxW > 0 && w > maxW {
-		w = maxW
-	}
-	box := newStyledTooltipBox(c.Tip, w)
-	c.popup = widget.NewPopUp(box, cnv)
-	pos := fyne.CurrentApp().Driver().AbsolutePositionForObject(c)
-	ps := c.popup.MinSize()
-	x := pos.X + c.Size().Width - ps.Width
-	if x < 4 {
-		x = 4
-	}
-	y := pos.Y + c.Size().Height + 4
-	if y+ps.Height > cnv.Size().Height {
-		y = pos.Y - ps.Height - 4
-	}
-	c.popup.ShowAtPosition(fyne.NewPos(x, y))
+	c.tipOverlay = showStyledTooltipOverlay(cnv, c, c.Tip, 300, true, func() {
+		c.tipOverlay = nil
+	})
 }
 
 func (c *EndpointChip) hideTip() {
-	if c.popup != nil {
-		c.popup.Hide()
-		c.popup = nil
+	if c.tipOverlay != nil {
+		c.tipOverlay.dismiss()
+		c.tipOverlay = nil
 	}
 }
 
-// MouseIn opens the note, MouseOut closes it.
+// MouseIn opens the note; tooltipHoverOverlay dismisses it once the cursor leaves the chip.
 func (c *EndpointChip) MouseIn(*desktop.MouseEvent)    { c.showTip() }
 func (c *EndpointChip) MouseMoved(*desktop.MouseEvent) {}
-func (c *EndpointChip) MouseOut()                      { c.hideTip() }
+func (c *EndpointChip) MouseOut()                      {}
 
 // Tapped toggles the note (touch screens have no hover).
 func (c *EndpointChip) Tapped(*fyne.PointEvent) {
-	if c.popup != nil {
+	if c.tipOverlay != nil {
 		c.hideTip()
 		return
 	}
