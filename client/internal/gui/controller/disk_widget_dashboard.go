@@ -217,11 +217,23 @@ func (dw *DiskWidget) GetDashboardContainer() fyne.CanvasObject {
 	)
 
 	columns := container.New(&view.DeviceDashboardColumnsLayout{Gap: 16, Ratio: 1.4}, narrowColumn, dw.dashboardWideColumn)
-	// The KVM's USB endpoint budget, above both columns (hidden where the
-	// KVM reports none).
+	// Device profile presets + the KVM's USB endpoint budget, above both
+	// columns (hidden on software agents / KVMs without a budget).
+	dw.dashboardProfileBar = view.NewDeviceDashboardProfileBar(
+		dw.handleSelectFullProfile,
+		dw.handleToggleHighEmulatePanel,
+		dw.handleSelectCustomProfile,
+		dw.handleSelectHighEmulateSubProfile,
+	)
+	dw.syncDashboardProfileBar()
 	dw.dashboardEndpointMeter = view.NewDeviceDashboardEndpointMeter()
 	dw.syncEndpointMeter()
-	var dashboardBody fyne.CanvasObject = container.NewVBox(dw.dashboardEndpointMeter, columns)
+	var dashboardBody fyne.CanvasObject = container.NewVBox(
+		dw.dashboardProfileBar,
+		dw.dashboardEndpointMeter,
+		view.NewDeviceDashboardCardGap(),
+		columns,
+	)
 	// Scrollable, matching the old list view (view.DevicesListView is a
 	// VScroll internally) -- the narrow column's three stacked cards plus
 	// the wide column's storage list can easily exceed the tab's visible
@@ -377,18 +389,15 @@ func (dw *DiskWidget) refreshDashboard() {
 
 	softwareAgent := !knownUSBridgeHardware(dw.agentOS)
 	dw.syncStorageHardwareChrome(softwareAgent)
+	dw.syncDashboardProfileBar()
 
 	// "Mount New ISO" darkens while its own file picker is open -- and
-	// greys out (SetEnabled) while a mount/unmount is in flight. The
-	// picker uses imagePickerInFlight so it doesn't share the footer's
-	// lime spinner, which is reserved for gadget connect/disconnect.
+	// greys out (SetEnabled) while a mount/unmount is in flight or locked
+	// by an active corporate High Emulate profile.
 	if dw.dashboardAddImageBtn != nil {
 		pickerOpen := dw.imagePickerInFlight.Load()
 		dw.dashboardAddImageBtn.SetBusy(pickerOpen)
-		// File-picker busy is its own visual; while a mount/unmount is in
-		// flight the pill is just unclickable so it doesn't compete with
-		// the footer spinner.
-		dw.dashboardAddImageBtn.SetEnabled(!dw.controlsLocked() || pickerOpen)
+		dw.dashboardAddImageBtn.SetEnabled((!dw.controlsLocked() || pickerOpen) && dw.profileAllowsStorage())
 	}
 
 	var hidRows, videoRows, audioRows, storageRows, emulationRows, networkRows, backupRows []fyne.CanvasObject
@@ -872,17 +881,17 @@ func (dw *DiskWidget) buildStorageRowExtras(idx int, drive DriveItem) (modePicke
 			},
 		)
 		picker.OnHover = dw.dashboardStorageHover
-		picker.SetDisabled(dw.controlsLocked())
+		picker.SetDisabled(dw.controlsLocked() || !dw.profileAllowsDrive(drive))
 		modePicker = picker
 	}
 
 	if drive.Source == "user" && drive.DiskInfo != nil && !drive.IsMounting && !drive.IsMounted {
 		btn := view.NewDeviceDashboardUploadButton(func() {
-			if !dw.controlsLocked() {
+			if !dw.controlsLocked() && dw.profileAllowsDrive(drive) {
 				dw.handleUploadImage(idx)
 			}
 		}, dw.dashboardStorageHover)
-		btn.SetDisabled(dw.controlsLocked())
+		btn.SetDisabled(dw.controlsLocked() || !dw.profileAllowsDrive(drive))
 		uploadBtn = btn
 	}
 
@@ -992,6 +1001,9 @@ func dashboardNetworkTitle(title string) (name, chip string) {
 // busy fill "Mount New ISO" uses -- instead of disappearing.
 func (dw *DiskWidget) newDashboardConnectSlot(idx int, drive DriveItem, hover func(bool)) fyne.CanvasObject {
 	locked := dw.controlsLocked()
+	if !drive.IsMounted && !dw.profileAllowsDrive(drive) {
+		locked = true
+	}
 	if drive.USBPassthrough != nil && drive.USBPassthrough.Protected && !drive.IsMounted {
 		locked = true
 	}
@@ -1021,7 +1033,8 @@ func (dw *DiskWidget) newDriveToggle(idx int, drive DriveItem, cardHover func(bo
 		t.ActiveFill = view.DeviceDashboardAccentLime
 	}
 	dw.scrollWithPage(t)
-	t.SetEnabled(!dw.controlsLocked())
+	enabled := !dw.controlsLocked() && (drive.IsMounted || dw.profileAllowsDrive(drive))
+	t.SetEnabled(enabled)
 	return t
 }
 
@@ -1050,7 +1063,7 @@ func (dw *DiskWidget) newDashboardGamepadModePicker(idx int, drive DriveItem) *v
 		},
 	)
 	picker.OnHover = dw.dashboardHIDHover
-	picker.SetDisabled(dw.controlsLocked())
+	picker.SetDisabled(dw.controlsLocked() || !dw.profileAllowsDrive(drive))
 	return picker
 }
 
@@ -1077,7 +1090,7 @@ func (dw *DiskWidget) newDashboardUSBAudioModePicker(idx int, drive DriveItem) *
 		},
 	)
 	picker.OnHover = dw.dashboardAudioHover
-	picker.SetDisabled(dw.controlsLocked())
+	picker.SetDisabled(dw.controlsLocked() || !dw.profileAllowsDrive(drive))
 	return picker
 }
 
@@ -1114,10 +1127,10 @@ func (dw *DiskWidget) newDashboardAudioRadio(idx int, drive DriveItem) fyne.Canv
 	} else {
 		selected = dw.isPreferredAudioDrive(drive)
 	}
-	disabled := dw.controlsLocked() || unavailable
+	disabled := dw.controlsLocked() || unavailable || (drive.IsUSBAudio && !dw.profileAllowsDrive(drive))
 	isUSB := drive.IsUSBAudio
 	onTap := func() {
-		if dw.controlsLocked() || unavailable {
+		if dw.controlsLocked() || unavailable || (isUSB && !dw.profileAllowsDrive(drive)) {
 			return
 		}
 		if isUSB {
@@ -1147,15 +1160,16 @@ func (dw *DiskWidget) newDashboardAudioRadio(idx int, drive DriveItem) fyne.Canv
 // / etherouter / etherbridge). A compact HeaderDropdown did not fit the
 // half-width card next to Backups; the mouse row already uses this gear
 // + menu pattern.
-func (dw *DiskWidget) newDashboardRNDISSettingsButton(idx int, _ DriveItem) fyne.CanvasObject {
+func (dw *DiskWidget) newDashboardRNDISSettingsButton(idx int, drive DriveItem) fyne.CanvasObject {
+	locked := dw.controlsLocked() || !dw.profileAllowsDrive(drive)
 	var btn fyne.CanvasObject
 	btn = view.NewDeviceDashboardSettingsButton(func() {
-		if dw.controlsLocked() {
+		if dw.controlsLocked() || !dw.profileAllowsDrive(drive) {
 			return
 		}
 		view.ShowStyledMenuTeal(btn, dw.dashboardRNDISModeMenuItems(idx))
 	}, dw.dashboardNetworkHover)
-	view.DisableDashboardAction(btn, dw.controlsLocked())
+	view.DisableDashboardAction(btn, locked)
 	return btn
 }
 
@@ -1186,14 +1200,15 @@ func (dw *DiskWidget) dashboardRNDISModeMenuItems(idx int) []view.StyledMenuItem
 // opens the same teal styled menu the header mouse icon uses, with just
 // the pointing-mode choices (TouchPad/Absolute, plus mobile extras).
 func (dw *DiskWidget) newDashboardMouseSettingsButton(idx int, drive DriveItem) fyne.CanvasObject {
+	locked := dw.controlsLocked() || !dw.profileAllowsMouseModeSwitch()
 	var btn fyne.CanvasObject
 	btn = view.NewDeviceDashboardSettingsButton(func() {
-		if dw.controlsLocked() {
+		if dw.controlsLocked() || !dw.profileAllowsMouseModeSwitch() {
 			return
 		}
 		view.ShowStyledMenuTeal(btn, dw.dashboardMouseModeMenuItems(idx))
 	}, dw.dashboardHIDHover)
-	view.DisableDashboardAction(btn, dw.controlsLocked())
+	view.DisableDashboardAction(btn, locked)
 	return btn
 }
 
@@ -1363,9 +1378,13 @@ func (dw *DiskWidget) toggleDriveMount(index int) {
 		return
 	}
 	drive := dw.allDrives[index]
+	if !drive.IsMounted && !dw.profileAllowsDrive(drive) {
+		return
+	}
 	if !drive.IsMounted && dw.refuseForEndpoints(drive, "") {
 		return
 	}
+	dw.markProfileCustomIfFull()
 
 	dw.selectedItemsMu.Lock()
 	dw.selectedItems = map[int]bool{index: true}

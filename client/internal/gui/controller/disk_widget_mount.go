@@ -99,6 +99,7 @@ func (dw *DiskWidget) endOperation() {
 	var newAgentOS string
 	var newUSBBroker bool
 	var newAgentProtocol string
+	var newUSBEndpoints *models.USBEndpointsInfo
 	var newPassSessions []string
 
 	client := dw.usbClient
@@ -114,6 +115,7 @@ func (dw *DiskWidget) endOperation() {
 			newAgentOS = deviceInfo.AgentOS
 			newUSBBroker = deviceInfo.USBBroker
 			newAgentProtocol = strings.TrimSpace(deviceInfo.AgentProtocol)
+			newUSBEndpoints = deviceInfo.USBEndpoints
 		} else {
 			logrus.Errorf("endOperation: GetDeviceInfo: %v", err)
 		}
@@ -139,6 +141,7 @@ func (dw *DiskWidget) endOperation() {
 		if newMounted != nil {
 			dw.mountedDevices = newMounted
 			dw.setAgentUSBBroker(newUSBBroker)
+			dw.setAgentUSBEndpoints(newUSBEndpoints)
 			dw.applyLiveAgentIdentity(newAgentOS, newAgentProtocol)
 			if dw.onAgentProtocol != nil && dw.agentProtocol != "" {
 				dw.onAgentProtocol(dw.agentProtocol)

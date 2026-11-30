@@ -307,10 +307,15 @@ func micAccessOffText() string {
 // newPenTabletToggle).
 func (dw *DiskWidget) newUplinkToggle(drive DriveItem) *view.DeviceToggle {
 	key := drive.UplinkKey
+	allowed := dw.profileAllowsDrive(drive)
 	t := view.NewDeviceToggle(drive.IsMounted, func(on bool) {
+		if on && !dw.profileAllowsDrive(drive) {
+			return
+		}
 		if on && dw.refuseForEndpoints(drive, "") {
 			return
 		}
+		dw.markProfileCustomIfFull()
 		for i := range dw.allDrives {
 			if dw.allDrives[i].IsUplink && dw.allDrives[i].UplinkKey == key {
 				dw.allDrives[i].IsMounted = on
@@ -322,7 +327,7 @@ func (dw *DiskWidget) newUplinkToggle(drive DriveItem) *view.DeviceToggle {
 		dw.requestDevicesRefresh()
 	})
 	dw.scrollWithPage(t)
-	t.SetEnabled(!dw.controlsLocked())
+	t.SetEnabled(!dw.controlsLocked() && (drive.IsMounted || allowed))
 	return t
 }
 

@@ -308,6 +308,11 @@ type DiskWidget struct {
 	// (disk_widget_usb_endpoints.go); nil when it reports none.
 	usbEndpoints           *models.USBEndpointsInfo
 	dashboardEndpointMeter *view.DeviceDashboardEndpointMeter
+	// Device profile preset (disk_widget_profiles.go): "full", "custom", or
+	// one of the corporate "high_emulate_*" presets.
+	activeProfile       string
+	highEmulateExpanded bool
+	dashboardProfileBar *view.DeviceDashboardProfileBar
 
 	// mediaStatus: the agent's video/audio state as of the last device poll
 	// (loadMountedDevices). updateDevicesStatus reads it instead of asking
@@ -999,10 +1004,14 @@ func (dw *DiskWidget) selectUSBAudio(mode string) {
 	if dw.controlsLocked() {
 		return
 	}
+	if !dw.profileAllowsDrive(DriveItem{IsUSBAudio: true}) {
+		return
+	}
 	// Switching UAC1 <-> UAC2 gives the running function's endpoints back.
 	if dw.refuseForEndpoints(DriveItem{IsUSBAudio: true, USBAudioMode: mode}, "usbaudio") {
 		return
 	}
+	dw.markProfileCustomIfFull()
 	alreadySame := false
 	for _, d := range dw.allDrives {
 		if d.IsUSBAudio && d.IsMounted {
@@ -1511,6 +1520,9 @@ func (dw *DiskWidget) UpdateClient(usbClient *api.USBClient) {
 			dw.stopAllPenCaptures()
 			dw.stopAllUplinkCaptures()
 			dw.uplinkRestore, dw.uplinkRestoreFor = nil, ""
+			dw.activeProfile = ""
+			dw.highEmulateExpanded = false
+			dw.syncDashboardProfileBar()
 			dw.combineDrives()
 			dw.requestDevicesRefresh()
 		})
@@ -1522,6 +1534,7 @@ func (dw *DiskWidget) UpdateClient(usbClient *api.USBClient) {
 				dw.uplinkRestoreFor = key
 				dw.uplinkRestore = dw.savedUplinks(key)
 			}
+			dw.loadDeviceProfile(key)
 		})
 	}
 	dw.Refresh()

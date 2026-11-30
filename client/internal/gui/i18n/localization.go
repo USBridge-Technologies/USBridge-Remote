@@ -914,12 +914,36 @@ type LocalizedStrings struct {
 	// USB endpoint budget of a KVM's gadget (view.DeviceDashboardEndpointMeter).
 	DevicesUSBEndpoints            string
 	DevicesUSBEndpointsFree        string // "%d IN · %d OUT free"
+	DevicesUSBEndpointsFull        string
+	DevicesUSBEndpointsHelp        string
 	DevicesUSBEndpointsNoRoomTitle string
 	DevicesUSBEndpointsNoRoom      string // device, needs, free, in-use list
 	DevicesUSBEndpointKinds        map[string]string
 	DevicesUSBEndpointsChipTip     string // cost, budget IN, budget OUT, free
 	DevicesUSBEndpointsChipNoRoom  string // cost, free, in-use list
 	DevicesUSBEndpointsChipShared  string
+
+	// Device profiles / presets (Full, High Emulate corporate modes, Custom).
+	DevicesProfileTitle                   string
+	DevicesProfileFull                    string
+	DevicesProfileHighEmulate             string
+	DevicesProfileCustom                  string
+	DevicesProfileFullDesc                string
+	DevicesProfileCustomDesc              string
+	DevicesProfileHighEmulateKBM          string
+	DevicesProfileHighEmulateKBMDesc      string
+	DevicesProfileHighEmulateTablet       string
+	DevicesProfileHighEmulateTabletDesc   string
+	DevicesProfileHighEmulateKBMAudio     string
+	DevicesProfileHighEmulateKBMAudioDesc string
+	DevicesProfileAvailable               string
+	DevicesProfileWarnNoAudio             string
+	DevicesProfileWarnAudio               string
+	DevicesProfileLinuxTabletHint         string
+	DevicesProfileUSBIdentityLabel        string
+	DevicesProfileEDIDLabel               string
+	DevicesProfileLockedBadge             string
+	DevicesProfileLockedHint              string
 }
 
 // EN returns English localization
@@ -1826,7 +1850,9 @@ func EN() *LocalizedStrings {
 
 		// USB endpoint budget
 		DevicesUSBEndpoints:            "USB endpoints",
-		DevicesUSBEndpointsFree:        "%d IN · %d OUT free",
+		DevicesUSBEndpointsFree:        "Free: %d IN · %d OUT",
+		DevicesUSBEndpointsFull:        "Limit reached",
+		DevicesUSBEndpointsHelp:        "A KVM's USB port has a fixed number of hardware endpoints (IN: KVM → PC, OUT: PC → KVM). Each active USB device uses 1–2 endpoints. If the limit is reached, turn off another device first.",
 		DevicesUSBEndpointsNoRoomTitle: "Not enough USB endpoints",
 		DevicesUSBEndpointsNoRoom:      "%s needs %s, but only %s is free on this KVM's USB port.\n\nIn use now:\n%s\n\nTurn one of them off to make room.",
 		DevicesUSBEndpointKinds: map[string]string{
@@ -1838,6 +1864,28 @@ func EN() *LocalizedStrings {
 		DevicesUSBEndpointsChipTip:    "Takes %s of the KVM's USB endpoints. The KVM has %d IN + %d OUT in all; free now: %s.",
 		DevicesUSBEndpointsChipNoRoom: "Needs %s, but only %s is free on the KVM's USB port. Turn one of these off first: %s.",
 		DevicesUSBEndpointsChipShared: "Shares the MIDI port already on the USB bus: takes no more endpoints.",
+
+		// Device profiles / presets
+		DevicesProfileTitle:                   "Device Profile",
+		DevicesProfileFull:                    "Full",
+		DevicesProfileHighEmulate:             "High Emulate",
+		DevicesProfileCustom:                  "Custom",
+		DevicesProfileFullDesc:                "All KVM functions unlocked: HID, USB audio, storage/ISO, network (RNDIS), MTP backups & snapshots.",
+		DevicesProfileCustomDesc:              "Manual configuration: combine any devices within the KVM's USB endpoint budget.",
+		DevicesProfileHighEmulateKBM:          "Keyboard + Touchpad",
+		DevicesProfileHighEmulateKBMDesc:      "Capture (relative) mouse + keyboard only. Pure composite HID — no audio, disks, network, or MTP.",
+		DevicesProfileHighEmulateTablet:       "Tablet / Digitizer",
+		DevicesProfileHighEmulateTabletDesc:   "Absolute pointer (HID Digitizer / PTP) + keyboard only. Pure HID — no audio, disks, network, or MTP.",
+		DevicesProfileHighEmulateKBMAudio:     "Keyboard + Mouse + Audio",
+		DevicesProfileHighEmulateKBMAudioDesc: "Capture (relative) mouse + keyboard + USB audio (2.4 GHz composite dongle style). No disks, network, or MTP.",
+		DevicesProfileAvailable:               "Available:",
+		DevicesProfileWarnNoAudio:             "Corporate stealth profile: USB audio, microphone, MIDI, storage/ISO, network (RNDIS), MTP backups & snapshots are locked. Switch to Full or Custom to use them.",
+		DevicesProfileWarnAudio:               "Corporate stealth profile: storage/ISO, network (RNDIS), MTP backups & snapshots are locked. Switch to Full or Custom to use them.",
+		DevicesProfileLinuxTabletHint:         "Note: Wacom/Huion VIDs can trigger vendor drivers on Linux hosts; Perixx PERIPAD works driverless on Windows, macOS, and Linux.",
+		DevicesProfileUSBIdentityLabel:        "USB ID",
+		DevicesProfileEDIDLabel:               "Monitor EDID",
+		DevicesProfileLockedBadge:             "Profile locked",
+		DevicesProfileLockedHint:              "Locked by active High Emulate profile. Switch to Full or Custom to enable this device.",
 	}
 }
 
