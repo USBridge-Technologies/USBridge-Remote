@@ -1549,10 +1549,44 @@ void metal_video_set_holes(const float *xywhr, int n) {
     return hit;
 }
 
+// Force WindowServer to keep a video layer on the GPU compositor instead of
+// promoting/demoting it to an Apple Silicon DCP hardware video plane whenever
+// the cursor stops/moves (DCP handles constant opacity in hardware, so
+// opacity=0.999 still promotes; an arbitrary non-rectangular CGPath mask
+// cannot be scanned out by a hardware plane). A 1x1pt corner notch at (0,0)
+// is invisible against the black backing and preserves full EDR/HDR.
+static void video_apply_compositor_mask(CALayer *layer, CGRect b) {
+    if (!layer) return;
+    if (b.size.width < 4 || b.size.height < 4) return;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    CAShapeLayer *mask = [layer.mask isKindOfClass:[CAShapeLayer class]]
+                             ? (CAShapeLayer *)layer.mask : [CAShapeLayer layer];
+    mask.frame = b;
+    mask.fillColor = CGColorGetConstantColor(kCGColorBlack);
+    CGMutablePathRef p = CGPathCreateMutable();
+    CGPathMoveToPoint(p, NULL, 1, 0);
+    CGPathAddLineToPoint(p, NULL, b.size.width, 0);
+    CGPathAddLineToPoint(p, NULL, b.size.width, b.size.height);
+    CGPathAddLineToPoint(p, NULL, 0, b.size.height);
+    CGPathAddLineToPoint(p, NULL, 0, 1);
+    CGPathAddLineToPoint(p, NULL, 1, 1);
+    CGPathCloseSubpath(p);
+    mask.path = p;
+    CGPathRelease(p);
+    layer.mask = mask;
+    [CATransaction commit];
+}
+
 // The mask is cut against the bounds; re-cut it whenever they change.
 - (void)setFrameSize:(NSSize)size {
     [super setFrameSize:size];
-    if (self == g_view && g_hole_count > 0) metal_apply_holes();
+    if (self == g_view) {
+        if (g_hole_count > 0) metal_apply_holes();
+        CGRect b = self.bounds;
+        if (g_avsbdl) video_apply_compositor_mask(g_avsbdl, b);
+        if (g_layer)  video_apply_compositor_mask(g_layer, b);
+    }
 }
 
 // Tracking area: deliver mouseMoved: (and drag events) even without a held button.
@@ -1667,7 +1701,8 @@ int metal_video_create(uintptr_t nsWinPtr, float x, float y, float w, float h) {
         g_fullWindow = (w <= 0 || h <= 0);
         CGFloat cvH = cv.bounds.size.height;
         NSRect frame = g_fullWindow ? cv.bounds
-                                    : fyne_to_nsrect(cvH, x, y, w, h);
+                                    : [cv backingAlignedRect:fyne_to_nsrect(cvH, x, y, w, h)
+                                                     options:NSAlignAllEdgesNearest];
 
         USBridgeMetalView *ov = [[USBridgeMetalView alloc] initWithFrame:frame];
         ov.wantsLayer = YES;
@@ -1685,6 +1720,7 @@ int metal_video_create(uintptr_t nsWinPtr, float x, float y, float w, float h) {
         // here rather than assumed to survive from a previous session's
         // (now-destroyed) layer.
         apply_dynamic_range(vl, atomic_load(&g_hdr_enabled) != 0);
+        video_apply_compositor_mask(vl, ov.bounds);
         [ov.layer addSublayer:vl];
 
         // Upscale-pipeline video layer (g_metal_layer) -- sibling of vl,
@@ -1714,6 +1750,12 @@ int metal_video_create(uintptr_t nsWinPtr, float x, float y, float w, float h) {
         sl.videoGravity = AVLayerVideoGravityResizeAspect;
         sl.backgroundColor = CGColorGetConstantColor(kCGColorBlack);
         sl.contentsScale = NSScreen.mainScreen.backingScaleFactor;
+        // This layer is what actually presents H.264/H.265, so it needs the
+        // EDR mode too: with only vl opted in, the compositor re-decides the
+        // HDR mapping on its own and the picture brightens while the cursor
+        // moves.
+        apply_dynamic_range(sl, atomic_load(&g_hdr_enabled) != 0);
+        video_apply_compositor_mask(sl, ov.bounds);
         [ov.layer addSublayer:sl];
 
         CALayer *ol = [CALayer layer];
@@ -1833,6 +1875,10 @@ void metal_video_update_frame(float x, float y, float w, float h) {
         if (!cv) return;
         CGFloat cvH = cv.bounds.size.height;
         NSRect nr = fyne_to_nsrect(cvH, x, y, w, h);
+        // Whole device pixels: a fractional origin/size makes the video
+        // resample, and the compositor's direct and composited paths round it
+        // differently -- the top rows jump a pixel when the cursor moves.
+        nr = [cv backingAlignedRect:nr options:NSAlignAllEdgesNearest];
         if (!NSEqualRects(g_view.frame, nr)) g_view.frame = nr;
     };
     if ([NSThread isMainThread]) blk(); else dispatch_async(dispatch_get_main_queue(), blk);
@@ -2032,6 +2078,7 @@ void metal_video_set_hdr(int enabled) {
         if (!g_layer) return; // metal_video_create (see its own comment) applies g_hdr_enabled once it exists
         BOOL want = (atomic_load(&g_hdr_enabled) != 0);
         apply_dynamic_range(g_layer, want);
+        if (g_avsbdl) apply_dynamic_range(g_avsbdl, want);
         char msg[64];
         snprintf(msg, sizeof(msg), "HDR presentation %s", want ? "enabled" : "disabled");
         goMetalLog(msg, 0);
