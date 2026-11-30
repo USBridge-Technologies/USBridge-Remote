@@ -726,6 +726,7 @@ func (vw *VideoWidget) ensureControlHIDDevices() error {
 	// those modes (Android's default), so the device never looked "ready"
 	// and this function retried/timed out forever.
 	desiredTransportType := mouseTransportType(desiredMouseType)
+	observedTransport := ""
 
 	for _, device := range deviceInfo.Devices {
 		if device.Status != "connected" {
@@ -738,6 +739,7 @@ func (vw *VideoWidget) ensureControlHIDDevices() error {
 		case isMouseDeviceType(device.Type):
 			mouseConnected = true
 			observedMode := mouseModeFromDeviceType(device.Type)
+			observedTransport = observedMode
 			vw.setObservedMouseMode(observedMode)
 			mouseModeMatches = observedMode == desiredTransportType
 		case IsGamepadXInputDeviceType(device.Type):
@@ -767,6 +769,26 @@ func (vw *VideoWidget) ensureControlHIDDevices() error {
 	if xinputGamepadConnected && isUSBridgeAgentOS(deviceInfo.AgentOS) {
 		logrus.Info("🎮 Control HID auto-connect skipped: XInput gamepad connected — keyboard/mouse share incompatible with XInput composite")
 		return nil
+	}
+
+	// A USBridge KVM keeps its devices between clients and restarts (the
+	// last set comes back on the bus at boot): a client connecting takes the
+	// mouse the KVM already has instead of rebuilding the gadget for its own
+	// last mode -- every connect used to take keyboard and mouse off the PC
+	// for a moment. The software agent's input is OS-level, no gadget to
+	// rebuild: it still follows the client.
+	if mouseConnected && !mouseModeMatches && isUSBridgeAgentOS(deviceInfo.AgentOS) {
+		adopted := mouseModeTouchPad
+		if observedTransport == mouseTransportType(mouseModeAbsolute) {
+			adopted = mouseModeAbsolute
+		}
+		logrus.Infof("🖱️ Control HID auto-connect: the KVM's mouse is %q, the client was %q: taking the KVM's", observedTransport, desiredMouseType)
+		if vw.onAdoptKVMMouseMode != nil {
+			vw.onAdoptKVMMouseMode(adopted) // the Devices tab's mode and saved preference
+		}
+		vw.SetMouseInputMode(adopted) // also while the Devices tab is locked mid-operation
+		desiredMouseType, mouseModeMatches = adopted, true
+		desiredTransportType = mouseTransportType(adopted)
 	}
 
 	var requests models.DeviceStartBatchRequest

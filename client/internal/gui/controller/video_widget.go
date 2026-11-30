@@ -22,6 +22,10 @@ import (
 
 // VideoWidget is the widget that controls video capture
 type VideoWidget struct {
+	// onAdoptKVMMouseMode: on connect the KVM's mouse differs from the
+	// client's last mode and the client takes the KVM's (no rebuild); the
+	// main window routes it through the Devices tab's mouse mode.
+	onAdoptKVMMouseMode func(mode string)
 	container        *fyne.Container
 	videoCanvas      *canvas.Image
 	touchpadWrapper  *TouchpadWrapper
@@ -701,4 +705,9 @@ func (vw *VideoWidget) SetBottomInset(inset float32) {
 	logrus.Infof("📐 SetBottomInset: %.1f", inset)
 	vw.bottomInset = inset
 	vw.recalculateViewport()
+}
+
+// SetOnAdoptKVMMouseMode sets what takes the KVM's mouse mode on connect.
+func (vw *VideoWidget) SetOnAdoptKVMMouseMode(fn func(mode string)) {
+	vw.onAdoptKVMMouseMode = fn
 }

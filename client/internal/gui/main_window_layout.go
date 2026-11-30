@@ -237,6 +237,9 @@ func (mw *MainWindow) recreateContainers() {
 		mw.diskWidget.SetOnButtonsChanged(mw.refreshDeviceFooterButtons)
 		if mw.videoWidget != nil {
 			mw.diskWidget.SetOnMouseTypeChanged(mw.videoWidget.SetMouseInputMode)
+			mw.videoWidget.SetOnAdoptKVMMouseMode(func(mode string) {
+				fyne.DoAndWait(func() { mw.diskWidget.SetMouseMode(mode) })
+			})
 			mw.diskWidget.SetOnMouseModeReconfigured(func() {
 				mw.videoWidget.RecoverAfterControlDeviceRebuildAsync()
 			})

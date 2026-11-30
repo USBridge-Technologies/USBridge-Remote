@@ -442,11 +442,11 @@ func (dw *DiskWidget) refreshDashboard() {
 				extras...,
 			))
 		case drive.IsUplink:
-			audioRows = append(audioRows, view.NewDeviceDashboardAudioRow(icon, name, drive.IsMounted, dw.newUplinkToggle(drive)))
+			audioRows = append(audioRows, view.NewDeviceDashboardAudioRow(icon, name, drive.IsMounted, withChip(dw.newEndpointChip(drive), dw.newUplinkToggle(drive))...))
 		case drive.IsAudio || drive.IsUSBAudio:
 			var extras []fyne.CanvasObject
 			if drive.IsUSBAudio {
-				extras = append(extras, dw.newDashboardUSBAudioModePicker(idx, drive))
+				extras = withChip(dw.newEndpointChip(drive), dw.newDashboardUSBAudioModePicker(idx, drive))
 			}
 			extras = append(extras, dw.newDashboardAudioRadio(idx, drive))
 			audioRows = append(audioRows, view.NewDeviceDashboardAudioRow(icon, name, drive.IsMounted, extras...))
@@ -454,12 +454,13 @@ func (dw *DiskWidget) refreshDashboard() {
 			netName, netChip := dashboardNetworkTitle(name)
 			networkRows = append(networkRows, view.NewDeviceDashboardLimeRow(
 				icon, netName, drive.IsMounted, netChip,
-				dw.newDashboardRNDISSettingsButton(idx, drive),
-				dw.newDriveToggle(idx, drive, dw.dashboardNetworkHover),
+				withChip(dw.newEndpointChip(drive),
+					dw.newDashboardRNDISSettingsButton(idx, drive),
+					dw.newDriveToggle(idx, drive, dw.dashboardNetworkHover))...,
 			))
 		case isDashboardBackupDrive(drive):
-			backupRows = append(backupRows, view.NewDeviceDashboardStorageRow(
-				icon, name, drive.IsMounted, nil, nil, nil,
+			backupRows = append(backupRows, view.NewDeviceDashboardStorageRowWithBadge(
+				icon, name, drive.IsMounted, dw.newEndpointChip(drive), nil, nil, nil,
 				dw.newDashboardConnectSlot(idx, drive, dw.dashboardBackupHover),
 				nil, dw.dashboardBackupChips(drive.Size)...,
 			))
@@ -487,7 +488,7 @@ func (dw *DiskWidget) refreshDashboard() {
 			} else {
 				uploadBtn = nil
 			}
-			storageRows = append(storageRows, view.NewDeviceDashboardStorageRow(storageIcon, name, drive.IsMounted, modePicker, deleteBtn, uploadBtn, connectSlot, nil, drive.Size))
+			storageRows = append(storageRows, view.NewDeviceDashboardStorageRowWithBadge(storageIcon, name, drive.IsMounted, dw.newEndpointChip(drive), modePicker, deleteBtn, uploadBtn, connectSlot, nil, drive.Size))
 		}
 	}
 
@@ -498,7 +499,8 @@ func (dw *DiskWidget) refreshDashboard() {
 				driveIconResource(hidKeyboard.drive),
 				dw.deviceRowText(hidKeyboard.drive),
 				hidKeyboard.drive.IsMounted,
-				dw.newDriveToggle(hidKeyboard.idx, hidKeyboard.drive, dw.dashboardHIDHover),
+				withChip(dw.newEndpointChip(hidKeyboard.drive),
+					dw.newDriveToggle(hidKeyboard.idx, hidKeyboard.drive, dw.dashboardHIDHover))...,
 			)
 		}
 		if hidMouse != nil {
@@ -506,8 +508,9 @@ func (dw *DiskWidget) refreshDashboard() {
 				driveIconResource(hidMouse.drive),
 				dw.deviceRowText(hidMouse.drive),
 				hidMouse.drive.IsMounted,
-				dw.newDashboardMouseSettingsButton(hidMouse.idx, hidMouse.drive),
-				dw.newDriveToggle(hidMouse.idx, hidMouse.drive, dw.dashboardHIDHover),
+				withChip(dw.newEndpointChip(hidMouse.drive),
+					dw.newDashboardMouseSettingsButton(hidMouse.idx, hidMouse.drive),
+					dw.newDriveToggle(hidMouse.idx, hidMouse.drive, dw.dashboardHIDHover))...,
 			)
 		}
 		hidRows = append(hidRows, view.NewDeviceDashboardHIDPairRow(kbCell, mouseCell))
@@ -525,8 +528,9 @@ func (dw *DiskWidget) refreshDashboard() {
 			name,
 			pad.drive.IsMounted,
 			dw.dashboardProBadge(pad.drive),
-			dw.newDashboardGamepadModePicker(pad.idx, pad.drive),
-			dw.newDriveToggle(pad.idx, pad.drive, dw.dashboardHIDHover),
+			withChip(dw.newEndpointChip(pad.drive),
+				dw.newDashboardGamepadModePicker(pad.idx, pad.drive),
+				dw.newDriveToggle(pad.idx, pad.drive, dw.dashboardHIDHover))...,
 		))
 	}
 
@@ -1378,4 +1382,12 @@ func (dw *DiskWidget) toggleDriveMount(index int) {
 // the HID & Input Hub lists (and exports) like the other input devices.
 func isWacomTablet(drive DriveItem) bool {
 	return drive.USBPassthrough != nil && strings.EqualFold(drive.USBPassthrough.VID, "056a")
+}
+
+// withChip puts a row's endpoint plaque (nil: none) before its controls.
+func withChip(chip fyne.CanvasObject, controls ...fyne.CanvasObject) []fyne.CanvasObject {
+	if chip == nil {
+		return controls
+	}
+	return append([]fyne.CanvasObject{chip}, controls...)
 }

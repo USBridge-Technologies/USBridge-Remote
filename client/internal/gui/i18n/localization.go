@@ -917,6 +917,9 @@ type LocalizedStrings struct {
 	DevicesUSBEndpointsNoRoomTitle string
 	DevicesUSBEndpointsNoRoom      string // device, needs, free, in-use list
 	DevicesUSBEndpointKinds        map[string]string
+	DevicesUSBEndpointsChipTip     string // cost, budget IN, budget OUT, free
+	DevicesUSBEndpointsChipNoRoom  string // cost, free, in-use list
+	DevicesUSBEndpointsChipShared  string
 }
 
 // EN returns English localization
@@ -1832,6 +1835,9 @@ func EN() *LocalizedStrings {
 			"drive": "Drive", "mtp": "Backups (MTP)", "usbaudio": "USB sound", "midi": "MIDI",
 			"microphone": "Microphone", "serial": "Serial console", "clone": "Cloned device", "other": "Other",
 		},
+		DevicesUSBEndpointsChipTip:    "Takes %s of the KVM's USB endpoints. The KVM has %d IN + %d OUT in all; free now: %s.",
+		DevicesUSBEndpointsChipNoRoom: "Needs %s, but only %s is free on the KVM's USB port. Turn one of these off first: %s.",
+		DevicesUSBEndpointsChipShared: "Shares the MIDI port already on the USB bus: takes no more endpoints.",
 	}
 }
 
@@ -2190,6 +2196,9 @@ func ES() *LocalizedStrings {
 		"drive": "Disco", "mtp": "Copias (MTP)", "usbaudio": "Sonido USB", "midi": "MIDI",
 		"microphone": "Microfono", "serial": "Consola serie", "clone": "Dispositivo clonado", "other": "Otro",
 	}
+	locale.DevicesUSBEndpointsChipTip = "Ocupa %s de los endpoints USB del KVM. El KVM tiene %d IN + %d OUT en total; libres ahora: %s."
+	locale.DevicesUSBEndpointsChipNoRoom = "Necesita %s, pero en el puerto USB del KVM solo quedan %s. Apaga antes uno de estos: %s."
+	locale.DevicesUSBEndpointsChipShared = "Comparte el puerto MIDI que ya esta en el bus USB: no ocupa mas endpoints."
 	locale.DevicesZadigTitle = "No aparece tu dispositivo?"
 	locale.DevicesZadigMessage = "Si el dispositivo USB no esta en esta lista, instala Zadig y asignale el controlador WinUSB. Al volver a conectarlo, aparecera aqui."
 	locale.DevicesZadigDownload = "Descargar Zadig"
@@ -2785,6 +2794,9 @@ func UKProper() *LocalizedStrings {
 		"drive": "Диск", "mtp": "Резервні копії (MTP)", "usbaudio": "USB-звук", "midi": "MIDI",
 		"microphone": "Мікрофон", "serial": "Послідовна консоль", "clone": "Клонований пристрій", "other": "Інше",
 	}
+	locale.DevicesUSBEndpointsChipTip = "Займає %s USB-ендпоінтів KVM. Усього в KVM %d IN + %d OUT; зараз вільно: %s."
+	locale.DevicesUSBEndpointsChipNoRoom = "Потребує %s, а на USB-порту KVM вільно лише %s. Спершу вимкніть щось із цього: %s."
+	locale.DevicesUSBEndpointsChipShared = "Використовує MIDI-порт, що вже є на USB-шині: більше ендпоінтів не займає."
 	locale.DevicesZadigTitle = "Не бачите свій пристрій?"
 	locale.DevicesZadigMessage = "Якщо USB-пристрій не з’явився в цьому списку, встановіть Zadig і призначте йому драйвер WinUSB. Після повторного підключення він з’явиться тут."
 	locale.DevicesZadigDownload = "Завантажити Zadig"

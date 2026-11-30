@@ -308,6 +308,9 @@ func micAccessOffText() string {
 func (dw *DiskWidget) newUplinkToggle(drive DriveItem) *view.DeviceToggle {
 	key := drive.UplinkKey
 	t := view.NewDeviceToggle(drive.IsMounted, func(on bool) {
+		if on && dw.refuseForEndpoints(drive, "") {
+			return
+		}
 		for i := range dw.allDrives {
 			if dw.allDrives[i].IsUplink && dw.allDrives[i].UplinkKey == key {
 				dw.allDrives[i].IsMounted = on

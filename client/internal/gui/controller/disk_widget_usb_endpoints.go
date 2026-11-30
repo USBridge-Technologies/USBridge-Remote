@@ -7,6 +7,8 @@ import (
 	"usbridge-client/internal/gui/i18n"
 	"usbridge-client/internal/gui/view"
 	"usbridge-client/internal/models"
+
+	"fyne.io/fyne/v2"
 )
 
 // USB endpoint budget of a USBridge KVM (models.USBEndpointsInfo, from
@@ -105,7 +107,17 @@ func (dw *DiskWidget) endpointCostKey(drive DriveItem) string {
 			return "usbaudio_uac2"
 		}
 		return "usbaudio_uac1"
-	case drive.IsVideo, drive.IsAudio, drive.IsUplink, drive.IsPenTablet, drive.IsUSBPassthrough:
+	case drive.IsUplink:
+		// The client's microphone and MIDI inputs become gadget functions
+		// on a USBridge KVM (mic_port / midi_port); cameras don't.
+		switch {
+		case drive.UplinkKey == uplinkMicKey:
+			return "microphone"
+		case strings.HasPrefix(drive.UplinkKey, "midi:"):
+			return "midi"
+		}
+		return ""
+	case drive.IsVideo, drive.IsAudio, drive.IsPenTablet, drive.IsUSBPassthrough:
 		return ""
 	case isDashboardBackupDrive(drive):
 		return "mtp"
@@ -116,19 +128,54 @@ func (dw *DiskWidget) endpointCostKey(drive DriveItem) string {
 	return ""
 }
 
-// refuseForEndpoints shows why drive can't be turned on and reports true
-// when the KVM has no endpoints left for it. replacing is a function kind
-// (usbaudio) whose endpoints the change gives back first, "" for none.
-func (dw *DiskWidget) refuseForEndpoints(drive DriveItem, replacing string) bool {
+// endpointCost is what turning drive on would take from the KVM's
+// endpoints now; ok is false when it takes none of them (outside the gadget,
+// or no budget reported). shared: a MIDI input next to the MIDI port already
+// on the bus, free of charge.
+func (dw *DiskWidget) endpointCost(drive DriveItem) (cost models.USBEndpointCount, shared, ok bool) {
 	info := dw.usbEndpoints
-	if info == nil {
-		return false
-	}
 	key := dw.endpointCostKey(drive)
-	cost, ok := info.Costs[key]
-	if key == "" || !ok {
-		return false
+	if info == nil || key == "" {
+		return cost, false, false
 	}
+	switch key {
+	case "midi":
+		for _, f := range info.Functions {
+			if f.Kind == "midi" {
+				return cost, true, true
+			}
+		}
+	case "microphone":
+		// Into the USB sound card already in the gadget: one more IN.
+		for _, f := range info.Functions {
+			if f.Kind == "usbaudio" {
+				return models.USBEndpointCount{In: 1}, false, true
+			}
+		}
+		if c, ok := info.Costs["microphone_alone"]; ok {
+			return c, false, true
+		}
+	}
+	cost, ok = info.Costs[key]
+	return cost, false, ok
+}
+
+// endpointsInUse lists the functions holding endpoints, "Drive (1 IN + 1 OUT)".
+func (dw *DiskWidget) endpointsInUse(sep, format string) string {
+	var used []string
+	for _, f := range dw.usbEndpoints.Functions {
+		if f.In == 0 && f.Out == 0 {
+			continue
+		}
+		used = append(used, fmt.Sprintf(format, endpointKindLabel(f.Kind), endpointCountText(models.USBEndpointCount{In: f.In, Out: f.Out})))
+	}
+	return strings.Join(used, sep)
+}
+
+// endpointRoom: whether cost fits what is free, replacing given back first,
+// and what is free.
+func (dw *DiskWidget) endpointRoom(cost models.USBEndpointCount, replacing string) (bool, models.USBEndpointCount) {
+	info := dw.usbEndpoints
 	free := info.Free()
 	if replacing != "" {
 		for _, f := range info.Functions {
@@ -138,16 +185,24 @@ func (dw *DiskWidget) refuseForEndpoints(drive DriveItem, replacing string) bool
 			}
 		}
 	}
-	if cost.In <= free.In && cost.Out <= free.Out {
+	fits := cost.In <= free.In && cost.Out <= free.Out
+	free.In, free.Out = max(free.In, 0), max(free.Out, 0)
+	return fits, free
+}
+
+// refuseForEndpoints shows why drive can't be turned on and reports true
+// when the KVM has no endpoints left for it. replacing is a function kind
+// (usbaudio) whose endpoints the change gives back first, "" for none.
+func (dw *DiskWidget) refuseForEndpoints(drive DriveItem, replacing string) bool {
+	cost, shared, ok := dw.endpointCost(drive)
+	if !ok || shared {
 		return false
 	}
-	var used []string
-	for _, f := range info.Functions {
-		if f.In == 0 && f.Out == 0 {
-			continue
-		}
-		used = append(used, "• "+endpointKindLabel(f.Kind)+" — "+endpointCountText(models.USBEndpointCount{In: f.In, Out: f.Out}))
+	fits, free := dw.endpointRoom(cost, replacing)
+	if fits {
+		return false
 	}
+	key := dw.endpointCostKey(drive)
 	name := strings.TrimSpace(drive.Name)
 	if name == "" {
 		kind := key
@@ -156,17 +211,36 @@ func (dw *DiskWidget) refuseForEndpoints(drive DriveItem, replacing string) bool
 		}
 		name = endpointKindLabel(kind)
 	}
-	if free.In < 0 {
-		free.In = 0
-	}
-	if free.Out < 0 {
-		free.Out = 0
-	}
-	msg := fmt.Sprintf(i18n.Current.DevicesUSBEndpointsNoRoom, name, endpointCountText(cost), endpointCountText(free), strings.Join(used, "\n"))
+	msg := fmt.Sprintf(i18n.Current.DevicesUSBEndpointsNoRoom, name, endpointCountText(cost), endpointCountText(free), dw.endpointsInUse("\n", "• %s — %s"))
 	if dw.window != nil {
 		view.ShowChromeActionDialog(dw.window, i18n.Current.DevicesUSBEndpointsNoRoomTitle, msg, "", nil)
 	}
 	return true
+}
+
+// newEndpointChip is the "1 IN · 1 OUT" plaque for drive's row, with a
+// note on hover; nil where the device takes nothing from the KVM's
+// endpoints or the KVM reports no budget.
+func (dw *DiskWidget) newEndpointChip(drive DriveItem) fyne.CanvasObject {
+	cost, shared, ok := dw.endpointCost(drive)
+	if !ok {
+		return nil
+	}
+	info := dw.usbEndpoints
+	if shared {
+		return view.NewEndpointChip(0, 0, i18n.Current.DevicesUSBEndpointsChipShared, false)
+	}
+	replacing := ""
+	if drive.IsUSBAudio {
+		replacing = "usbaudio"
+	}
+	fits, free := dw.endpointRoom(cost, replacing)
+	if !drive.IsMounted && !fits {
+		tip := fmt.Sprintf(i18n.Current.DevicesUSBEndpointsChipNoRoom, endpointCountText(cost), endpointCountText(free), dw.endpointsInUse(", ", "%s (%s)"))
+		return view.NewEndpointChip(cost.In, cost.Out, tip, true)
+	}
+	tip := fmt.Sprintf(i18n.Current.DevicesUSBEndpointsChipTip, endpointCountText(cost), info.Budget.In, info.Budget.Out, endpointCountText(info.Free()))
+	return view.NewEndpointChip(cost.In, cost.Out, tip, false)
 }
 
 // endpointCountText: "1 IN + 1 OUT", "2 IN", "1 OUT".
