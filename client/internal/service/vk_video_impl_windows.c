@@ -283,6 +283,13 @@ static LRESULT CALLBACK vk_wnd_proc(HWND hw, UINT msg, WPARAM wp, LPARAM lp) {
         return MA_NOACTIVATE;
     }
 
+    // Focus/capture lost: never keep g_btn_down_mask stuck non-zero (which
+    // would keep forwarding out-of-window Raw Input moves as an active drag).
+    if (msg == WM_KILLFOCUS || msg == WM_CAPTURECHANGED ||
+        (msg == WM_ACTIVATE && LOWORD(wp) == WA_INACTIVE)) {
+        g_btn_down_mask = 0;
+    }
+
     // Standalone mode keyboard: push raw Win32 VK codes into the key queue.
     // Go polls via vk_video_next_key_event() and forwards to Moonlight directly.
     if (g_standalone) {

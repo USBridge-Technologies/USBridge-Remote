@@ -1212,10 +1212,14 @@ func (vw *VideoWidget) PressAbsoluteButton(button int, x, y int) {
 	vw.absPendingSet = false
 	vw.updateAbsoluteButtonLocked(button, true)
 	if mi := vw.moonlightInput(); mi != nil && mi.IsInputActive() {
-		// Send button BEFORE position so the EV_SYN from the position event carries
-		// the updated button state. If position comes first, the button EV_SYN has
-		// no EV_ABS data and bridgeAbsMouse discards it (hasX/hasY both false).
+		// Move to (x, y) BEFORE pressing so a click after returning from
+		// another monitor or unfocused window (where hover moves were not
+		// forwarded) does not press at the stale cursor position and then drag
+		// to (x, y). Follow the press with a second position at (x, y) so
+		// bridgeAbsMouse (hardware KVM uinput) still receives an EV_SYN that
+		// carries both EV_ABS and the updated button state.
 		moonlightBtn := absoluteButtonToMoonlight(button)
+		vw.enqueueSend(func() { mi.SendMoonlightMousePosition(int16(x), int16(y), 32767, 32767) })
 		vw.enqueueSend(func() { mi.SendMoonlightMouseButton(service.LiMouseButtonPress, moonlightBtn) })
 		vw.enqueueSend(func() { mi.SendMoonlightMousePosition(int16(x), int16(y), 32767, 32767) })
 		vw.lastAbsX = x
@@ -1268,8 +1272,10 @@ func (vw *VideoWidget) ClickAbsoluteButton(button int, x, y int) {
 	vw.absPendingSet = false
 	if mi := vw.moonlightInput(); mi != nil && mi.IsInputActive() {
 		moonlightBtn := absoluteButtonToMoonlight(button)
-		// Press then position (so position EV_SYN carries button=pressed),
-		// then release then position (EV_SYN carries button=released).
+		// Position first so press never lands at a stale cursor position and
+		// drags to (x, y); then press+position (EV_SYN carries button=pressed)
+		// and release+position (EV_SYN carries button=released) for bridgeAbsMouse.
+		vw.enqueueSend(func() { mi.SendMoonlightMousePosition(int16(x), int16(y), 32767, 32767) })
 		vw.enqueueSend(func() { mi.SendMoonlightMouseButton(service.LiMouseButtonPress, moonlightBtn) })
 		vw.enqueueSend(func() { mi.SendMoonlightMousePosition(int16(x), int16(y), 32767, 32767) })
 		vw.enqueueSend(func() { mi.SendMoonlightMouseButton(service.LiMouseButtonRelease, moonlightBtn) })
