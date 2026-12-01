@@ -384,22 +384,27 @@ func (d *HeaderDropdown) openPopup() {
 	gap := float32(6)
 	canvasSize := canvasForObj.Size()
 	menuHeight := menu.MinSize().Height
-	belowSpace := canvasSize.Height - (pos.Y + d.Size().Height + gap)
-	aboveSpace := pos.Y - gap
-	// Phones reserve space for the system gesture/nav bar; Fyne's canvas
-	// height often still includes that band, so a menu that "fits" below
-	// still draws under the OS buttons. Prefer opening upward near the
-	// bottom edge (protocol AUTO/TS/LAN on connection cards, etc.).
+	// Phones reserve space for the system status bar at the top and the 3-button
+	// navigation / gesture bar at the bottom; Fyne's canvas height includes both
+	// bands, so any tall dropdown (like Monitor EDID) must be clamped strictly
+	// inside [topReserve, canvasSize.Height - bottomReserve] and never extend
+	// under the Android Home/Back/Recents buttons.
+	topReserve := float32(4)
 	bottomReserve := float32(4)
 	if IsMobile() {
-		bottomReserve = 56
+		topReserve = 40
+		bottomReserve = 84
 	}
-	usableBelow := belowSpace - (bottomReserve - 4)
+	usableBelow := canvasSize.Height - bottomReserve - (pos.Y + d.Size().Height + gap)
 	if usableBelow < 0 {
 		usableBelow = 0
 	}
-	openAbove := menuHeight > usableBelow && aboveSpace > usableBelow
-	if IsMobile() && !openAbove && aboveSpace >= menuHeight {
+	usableAbove := pos.Y - gap - topReserve
+	if usableAbove < 0 {
+		usableAbove = 0
+	}
+	openAbove := menuHeight > usableBelow && usableAbove > usableBelow
+	if IsMobile() && !openAbove && usableAbove >= menuHeight {
 		nearBottom := pos.Y+d.Size().Height > canvasSize.Height*0.55
 		if nearBottom || usableBelow < menuHeight {
 			openAbove = true
@@ -410,12 +415,16 @@ func (d *HeaderDropdown) openPopup() {
 	popupHeight := menuHeight
 	chosenSpace := usableBelow
 	if openAbove {
-		chosenSpace = aboveSpace
+		chosenSpace = usableAbove
 	}
 
+	maxSafeHeight := canvasSize.Height - topReserve - bottomReserve
+	if maxSafeHeight < 80 {
+		maxSafeHeight = 80
+	}
 	maxPopupHeight := chosenSpace
-	if maxPopupHeight > canvasSize.Height-12 {
-		maxPopupHeight = canvasSize.Height - 12
+	if maxPopupHeight > maxSafeHeight {
+		maxPopupHeight = maxSafeHeight
 	}
 	if maxPopupHeight < 80 {
 		maxPopupHeight = 80
@@ -440,20 +449,14 @@ func (d *HeaderDropdown) openPopup() {
 	if openAbove {
 		popupY = pos.Y - popupHeight - gap
 	}
-	if popupY < 4 {
-		popupY = 4
+	if popupY < topReserve {
+		popupY = topReserve
 	}
-	bottomEdge := canvasSize.Height - 4
-	if IsMobile() {
-		bottomEdge = canvasSize.Height - 56
-		if bottomEdge < popupHeight+4 {
-			bottomEdge = canvasSize.Height - 4
-		}
-	}
+	bottomEdge := canvasSize.Height - bottomReserve
 	if popupY+popupHeight > bottomEdge {
 		popupY = bottomEdge - popupHeight
-		if popupY < 4 {
-			popupY = 4
+		if popupY < topReserve {
+			popupY = topReserve
 		}
 	}
 
