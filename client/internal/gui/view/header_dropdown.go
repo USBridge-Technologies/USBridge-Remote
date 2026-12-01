@@ -79,6 +79,9 @@ type HeaderDropdown struct {
 	// the user is logged out, which opens the account dialog).
 	MutedOptions    []string
 	OnMutedSelected func(string)
+	// OptionColors optionally overrides the popup row text color for specific
+	// option values (e.g. highlighting 240Hz EDID presets).
+	OptionColors map[string]color.Color
 	// IconOnly draws a square icon trigger (mobile list cloud / cloud-off)
 	// instead of the text+chevron control. TriggerIcon is the glyph.
 	IconOnly    bool
@@ -326,6 +329,8 @@ func (d *HeaderDropdown) openPopup() {
 		item.muted = muted
 		if muted {
 			item.textColor = design.ColorBorder
+		} else if c, ok := d.OptionColors[value]; ok && c != nil {
+			item.textColor = c
 		} else {
 			item.textColor = d.TextColor
 		}

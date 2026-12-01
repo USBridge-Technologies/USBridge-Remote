@@ -118,6 +118,7 @@ type EDIDPreset struct {
 	ID     string `json:"id"`
 	Label  string `json:"label"`
 	MaxRes string `json:"max_res,omitempty"`
+	MaxHz  int    `json:"max_hz,omitempty"`
 	Audio  bool   `json:"audio,omitempty"`
 }
 

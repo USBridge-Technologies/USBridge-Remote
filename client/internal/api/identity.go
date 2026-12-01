@@ -27,7 +27,17 @@ func (c *USBClient) GetEDID() (*models.EDIDStatus, error) {
 // SetEDID writes a preset into the KVM's HDMI chip; the PC sees it once the
 // KVM is power cycled.
 func (c *USBClient) SetEDID(id string) (*models.EDIDStatus, error) {
-	body, _ := json.Marshal(map[string]string{"id": id})
+	return c.SetEDIDWithOptions(id, false)
+}
+
+// SetEDIDWithOptions writes a preset into the KVM's HDMI chip; on MS2130,
+// highRefresh injects MS2130-safe 1080p@120Hz + 720p@120/240Hz timings.
+func (c *USBClient) SetEDIDWithOptions(id string, highRefresh bool) (*models.EDIDStatus, error) {
+	payload := map[string]any{"id": id}
+	if highRefresh {
+		payload["high_refresh"] = true
+	}
+	body, _ := json.Marshal(payload)
 	var s models.EDIDStatus
 	resp, err := c.makeRequest("POST", edidEndpoint, body)
 	if err := apiData(resp, err, "EDID", &s); err != nil {

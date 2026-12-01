@@ -36,14 +36,25 @@ func newEDIDSecondaryButton(text string, onTap func()) *videoDialogPillButton {
 // ShowEDIDConfirmDialog displays a client-styled confirmation popup (dark panel,
 // accent bar, lime primary button, neutral cancel button) before flashing EDID.
 func ShowEDIDConfirmDialog(parent fyne.Window, title, message, confirmLabel, cancelLabel string, onResult func(ok bool)) *widget.PopUp {
+	return ShowEDIDConfirmDialogWithCheck(parent, title, message, "", false, confirmLabel, cancelLabel, func(ok bool, _ bool) {
+		if onResult != nil {
+			onResult(ok)
+		}
+	})
+}
+
+// ShowEDIDConfirmDialogWithCheck displays the EDID confirmation popup with an
+// optional checkbox (when checkLabel is non-empty, e.g. "120 & 240 Hz mode").
+func ShowEDIDConfirmDialogWithCheck(parent fyne.Window, title, message, checkLabel string, checkDefault bool, confirmLabel, cancelLabel string, onResult func(ok bool, checked bool)) *widget.PopUp {
 	if parent == nil {
 		if onResult != nil {
-			onResult(false)
+			onResult(false, checkDefault)
 		}
 		return nil
 	}
 
 	var popup *widget.PopUp
+	checked := checkDefault
 	resolved := false
 	finish := func(ok bool) {
 		if resolved {
@@ -54,7 +65,7 @@ func ShowEDIDConfirmDialog(parent fyne.Window, title, message, confirmLabel, can
 			popup.Hide()
 		}
 		if onResult != nil {
-			onResult(ok)
+			onResult(ok, checked)
 		}
 	}
 
@@ -76,7 +87,7 @@ func ShowEDIDConfirmDialog(parent fyne.Window, title, message, confirmLabel, can
 
 	bodyColor := color.NRGBA{R: 0xc5, G: 0xc8, B: 0xb5, A: 0xff}
 	paragraphs := chromeNoticeParagraphs(message)
-	msgObjs := make([]fyne.CanvasObject, 0, len(paragraphs)*2)
+	msgObjs := make([]fyne.CanvasObject, 0, len(paragraphs)*2+2)
 	for i, p := range paragraphs {
 		if i > 0 {
 			gap := canvas.NewRectangle(color.Transparent)
@@ -89,6 +100,13 @@ func ShowEDIDConfirmDialog(parent fyne.Window, title, message, confirmLabel, can
 			false,
 			videoDialogWrapSpan{Text: p, Color: bodyColor},
 		))
+	}
+	if strings.TrimSpace(checkLabel) != "" {
+		gap := canvas.NewRectangle(color.Transparent)
+		gap.SetMinSize(fyne.NewSize(0, 10))
+		chk := widget.NewCheck(checkLabel, func(v bool) { checked = v })
+		chk.SetChecked(checkDefault)
+		msgObjs = append(msgObjs, gap, chk)
 	}
 	msg := container.NewVBox(msgObjs...)
 

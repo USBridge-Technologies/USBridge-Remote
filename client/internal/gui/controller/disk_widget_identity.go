@@ -2,6 +2,7 @@ package controller
 
 import (
 	"fmt"
+	"image/color"
 	"time"
 
 	"usbridge-client/internal/api"
@@ -83,9 +84,13 @@ func (dw *DiskWidget) refreshIdentityPickers(hasKeyboardOrMouse, usbAudio bool) 
 	}
 }
 
+var edidHighRefreshOptionColor = color.NRGBA{R: 0x5e, G: 0xf2, B: 0xc2, A: 0xff}
+
 func formatEDIDPresetLabel(p models.EDIDPreset) string {
 	label := p.Label
-	if p.MaxRes != "" {
+	if p.MaxHz >= 120 {
+		label += fmt.Sprintf(" · %dHz", p.MaxHz)
+	} else if p.MaxRes != "" {
 		label += " · " + p.MaxRes
 	}
 	if p.Audio {
@@ -105,6 +110,7 @@ func (dw *DiskWidget) newDashboardEDIDPicker() fyne.CanvasObject {
 		return nil
 	}
 	labels := make([]string, len(s.Presets))
+	optionColors := make(map[string]color.Color)
 	selected := formatEDIDPresetLabel(s.Presets[0])
 	current := s.Selected
 	if s.Writing {
@@ -112,6 +118,9 @@ func (dw *DiskWidget) newDashboardEDIDPicker() fyne.CanvasObject {
 	}
 	for i, p := range s.Presets {
 		labels[i] = formatEDIDPresetLabel(p)
+		if p.MaxHz >= 120 {
+			optionColors[labels[i]] = edidHighRefreshOptionColor
+		}
 		if p.ID == current {
 			selected = labels[i]
 		}
@@ -145,15 +154,22 @@ func (dw *DiskWidget) newDashboardEDIDPicker() fyne.CanvasObject {
 				msg = "Put the capture card's own EDID back?\n\nThe PC sees it after the card is unplugged and plugged back in (or the KVM is unplugged from power)."
 			}
 		}
-		view.ShowEDIDConfirmDialog(dw.window, "Monitor (EDID)", msg, "Write EDID", "Cancel",
-			func(ok bool) {
+		checkLabel := ""
+		if s.Chip == "ms2130" {
+			checkLabel = "120 & 240 Hz mode"
+		}
+		view.ShowEDIDConfirmDialogWithCheck(dw.window, "Monitor (EDID)", msg, checkLabel, true, "Write EDID", "Cancel",
+			func(ok bool, highRefresh bool) {
 				if !ok {
 					picker.SetSelected(selected)
 					return
 				}
-				dw.applyEDID(id, label)
+				dw.applyEDID(id, label, s.Chip == "ms2130" && highRefresh)
 			})
 	})
+	if len(optionColors) > 0 {
+		picker.OptionColors = optionColors
+	}
 	picker.OnHover = dw.dashboardVideoHover
 	picker.SetDisabled(dw.controlsLocked())
 	return picker
@@ -181,14 +197,14 @@ func (dw *DiskWidget) endEDIDFlashUI() {
 	dw.refreshDashboard()
 }
 
-func (dw *DiskWidget) applyEDID(id, monitorLabel string) {
+func (dw *DiskWidget) applyEDID(id, monitorLabel string, highRefresh bool) {
 	client := dw.usbClient
 	if client == nil {
 		return
 	}
 	dw.beginEDIDFlashUI(monitorLabel, "read", 0)
 	go func() {
-		s, err := client.SetEDID(id)
+		s, err := client.SetEDIDWithOptions(id, highRefresh)
 		dw.followEDID(client, s, err)
 	}()
 }
