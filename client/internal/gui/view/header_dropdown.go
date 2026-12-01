@@ -511,6 +511,9 @@ func (d *HeaderDropdown) refreshVisuals() {
 
 	var fill color.Color = design.ColorGray900
 	textColor := d.TextColor
+	if c, ok := d.OptionColors[d.Selected]; ok && c != nil {
+		textColor = c
+	}
 	borderColor := d.BorderColor
 	var iconResource fyne.Resource
 	if d.opened {

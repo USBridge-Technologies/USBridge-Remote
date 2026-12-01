@@ -84,7 +84,8 @@ func (dw *DiskWidget) refreshIdentityPickers(hasKeyboardOrMouse, usbAudio bool) 
 	}
 }
 
-var edidHighRefreshOptionColor = color.NRGBA{R: 0x5e, G: 0xf2, B: 0xc2, A: 0xff}
+// Bright gold/amber so 240Hz profiles stand out sharply against the default teal picker text (#41e0c3).
+var edidHighRefreshOptionColor = color.NRGBA{R: 0xff, G: 0xc8, B: 0x45, A: 0xff}
 
 func formatEDIDPresetLabel(p models.EDIDPreset) string {
 	label := p.Label
@@ -147,11 +148,11 @@ func (dw *DiskWidget) newDashboardEDIDPicker() fyne.CanvasObject {
 		msg := fmt.Sprintf("Write the %s EDID into the KVM's HDMI chip?\n\nThe PC sees the new monitor after the KVM is unplugged from power and plugged back in.", label)
 		switch s.Chip {
 		case "ms2130":
-			msg = fmt.Sprintf("Write the %s EDID into the KVM's capture card?\n\nIt takes about 4 minutes: keep the card plugged in meanwhile. The PC sees the new monitor after the card is unplugged and plugged back in (or the KVM is unplugged from power).", label)
+			msg = fmt.Sprintf("Write the %s EDID into the KVM's capture card?\n\nIt takes about 4 minutes: keep the card plugged in meanwhile. The PC sees the new monitor after the capture card is unplugged and plugged back in.", label)
 		case "ms2109":
-			msg = fmt.Sprintf("Write the %s EDID into the KVM's capture card?\n\nIt takes a few seconds. The PC sees the new monitor after the card is unplugged and plugged back in (or the KVM is unplugged from power).", label)
+			msg = fmt.Sprintf("Write the %s EDID into the KVM's capture card?\n\nIt takes a few seconds. The PC sees the new monitor after the capture card is unplugged and plugged back in.", label)
 			if id == s.Presets[0].ID {
-				msg = "Put the capture card's own EDID back?\n\nThe PC sees it after the card is unplugged and plugged back in (or the KVM is unplugged from power)."
+				msg = "Put the capture card's own EDID back?\n\nThe PC sees it after the capture card is unplugged and plugged back in."
 			}
 		}
 		checkLabel := ""
@@ -255,10 +256,10 @@ func (dw *DiskWidget) followEDID(client *api.USBClient, s *models.EDIDStatus, er
 		dw.edidStatus = s
 		dw.endEDIDFlashUI()
 		if s.Chip == "ms2130" || s.Chip == "ms2109" {
-			view.ShowChromeActionDialog(dw.window, "Monitor (EDID)", "Written into the capture card. Unplug the card and plug it back in (or unplug the KVM from power): the PC then sees the new monitor.", "OK", nil)
+			view.ShowChromeActionDialog(dw.window, "Monitor (EDID)", "Written into the capture card. Unplug the capture card and plug it back in so the PC sees the new monitor.", "OK", nil)
 			return
 		}
-		view.ShowChromeActionDialog(dw.window, "Monitor (EDID)", "Written. Unplug the KVM from power and plug it back in: the PC then sees the new monitor.", "OK", nil)
+		view.ShowChromeActionDialog(dw.window, "Monitor (EDID)", "Written. Unplug the KVM from power and plug it back in so the PC sees the new monitor.", "OK", nil)
 	})
 }
 
