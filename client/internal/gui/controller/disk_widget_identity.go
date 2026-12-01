@@ -158,6 +158,8 @@ func (dw *DiskWidget) newDashboardEDIDPicker() fyne.CanvasObject {
 		checkLabel := ""
 		if s.Chip == "ms2130" {
 			checkLabel = "120 & 240 Hz mode"
+		} else if s.Chip == "ms2109" && id != s.Presets[0].ID {
+			checkLabel = "120 Hz mode (720p@120)"
 		}
 		view.ShowEDIDConfirmDialogWithCheck(dw.window, "Monitor (EDID)", msg, checkLabel, true, "Write EDID", "Cancel",
 			func(ok bool, highRefresh bool) {
@@ -165,7 +167,7 @@ func (dw *DiskWidget) newDashboardEDIDPicker() fyne.CanvasObject {
 					picker.SetSelected(selected)
 					return
 				}
-				dw.applyEDID(id, label, s.Chip == "ms2130" && highRefresh)
+				dw.applyEDID(id, label, checkLabel != "" && highRefresh)
 			})
 	})
 	if len(optionColors) > 0 {
