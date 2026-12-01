@@ -148,4 +148,5 @@ type USBIdentityStatus struct {
 	Identities []USBIdentity `json:"identities"`
 	KBM        string        `json:"kbm"`
 	Audio      string        `json:"audio"`
+	Profile    string        `json:"profile,omitempty"`
 }

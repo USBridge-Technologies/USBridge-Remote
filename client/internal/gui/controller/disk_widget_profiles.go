@@ -65,7 +65,7 @@ func (dw *DiskWidget) loadDeviceProfile(deviceKey string) {
 		saved = dw.app.Preferences().StringWithFallback(deviceProfilePrefPrefix+deviceKey, deviceProfileFull)
 	}
 	dw.activeProfile = normalizeDeviceProfileID(saved)
-	dw.highEmulateExpanded = isHighEmulateProfileID(dw.activeProfile)
+	dw.highEmulateExpanded = false
 	dw.syncDashboardProfileBar()
 }
 
@@ -305,6 +305,21 @@ func (dw *DiskWidget) handleSelectFullProfile() {
 	dw.activeProfile = deviceProfileFull
 	dw.highEmulateExpanded = false
 	dw.saveDeviceProfile()
+	if client := dw.usbClient; client != nil {
+		var kbm, aud string
+		if dw.usbIdentity != nil {
+			kbm, aud = dw.usbIdentity.KBM, dw.usbIdentity.Audio
+		}
+		go func() {
+			if st, err := client.SetUSBIdentityWithProfile(kbm, aud, deviceProfileFull); err == nil && st != nil {
+				fyne.Do(func() {
+					if dw.usbClient == client {
+						dw.usbIdentity = st
+					}
+				})
+			}
+		}()
+	}
 	dw.refreshDashboard()
 }
 
@@ -399,20 +414,21 @@ func (dw *DiskWidget) applyHighEmulateProfile(profile string) {
 	}
 
 	kbmID, audioID, needIDChange := dw.preferredIdentityForProfile(profile)
+	needProfileSave := needIDChange || dw.usbIdentity == nil || dw.usbIdentity.Profile != profile
 
 	dw.beginOperation()
 	go func() {
 		defer dw.endOperation()
 
-		// 1. Update USB hardware identity first (if needed) so the gadget
-		//    rebuild immediately comes up with the corporate VID/PID.
-		if needIDChange {
-			if st, err := client.SetUSBIdentity(kbmID, audioID); err == nil && st != nil {
+		// 1. Update USB hardware identity & persist active profile on the KVM
+		//    so the choice survives reboots and syncs across clients.
+		if needProfileSave {
+			if st, err := client.SetUSBIdentityWithProfile(kbmID, audioID, profile); err == nil && st != nil {
 				fyne.Do(func() {
 					dw.usbIdentity = st
 				})
 			} else if err != nil {
-				logrus.Warnf("⚠️ [PROFILE] SetUSBIdentity(%q, %q): %v", kbmID, audioID, err)
+				logrus.Warnf("⚠️ [PROFILE] SetUSBIdentityWithProfile(%q, %q, %q): %v", kbmID, audioID, profile, err)
 			}
 		}
 

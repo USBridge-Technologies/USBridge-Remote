@@ -42,6 +42,10 @@ func (dw *DiskWidget) loadIdentityOptions() {
 		}
 		dw.edidStatus = edid
 		dw.usbIdentity = usbID
+		if usbID != nil && usbID.Profile != "" {
+			dw.activeProfile = normalizeDeviceProfileID(usbID.Profile)
+			dw.saveDeviceProfile()
+		}
 		dw.refreshDashboard()
 		// A capture-card write already running (started here before a
 		// restart, or from another client): lock HID controls and follow it to the end.
@@ -85,7 +89,11 @@ func formatEDIDPresetLabel(p models.EDIDPreset) string {
 		label += " · " + p.MaxRes
 	}
 	if p.Audio {
-		label += " ♪ Audio"
+		if view.IsMobile() {
+			label += " ♪"
+		} else {
+			label += " ♪ Audio"
+		}
 	}
 	return label
 }

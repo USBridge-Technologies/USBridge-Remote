@@ -139,7 +139,11 @@ func accountDialogPanelSize(panel fyne.CanvasObject, canvasSize fyne.Size) fyne.
 }
 
 func accountDialogPanelPos(canvasSize fyne.Size, panelSize fyne.Size) fyne.Position {
-	return fyne.NewPos((canvasSize.Width-panelSize.Width)/2, (canvasSize.Height-panelSize.Height)/2)
+	x := (canvasSize.Width - panelSize.Width) / 2
+	if view.UseCompactLayout(canvasSize.Width) || accountDialogMobile() {
+		return fyne.NewPos(x, view.CompactOverlayTopMargin(canvasSize))
+	}
+	return fyne.NewPos(x, (canvasSize.Height-panelSize.Height)/2)
 }
 
 func newAccountEmailText(email string) fyne.CanvasObject {

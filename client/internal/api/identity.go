@@ -48,7 +48,17 @@ func (c *USBClient) GetUSBIdentity() (*models.USBIdentityStatus, error) {
 // SetUSBIdentity saves the identities ("" = USBridge's own) on the KVM,
 // which rebuilds its USB devices with them.
 func (c *USBClient) SetUSBIdentity(kbm, audio string) (*models.USBIdentityStatus, error) {
-	body, _ := json.Marshal(map[string]string{"kbm": kbm, "audio": audio})
+	return c.SetUSBIdentityWithProfile(kbm, audio, "")
+}
+
+// SetUSBIdentityWithProfile saves the USB identities and active device profile
+// on the KVM so the selected profile survives reboots and syncs across clients.
+func (c *USBClient) SetUSBIdentityWithProfile(kbm, audio, profile string) (*models.USBIdentityStatus, error) {
+	payload := map[string]string{"kbm": kbm, "audio": audio}
+	if profile != "" {
+		payload["profile"] = profile
+	}
+	body, _ := json.Marshal(payload)
 	var s models.USBIdentityStatus
 	resp, err := c.makeRequest("POST", "/api/device/usb_identity", body)
 	if err := apiData(resp, err, "USB identity", &s); err != nil {

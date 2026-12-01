@@ -253,14 +253,26 @@ func newProfileSubCard(opt ProfileOption, disabled bool, onTap func()) *profileS
 	title.TextStyle = fyne.TextStyle{Bold: true}
 	titleRow := container.New(&DeviceRowControlsLayout{Gap: 6}, dot, title)
 
-	desc := widget.NewLabel(opt.Description)
-	desc.Wrapping = fyne.TextWrapWord
+	wrapW := float32(230)
+	if IsMobile() {
+		wrapW = 280
+	}
+	desc := newVideoDialogWrapText(wrapW, 10, false, videoDialogWrapSpan{
+		Text:  opt.Description,
+		Color: design.ColorTextMuted,
+	})
 
 	var stack []fyne.CanvasObject
 	stack = append(stack, titleRow, desc)
 	if len(opt.Available) > 0 {
-		avail := widget.NewLabel(strings.Join(opt.Available, " · "))
-		avail.Wrapping = fyne.TextWrapWord
+		availColor := color.Color(DeviceDashboardAccentTeal)
+		if opt.Active {
+			availColor = color.NRGBA{R: 0xff, G: 0xd0, B: 0x8a, A: 0xff}
+		}
+		avail := newVideoDialogWrapText(wrapW, 9, false, videoDialogWrapSpan{
+			Text:  strings.Join(opt.Available, " · "),
+			Color: availColor,
+		})
 		stack = append(stack, avail)
 	}
 	c.body = container.NewMax(c.bg, NewInset(container.NewVBox(stack...), 10, 10, 8, 8))
@@ -418,22 +430,41 @@ func (b *DeviceDashboardProfileBar) rebuild() {
 	var rows []fyne.CanvasObject
 	rows = append(rows, header)
 
+	bodyWrapW := float32(720)
+	if IsMobile() {
+		bodyWrapW = 300
+	}
+
 	if strings.TrimSpace(st.Description) != "" {
-		desc := canvas.NewText(st.Description, design.ColorTextMuted)
-		desc.TextSize = 9
+		desc := newVideoDialogWrapText(bodyWrapW, 10, false, videoDialogWrapSpan{
+			Text:  st.Description,
+			Color: design.ColorTextMuted,
+		})
 		rows = append(rows, desc)
 	}
 
 	if len(st.Available) > 0 {
-		availLbl := canvas.NewText(strs.DevicesProfileAvailable, design.ColorTextMuted)
-		availLbl.TextSize = 9
-		availLbl.TextStyle = fyne.TextStyle{Bold: true}
-		items := make([]fyne.CanvasObject, 0, 1+len(st.Available))
-		items = append(items, availLbl)
-		for _, a := range st.Available {
-			items = append(items, newProfileAvailChip(a, st.ActiveGroup == "high_emulate"))
+		if IsMobile() {
+			availColor := color.Color(DeviceDashboardAccentTeal)
+			if st.ActiveGroup == "high_emulate" {
+				availColor = color.NRGBA{R: 0xff, G: 0xd0, B: 0x8a, A: 0xff}
+			}
+			avail := newVideoDialogWrapText(bodyWrapW, 10, false,
+				videoDialogWrapSpan{Text: strs.DevicesProfileAvailable + " ", Color: design.ColorTextMuted},
+				videoDialogWrapSpan{Text: strings.Join(st.Available, " · "), Color: availColor},
+			)
+			rows = append(rows, avail)
+		} else {
+			availLbl := canvas.NewText(strs.DevicesProfileAvailable, design.ColorTextMuted)
+			availLbl.TextSize = 9
+			availLbl.TextStyle = fyne.TextStyle{Bold: true}
+			items := make([]fyne.CanvasObject, 0, 1+len(st.Available))
+			items = append(items, availLbl)
+			for _, a := range st.Available {
+				items = append(items, newProfileAvailChip(a, st.ActiveGroup == "high_emulate"))
+			}
+			rows = append(rows, container.New(&profileWrapLayout{GapX: 6, GapY: 4}, items...))
 		}
-		rows = append(rows, container.New(&profileWrapLayout{GapX: 6, GapY: 4}, items...))
 	}
 
 	if strings.TrimSpace(st.Warning) != "" {
@@ -441,9 +472,15 @@ func (b *DeviceDashboardProfileBar) rebuild() {
 		warnBg.CornerRadius = 6
 		warnBg.StrokeWidth = 1
 		warnBg.StrokeColor = color.NRGBA{R: 0xff, G: 0xb4, B: 0x5c, A: 0x50}
-		warnLbl := widget.NewLabel("⚠ " + st.Warning)
-		warnLbl.Wrapping = fyne.TextWrapWord
-		rows = append(rows, container.NewMax(warnBg, NewInset(warnLbl, 10, 10, 5, 5)))
+		warnWrapW := bodyWrapW - 20
+		if warnWrapW < 200 {
+			warnWrapW = 200
+		}
+		warnLbl := newVideoDialogWrapText(warnWrapW, 10, false, videoDialogWrapSpan{
+			Text:  "⚠ " + st.Warning,
+			Color: color.NRGBA{R: 0xff, G: 0xd0, B: 0x8a, A: 0xff},
+		})
+		rows = append(rows, container.NewMax(warnBg, NewInset(warnLbl, 10, 10, 6, 6)))
 	}
 
 	if st.Expanded && len(st.HighEmulateOptions) > 0 {
@@ -458,16 +495,28 @@ func (b *DeviceDashboardProfileBar) rebuild() {
 			lbl := canvas.NewText(strs.DevicesProfileUSBIdentityLabel+":", design.ColorTextMuted)
 			lbl.TextSize = 9
 			lbl.TextStyle = fyne.TextStyle{Bold: true}
-			idControls = append(idControls, container.New(&DeviceRowControlsLayout{Gap: 6}, lbl, st.USBIdentityPicker))
+			if IsMobile() {
+				idControls = append(idControls, container.NewBorder(nil, nil, lbl, st.USBIdentityPicker))
+			} else {
+				idControls = append(idControls, container.New(&DeviceRowControlsLayout{Gap: 6}, lbl, st.USBIdentityPicker))
+			}
 		}
 		if st.EDIDPicker != nil {
 			lbl := canvas.NewText(strs.DevicesProfileEDIDLabel+":", design.ColorTextMuted)
 			lbl.TextSize = 9
 			lbl.TextStyle = fyne.TextStyle{Bold: true}
-			idControls = append(idControls, container.New(&DeviceRowControlsLayout{Gap: 6}, lbl, st.EDIDPicker))
+			if IsMobile() {
+				idControls = append(idControls, container.NewBorder(nil, nil, lbl, st.EDIDPicker))
+			} else {
+				idControls = append(idControls, container.New(&DeviceRowControlsLayout{Gap: 6}, lbl, st.EDIDPicker))
+			}
 		}
 		if len(idControls) > 0 {
-			rows = append(rows, container.New(&profileWrapLayout{GapX: 16, GapY: 6}, idControls...))
+			if IsMobile() {
+				rows = append(rows, container.NewVBox(idControls...))
+			} else {
+				rows = append(rows, container.New(&DeviceRowControlsLayout{Gap: 16}, idControls...))
+			}
 		}
 
 		subCards := make([]fyne.CanvasObject, 0, len(st.HighEmulateOptions))
@@ -482,8 +531,10 @@ func (b *DeviceDashboardProfileBar) rebuild() {
 		rows = append(rows, container.New(&DeviceDashboardPairLayout{Gap: 10}, subCards...))
 
 		if strings.TrimSpace(st.ExtraHint) != "" {
-			hint := widget.NewLabel(st.ExtraHint)
-			hint.Wrapping = fyne.TextWrapWord
+			hint := newVideoDialogWrapText(bodyWrapW, 10, false, videoDialogWrapSpan{
+				Text:  st.ExtraHint,
+				Color: design.ColorTextMuted,
+			})
 			rows = append(rows, hint)
 		}
 	}
