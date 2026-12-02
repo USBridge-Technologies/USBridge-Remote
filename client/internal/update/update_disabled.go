@@ -23,6 +23,14 @@ func Check(ctx context.Context, currentVersion string) *Manifest {
 // CheckNow always reports up to date, like Check.
 func CheckNow(ctx context.Context, currentVersion string) (*Manifest, error) { return nil, nil }
 
+// ListReleases always returns nil when self-update is compiled out.
+func ListReleases(ctx context.Context) ([]ReleaseEntry, error) { return nil, nil }
+
+// FetchRelease is disabled when self-update is compiled out.
+func FetchRelease(ctx context.Context, tag string) (*Manifest, error) {
+	return nil, fmt.Errorf("self-update disabled in this build")
+}
+
 // DownloadAndApply is never reachable in practice (Check never returns a
 // non-nil Manifest for a caller to pass in here), but is kept with the same
 // signature as the enabled build so call sites don't need build tags of

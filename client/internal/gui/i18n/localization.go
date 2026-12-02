@@ -573,6 +573,11 @@ type LocalizedStrings struct {
 	UpdatesCheckFailed       string // %s = error
 	UpdatesCheckAgain        string
 	UpdatesChannelLabel      string
+	UpdatesOlderVersions     string
+	UpdatesOlderLoading      string
+	UpdatesOlderEmpty        string
+	UpdatesInstallVersion    string
+	UpdatesCurrentBadge      string
 
 	// Video Settings/Dialogs
 	VideoQualitySettings string
@@ -1508,6 +1513,11 @@ func EN() *LocalizedStrings {
 		UpdatesCheckFailed:       "Update check failed: %s",
 		UpdatesCheckAgain:        "Check again",
 		UpdatesChannelLabel:      "Update channel",
+		UpdatesOlderVersions:     "Older versions",
+		UpdatesOlderLoading:      "Loading versions…",
+		UpdatesOlderEmpty:        "No other versions found.",
+		UpdatesInstallVersion:    "Install",
+		UpdatesCurrentBadge:      "current",
 
 		// Video Settings/Dialogs
 		VideoQualitySettings: "Video Quality Settings",
@@ -2663,6 +2673,11 @@ func UKProper() *LocalizedStrings {
 	locale.UpdatesCheckFailed = "Не вдалося перевірити оновлення: %s"
 	locale.UpdatesCheckAgain = "Перевірити ще раз"
 	locale.UpdatesChannelLabel = "Канал оновлень"
+	locale.UpdatesOlderVersions = "Старі версії"
+	locale.UpdatesOlderLoading = "Завантаження версій…"
+	locale.UpdatesOlderEmpty = "Інших версій не знайдено."
+	locale.UpdatesInstallVersion = "Встановити"
+	locale.UpdatesCurrentBadge = "поточна"
 	locale.VideoQualitySettings = "Налаштування якості відео"
 	locale.Resolution = "Роздільна здатність"
 	locale.FrameRate = "Частота кадрів"

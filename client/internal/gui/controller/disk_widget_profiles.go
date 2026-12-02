@@ -118,10 +118,15 @@ func (dw *DiskWidget) profileAllowsStorage() bool {
 }
 
 // profileAllowsMouseModeSwitch reports whether the user can freely switch
-// relative vs absolute mouse mode (locked in High Emulate profiles to match
-// the emulated hardware class).
+// relative vs absolute mouse mode. Allowed in Full and in High Emulate
+// KBM + USB Audio (3rd card); locked in KBM-only and Tablet-only presets to
+// match their fixed HID class.
 func (dw *DiskWidget) profileAllowsMouseModeSwitch() bool {
-	return dw == nil || !knownUSBridgeHardware(dw.agentOS) || !dw.isHighEmulateProfile()
+	if dw == nil || !knownUSBridgeHardware(dw.agentOS) {
+		return true
+	}
+	profile := dw.currentProfileID()
+	return !isHighEmulateProfileID(profile) || profile == deviceProfileHighEmulateAudio
 }
 
 // isAbsoluteUSBIdentity identifies tablet / PTP touchpad VID/PID profiles both
@@ -305,10 +310,43 @@ func (dw *DiskWidget) handleSelectFullProfile() {
 	dw.activeProfile = deviceProfileFull
 	dw.highEmulateExpanded = false
 	dw.saveDeviceProfile()
+
+	// Automatically restore the platform's default absolute-backed mouse mode
+	// (absolute on desktop, virtual cursor on mobile) when returning to Full
+	// from a relative/captive mode so the pointer is never left captive.
+	needMouseRestore := !dw.isAbsoluteMouseActive() ||
+		normalizeMouseMode(dw.preferredMouseMode) == mouseModeCapture ||
+		normalizeMouseMode(dw.preferredMouseMode) == mouseModeTouchPad
+	wantMode := defaultMouseMode()
+	if needMouseRestore {
+		dw.preferredMouseMode = wantMode
+		for i := range dw.allDrives {
+			if dw.allDrives[i].IsMouse {
+				dw.allDrives[i].MouseType = wantMode
+			}
+		}
+		if dw.onMouseTypeChanged != nil {
+			dw.onMouseTypeChanged(wantMode)
+		}
+	}
+
 	if client := dw.usbClient; client != nil {
 		var kbm, aud string
 		if dw.usbIdentity != nil {
 			kbm, aud = dw.usbIdentity.KBM, dw.usbIdentity.Audio
+		}
+		var mouseReq *models.DeviceStartRequest
+		if needMouseRestore {
+			for _, d := range dw.allDrives {
+				if d.IsMouse {
+					dCopy := d
+					dCopy.MouseType = wantMode
+					if req, err := dw.buildDeviceRequestForDrive(dCopy, true); err == nil && req != nil {
+						mouseReq = req
+					}
+					break
+				}
+			}
 		}
 		go func() {
 			if st, err := client.SetUSBIdentityWithProfile(kbm, aud, deviceProfileFull); err == nil && st != nil {
@@ -317,6 +355,13 @@ func (dw *DiskWidget) handleSelectFullProfile() {
 						dw.usbIdentity = st
 					}
 				})
+			}
+			if mouseReq != nil {
+				if _, err := executeDeviceBatch(client, client.StartDevicesBatchWithMerge, models.DeviceStartBatchRequest{*mouseReq}, true); err != nil {
+					logrus.Warnf("⚠️ Full profile: failed to restore absolute mouse on KVM: %v", err)
+				} else if dw.onMouseModeReconfigured != nil {
+					dw.onMouseModeReconfigured()
+				}
 			}
 		}()
 	}
@@ -360,8 +405,18 @@ func (dw *DiskWidget) applyHighEmulateProfile(profile string) {
 
 	wantAudio := profile == deviceProfileHighEmulateAudio
 	wantMouseMode := mouseModeCapture
-	if profile == deviceProfileHighEmulateTablet {
-		wantMouseMode = mouseModeAbsolute
+	switch profile {
+	case deviceProfileHighEmulateTablet:
+		wantMouseMode = defaultMouseMode()
+	case deviceProfileHighEmulateAudio:
+		// 3rd card (KBM + USB Audio) allows Absolute mouse: preserve absolute/cursor
+		// if active, or default to the platform's absolute-backed mode instead of
+		// forcing captive relative capture.
+		if dw.isAbsoluteMouseActive() && dw.preferredMouseMode != "" {
+			wantMouseMode = normalizeMouseMode(dw.preferredMouseMode)
+		} else {
+			wantMouseMode = defaultMouseMode()
+		}
 	}
 
 	// Stop disallowed client uplinks and USB passthrough immediately.
@@ -559,7 +614,7 @@ func (dw *DiskWidget) syncDashboardProfileBar() {
 				ID:          deviceProfileHighEmulateAudio,
 				Title:       strs.DevicesProfileHighEmulateKBMAudio,
 				Description: strs.DevicesProfileHighEmulateKBMAudioDesc,
-				Available:   []string{"Keyboard", "Mouse (Capture)", "USB Audio", "Mic", "Video"},
+				Available:   []string{"Keyboard", "Mouse (Absolute / Capture)", "USB Audio", "Mic", "Video"},
 				Active:      profile == deviceProfileHighEmulateAudio,
 			},
 		},
@@ -579,7 +634,7 @@ func (dw *DiskWidget) syncDashboardProfileBar() {
 		st.Warning = strs.DevicesProfileWarnNoAudio
 	case deviceProfileHighEmulateAudio:
 		st.Description = strs.DevicesProfileHighEmulateKBMAudioDesc
-		st.Available = []string{"Keyboard", "Mouse (Capture)", "USB Audio", "Microphone", "Video (HDMI)"}
+		st.Available = []string{"Keyboard", "Mouse (Absolute / Capture)", "USB Audio", "Microphone", "Video (HDMI)"}
 		st.Warning = strs.DevicesProfileWarnAudio
 	}
 

@@ -88,5 +88,36 @@ func (mw *MainWindow) InstallUpdatesBackend(version string) {
 				}()
 			})
 		},
+		ListReleases: func() ([]view.ReleaseVersionOption, error) {
+			entries, err := update.ListReleases(context.Background())
+			if err != nil {
+				return nil, err
+			}
+			out := make([]view.ReleaseVersionOption, 0, len(entries))
+			for _, e := range entries {
+				out = append(out, view.ReleaseVersionOption{
+					Version:    e.Version,
+					Tag:        e.Tag,
+					Prerelease: e.Prerelease,
+				})
+			}
+			return out, nil
+		},
+		InstallTag: func(tag, ver string) {
+			fyne.Do(func() {
+				progress := mw.ShowUpdateProgressDialog(ver)
+				go func() {
+					manifest, err := update.FetchRelease(context.Background(), tag)
+					if err == nil {
+						err = update.DownloadAndApply(context.Background(), manifest, progress.Update)
+					}
+					progress.Close()
+					if err != nil {
+						logrus.Errorf("failed to install version %s (%s): %v", ver, tag, err)
+						mw.ShowUpdateFailedDialog(err)
+					}
+				}()
+			})
+		},
 	}
 }

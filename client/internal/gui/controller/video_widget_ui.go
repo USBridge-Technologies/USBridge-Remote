@@ -771,18 +771,17 @@ func (vw *VideoWidget) ensureControlHIDDevices() error {
 		return nil
 	}
 
-	// A USBridge KVM keeps its devices between clients and restarts (the
-	// last set comes back on the bus at boot): a client connecting takes the
-	// mouse the KVM already has instead of rebuilding the gadget for its own
-	// last mode -- every connect used to take keyboard and mouse off the PC
-	// for a moment. The software agent's input is OS-level, no gadget to
-	// rebuild: it still follows the client.
-	if mouseConnected && !mouseModeMatches && isUSBridgeAgentOS(deviceInfo.AgentOS) {
-		adopted := mouseModeTouchPad
-		if observedTransport == mouseTransportType(mouseModeAbsolute) {
-			adopted = mouseModeAbsolute
-		}
-		logrus.Infof("🖱️ Control HID auto-connect: the KVM's mouse is %q, the client was %q: taking the KVM's", observedTransport, desiredMouseType)
+	// A USBridge KVM keeps its devices between clients and restarts: if the
+	// KVM already exposes absolute mouse, adopt the platform's default
+	// absolute-backed mode (virtual cursor on mobile, absolute on desktop)
+	// without rebuilding the gadget. Do NOT hijack a client expecting
+	// absolute/cursor into relative touchpad mode (which breaks desktop hover
+	// and makes mobile cursor drift): let the batch below align the KVM to
+	// the user's chosen mode instead.
+	if mouseConnected && !mouseModeMatches && isUSBridgeAgentOS(deviceInfo.AgentOS) &&
+		observedTransport == mouseTransportType(mouseModeAbsolute) {
+		adopted := defaultMouseMode()
+		logrus.Infof("🖱️ Control HID auto-connect: the KVM's mouse is %q, the client was %q: taking %q", observedTransport, desiredMouseType, adopted)
 		if vw.onAdoptKVMMouseMode != nil {
 			vw.onAdoptKVMMouseMode(adopted) // the Devices tab's mode and saved preference
 		}

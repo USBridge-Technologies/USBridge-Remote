@@ -155,13 +155,71 @@ func tagVersion(tag string) string {
 	return ""
 }
 
+// ReleaseEntry describes one published GitHub release available for manual
+// version selection (including rollback to an older signed release).
+type ReleaseEntry struct {
+	Version    string
+	Tag        string
+	Prerelease bool
+}
+
+// listReleaseEntries returns recent non-draft releases from GitHub sorted
+// newest-first. When includePrerelease is false, pre-releases are skipped.
+func listReleaseEntries(ctx context.Context, client *http.Client, includePrerelease bool) ([]ReleaseEntry, error) {
+	api := fmt.Sprintf("https://api.github.com/repos/%s/%s/releases?per_page=25", repoOwner, repoName)
+	body, err := fetchBytesMax(ctx, client, api, releaseListMaxBytes)
+	if err != nil {
+		return nil, fmt.Errorf("list releases: %w", err)
+	}
+	var releases []struct {
+		Tag        string `json:"tag_name"`
+		Draft      bool   `json:"draft"`
+		Prerelease bool   `json:"prerelease"`
+	}
+	if err := json.Unmarshal(body, &releases); err != nil {
+		return nil, fmt.Errorf("parse releases: %w", err)
+	}
+	seen := make(map[string]struct{}, len(releases))
+	out := make([]ReleaseEntry, 0, len(releases))
+	for _, r := range releases {
+		if r.Draft || r.Tag == "" {
+			continue
+		}
+		if !includePrerelease && r.Prerelease {
+			continue
+		}
+		ver := tagVersion(r.Tag)
+		if ver == "" {
+			continue
+		}
+		if _, dup := seen[r.Tag]; dup {
+			continue
+		}
+		seen[r.Tag] = struct{}{}
+		out = append(out, ReleaseEntry{
+			Version:    ver,
+			Tag:        r.Tag,
+			Prerelease: r.Prerelease,
+		})
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Version != out[j].Version {
+			return isNewerVersion(out[i].Version, out[j].Version)
+		}
+		return !out[i].Prerelease && out[j].Prerelease
+	})
+	if len(out) > 15 {
+		out = out[:15]
+	}
+	return out, nil
+}
+
 // fetchManifest downloads and signature-verifies this app's update
 // manifest. It returns an error for any transport problem, a bad
 // signature, or a manifest whose "app" field doesn't match this binary —
 // callers must treat all of those as "no update available right now"
 // rather than surfacing them as fatal.
 func fetchManifest(ctx context.Context, client *http.Client) (*Manifest, error) {
-	manifestName := "manifest-" + appName + ".json"
 	tag := ""
 	if GetChannel() == ChannelTest {
 		var err error
@@ -169,6 +227,11 @@ func fetchManifest(ctx context.Context, client *http.Client) (*Manifest, error) 
 			return nil, err
 		}
 	}
+	return fetchManifestForTag(ctx, client, tag)
+}
+
+func fetchManifestForTag(ctx context.Context, client *http.Client, tag string) (*Manifest, error) {
+	manifestName := "manifest-" + appName + ".json"
 	body, err := fetchBytes(ctx, client, assetURL(tag, manifestName))
 	if err != nil {
 		return nil, fmt.Errorf("fetch manifest: %w", err)
