@@ -1536,6 +1536,17 @@ void metal_video_set_holes(const float *xywhr, int n) {
 // ─────────────────────────────────────────────────────────────────────────────
 @interface USBridgeMetalView : NSView
 @end
+static volatile atomic_int g_hide_cursor = 0;
+
+static NSCursor *metal_blank_cursor(void) {
+    static NSCursor *blank = nil;
+    if (!blank) {
+        NSImage *img = [[NSImage alloc] initWithSize:NSMakeSize(1, 1)];
+        blank = [[NSCursor alloc] initWithImage:img hotSpot:NSZeroPoint];
+    }
+    return blank;
+}
+
 @implementation USBridgeMetalView
 
 // Never steal firstResponder from GLFWContentView: this view has no keyboard
@@ -1545,6 +1556,13 @@ void metal_video_set_holes(const float *xywhr, int n) {
 // went to the remote host instead.
 - (BOOL)acceptsFirstResponder { return NO; }
 - (BOOL)acceptsFirstMouse:(NSEvent __unused *)event { return YES; }
+
+- (void)resetCursorRects {
+    [super resetCursorRects];
+    if (atomic_load(&g_hide_cursor)) {
+        [self addCursorRect:self.bounds cursor:metal_blank_cursor()];
+    }
+}
 
 // Clicks inside a menu hole belong to the Fyne view underneath.
 - (NSView *)hitTest:(NSPoint)p {
@@ -1622,8 +1640,14 @@ static void video_apply_compositor_mask(CALayer *layer, CGRect b) {
     // Outside the portal or hovering an open Fyne menu hole: let GLFWContentView
     // update Fyne's cursor position and do not drive the remote cursor.
     if (!NSPointInRect(pt, self.bounds) || metal_point_in_hole(self, pt)) {
+        if (atomic_load(&g_hide_cursor)) {
+            [[NSCursor arrowCursor] set];
+        }
         [super mouseMoved:e];
         return;
+    }
+    if (atomic_load(&g_hide_cursor)) {
+        [metal_blank_cursor() set];
     }
     [self pushMoveEvent:e];
 }
@@ -2024,6 +2048,19 @@ void metal_video_set_hidden(int hidden) {
     if (!atomic_load(&g_active)) return;
     dispatch_block_t blk = ^{
         if (g_view) g_view.hidden = (hidden != 0);
+    };
+    if ([NSThread isMainThread]) blk(); else dispatch_async(dispatch_get_main_queue(), blk);
+}
+
+void metal_video_set_hide_cursor(int hide) {
+    atomic_store(&g_hide_cursor, hide ? 1 : 0);
+    dispatch_block_t blk = ^{
+        if (g_view && g_view.window) {
+            [g_view.window invalidateCursorRectsForView:g_view];
+        }
+        if (!hide) {
+            [[NSCursor arrowCursor] set];
+        }
     };
     if ([NSThread isMainThread]) blk(); else dispatch_async(dispatch_get_main_queue(), blk);
 }

@@ -56,7 +56,7 @@ func (mw *MainWindow) wireVideoHotkeys() {
 }
 
 func (mw *MainWindow) toggleShowMouse() {
-	next := !mw.app.Preferences().BoolWithFallback("show_mouse_cursor", false)
+	next := !mw.app.Preferences().BoolWithFallback("show_mouse_cursor", true)
 	mw.app.Preferences().SetBool("show_mouse_cursor", next)
 	if mw.videoWidget != nil {
 		mw.videoWidget.SetShowMouseCursor(next)

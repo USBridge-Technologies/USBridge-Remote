@@ -411,7 +411,7 @@ func NewMainWindow(cfg *models.AppConfig) *MainWindow {
 	// SetTailscaleService above.
 	mw.diskWidget.SetPeerConnection(mw.videoClient)
 	mw.videoWidget = controller.NewVideoWidget(w, nil, mw.videoClient, mw.updateStatus)
-	mw.videoWidget.SetShowMouseCursor(a.Preferences().BoolWithFallback("show_mouse_cursor", false))
+	mw.videoWidget.SetShowMouseCursor(a.Preferences().BoolWithFallback("show_mouse_cursor", true))
 	mw.wireVideoHotkeys()
 	mw.videoWidget.SetKeyboardInputMode(a.Preferences().StringWithFallback(keyboardInputModePref, controller.KeyboardInputModeText))
 	mw.videoWidget.SetRemoteKeyboardLayout(a.Preferences().String(remoteKeyboardLayoutPref))

@@ -208,7 +208,12 @@ func (t *TouchpadWrapper) FocusLost() {
 	}()
 }
 
-func (t *TouchpadWrapper) Cursor() desktop.Cursor { return desktop.DefaultCursor }
+func (t *TouchpadWrapper) Cursor() desktop.Cursor {
+	if t != nil && t.videoWidget != nil && t.videoWidget.ShouldHideLocalCursor() {
+		return desktop.HiddenCursor
+	}
+	return desktop.DefaultCursor
+}
 
 // CreateRenderer creates the renderer for the widget
 func (t *TouchpadWrapper) CreateRenderer() fyne.WidgetRenderer {

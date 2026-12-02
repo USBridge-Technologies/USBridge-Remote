@@ -915,16 +915,49 @@ func (vw *VideoWidget) GetShowMouseCursor() bool {
 	return vw.showMouseCursor
 }
 
-// SetShowMouseCursor sets the flag for showing the cursor in the captured video.
+// ShouldHideLocalCursor reports whether the local OS cursor should be hidden
+// over the video viewport. On hardware KVMs (USBridgeOS), the remote host's
+// HDMI cursor is always baked into the video stream, so toggling Show Mouse
+// off hides the local cursor (like official Moonlight) to avoid a double cursor.
+func (vw *VideoWidget) ShouldHideLocalCursor() bool {
+	return vw != nil && vw.isStreaming && isUSBridgeAgentOS(vw.agentOS) && !vw.showMouseCursor
+}
+
+func (vw *VideoWidget) syncLocalCursorVisibility() {
+	hide := vw.ShouldHideLocalCursor()
+	service.SetNativeVideoHideCursor(hide)
+	if vw.touchpadWrapper != nil {
+		fyne.Do(func() {
+			if vw.touchpadWrapper != nil {
+				vw.touchpadWrapper.Refresh()
+			}
+		})
+	}
+}
+
+// SetShowMouseCursor sets the flag for showing the cursor.
+//   - Software agent (Windows/macOS/Linux): shows/hides the remote cursor in
+//     the captured video stream.
+//   - Hardware KVM (USBridgeOS): the remote cursor is always in HDMI video, so
+//     this shows/hides the LOCAL OS cursor over the video viewport instead.
 func (vw *VideoWidget) SetShowMouseCursor(show bool) {
-	// Always recorded, even unchanged: the default (false) must still
-	// reach /launch explicitly, or the host keeps its own default (drawn).
-	moonlight.SetDisplayCursor(show)
-	if vw.showMouseCursor == show {
+	isKVM := isUSBridgeAgentOS(vw.agentOS)
+	if isKVM {
+		moonlight.SetDisplayCursor(true)
+	} else {
+		// Always recorded, even unchanged: the default must still reach
+		// /launch explicitly, or the host keeps its own default.
+		moonlight.SetDisplayCursor(show)
+	}
+	changed := vw.showMouseCursor != show
+	vw.showMouseCursor = show
+	vw.syncLocalCursorVisibility()
+	if !changed {
 		return
 	}
-	vw.showMouseCursor = show
-	vw.syncHostCursor()
+	if !isKVM {
+		vw.syncHostCursor()
+	}
 	vw.refreshCursorOverlay()
 }
 
@@ -944,6 +977,7 @@ func (vw *VideoWidget) SetAgentEnvironment(agentOS, agentDisplay string) {
 		vw.setSourceDisplayAspect(0)
 	}
 	vw.agentDisplay = strings.TrimSpace(agentDisplay)
+	vw.syncLocalCursorVisibility()
 	fyne.Do(func() {
 		vw.refreshCursorOverlay()
 	})

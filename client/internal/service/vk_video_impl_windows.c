@@ -265,9 +265,24 @@ static LRESULT CALLBACK vk_ll_kb_proc(int code, WPARAM wp, LPARAM lp) {
     return CallNextHookEx(g_kb_hook, code, wp, lp);
 }
 
+static volatile atomic_int g_hide_cursor = 0;
+
 static LRESULT CALLBACK vk_wnd_proc(HWND hw, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == WM_ERASEBKGND) return 1;
     if (msg == WM_USER+3) { vk_apply_holes(hw); return 0; }
+    if (msg == WM_SETCURSOR && LOWORD(lp) == HTCLIENT) {
+        if (atomic_load(&g_hide_cursor)) {
+            POINT pt;
+            BOOL in_hole = FALSE;
+            if (g_hole_rgn && GetCursorPos(&pt) && ScreenToClient(hw, &pt)) {
+                in_hole = PtInRegion(g_hole_rgn, pt.x, pt.y);
+            }
+            if (!in_hole) {
+                SetCursor(NULL);
+                return TRUE;
+            }
+        }
+    }
     if (msg == WM_SIZE && g_hole_rgn) vk_apply_holes(hw); // falls through to DefWindowProc
     // In overlay mode: don't steal keyboard focus on click.
     // In standalone mode: allow activation so keyboard works.
@@ -5257,6 +5272,14 @@ static void vk_set_hide_flag(volatile atomic_int *flag, int hidden) {
 
 void vk_video_set_hidden(int hidden) {
     vk_set_hide_flag(&g_hidden, hidden);
+}
+
+void vk_video_set_hide_cursor(int hide) {
+    atomic_store(&g_hide_cursor, hide ? 1 : 0);
+    HWND hw = g_hwnd;
+    if (hw && IsWindow(hw)) {
+        PostMessageW(hw, WM_SETCURSOR, (WPARAM)hw, MAKELPARAM(HTCLIENT, WM_MOUSEMOVE));
+    }
 }
 
 // vk_video_set_holes replaces the menu-hole list; xywhr holds n holes as

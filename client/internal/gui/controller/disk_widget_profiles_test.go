@@ -97,8 +97,8 @@ func TestPreferredIdentityForProfile(t *testing.T) {
 		t.Errorf("Tablet identity = (%q, %q, %v), want (perixx_peripad, \"\", true)", kbm, aud, ch)
 	}
 	kbm, aud, ch = dw.preferredIdentityForProfile(deviceProfileHighEmulateAudio)
-	if !ch || aud != "mele_f10_pro" {
-		t.Errorf("Audio identity = (%q, %q, %v), want (_, mele_f10_pro, true)", kbm, aud, ch)
+	if !ch || aud != "logitech_g510" {
+		t.Errorf("Audio identity = (%q, %q, %v), want (_, logitech_g510, true)", kbm, aud, ch)
 	}
 
 	// Relative KBM profile -> only keyboards with touchpads / combos.
@@ -117,12 +117,12 @@ func TestPreferredIdentityForProfile(t *testing.T) {
 		t.Errorf("Tablet filtered = %+v, want [perixx_peripad, wacom_intuos_pro]", got)
 	}
 
-	// Audio profile -> only Chinese composite mini-keyboards (excludes G510 when mini-keyboards exist).
+	// Audio profile -> brand audio keyboards first, then corporate keyboards, then 2.4G mini-dongles.
 	dw.activeProfile = deviceProfileHighEmulateAudio
 	wa, wabs, mini = dw.effectiveUSBIdentityCategory(false)
 	got = dw.filterUSBIdentities(wa, wabs, mini)
-	if len(got) != 2 || got[0].ID != "mele_f10_pro" || got[1].ID != "rii_mini_i13" {
-		t.Errorf("Audio filtered = %+v, want [mele_f10_pro, rii_mini_i13]", got)
+	if len(got) != 5 || got[0].ID != "logitech_g510" || got[3].ID != "mele_f10_pro" || got[4].ID != "rii_mini_i13" {
+		t.Errorf("Audio filtered = %+v, want [logitech_g510, cherry_touchpad, dell_km632, mele_f10_pro, rii_mini_i13]", got)
 	}
 
 	// Full/Custom profile follows mouse mode (absolute -> tablets, relative -> keyboards/touchpads).

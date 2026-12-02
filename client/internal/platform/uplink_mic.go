@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/sirupsen/logrus"
 )
@@ -50,13 +51,37 @@ func StartMicCapture(onFrame func(pcm []int16)) (UplinkCapture, error) {
 	c := &micCapture{done: make(chan struct{})}
 	go func() {
 		defer close(c.done)
-		defer src.close()
+		cur := src
+		defer func() {
+			if cur != nil {
+				cur.close()
+			}
+		}()
 		pcm := make([]int16, MicFrameSamples)
+		backoff := time.Second
 		for !c.stop.Load() {
-			ok, err := src.read(pcm)
+			if cur == nil {
+				reopened, err := openMic()
+				if err != nil {
+					logrus.Debugf("🎤 [UPLINK] microphone reopen failed (retrying in %v): %v", backoff, err)
+					for slept := time.Duration(0); slept < backoff && !c.stop.Load(); slept += 100 * time.Millisecond {
+						time.Sleep(100 * time.Millisecond)
+					}
+					if backoff < 3*time.Second {
+						backoff += time.Second
+					}
+					continue
+				}
+				logrus.Info("🎤 [UPLINK] microphone reconnected")
+				cur = reopened
+				backoff = time.Second
+			}
+			ok, err := cur.read(pcm)
 			if err != nil {
-				logrus.Warnf("🎤 [UPLINK] microphone stopped: %v", err)
-				return
+				logrus.Warnf("🎤 [UPLINK] microphone stream lost (%v) — will auto-reconnect", err)
+				cur.close()
+				cur = nil
+				continue
 			}
 			if ok && !c.stop.Load() {
 				onFrame(pcm)

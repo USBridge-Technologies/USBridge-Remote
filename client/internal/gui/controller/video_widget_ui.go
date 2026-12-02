@@ -447,6 +447,7 @@ func (vw *VideoWidget) startVideoWithParamsInternal(request *models.VideoStartRe
 		return
 	}
 	vw.isStreaming = true
+	vw.syncLocalCursorVisibility()
 	vw.isVideoConnected = true
 	vw.debugLogSpinner("ConnectToMoonlight-succeeded")
 	logrus.Info("✅ Moonlight stream started")
@@ -1469,6 +1470,7 @@ func (vw *VideoWidget) IsStreaming() bool {
 // SetStreaming sets the capture state.
 func (vw *VideoWidget) SetStreaming(streaming bool) {
 	vw.isStreaming = streaming
+	vw.syncLocalCursorVisibility()
 	vw.updateButtons()
 	if streaming {
 		vw.ensureInputFocusAsync("set-streaming", 300*time.Millisecond)

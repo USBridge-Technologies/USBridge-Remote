@@ -2143,7 +2143,7 @@ func (mw *MainWindow) showMouseModeMenuAt(anchor fyne.CanvasObject) {
 	}
 
 	currentMode := mw.diskWidget.GetMouseMode()
-	showMouse := mw.app.Preferences().BoolWithFallback("show_mouse_cursor", false)
+	showMouse := mw.app.Preferences().BoolWithFallback("show_mouse_cursor", true)
 	// Touchpad is mobile/touch-only -- see mouseConfigOptions' own doc
 	// comment. Desktop only ever offers Absolute and Capture.
 	var items []view.StyledMenuItem

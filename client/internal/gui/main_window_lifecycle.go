@@ -338,7 +338,7 @@ func (mw *MainWindow) reloadUI() {
 	// Re-initialize widgets to refresh their localized strings
 	mw.diskWidget = controller.NewDiskWidget(mw.usbClient, mw.updateStatus, mw.app, mw.config)
 	mw.videoWidget = controller.NewVideoWidget(mw.window, mw.usbClient, mw.videoClient, mw.updateStatus)
-	mw.videoWidget.SetShowMouseCursor(mw.app.Preferences().BoolWithFallback("show_mouse_cursor", false))
+	mw.videoWidget.SetShowMouseCursor(mw.app.Preferences().BoolWithFallback("show_mouse_cursor", true))
 	mw.wireVideoHotkeys()
 	mw.videoWidget.SetKeyboardInputMode(mw.app.Preferences().StringWithFallback(keyboardInputModePref, controller.KeyboardInputModeText))
 	mw.videoWidget.SetRemoteKeyboardLayout(mw.app.Preferences().String(remoteKeyboardLayoutPref))

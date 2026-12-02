@@ -1,8 +1,10 @@
 package controller
 
 import (
+	"image/color"
 	"time"
 
+	"usbridge-client/internal/gui/design"
 	"usbridge-client/internal/gui/i18n"
 	"usbridge-client/internal/gui/view"
 	"usbridge-client/internal/models"
@@ -147,10 +149,25 @@ func isAbsoluteUSBIdentity(id models.USBIdentity) bool {
 	return false
 }
 
-// isCompositeMiniAudioIdentity reports whether id is a 2.4 GHz composite
-// mini-keyboard dongle with USB audio (as opposed to a full-size keyboard like G510).
+// isCompositeMiniAudioIdentity reports whether id is a compact 2.4 GHz
+// mini-keyboard / air-mouse dongle with USB audio (as opposed to full-size
+// brand keyboards like Logitech G510 / G110).
 func isCompositeMiniAudioIdentity(id models.USBIdentity) bool {
-	return id.Audio && id.ID != "logitech_g510"
+	if !id.Audio {
+		return false
+	}
+	switch id.ID {
+	case "logitech_g510", "logitech_g110":
+		return false
+	default:
+		return true
+	}
+}
+
+// isBrandAudioKeyboard reports whether id is a recognized full-size brand
+// keyboard with onboard USB audio (preferred for corporate compatibility).
+func isBrandAudioKeyboard(id models.USBIdentity) bool {
+	return id.Audio && !isCompositeMiniAudioIdentity(id)
 }
 
 // isAbsoluteMouseActive reports whether the KVM mouse is currently configured
@@ -182,7 +199,7 @@ func (dw *DiskWidget) effectiveUSBIdentityCategory(usbAudio bool) (wantAudio, wa
 	case deviceProfileHighEmulateKBM:
 		return false, false, false
 	case deviceProfileHighEmulateAudio:
-		return true, false, true
+		return true, false, false
 	default:
 		if usbAudio {
 			return true, false, false
@@ -211,8 +228,21 @@ func (dw *DiskWidget) filterUSBIdentities(wantAudio, wantAbs, miniAudioOnly bool
 				return out
 			}
 		}
+		// Brand keyboards with built-in USB audio first (Logitech G510 / G110),
+		// then standard corporate brand keyboards, then compact 2.4G mini-dongles
+		// with audio clearly distinguished at the bottom.
 		for _, id := range s.Identities {
-			if id.Audio {
+			if isBrandAudioKeyboard(id) {
+				out = append(out, id)
+			}
+		}
+		for _, id := range s.Identities {
+			if !id.Audio && !isAbsoluteUSBIdentity(id) {
+				out = append(out, id)
+			}
+		}
+		for _, id := range s.Identities {
+			if isCompositeMiniAudioIdentity(id) {
 				out = append(out, id)
 			}
 		}
@@ -288,15 +318,15 @@ func (dw *DiskWidget) preferredIdentityForProfile(profile string) (kbm, audio st
 			}
 		}
 	case deviceProfileHighEmulateAudio:
-		if cur := findByID(audio); cur != nil && isCompositeMiniAudioIdentity(*cur) {
+		if cur := findByID(audio); cur != nil && !isAbsoluteUSBIdentity(*cur) {
 			return kbm, audio, false
 		}
-		for _, pref := range []string{"mele_f10_pro", "rii_i25a", "rii_mini_i13", "air_mouse_mx3", "logitech_g510"} {
+		for _, pref := range []string{"logitech_g510", "logitech_g110", "dell_kb216", "logitech_k120", "hp_business_slim", "mele_f10_pro", "rii_i25a", "rii_mini_i13", "air_mouse_mx3"} {
 			if hasID(pref) {
 				return kbm, pref, true
 			}
 		}
-		if fallback := firstMatching(true, false, true); fallback != "" {
+		if fallback := firstMatching(true, false, false); fallback != "" {
 			return kbm, fallback, true
 		}
 	}
@@ -537,12 +567,22 @@ func (dw *DiskWidget) newProfileUSBIdentityPicker() fyne.CanvasObject {
 	labels := []string{usbIdentityOwn}
 	ids := []string{""}
 	selected := labels[0]
+	optionColors := make(map[string]color.Color)
 
 	for _, id := range dw.filterUSBIdentities(wantAudio, wantAbs, miniAudioOnly) {
-		labels = append(labels, id.Label)
+		displayLabel := id.Label
+		switch {
+		case wantAudio && isBrandAudioKeyboard(id):
+			displayLabel = id.Label + "  (USB Audio)"
+			optionColors[displayLabel] = design.ColorAccent
+		case wantAudio && isCompositeMiniAudioIdentity(id):
+			displayLabel = id.Label + "  (2.4G mini · Audio)"
+			optionColors[displayLabel] = design.ColorAlert
+		}
+		labels = append(labels, displayLabel)
 		ids = append(ids, id.ID)
 		if id.ID == current {
-			selected = id.Label
+			selected = displayLabel
 		}
 	}
 	if len(labels) == 1 {
@@ -566,6 +606,9 @@ func (dw *DiskWidget) newProfileUSBIdentityPicker() fyne.CanvasObject {
 			dw.applyUSBIdentity(kbm, aud)
 		}
 	})
+	if len(optionColors) > 0 {
+		p.OptionColors = optionColors
+	}
 	p.SetDisabled(dw.controlsLocked())
 	return p
 }

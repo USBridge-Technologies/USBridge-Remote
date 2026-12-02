@@ -2,6 +2,56 @@
   "app": "client",
   "cards": [
     {
+      "version": "3.2.72",
+      "date": "December 2026",
+      "items": [
+        {
+          "kind": "free",
+          "points": [
+            {
+              "glyph": "board",
+              "title": {
+                "en": "Hardware KVM cursor toggle (Show Mouse)",
+                "es": "Ocultar cursor local en KVM físico",
+                "uk": "Перемикання локального курсора на апаратному KVM"
+              },
+              "body": {
+                "en": "On USBridge hardware KVMs, Show Mouse and Ctrl+Alt+Shift+N now hide or show the local OS cursor over the video viewport (enabled by default), eliminating double cursors while keeping software-agent behavior unchanged.",
+                "es": "En los KVM físicos USBridge, Mostrar ratón y Ctrl+Alt+Shift+N ocultan o muestran el cursor local sobre el vídeo (activado por defecto) para evitar el doble cursor.",
+                "uk": "На апаратних KVM USBridge опція «Показувати курсор» та Ctrl+Alt+Shift+N тепер приховують/показують локальний курсор над відео (увімкнено за замовчуванням), прибираючи подвійний курсор."
+              }
+            },
+            {
+              "glyph": "cloud",
+              "title": {
+                "en": "Older versions rollback & Linux downgrade",
+                "es": "Volver a versiones anteriores",
+                "uk": "Відкат на старі версії та даунгрейд у Linux"
+              },
+              "body": {
+                "en": "Click the version in the footer to expand Older versions and install or roll back to any signed release (including Arch pacman, Debian/Ubuntu apt, Windows, macOS, and the Agent).",
+                "es": "Haz clic en la versión del pie para desplegar versiones anteriores e instalar o volver a cualquier compilación firmada en cliente y agente.",
+                "uk": "Натисніть на версію внизу, щоб розгорнути старі версії та встановити або відкотитися на будь-який підписаний реліз у клієнті та агенті."
+              }
+            },
+            {
+              "glyph": "metrics",
+              "title": {
+                "en": "2-way audio auto-reconnect & High Emulate fixes",
+                "es": "Reconexión de micrófono y mejoras en High Emulate",
+                "uk": "Автоперепідключення мікрофона та фікси High Emulate"
+              },
+              "body": {
+                "en": "Microphone uplink automatically recovers after Windows WASAPI device changes without restarting; Ctrl+Shift+Alt+M no longer errors with Mic uplink active; brand keyboards (Logitech G510/G110, Dell, HP, Lenovo) are now available in High Emulate KBM + Audio with color-coded 2.4G mini-dongles and a macOS Apple Silicon accessory-approval hint.",
+                "es": "El micrófono se reconecta automáticamente tras cambios de dispositivo WASAPI; se corrigió Ctrl+Shift+Alt+M con micrófono activo y se añadieron teclados de marca en High Emulate KBM + Audio.",
+                "uk": "Мікрофон автоматично відновлюється після зміни пристрою WASAPI без перезапуску; виправлено Ctrl+Shift+Alt+M з активним мікрофоном; додано брендові клавіатури у High Emulate KBM + Audio та підказку для macOS Apple Silicon."
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
       "version": "3.2.19",
       "date": "November 2026",
       "items": [

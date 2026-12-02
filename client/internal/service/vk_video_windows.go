@@ -21,6 +21,7 @@ extern void vk_video_clear_pending_stats(void);
 extern void vk_video_get_diag(long long *hb, int *stage);
 extern void vk_video_get_gpu_name(char *out, int out_len);
 extern void vk_video_set_hidden(int hidden);
+extern void vk_video_set_hide_cursor(int hide);
 extern void vk_video_set_holes(const int *xywhr, int n);
 extern void vk_video_bring_to_top(void);
 extern void vk_video_reregister_raw_input(void);
@@ -173,6 +174,16 @@ func VKVideoSetHidden(hidden bool) {
 		h = 1
 	}
 	C.vk_video_set_hidden(h)
+}
+
+// SetNativeVideoHideCursor hides or shows the local OS cursor over the Windows
+// video overlay (used on hardware KVMs when Show Mouse is toggled off).
+func SetNativeVideoHideCursor(hide bool) {
+	h := C.int(0)
+	if hide {
+		h = 1
+	}
+	C.vk_video_set_hide_cursor(h)
 }
 
 // VKVideoSetHoles cuts rounded rects (overlay-window pixels, [x,y,w,h,radius]

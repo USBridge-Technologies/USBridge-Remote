@@ -23,6 +23,7 @@ extern void metal_video_update_frame(float x, float y, float w, float h);
 extern void metal_video_destroy(void);
 extern double metal_video_last_fps(void);
 extern void metal_video_set_hidden(int hidden);
+extern void metal_video_set_hide_cursor(int hide);
 extern void metal_video_set_holes(const float *xywhr, int n);
 extern int  metal_video_get_last_frame_rgba(int *outW, int *outH, uint8_t **out);
 extern void metal_video_set_hdr(int enabled);
@@ -319,6 +320,16 @@ func MetalVideoSetHidden(hidden bool) {
 		h = 1
 	}
 	C.metal_video_set_hidden(h)
+}
+
+// SetNativeVideoHideCursor hides or shows the local OS cursor over the macOS
+// Metal video overlay (used on hardware KVMs when Show Mouse is toggled off).
+func SetNativeVideoHideCursor(hide bool) {
+	h := C.int(0)
+	if hide {
+		h = 1
+	}
+	C.metal_video_set_hide_cursor(h)
 }
 
 // MetalVideoSetHoles cuts rounded rects ([x,y,w,h,radius] each, in points

@@ -2776,6 +2776,31 @@ void vk_video_set_hidden(int hidden) {
     }
 }
 
+static Cursor g_blank_xcursor = None;
+
+void vk_video_set_hide_cursor(int hide) {
+    if (g_is_wl || !g_dpy || !g_win) return;
+    if (hide) {
+        if (g_blank_xcursor == None) {
+            char data[1] = {0};
+            Pixmap pm = XCreateBitmapFromData(g_dpy, g_win, data, 1, 1);
+            if (pm != None) {
+                XColor black;
+                memset(&black, 0, sizeof(black));
+                g_blank_xcursor = XCreatePixmapCursor(g_dpy, pm, pm, &black, &black, 0, 0);
+                XFreePixmap(g_dpy, pm);
+            }
+        }
+        if (g_blank_xcursor != None) {
+            XDefineCursor(g_dpy, g_win, g_blank_xcursor);
+            XFlush(g_dpy);
+        }
+    } else {
+        XUndefineCursor(g_dpy, g_win);
+        XFlush(g_dpy);
+    }
+}
+
 static void vk_full_cleanup(void) {
     atomic_store(&g_active, 0);
     if (g_pipe_w >= 0) { pipe_wake(g_pipe_w, 0); }
