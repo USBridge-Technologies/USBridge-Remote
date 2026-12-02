@@ -5276,7 +5276,7 @@ void vk_video_set_hidden(int hidden) {
 
 void vk_video_set_hide_cursor(int hide) {
     atomic_store(&g_hide_cursor, hide ? 1 : 0);
-    HWND hw = g_hwnd;
+    HWND hw = g_child_hwnd;
     if (hw && IsWindow(hw)) {
         PostMessageW(hw, WM_SETCURSOR, (WPARAM)hw, MAKELPARAM(HTCLIENT, WM_MOUSEMOVE));
     }
