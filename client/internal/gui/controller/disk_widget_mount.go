@@ -1407,7 +1407,7 @@ func (dw *DiskWidget) reconfigureMountedDevicesForMouseMode(newMode string) {
 		mouseIncluded := false
 
 		for _, drive := range dw.allDrives {
-			if !drive.IsMounted || drive.IsVideo || drive.IsAudio {
+			if !drive.IsMounted || drive.IsVideo || drive.IsAudio || drive.IsUplink || drive.IsUSBPass {
 				continue
 			}
 			current := drive
