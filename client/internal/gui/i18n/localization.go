@@ -943,6 +943,7 @@ type LocalizedStrings struct {
 	DevicesProfileWarnNoAudio             string
 	DevicesProfileWarnAudio               string
 	DevicesProfileLinuxTabletHint         string
+	DevicesProfileMacOSAccessoryHint      string
 	DevicesProfileUSBIdentityLabel        string
 	DevicesProfileEDIDLabel               string
 	DevicesProfileLockedBadge             string
@@ -1888,6 +1889,7 @@ func EN() *LocalizedStrings {
 		DevicesProfileWarnNoAudio:             "Anti-cheat friendly profile: USB audio, microphone, MIDI, storage/ISO, network (RNDIS), MTP backups & snapshots are locked. Switch to Full to use them.",
 		DevicesProfileWarnAudio:               "Anti-cheat friendly profile: storage/ISO, network (RNDIS), MTP backups & snapshots are locked. Switch to Full to use them.",
 		DevicesProfileLinuxTabletHint:         "Note: Wacom/Huion VIDs can trigger vendor drivers on Linux hosts; Perixx PERIPAD works driverless on Windows, macOS, and Linux.",
+		DevicesProfileMacOSAccessoryHint:      "macOS (Apple Silicon): switching USB IDs while away triggers the 'Allow accessory to connect?' prompt, which cannot be clicked remotely. Disable first in System Settings → Privacy & Security → Allow accessories to connect → Always.",
 		DevicesProfileUSBIdentityLabel:        "USB ID",
 		DevicesProfileEDIDLabel:               "Monitor EDID",
 		DevicesProfileLockedBadge:             "Profile locked",

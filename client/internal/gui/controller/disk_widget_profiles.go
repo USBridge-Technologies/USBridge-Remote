@@ -639,6 +639,7 @@ func (dw *DiskWidget) syncDashboardProfileBar() {
 	}
 
 	if dw.highEmulateExpanded {
+		st.ExtraHint = strs.DevicesProfileMacOSAccessoryHint
 		st.USBIdentityPicker = dw.newProfileUSBIdentityPicker()
 		st.EDIDPicker = dw.newDashboardEDIDPicker()
 	}
