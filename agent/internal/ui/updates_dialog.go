@@ -20,6 +20,12 @@ import (
 
 const agentUpdatesDialogWidth float32 = 380
 
+type agentReleaseVersionOption struct {
+	version    string
+	tag        string
+	prerelease bool
+}
+
 // updatesBackend drives the Updates dialog behind the footer version ->
 // What's new. Set only by an engine-owning window (see
 // installUpdatesBackend); nil hides the entry point.
@@ -28,6 +34,8 @@ type updatesBackendFuncs struct {
 	setTestChannel func(test bool)
 	check          func() (newVersion string, err error) // blocks; "" = up to date
 	install        func()
+	listReleases   func() ([]agentReleaseVersionOption, error)
+	installTag     func(tag, version string)
 }
 
 var updatesBackend *updatesBackendFuncs
@@ -93,6 +101,37 @@ func (w *Window) installUpdatesBackend(parent fyne.Window) {
 				}()
 			})
 		},
+		listReleases: func() ([]agentReleaseVersionOption, error) {
+			entries, err := update.ListReleases(context.Background())
+			if err != nil {
+				return nil, err
+			}
+			out := make([]agentReleaseVersionOption, 0, len(entries))
+			for _, e := range entries {
+				out = append(out, agentReleaseVersionOption{
+					version:    e.Version,
+					tag:        e.Tag,
+					prerelease: e.Prerelease,
+				})
+			}
+			return out, nil
+		},
+		installTag: func(tag, ver string) {
+			fyne.Do(func() {
+				progress := showUpdateProgressDialog(parent, ver)
+				go func() {
+					manifest, err := update.FetchRelease(context.Background(), tag)
+					if err == nil {
+						err = update.DownloadAndApply(context.Background(), manifest, progress.Update)
+					}
+					progress.Close()
+					if err != nil {
+						logrus.WithField("component", "update").WithError(err).Errorf("failed to install version %s (%s)", ver, tag)
+						showErrorDialog(err, parent)
+					}
+				}()
+			})
+		},
 	}
 }
 
@@ -104,6 +143,8 @@ type remoteAgentUpdater interface {
 	CheckAgentUpdate() (string, error)
 	InstallAgentUpdate() error
 	AgentUpdateStatus() (adminapi.AgentUpdateStatus, error)
+	ListAgentReleases() ([]adminapi.AgentReleaseEntry, error)
+	InstallAgentReleaseTag(tag string) error
 }
 
 // installRemoteUpdatesBackend wires the same dialog to the engine this GUI
@@ -147,9 +188,38 @@ func (w *Window) installRemoteUpdatesBackend(parent fyne.Window, r remoteAgentUp
 			fyne.Do(func() {
 				progress := showUpdateProgressDialog(parent, version)
 				go func() {
-					if err := w.followRemoteAgentUpdate(r, progress); err != nil {
+					if err := w.followRemoteAgentUpdate(r, "", progress); err != nil {
 						progress.Close()
 						logrus.WithField("component", "update").WithError(err).Error("engine update failed")
+						showErrorDialog(err, parent)
+						return
+					}
+					relaunchAfterEngineUpdate(r)
+				}()
+			})
+		},
+		listReleases: func() ([]agentReleaseVersionOption, error) {
+			entries, err := r.ListAgentReleases()
+			if err != nil {
+				return nil, err
+			}
+			out := make([]agentReleaseVersionOption, 0, len(entries))
+			for _, e := range entries {
+				out = append(out, agentReleaseVersionOption{
+					version:    e.Version,
+					tag:        e.Tag,
+					prerelease: e.Prerelease,
+				})
+			}
+			return out, nil
+		},
+		installTag: func(tag, ver string) {
+			fyne.Do(func() {
+				progress := showUpdateProgressDialog(parent, ver)
+				go func() {
+					if err := w.followRemoteAgentUpdate(r, tag, progress); err != nil {
+						progress.Close()
+						logrus.WithField("component", "update").WithError(err).Errorf("engine install %s failed", ver)
 						showErrorDialog(err, parent)
 						return
 					}
@@ -163,8 +233,14 @@ func (w *Window) installRemoteUpdatesBackend(parent fyne.Window, r remoteAgentUp
 // followRemoteAgentUpdate starts the engine's install and mirrors its
 // download progress until the engine is about to swap files (or already
 // went down to do it).
-func (w *Window) followRemoteAgentUpdate(r remoteAgentUpdater, progress *updateProgress) error {
-	if err := r.InstallAgentUpdate(); err != nil {
+func (w *Window) followRemoteAgentUpdate(r remoteAgentUpdater, tag string, progress *updateProgress) error {
+	var err error
+	if tag != "" {
+		err = r.InstallAgentReleaseTag(tag)
+	} else {
+		err = r.InstallAgentUpdate()
+	}
+	if err != nil {
 		return err
 	}
 	unreachable := 0
@@ -260,15 +336,136 @@ func showUpdatesDialog(parent fyne.Window) {
 			})
 		}()
 	}
-	channelRow := newChannelPicker(b, func() { runCheck() })
+	var (
+		olderExpanded bool
+		olderLoaded   bool
+		olderGen      int
+		olderListHost = container.NewStack()
+		olderToggle   *widget.Button
+		loadOlder     func()
+	)
+	olderToggleLabel := func() string {
+		if olderExpanded {
+			return loc().UpdatesOlderVersions + " ▾"
+		}
+		return loc().UpdatesOlderVersions + " ▸"
+	}
+	loadOlder = func() {
+		if b.listReleases == nil {
+			return
+		}
+		olderGen++
+		mine := olderGen
+		loadingTxt := canvas.NewText(loc().UpdatesOlderLoading, design.ColorMutedOlive)
+		loadingTxt.TextSize = 10
+		olderListHost.Objects = []fyne.CanvasObject{loadingTxt}
+		olderListHost.Refresh()
+		if popup != nil {
+			popup.Refresh()
+		}
+		go func() {
+			releases, err := b.listReleases()
+			fyne.Do(func() {
+				if mine != olderGen || !olderExpanded {
+					return
+				}
+				olderLoaded = true
+				if err != nil {
+					errLbl := widget.NewLabel(fmt.Sprintf(loc().UpdatesCheckFailed, err.Error()))
+					errLbl.Wrapping = fyne.TextWrapWord
+					olderListHost.Objects = []fyne.CanvasObject{wrapDialogLabel(errLbl, 10, design.ColorAlert)}
+					olderListHost.Refresh()
+					if popup != nil {
+						popup.Refresh()
+					}
+					return
+				}
+				if len(releases) == 0 {
+					emptyTxt := canvas.NewText(loc().UpdatesOlderEmpty, design.ColorMutedOlive)
+					emptyTxt.TextSize = 10
+					olderListHost.Objects = []fyne.CanvasObject{emptyTxt}
+					olderListHost.Refresh()
+					if popup != nil {
+						popup.Refresh()
+					}
+					return
+				}
+				rows := container.NewVBox()
+				for _, rel := range releases {
+					r := rel
+					label := "v" + r.version
+					if r.prerelease {
+						label += " (test)"
+					}
+					verTxt := canvas.NewText(label, design.ColorTextLight)
+					verTxt.TextSize = 11
+					var right fyne.CanvasObject
+					if r.version == appVersion {
+						badge := canvas.NewText(loc().UpdatesCurrentBadge, design.ColorAccent)
+						badge.TextSize = 10
+						right = badge
+					} else if b.installTag != nil {
+						installBtn := newIconActionButton(loc().UpdatesInstallVersion, nil, func() {
+							closeDialog()
+							b.installTag(r.tag, r.version)
+						})
+						installBtn.Compact = true
+						right = installBtn
+					}
+					rows.Add(container.NewBorder(nil, nil, verTxt, right))
+				}
+				scroll := container.NewVScroll(rows)
+				h := rows.MinSize().Height
+				if h > 165 {
+					h = 165
+				}
+				scroll.SetMinSize(fyne.NewSize(agentUpdatesDialogWidth-40, h))
+				olderListHost.Objects = []fyne.CanvasObject{scroll}
+				olderListHost.Refresh()
+				if popup != nil {
+					popup.Refresh()
+				}
+			})
+		}()
+	}
 
-	body := container.NewVBox(
+	channelRow := newChannelPicker(b, func() {
+		olderLoaded = false
+		runCheck()
+		if olderExpanded {
+			loadOlder()
+		}
+	})
+
+	bodyItems := []fyne.CanvasObject{
 		wrapDialogLabel(current, 11, design.ColorTextLight),
 		channelRow,
 		wrapDialogLabel(hint, 10, design.ColorMutedOlive),
 		status,
 		actionHost,
-	)
+	}
+	if b.listReleases != nil && b.installTag != nil {
+		olderToggle = widget.NewButton(olderToggleLabel(), func() {
+			olderExpanded = !olderExpanded
+			olderToggle.SetText(olderToggleLabel())
+			if olderExpanded {
+				if !olderLoaded {
+					loadOlder()
+				}
+				olderListHost.Show()
+			} else {
+				olderListHost.Hide()
+			}
+			if popup != nil {
+				popup.Refresh()
+			}
+		})
+		olderToggle.Importance = widget.LowImportance
+		olderListHost.Hide()
+		bodyItems = append(bodyItems, olderToggle, olderListHost)
+	}
+
+	body := container.NewVBox(bodyItems...)
 	panel := newBrandedDialogPanelInsets(loc().UpdatesTitle, agentUpdatesDialogWidth, 20, 10, body, nil, closeDialog)
 	popup = showOverlayPopup(parent, overlayPopupSpec{
 		Panel:        panel,

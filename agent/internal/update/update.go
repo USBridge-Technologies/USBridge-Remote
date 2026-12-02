@@ -78,6 +78,32 @@ func CheckNow(ctx context.Context, currentVersion string) (*Manifest, error) {
 	return check(ctx, currentVersion)
 }
 
+// ListReleases fetches recent published GitHub releases for the active update
+// channel so the user can manually install or roll back to an older version.
+func ListReleases(ctx context.Context) ([]ReleaseEntry, error) {
+	listCtx, cancel := context.WithTimeout(ctx, checkTimeout)
+	defer cancel()
+	client := &http.Client{Timeout: checkTimeout}
+	return listReleaseEntries(listCtx, client, GetChannel() == ChannelTest)
+}
+
+// FetchRelease fetches and Ed25519-verifies the manifest for a specific
+// GitHub release tag, allowing manual installation or rollback to an older
+// signed build.
+func FetchRelease(ctx context.Context, tag string) (*Manifest, error) {
+	fetchCtx, cancel := context.WithTimeout(ctx, checkTimeout)
+	defer cancel()
+	client := &http.Client{Timeout: checkTimeout}
+	manifest, err := fetchManifestForTag(fetchCtx, client, tag)
+	if err != nil {
+		return nil, err
+	}
+	if _, ok := manifest.Platforms[platformKey()]; !ok {
+		return nil, fmt.Errorf("release %s has no build for %s", manifest.Version, platformKey())
+	}
+	return manifest, nil
+}
+
 func check(ctx context.Context, currentVersion string) (*Manifest, error) {
 	log := logrus.WithField("component", "update")
 

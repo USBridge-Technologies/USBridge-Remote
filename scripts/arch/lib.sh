@@ -71,7 +71,11 @@ Architecture = auto
 SigLevel = Required
 Server = \$server
 CONF
-pacman --config "\$conf" -Sy --noconfirm --needed \$(pacman -Qq $ARCH_PACKAGES 2>/dev/null)
+if [ \$# -gt 0 ]; then
+    pacman --config "\$conf" -Syy --noconfirm \$(pacman -Qq $ARCH_PACKAGES 2>/dev/null)
+else
+    pacman --config "\$conf" -Sy --noconfirm --needed \$(pacman -Qq $ARCH_PACKAGES 2>/dev/null)
+fi
 EOF
     chmod 0755 "$root$libdir/pacman-upgrade"
     polkit_add_policy "$root" "$libdir" pacman-upgrade

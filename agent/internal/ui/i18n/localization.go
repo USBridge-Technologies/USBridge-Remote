@@ -329,7 +329,12 @@ type LocalizedStrings struct {
 	UpdatesUpToDate      string
 	UpdatesAvailable     string // %s = new version
 	UpdatesCheckFailed   string // %s = error
-	UpdatesCheckAgain    string
+	UpdatesCheckAgain     string
+	UpdatesOlderVersions  string
+	UpdatesOlderLoading   string
+	UpdatesOlderEmpty     string
+	UpdatesInstallVersion string
+	UpdatesCurrentBadge   string
 	UpdatesChannelLabel  string
 	WhatsNewBadge        string
 	WhatsNewSubtitle     string
@@ -680,7 +685,12 @@ func EN() *LocalizedStrings {
 		UpdatesUpToDate:      "You're up to date.",
 		UpdatesAvailable:     "Version %s is available.",
 		UpdatesCheckFailed:   "Update check failed: %s",
-		UpdatesCheckAgain:    "Check again",
+		UpdatesCheckAgain:     "Check again",
+		UpdatesOlderVersions:  "Older versions",
+		UpdatesOlderLoading:   "Loading versions…",
+		UpdatesOlderEmpty:     "No other versions found.",
+		UpdatesInstallVersion: "Install",
+		UpdatesCurrentBadge:   "current",
 		UpdatesChannelLabel:  "Update channel",
 		WhatsNewBadge:        "New",
 		WhatsNewSubtitle:     "The latest agent features, USB passthrough, and streaming updates.",
@@ -1266,6 +1276,11 @@ func UK() *LocalizedStrings {
 	locale.UpdatesAvailable = "Доступна версія %s."
 	locale.UpdatesCheckFailed = "Не вдалося перевірити оновлення: %s"
 	locale.UpdatesCheckAgain = "Перевірити ще раз"
+	locale.UpdatesOlderVersions = "Старі версії"
+	locale.UpdatesOlderLoading = "Завантаження версій…"
+	locale.UpdatesOlderEmpty = "Інших версій не знайдено."
+	locale.UpdatesInstallVersion = "Встановити"
+	locale.UpdatesCurrentBadge = "поточна"
 	locale.UpdatesChannelLabel = "Канал оновлень"
 	locale.WhatsNewBadge = "Нове"
 	locale.WhatsNewSubtitle = "Нові функції агента, прокидання USB і оновлення стрімінгу."

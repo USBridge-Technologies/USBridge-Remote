@@ -48,7 +48,21 @@ if [ \$# -gt 0 ]; then
     echo "deb [arch=amd64 signed-by=$DEB_KEYRING] ${DEB_REPO_URL%/releases/*}/releases/download/\$1 ./" > "\$list"
 fi
 apt-get update -o Dir::Etc::sourcelist="\$list" -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0
-apt-get install -y --only-upgrade -o Dpkg::Options::=--force-confold $DEB_PACKAGES
+if [ \$# -gt 0 ]; then
+    ver="\${1#release-v}"
+    ver="\${ver#test-}"
+    pkgs=""
+    for p in $DEB_PACKAGES; do
+        if dpkg-query -W -f='\${Status}' "\$p" 2>/dev/null | grep -q 'ok installed'; then
+            pkgs="\$pkgs \$p=\$ver"
+        fi
+    done
+    if [ -n "\$pkgs" ]; then
+        apt-get install -y --allow-downgrades -o Dpkg::Options::=--force-confold \$pkgs
+    fi
+else
+    apt-get install -y --only-upgrade -o Dpkg::Options::=--force-confold $DEB_PACKAGES
+fi
 EOF
     chmod 0755 "$root$libdir/apt-upgrade"
     polkit_add_policy "$root" "$libdir" apt-upgrade

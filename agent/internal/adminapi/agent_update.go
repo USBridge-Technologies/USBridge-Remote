@@ -46,6 +46,17 @@ type agentUpdateChannelBody struct {
 	Test bool `json:"test"`
 }
 
+// AgentReleaseEntry is one published release returned by GET /agent-update/releases.
+type AgentReleaseEntry struct {
+	Version    string `json:"version"`
+	Tag        string `json:"tag"`
+	Prerelease bool   `json:"prerelease,omitempty"`
+}
+
+type agentUpdateInstallTagBody struct {
+	Tag string `json:"tag"`
+}
+
 type agentUpdateCheckBody struct {
 	Version string `json:"version,omitempty"` // "" = up to date
 	Error   string `json:"error,omitempty"`
@@ -125,6 +136,62 @@ func (s *Server) registerAgentUpdate(mux *http.ServeMux) {
 		}()
 		writeJSON(w, http.StatusOK, struct{}{})
 	})
+	mux.HandleFunc("GET /agent-update/releases", func(w http.ResponseWriter, r *http.Request) {
+		entries, err := update.ListReleases(r.Context())
+		if err != nil {
+			writeJSON(w, http.StatusBadGateway, errorBody{Error: err.Error()})
+			return
+		}
+		out := make([]AgentReleaseEntry, 0, len(entries))
+		for _, e := range entries {
+			out = append(out, AgentReleaseEntry{Version: e.Version, Tag: e.Tag, Prerelease: e.Prerelease})
+		}
+		writeJSON(w, http.StatusOK, out)
+	})
+	mux.HandleFunc("POST /agent-update/install-tag", func(w http.ResponseWriter, r *http.Request) {
+		var body agentUpdateInstallTagBody
+		if err := readJSON(r, &body); err != nil || body.Tag == "" {
+			writeJSON(w, http.StatusBadRequest, errorBody{Error: "tag is required"})
+			return
+		}
+		m, err := update.FetchRelease(r.Context(), body.Tag)
+		if err != nil {
+			writeJSON(w, http.StatusBadGateway, errorBody{Error: err.Error()})
+			return
+		}
+		agentUpd.mu.Lock()
+		if agentUpd.active {
+			agentUpd.mu.Unlock()
+			writeJSON(w, http.StatusOK, struct{}{})
+			return
+		}
+		agentUpd.pending = m
+		agentUpd.active, agentUpd.applying = true, false
+		agentUpd.done, agentUpd.total, agentUpd.errText = 0, 0, ""
+		agentUpd.mu.Unlock()
+		go func() {
+			logrus.WithField("component", "update").Infof("installing %s (%s) on request of the attached GUI", m.Version, m.Tag)
+			err := update.DownloadAndApply(context.Background(), m, func(done, total int64) {
+				agentUpd.mu.Lock()
+				agentUpd.done, agentUpd.total = done, total
+				if total > 0 && done >= total {
+					agentUpd.applying = true
+				}
+				agentUpd.mu.Unlock()
+			})
+			agentUpd.mu.Lock()
+			agentUpd.active = false
+			if err != nil {
+				agentUpd.applying = false
+				agentUpd.errText = err.Error()
+				logrus.WithField("component", "update").WithError(err).Error("failed to apply update")
+			} else {
+				agentUpd.applying = true
+			}
+			agentUpd.mu.Unlock()
+		}()
+		writeJSON(w, http.StatusOK, struct{}{})
+	})
 	mux.HandleFunc("GET /agent-update/status", func(w http.ResponseWriter, r *http.Request) {
 		agentUpd.mu.Lock()
 		st := AgentUpdateStatus{Active: agentUpd.active, Applying: agentUpd.applying,
@@ -169,6 +236,16 @@ func (c *Client) AgentUpdateStatus() (AgentUpdateStatus, error) {
 	var out AgentUpdateStatus
 	err := c.do(http.MethodGet, "/agent-update/status", nil, &out)
 	return out, err
+}
+
+func (c *Client) ListAgentReleases() ([]AgentReleaseEntry, error) {
+	var out []AgentReleaseEntry
+	err := c.do(http.MethodGet, "/agent-update/releases", nil, &out)
+	return out, err
+}
+
+func (c *Client) InstallAgentReleaseTag(tag string) error {
+	return c.do(http.MethodPost, "/agent-update/install-tag", agentUpdateInstallTagBody{Tag: tag}, nil)
 }
 
 type errString string

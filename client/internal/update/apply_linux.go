@@ -154,12 +154,12 @@ func pkgApply(ctx context.Context, version, tag string) (bool, error) {
 	}
 	helper := filepath.Join(pkgInstallDir, tool+"-upgrade")
 	args := []string{helper}
-	if GetChannel() == ChannelTest && tag != "" {
+	if tag != "" {
 		// The apt and pacman helpers read that release's own signed
-		// repository (every release, pre-release or not, carries one); dnf's
-		// repodata exists only for the stable release.
+		// repository (every release, stable or pre-release, carries one); dnf's
+		// repodata exists only for the latest stable release.
 		if tool == "dnf" {
-			return true, fmt.Errorf("the test channel can't update a %s install: use the AppImage or the portable build", tool)
+			return true, fmt.Errorf("switching to release %s is not supported on %s installs: use the AppImage or the portable build", version, tool)
 		}
 		args = append(args, tag)
 	}
@@ -171,7 +171,7 @@ func pkgApply(ctx context.Context, version, tag string) (bool, error) {
 	if err != nil {
 		return true, fmt.Errorf("read installed version: %w", err)
 	}
-	if isNewerVersion(version, installed) {
+	if installed != version && (tag != "" || isNewerVersion(version, installed)) {
 		return true, fmt.Errorf("%s still has %s, not %s yet — try again in a few minutes", tool, installed, version)
 	}
 	return true, relaunch(exe)
