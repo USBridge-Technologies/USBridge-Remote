@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -35,6 +36,11 @@ const webrtcSignalRelayFreeGuestRecheck = 15 * time.Second
 // during a persistent outage, short enough that a transient network blip
 // doesn't leave a remote browser session locked out for long.
 const webrtcSignalRelayReconnectBackoff = 15 * time.Second
+
+// webrtcSignalRelayRefusedBackoff is the wait after the backend refuses the
+// relay (not_pro, rate_limited): it won't change its answer within seconds,
+// and it remembers a not_pro for 5 minutes anyway (webrtcSignalRelay.ts).
+const webrtcSignalRelayRefusedBackoff = 5 * time.Minute
 
 // rustshineWebRTCOfferURL is this agent's own local rustshine signaling
 // endpoint -- the same fixed address api/server.go's webrtcProxy forwards a
@@ -90,10 +96,15 @@ func (a *App) webrtcSignalRelayWatchdog(ctx context.Context) {
 			continue
 		}
 
+		backoff := webrtcSignalRelayReconnectBackoff
 		if err := dialAndServeSignalRelay(ctx, hwID); err != nil {
 			log.Printf("[app] webrtc signal relay: %v (will retry)", err)
+			var refused *entitlement.SignalRelayRefused
+			if errors.As(err, &refused) {
+				backoff = webrtcSignalRelayRefusedBackoff
+			}
 		}
-		if !sleepOrDone(ctx, webrtcSignalRelayReconnectBackoff) {
+		if !sleepOrDone(ctx, backoff) {
 			return
 		}
 	}

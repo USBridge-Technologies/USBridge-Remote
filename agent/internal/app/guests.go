@@ -266,8 +266,11 @@ func (a *App) GuestDecide(shareID string, allow bool) error {
 }
 
 // hasLiveGuestShare reports whether anyone currently has guest access here.
+// hasLiveGuestShare reports a live share made through the cloud. Local tokens
+// don't count: the cloud never sees them, so it refuses the relay for them
+// (agents 3.2.55..3.2.57 redialed it every 15 s and burnt the backend's KV quota).
 func (a *App) hasLiveGuestShare() bool {
-	return a.guests != nil && a.guests.Store.LiveCount(time.Now()) > 0
+	return a.guests != nil && a.guests.Store.LiveCloudCount(time.Now()) > 0
 }
 
 // ownTailnetAddress is this machine's address on the owner's own Tailscale,

@@ -70,7 +70,7 @@ func (a *App) syncGuestNode(ctx context.Context) {
 	ok := true
 	now := time.Now()
 	for _, sh := range a.guests.Store.List() {
-		if !sh.Live(now) {
+		if sh.Local || !sh.Live(now) {
 			continue
 		}
 		if err := a.guests.Cloud.SetShareHost(cctx, sh.ID, ip); err != nil {

@@ -80,3 +80,28 @@ func TestLocalTokenAuthAndAudit(t *testing.T) {
 		t.Fatalf("audit.log missing event: %s", raw)
 	}
 }
+
+// A local token never reaches the cloud, so it must not make the agent dial the
+// signal relay or bring up the guest network (both are refused for it).
+func TestLiveCloudCountSkipsLocalTokens(t *testing.T) {
+	store, err := OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatalf("OpenStore: %v", err)
+	}
+	now := time.Now()
+	if _, _, err := store.AddLocal("bench", PresetVFXTPN(), 0, false, now); err != nil {
+		t.Fatalf("AddLocal: %v", err)
+	}
+	if got := store.LiveCount(now); got != 1 {
+		t.Fatalf("LiveCount = %d, want 1", got)
+	}
+	if got := store.LiveCloudCount(now); got != 0 {
+		t.Fatalf("LiveCloudCount with only a local token = %d, want 0", got)
+	}
+	if _, err := store.Add("guest@example.test", RoleViewer, 0, false, now); err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+	if got := store.LiveCloudCount(now); got != 1 {
+		t.Fatalf("LiveCloudCount with a cloud share = %d, want 1", got)
+	}
+}

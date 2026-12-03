@@ -355,6 +355,20 @@ func (s *Store) LiveCount(now time.Time) int {
 	return n
 }
 
+// LiveCloudCount is how many live shares the cloud knows about: local tokens
+// never reach it, so they need neither the signal relay nor the guest network.
+func (s *Store) LiveCloudCount(now time.Time) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for _, sh := range s.shares {
+		if !sh.Local && sh.Live(now) {
+			n++
+		}
+	}
+	return n
+}
+
 func (s *Store) saveLocked() error {
 	list := make([]*Share, 0, len(s.shares))
 	for _, sh := range s.shares {
