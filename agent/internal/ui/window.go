@@ -76,6 +76,7 @@ type TokenProvider interface {
 	GuestDecide(shareID string, allow bool) error
 	// Local access tokens, granular policy matrix, active restricted sessions, and Admin PIN.
 	ListAccessTokens() []guestauth.Share
+	GuestBudget() guestauth.Budget
 	CreateLocalToken(adminPIN, label string, policy guestauth.Policy, expiresInSec int64, requireConsent bool) (*guestauth.Share, string, error)
 	UpdateAccessPolicy(adminPIN, id, label string, policy guestauth.Policy, requireConsent bool, expiresAt int64) (*guestauth.Share, error)
 	RevokeAccessToken(adminPIN, id string) error

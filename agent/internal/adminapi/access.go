@@ -54,6 +54,9 @@ func (s *Server) registerAccessRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /token/access/list", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, s.token.ListAccessTokens())
 	})
+	mux.HandleFunc("GET /token/access/budget", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, s.token.GuestBudget())
+	})
 	mux.HandleFunc("POST /token/access/create", func(w http.ResponseWriter, r *http.Request) {
 		var req accessCreateReq
 		if err := readJSON(r, &req); err != nil {
@@ -164,6 +167,12 @@ func (s *Server) registerAccessRoutes(mux *http.ServeMux) {
 func (c *Client) ListAccessTokens() []guestauth.Share {
 	var out []guestauth.Share
 	_ = c.do(http.MethodGet, "/token/access/list", nil, &out)
+	return out
+}
+
+func (c *Client) GuestBudget() guestauth.Budget {
+	out := guestauth.Budget{Limit: guestauth.FreeMaxShares}
+	_ = c.do(http.MethodGet, "/token/access/budget", nil, &out)
 	return out
 }
 

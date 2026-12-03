@@ -24,6 +24,12 @@ const GuestInviteTimeout = 150 * time.Second
 type Guest struct {
 	ID             string `json:"id"`
 	Email          string `json:"email"`
+	// Label names a local key (it has no e-mail).
+	Label string `json:"label"`
+	Local bool   `json:"local"`
+	// Access is how the guest gets in: GuestAccessHeadscale or
+	// GuestAccessTailscale for an e-mail invitation, GuestAccessLocal for a
+	// key. Empty from an older agent or a KVM: see AccessKind.
 	Role           string `json:"role"`
 	RequireConsent bool   `json:"require_consent"`
 	ExpiresAt      int64  `json:"expires_at"`
@@ -37,7 +43,50 @@ type Guest struct {
 	// Status is the cloud's view: "invited" until the guest signs in, then "accepted".
 	Status     string `json:"status"`
 	AcceptedAt int64  `json:"accepted_at"`
+	Access     string `json:"access"`
 }
+
+// How a guest reaches the shared computer (agent guestauth.Share.Access).
+const (
+	GuestAccessHeadscale = "headscale"
+	GuestAccessTailscale = "tailscale"
+	GuestAccessLocal     = "local"
+)
+
+// AccessKind is Access, filled in for hosts that don't report it: there a
+// share is a local key when it says so, an e-mail invitation over the
+// USBridge guest network (Headscale) otherwise.
+func (g Guest) AccessKind() string {
+	switch {
+	case g.Access != "":
+		return g.Access
+	case g.Local:
+		return GuestAccessLocal
+	}
+	return GuestAccessHeadscale
+}
+
+// Name is who the share is for: the invited e-mail, or a local key's label.
+func (g Guest) Name() string {
+	if g.Email != "" {
+		return g.Email
+	}
+	if g.Label != "" {
+		return g.Label
+	}
+	return g.ID
+}
+
+// GuestBudget is the guest allowance local keys and e-mail invitations share:
+// Used live shares out of Limit (0 = unlimited, on a paid plan).
+type GuestBudget struct {
+	Used  int  `json:"used"`
+	Limit int  `json:"limit"`
+	Paid  bool `json:"paid"`
+}
+
+// Full reports a Free plan with no guest left to give.
+func (b GuestBudget) Full() bool { return !b.Paid && b.Limit > 0 && b.Used >= b.Limit }
 
 // GuestList is GET /api/guests.
 type GuestList struct {
@@ -45,6 +94,24 @@ type GuestList struct {
 	Live      int     `json:"live"`
 	FreeLimit int     `json:"free_limit"`
 	Paid      bool    `json:"paid"`
+	// Budget is reported by newer agents; see GuestBudget for the rest.
+	Budget *GuestBudget `json:"budget"`
+}
+
+// GuestBudget is the host's guest allowance, worked out from the older
+// fields when it doesn't report one.
+func (l *GuestList) GuestBudget() GuestBudget {
+	if l.Budget != nil {
+		return *l.Budget
+	}
+	b := GuestBudget{Used: l.Live, Paid: l.Paid}
+	if !l.Paid {
+		b.Limit = l.FreeLimit
+		if b.Limit == 0 {
+			b.Limit = 1
+		}
+	}
+	return b
 }
 
 // GuestInvite is what the owner chooses when sharing.

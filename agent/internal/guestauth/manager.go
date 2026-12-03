@@ -40,8 +40,33 @@ type Manager struct {
 	pending []AuditEvent
 }
 
-// FreeMaxShares is the Free tier's limit on simultaneously live shares.
+// FreeMaxShares is the Free tier's limit on simultaneously live shares. Local
+// keys and e-mail invitations share it: both let one more person in.
 const FreeMaxShares = 1
+
+// Budget is the guest allowance as the owner sees it: Used live shares of
+// either kind, out of Limit (0 = unlimited, on a paid plan).
+type Budget struct {
+	Used  int  `json:"used"`
+	Limit int  `json:"limit"`
+	Paid  bool `json:"paid"`
+}
+
+// Budget reports the guest allowance right now.
+func (m *Manager) Budget(now time.Time) Budget {
+	b := Budget{Used: m.Store.LiveCount(now), Paid: m.paid()}
+	if !b.Paid {
+		b.Limit = FreeMaxShares
+	}
+	return b
+}
+
+func (m *Manager) paid() bool { return m.Paid != nil && m.Paid() }
+
+// full reports a Free machine that has no guest left to give.
+func (m *Manager) full(now time.Time) bool {
+	return !m.paid() && m.Store.LiveCount(now) >= FreeMaxShares
+}
 
 // ErrCloudUnavailable: an invitation needs the cloud (it sends the e-mail).
 var ErrCloudUnavailable = errors.New("guestauth: cannot reach the USBridge cloud")
@@ -78,7 +103,7 @@ func NodeName(shareID string) string {
 // removed again if the cloud refuses, so nothing is left half-created.
 func (m *Manager) Invite(ctx context.Context, email string, role Role, policy *Policy, expiresAt int64, requireConsent bool) (*Share, *CreateResult, error) {
 	now := time.Now()
-	if (m.Paid == nil || !m.Paid()) && m.Store.LiveCount(now) >= FreeMaxShares {
+	if m.full(now) {
 		return nil, nil, ErrFreeLimit
 	}
 	sh, err := m.Store.AddWithPolicy(email, role, policy, expiresAt, requireConsent, now)
@@ -104,6 +129,11 @@ func (m *Manager) Invite(ctx context.Context, email string, role Role, policy *P
 	if m.OwnTailscale != nil && m.OwnTailscale() {
 		network = NetworkTailscale
 	}
+	if err := m.Store.SetNetwork(sh.ID, network); err != nil {
+		m.Store.Remove(sh.ID)
+		return nil, nil, err
+	}
+	sh.Network = network
 	res, err := m.Cloud.CreateShare(ctx, sh, name, network)
 	if err != nil {
 		m.Store.Remove(sh.ID)
@@ -130,6 +160,9 @@ func (m *Manager) Invite(ctx context.Context, email string, role Role, policy *P
 // with a granular Policy matrix. Never contacts any cloud service.
 func (m *Manager) CreateLocal(label string, policy Policy, expiresAt int64, requireConsent bool) (*Share, string, error) {
 	now := time.Now()
+	if m.full(now) {
+		return nil, "", ErrFreeLimit
+	}
 	sh, tok, err := m.Store.AddLocal(label, policy, expiresAt, requireConsent, now)
 	if err != nil {
 		return nil, "", err
@@ -141,6 +174,11 @@ func (m *Manager) CreateLocal(label string, policy Policy, expiresAt int64, requ
 // UpdatePolicy updates an existing share's label, Policy matrix, consent, and
 // expiry in place and logs the change to the local audit trail.
 func (m *Manager) UpdatePolicy(id, label string, policy Policy, requireConsent bool, expiresAt int64) (*Share, error) {
+	// Extending an expired share lets its guest back in: it needs a free slot.
+	now := time.Now()
+	if old := m.Store.Get(id); old != nil && !old.Live(now) && old.RevokedAt == 0 && (expiresAt == 0 || expiresAt > now.Unix()) && m.full(now) {
+		return nil, ErrFreeLimit
+	}
 	sh, err := m.Store.UpdatePolicy(id, label, policy, requireConsent, expiresAt)
 	if err != nil {
 		return nil, err

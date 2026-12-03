@@ -105,3 +105,73 @@ func TestLiveCloudCountSkipsLocalTokens(t *testing.T) {
 		t.Fatalf("LiveCloudCount with a cloud share = %d, want 1", got)
 	}
 }
+
+// Local keys and e-mail invitations draw on one guest allowance: Free has one,
+// a paid plan has no limit.
+func TestGuestBudgetIsSharedByLocalKeysAndInvitations(t *testing.T) {
+	store, err := OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatalf("OpenStore: %v", err)
+	}
+	paid := false
+	m := &Manager{Store: store, Sessions: NewSessions(nil, nil, nil), Paid: func() bool { return paid }}
+	now := time.Now()
+
+	if b := m.Budget(now); b != (Budget{Used: 0, Limit: 1}) {
+		t.Fatalf("empty Free budget = %+v", b)
+	}
+	if _, err := store.Add("guest@example.test", RoleViewer, 0, false, now); err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+	if b := m.Budget(now); b != (Budget{Used: 1, Limit: 1}) {
+		t.Fatalf("Free budget with an invitation = %+v", b)
+	}
+	if _, _, err := m.CreateLocal("bench", PresetVFXTPN(), 0, false); err != ErrFreeLimit {
+		t.Fatalf("CreateLocal on a full Free budget: err = %v, want ErrFreeLimit", err)
+	}
+
+	paid = true
+	if _, _, err := m.CreateLocal("bench", PresetVFXTPN(), 0, false); err != nil {
+		t.Fatalf("CreateLocal on Pro: %v", err)
+	}
+	if b := m.Budget(now); b != (Budget{Used: 2, Limit: 0, Paid: true}) {
+		t.Fatalf("Pro budget = %+v", b)
+	}
+}
+
+// Extending an expired share on a full Free budget would let a second guest in.
+func TestExtendingAnExpiredShareNeedsAFreeSlot(t *testing.T) {
+	store, err := OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatalf("OpenStore: %v", err)
+	}
+	m := &Manager{Store: store, Sessions: NewSessions(nil, nil, nil)}
+	past := time.Now().Add(-2 * time.Hour)
+	old, _, err := store.AddLocal("old", PresetVFXTPN(), past.Add(time.Hour).Unix(), false, past)
+	if err != nil {
+		t.Fatalf("AddLocal: %v", err)
+	}
+	if _, _, err := m.CreateLocal("new", PresetVFXTPN(), 0, false); err != nil {
+		t.Fatalf("CreateLocal: %v", err)
+	}
+	if _, err := m.UpdatePolicy(old.ID, "old", PresetVFXTPN(), false, 0); err != ErrFreeLimit {
+		t.Fatalf("extend with no free slot: err = %v, want ErrFreeLimit", err)
+	}
+}
+
+func TestShareAccessKinds(t *testing.T) {
+	cases := []struct {
+		sh   Share
+		want string
+	}{
+		{Share{Local: true}, AccessLocal},
+		{Share{Email: "g@example.test", Network: NetworkUSBridge}, AccessHeadscale},
+		{Share{Email: "g@example.test"}, AccessHeadscale},
+		{Share{Email: "g@example.test", Network: NetworkTailscale}, AccessTailscale},
+	}
+	for _, c := range cases {
+		if got := c.sh.Access(); got != c.want {
+			t.Errorf("%+v Access() = %q, want %q", c.sh, got, c.want)
+		}
+	}
+}

@@ -859,6 +859,16 @@ type LocalizedStrings struct {
 	ShareSending          string
 	ShareInvitedNoMail    string
 	ShareErrFree          string
+	// Guest allowance (local keys and e-mail invitations share it) and how
+	// each guest gets in.
+	ShareBudgetFree       string // "%d of %d"
+	ShareBudgetFull       string // "%d of %d"
+	ShareBudgetPro        string // "%d"
+	ShareProHint          string
+	ShareGetPro           string
+	ShareAccessHeadscale  string
+	ShareAccessTailscale  string
+	ShareAccessLocal      string
 	ShareErrCloud         string
 	ShareErrRate          string
 	ShareErrNetwork       string
@@ -1800,7 +1810,15 @@ func EN() *LocalizedStrings {
 		ShareInvitedOK:        "Invitation sent to %s",
 		ShareSending:          "Sending the invitation to %s… The computer is setting up its guest network, this can take up to a minute.",
 		ShareInvitedNoMail:    "Access created for %s, but the e-mail could not be sent. Send them this link: %s",
-		ShareErrFree:          "The free plan allows one guest. Upgrade to Pro for more.",
+		ShareErrFree:          "The free plan allows one guest at a time: a local key or an e-mail invitation. Pro has no limit.",
+		ShareBudgetFree:       "Guests: %d of %d · Free plan",
+		ShareBudgetFull:       "Guests: %d of %d · Free plan limit reached",
+		ShareBudgetPro:        "Guests: %d · Pro, unlimited",
+		ShareProHint:          "Pro has no limit on guests, local keys and e-mail invitations alike.",
+		ShareGetPro:           "Get Pro",
+		ShareAccessHeadscale:  "Invited by e-mail · over Headscale (USBridge guest network)",
+		ShareAccessTailscale:  "Invited by e-mail · over the owner's Tailscale",
+		ShareAccessLocal:      "Local key · LAN or the owner's Tailscale only, no Headscale",
 		ShareErrCloud:         "Cannot reach the USBridge cloud to send the invitation.",
 		ShareErrRate:          "Too many invitations, try again later.",
 		ShareErrNetwork:       "This computer could not set up the guest network. Check its internet connection and try again.",

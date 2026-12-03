@@ -289,6 +289,9 @@ type guestInviteRequest struct {
 
 type guestView struct {
 	guestauth.Share
+	// Access is how the guest gets in: local (a key, LAN/Tailscale only),
+	// headscale or tailscale (an e-mail invitation over that network).
+	Access  string `json:"access"`
 	Live    bool   `json:"live"`
 	Session string `json:"session,omitempty"` // pending / allowed while connected
 	// Cloud-side status ("invited" until the guest signs in), when reachable.
@@ -323,7 +326,7 @@ func (s *Server) guestsList(w http.ResponseWriter, r *http.Request) {
 	out := make([]guestView, 0, len(shares))
 	live := 0
 	for _, sh := range shares {
-		v := guestView{Share: sh, Live: sh.Live(now)}
+		v := guestView{Share: sh, Access: sh.Access(), Live: sh.Live(now)}
 		if v.Live {
 			live++
 		}
@@ -335,7 +338,7 @@ func (s *Server) guestsList(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, v)
 	}
-	s.ok(w, "guests", map[string]any{"guests": out, "live": live, "free_limit": guestauth.FreeMaxShares, "paid": g.Paid != nil && g.Paid()})
+	s.ok(w, "guests", map[string]any{"guests": out, "live": live, "free_limit": guestauth.FreeMaxShares, "paid": g.Paid != nil && g.Paid(), "budget": g.Budget(now)})
 }
 
 // guestsInvite implements POST /api/guests (owner only).

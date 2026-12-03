@@ -22,6 +22,11 @@ type Share struct {
 	Policy         *Policy `json:"policy,omitempty"`
 	Local          bool    `json:"local,omitempty"`
 	LocalSecret    string  `json:"local_secret,omitempty"`
+	// Network is where an e-mail invitation's guest reaches this machine
+	// (NetworkUSBridge or NetworkTailscale); empty for a local key and for
+	// invitations recorded before it was kept (those ran on NetworkUSBridge
+	// unless the owner had switched to their own Tailscale).
+	Network string `json:"network,omitempty"`
 	RequireConsent bool    `json:"require_consent"`
 	// ExpiresAt is unix seconds; 0 means no end date.
 	ExpiresAt  int64 `json:"expires_at,omitempty"`
@@ -32,6 +37,31 @@ type Share struct {
 	// hex) this guest paired with. They are removed from the stream host's
 	// trust list when the share ends, so a revoked guest cannot stream again.
 	Fingerprints []string `json:"fingerprints,omitempty"`
+}
+
+// How a guest reaches this machine with a share (Share.Access).
+const (
+	// AccessLocal: a key the owner hands over; it works wherever the guest's
+	// app already reaches this machine (LAN, the owner's Tailscale). No cloud,
+	// no e-mail, no guest network.
+	AccessLocal = "local"
+	// AccessHeadscale: an e-mail invitation; the guest signs in with that
+	// address and comes in over the USBridge guest network (Headscale).
+	AccessHeadscale = "headscale"
+	// AccessTailscale: an e-mail invitation whose guest comes in over the
+	// owner's own Tailscale.
+	AccessTailscale = "tailscale"
+)
+
+// Access says how the share's guest reaches this machine.
+func (s *Share) Access() string {
+	switch {
+	case s.Local:
+		return AccessLocal
+	case s.Network == NetworkTailscale:
+		return AccessTailscale
+	}
+	return AccessHeadscale
 }
 
 // EffectivePolicy returns the granular Policy for this share, falling back to
@@ -229,6 +259,18 @@ func (s *Store) UpdatePolicy(id, label string, policy Policy, requireConsent boo
 	}
 	cp := *sh
 	return &cp, nil
+}
+
+// SetNetwork records which network an invitation's guest uses.
+func (s *Store) SetNetwork(id, network string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sh, ok := s.shares[id]
+	if !ok {
+		return ErrNoShare
+	}
+	sh.Network = network
+	return s.saveLocked()
 }
 
 // Remove drops a share that never made it to the cloud (rollback of Add).

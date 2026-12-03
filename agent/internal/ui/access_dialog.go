@@ -170,8 +170,42 @@ func (w *Window) showScopedTokenQR(parent fyne.Window, label, token string) {
 	pop = showOverlayPopup(parent, overlayPopupSpec{Panel: panel})
 }
 
+// guestAccessLine says who a share is for and how they get in: an e-mail
+// invitation over Headscale or the owner's Tailscale, or a local key.
+func guestAccessLine(sh guestauth.Share) string {
+	switch sh.Access() {
+	case guestauth.AccessLocal:
+		return "Local key · works over LAN or your Tailscale only, no Headscale"
+	case guestauth.AccessTailscale:
+		return "Your Tailscale · invited " + sh.Email
+	}
+	return "Headscale · invited " + sh.Email
+}
+
+// guestBudgetText is the allowance local keys and invitations share.
+func guestBudgetText(b guestauth.Budget) string {
+	if b.Paid {
+		return fmt.Sprintf("Guests: %d · Pro, unlimited", b.Used)
+	}
+	if b.Used >= b.Limit {
+		return fmt.Sprintf("Guests: %d of %d · Free plan limit reached", b.Used, b.Limit)
+	}
+	return fmt.Sprintf("Guests: %d of %d · Free plan", b.Used, b.Limit)
+}
+
+// errGuestBudgetFull is shown instead of the token editor on a full Free budget.
+var errGuestBudgetFull = fmt.Errorf("The Free plan allows %d guest at a time: a local key or an e-mail invitation. Revoke one, or get Pro for unlimited guests.", guestauth.FreeMaxShares)
+
 func (w *Window) buildScopedAccessTab(parent fyne.Window, withAdminPIN func(func(string))) fyne.CanvasObject {
 	listBox := container.NewVBox()
+	budgetText := canvas.NewText("", design.ColorMutedOlive)
+	budgetText.TextSize = 11
+	upgradeBtn := newIconActionButton("Get Pro", nil, func() {
+		w.showTariffPickerDialog(parent, protocolPro)
+	})
+	upgradeBtn.Compact = true
+	upgradeBtn.Accent = true
+	var budget guestauth.Budget
 
 	var refreshList func()
 	refreshList = func() {
@@ -180,6 +214,14 @@ func (w *Window) buildScopedAccessTab(parent fyne.Window, withAdminPIN func(func
 			listBox.Refresh()
 			return
 		}
+		budget = w.token.GuestBudget()
+		budgetText.Text = guestBudgetText(budget)
+		budgetText.Refresh()
+		if budget.Paid {
+			upgradeBtn.Hide()
+		} else {
+			upgradeBtn.Show()
+		}
 		shares := w.token.ListAccessTokens()
 		activeMap := map[string]bool{}
 		for _, s := range w.token.ActiveRestrictedSessions() {
@@ -187,7 +229,7 @@ func (w *Window) buildScopedAccessTab(parent fyne.Window, withAdminPIN func(func
 		}
 		now := time.Now()
 		if len(shares) == 0 {
-			empty := canvas.NewText("No scoped access tokens yet. Click '+ New Access Token' below.", design.ColorMutedOlive)
+			empty := canvas.NewText("No guests yet. Make a local key with '+ New Access Token', or invite by e-mail from the client app.", design.ColorMutedOlive)
 			empty.TextSize = 11
 			listBox.Add(empty)
 		}
@@ -210,6 +252,8 @@ func (w *Window) buildScopedAccessTab(parent fyne.Window, withAdminPIN func(func
 			pol := sh.EffectivePolicy()
 			summary := canvas.NewText(formatPolicySummary(pol), design.ColorMutedOlive)
 			summary.TextSize = 9
+			access := canvas.NewText(guestAccessLine(sh), design.ColorMutedOlive)
+			access.TextSize = 9
 
 			btns := container.New(&tightHBoxLayout{gap: 4})
 			if sh.Local && live {
@@ -282,6 +326,7 @@ func (w *Window) buildScopedAccessTab(parent fyne.Window, withAdminPIN func(func
 			rowBg.StrokeWidth = 1
 			rowInner := container.NewVBox(
 				container.NewBorder(nil, nil, nil, btns, header),
+				access,
 				summary,
 			)
 			listBox.Add(container.NewStack(rowBg, newExactInset(rowInner, 8, 8, 6, 6)))
@@ -291,6 +336,10 @@ func (w *Window) buildScopedAccessTab(parent fyne.Window, withAdminPIN func(func
 	}
 
 	newBtn := newIconActionButton("+ New Access Token", nil, func() {
+		if !budget.Paid && budget.Limit > 0 && budget.Used >= budget.Limit {
+			showErrorDialog(errGuestBudgetFull, parent)
+			return
+		}
 		withAdminPIN(func(pin string) {
 			w.showPolicyMatrixEditor(parent, nil, pin, refreshList)
 		})
@@ -304,6 +353,8 @@ func (w *Window) buildScopedAccessTab(parent fyne.Window, withAdminPIN func(func
 
 	return container.NewVBox(
 		container.New(&flushEndsLayout{}, canvas.NewText("Local & Guest Access Tokens", design.ColorSectionTitle), newBtn),
+		spacerSize(1, 4),
+		container.New(&flushEndsLayout{}, budgetText, upgradeBtn),
 		spacerSize(1, 8),
 		scroll,
 	)

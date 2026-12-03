@@ -221,6 +221,21 @@ func (cm *ConnectionManager) buildShareDialog(idx int, draft shareDraft, list *a
 
 	body := container.NewVBox()
 	body.Add(view.NewDialogHint(t.ShareHint, 0))
+	budget := list.GuestBudget()
+	if reachable {
+		budgetLbl := widget.NewLabel(guestBudgetText(budget))
+		budgetLbl.TextStyle.Bold = true
+		if !budget.Paid && purchaseLinksAllowed() {
+			body.Add(container.NewBorder(nil, nil, nil, widget.NewButton(t.ShareGetPro, openProPurchase), budgetLbl))
+		} else {
+			body.Add(budgetLbl)
+		}
+		if !budget.Paid {
+			body.Add(view.NewDialogHint(t.ShareProHint, 0))
+		}
+	}
+	// A full Free plan gets no invitation form: the host would refuse it.
+	canInvite := reachable && !budget.Full()
 
 	var emailEntry *view.StyledEntry
 	var expirySel *view.HeaderDropdown
@@ -228,7 +243,7 @@ func (cm *ConnectionManager) buildShareDialog(idx int, draft shareDraft, list *a
 	var consent view.DialogToggle
 	expiryLabels := []string{t.ShareExpiry1h, t.ShareExpiry1d, t.ShareExpiry7d, t.ShareExpiry30d, t.ShareExpiryNever}
 	rights, expiryIdx := draft.rights, draft.expiry
-	if reachable {
+	if canInvite {
 		emailEntry = view.NewStyledEntry()
 		emailEntry.SetPlaceHolder(t.ShareEmailPlaceholder)
 		emailEntry.SetText(draft.email)
@@ -270,8 +285,9 @@ func (cm *ConnectionManager) buildShareDialog(idx int, draft shareDraft, list *a
 			case g.Status == "invited":
 				status = t.ShareStatusInvited
 			}
-			title := widget.NewLabel(fmt.Sprintf("%s  ·  %s", g.Email, status))
+			title := widget.NewLabel(fmt.Sprintf("%s  ·  %s", g.Name(), status))
 			title.Wrapping = fyne.TextWrapWord
+			access := view.NewDialogHint(guestAccessText(g), 0)
 			buttons := container.NewHBox()
 			if g.Session == "pending" {
 				buttons.Add(widget.NewButton(t.ShareAllow, func() { act(func(c *api.USBClient) error { return c.DecideGuest(g.ID, true) }) }))
@@ -281,7 +297,7 @@ func (cm *ConnectionManager) buildShareDialog(idx int, draft shareDraft, list *a
 				buttons.Add(widget.NewButton(t.ShareDisconnect, func() { act(func(c *api.USBClient) error { return c.EndGuestSession(g.ID) }) }))
 			}
 			buttons.Add(widget.NewButton(t.ShareRevoke, func() { act(func(c *api.USBClient) error { return c.RevokeGuest(g.ID) }) }))
-			rows.Add(container.NewBorder(nil, nil, nil, buttons, title))
+			rows.Add(container.NewBorder(nil, nil, nil, buttons, container.NewVBox(title, access)))
 		}
 		scroll := container.NewVScroll(rows)
 		scroll.SetMinSize(fyne.NewSize(0, 120))
@@ -298,7 +314,7 @@ func (cm *ConnectionManager) buildShareDialog(idx int, draft shareDraft, list *a
 		ApplyText:  t.ShareInvite,
 		MinWidth:   440,
 	}
-	if reachable && !draft.sending {
+	if canInvite && !draft.sending {
 		spec.OnApply = func() {
 			email := strings.TrimSpace(emailEntry.Text)
 			d := shareDraft{email: email, rights: rights, expiry: expiryIdx, consent: consent.IsChecked()}

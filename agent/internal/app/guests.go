@@ -385,6 +385,14 @@ func (a *App) ActiveRestrictedSessions() []guestauth.Session {
 	return live
 }
 
+// GuestBudget is the guest allowance local keys and e-mail invitations share.
+func (a *App) GuestBudget() guestauth.Budget {
+	if a.guests == nil {
+		return guestauth.Budget{Limit: guestauth.FreeMaxShares}
+	}
+	return a.guests.Budget(time.Now())
+}
+
 // ListAccessTokens returns all recorded local tokens and guest shares (newest first).
 func (a *App) ListAccessTokens() []guestauth.Share {
 	if a.guests == nil {
