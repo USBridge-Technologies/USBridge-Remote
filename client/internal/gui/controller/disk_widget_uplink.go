@@ -83,6 +83,9 @@ func (dw *DiskWidget) uplinkItems(oldMounted map[string]bool) []DriveItem {
 			logrus.Infof("🎤 [UPLINK] %s: on again, as last time on this device", key)
 			return true
 		}
+		if _, active := dw.activeUplink[key]; active {
+			return true
+		}
 		return oldMounted[key]
 	}
 	var items []DriveItem
@@ -166,6 +169,41 @@ func (dw *DiskWidget) syncUplinkCaptures() {
 		}
 		logrus.Infof("🎤 [UPLINK] started %s", key)
 		dw.activeUplink[key] = c
+	}
+}
+
+// restoreSavedUplinksNow starts saved uplinks (e.g. Mic -> remote PC) right
+// after connecting, without waiting for the user to open the Devices tab:
+// scheduleCombine() defers combineDrives() while on the Control tab, which
+// otherwise left Mic -> remote PC unstarted until Devices was visited or the
+// toggle was cycled OFF/ON. UI goroutine only.
+func (dw *DiskWidget) restoreSavedUplinksNow() {
+	if len(dw.uplinkRestore) == 0 {
+		return
+	}
+	if dw.activeUplink == nil {
+		dw.activeUplink = make(map[string]platform.UplinkCapture)
+	}
+	if dw.uplinkRestore[uplinkMicKey] && service.MicUplinkSupported() {
+		micItem := DriveItem{IsUplink: true, UplinkKey: uplinkMicKey}
+		if dw.profileAllowsDrive(micItem) {
+			if _, ok := dw.activeUplink[uplinkMicKey]; !ok && dw.micPermissionReady() {
+				c, err := dw.startUplinkCapture(uplinkMicKey)
+				if err != nil {
+					delete(dw.uplinkRestore, uplinkMicKey)
+					dw.uplinkStartFailed(uplinkMicKey, err)
+				} else {
+					delete(dw.uplinkRestore, uplinkMicKey)
+					logrus.Infof("🎤 [UPLINK] started %s on connect (restored)", uplinkMicKey)
+					dw.activeUplink[uplinkMicKey] = c
+					for i := range dw.allDrives {
+						if dw.allDrives[i].IsUplink && dw.allDrives[i].UplinkKey == uplinkMicKey {
+							dw.allDrives[i].IsMounted = true
+						}
+					}
+				}
+			}
+		}
 	}
 }
 
@@ -314,6 +352,9 @@ func (dw *DiskWidget) newUplinkToggle(drive DriveItem) *view.DeviceToggle {
 		}
 		if on && dw.refuseForEndpoints(drive, "") {
 			return
+		}
+		if !on {
+			delete(dw.uplinkRestore, key)
 		}
 		for i := range dw.allDrives {
 			if dw.allDrives[i].IsUplink && dw.allDrives[i].UplinkKey == key {

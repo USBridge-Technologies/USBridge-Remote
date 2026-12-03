@@ -1541,6 +1541,7 @@ func (dw *DiskWidget) UpdateClient(usbClient *api.USBClient) {
 				dw.uplinkRestore = dw.savedUplinks(key)
 			}
 			dw.loadDeviceProfile(key)
+			dw.restoreSavedUplinksNow()
 		})
 	}
 	dw.Refresh()
