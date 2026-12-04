@@ -16,8 +16,8 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/driver/desktop"
+	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/widget"
 )
 
@@ -44,6 +44,11 @@ type touchEditor struct {
 	topBox       *fyne.Container
 	topLandscape bool
 
+	// The toolbar floats: placed in a free band of the board on open and
+	// on rotation, then wherever its ⠿ handle drags it. toolbarY < 0 =
+	// not placed yet.
+	toolbarY float32
+
 	board  *layoutBoard
 	props  *fyne.Container
 	top    fyne.CanvasObject
@@ -59,7 +64,7 @@ func (vw *VideoWidget) OpenTouchOverlayEditor() {
 	if vw.parentWindow == nil {
 		return
 	}
-	ed := &touchEditor{vw: vw, win: vw.parentWindow, layout: vw.TouchOverlayLayout(), sel: -1}
+	ed := &touchEditor{vw: vw, win: vw.parentWindow, layout: vw.TouchOverlayLayout(), sel: -1, toolbarY: -1}
 	ed.layout.Normalize()
 	if touchctl.IsPreset(ed.layout.ID) {
 		// Saving a preset makes a copy; say so in the name.
@@ -127,7 +132,11 @@ func (ed *touchEditor) build() {
 	ed.name.SetPlaceHolder(s.TouchOverlayName)
 
 	ed.topBox = container.NewPadded()
-	ed.top = container.NewStack(canvas.NewRectangle(color.NRGBA{R: 0, G: 0, B: 0, A: 205}), ed.topBox)
+	barBG := canvas.NewRectangle(color.NRGBA{R: 0x10, G: 0x12, B: 0x14, A: 0xf0})
+	barBG.CornerRadius = 12
+	barBG.StrokeColor = design.ColorStatusBarBorder
+	barBG.StrokeWidth = 1
+	ed.top = container.NewStack(barBG, ed.topBox)
 	ed.buildTop(ed.isLandscape())
 
 	ed.props = container.NewVBox()
@@ -198,8 +207,18 @@ func (ed *touchEditor) buildTop(landscape bool) {
 	full.SetActive(ed.fullscreen)
 	fold := newChip("▴", func() { ed.setPanelsHidden(true) })
 
+	handle := newDragHandle(func(dy float32) {
+		ed.toolbarY += dy
+		ed.body.Refresh()
+	})
 	right := container.NewHBox(plus, settings, full, fold, save)
-	ed.topBox.Objects = []fyne.CanvasObject{container.NewBorder(nil, nil, cancel, right, ed.name)}
+	// A fixed-width name keeps the floating bar compact in landscape;
+	// portrait gives it whatever the row leaves.
+	var name fyne.CanvasObject = ed.name
+	if landscape {
+		name = container.NewGridWrap(fyne.NewSize(220, ed.name.MinSize().Height), ed.name)
+	}
+	ed.topBox.Objects = []fyne.CanvasObject{container.NewBorder(nil, nil, container.NewHBox(handle, cancel), right, name)}
 	ed.topBox.Refresh()
 }
 
@@ -518,11 +537,23 @@ func (l *editorLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
 
 	if land := size.Width > size.Height; land != l.ed.topLandscape {
 		l.ed.topLandscape = land
+		l.ed.toolbarY = -1 // re-place for the new shape
 		fyne.Do(func() { l.ed.buildTop(land); l.ed.body.Refresh() })
 	}
-	th := top.MinSize().Height
-	top.Move(fyne.NewPos(sx, sy))
-	top.Resize(fyne.NewSize(sw, th))
+	// Floating toolbar: as wide as its content (the screen in portrait),
+	// placed where no control sits so it never hides one.
+	tsz := top.MinSize()
+	tw, th := tsz.Width, tsz.Height
+	if tw > sw || size.Width <= size.Height {
+		tw = sw
+	}
+	tx := sx + (sw-tw)/2
+	if l.ed.toolbarY < 0 {
+		l.ed.toolbarY = l.freeBand(fyne.NewPos(x, y), fyne.NewSize(w, h), tx, tw, th, sy, sh)
+	}
+	l.ed.toolbarY = float32(math.Max(float64(sy), math.Min(float64(l.ed.toolbarY), float64(sy+sh-th))))
+	top.Move(fyne.NewPos(tx, l.ed.toolbarY))
+	top.Resize(fyne.NewSize(tw, th))
 
 	// The property panel scrolls past ~40% of the screen so the board
 	// stays reachable.
@@ -534,13 +565,81 @@ func (l *editorLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
 	if bh > limit {
 		bh = limit
 	}
-	bottom.Move(fyne.NewPos(sx, sy+sh-bh))
+	// Keep the panel off the control being edited: a control in the lower
+	// half gets the panel at the top.
+	by := sy + sh - bh
+	if sel := l.ed.sel; sel >= 0 && sel < len(l.ed.layout.Controls) && l.ed.layout.Controls[sel].Y > 0.5 {
+		by = sy
+	}
+	bottom.Move(fyne.NewPos(sx, by))
 	bottom.Resize(fyne.NewSize(sw, bh))
 
 	ps := pill.MinSize()
 	pill.Move(fyne.NewPos(sx+(sw-ps.Width)/2, sy))
 	pill.Resize(ps)
 }
+
+// freeBand finds the topmost y where a bar (tx, tw x th) overlaps no
+// control on the board (board at bpos/bsize), scanning the safe area; the
+// top edge when there is none.
+func (l *editorLayout) freeBand(bpos fyne.Position, bsize fyne.Size, tx, tw, th, sy, sh float32) float32 {
+	type rect struct{ x0, y0, x1, y1 float32 }
+	var rs []rect
+	for _, c := range l.ed.layout.Controls {
+		cx, cy := bpos.X+float32(c.X)*bsize.Width, bpos.Y+float32(c.Y)*bsize.Height
+		hw, hh := float32(c.Size)/2, float32(c.Size)/2
+		if c.Type == touchctl.TypeLookpad {
+			hw, hh = float32(c.W)/2, float32(c.H)/2
+		}
+		rs = append(rs, rect{cx - hw, cy - hh, cx + hw, cy + hh})
+	}
+	const margin = 6
+	for y := sy; y+th <= sy+sh; y += 8 {
+		free := true
+		for _, r := range rs {
+			if tx < r.x1+margin && tx+tw > r.x0-margin && y < r.y1+margin && y+th > r.y0-margin {
+				free = false
+				break
+			}
+		}
+		if free {
+			return y
+		}
+	}
+	return sy
+}
+
+// dragHandle is the ⠿ grip that moves the floating toolbar up and down.
+type dragHandle struct {
+	widget.BaseWidget
+	onDrag func(dy float32)
+}
+
+func newDragHandle(onDrag func(dy float32)) *dragHandle {
+	h := &dragHandle{onDrag: onDrag}
+	h.ExtendBaseWidget(h)
+	return h
+}
+
+func (h *dragHandle) Dragged(ev *fyne.DragEvent) { h.onDrag(ev.Dragged.DY) }
+func (h *dragHandle) DragEnd()                   {}
+
+func (h *dragHandle) CreateRenderer() fyne.WidgetRenderer {
+	t := canvas.NewText("⠿", design.ColorTextLight)
+	t.TextSize = 22
+	return &dragHandleRenderer{t: t}
+}
+
+type dragHandleRenderer struct{ t *canvas.Text }
+
+func (r *dragHandleRenderer) Layout(size fyne.Size) {
+	ts := r.t.MinSize()
+	r.t.Move(fyne.NewPos((size.Width-ts.Width)/2, (size.Height-ts.Height)/2))
+}
+func (r *dragHandleRenderer) MinSize() fyne.Size           { return fyne.NewSize(30, 38) }
+func (r *dragHandleRenderer) Refresh()                     { r.t.Refresh() }
+func (r *dragHandleRenderer) Objects() []fyne.CanvasObject { return []fyne.CanvasObject{r.t} }
+func (r *dragHandleRenderer) Destroy()                     {}
 
 // layoutBoard draws the controls and lets them be selected and dragged.
 type layoutBoard struct {
