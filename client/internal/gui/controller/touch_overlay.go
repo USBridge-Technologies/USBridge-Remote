@@ -242,6 +242,16 @@ func deliverTouchOverlayEvent(id, phase int, x, y float64, ctl int, viewW, viewH
 	e.Touch(id, phase, x, y, ctl)
 }
 
+// OnTouchOverlayMenu opens the layout menu (pick / edit a profile). The
+// main window sets it; the overlay's menu button calls it on a long press.
+var OnTouchOverlayMenu func()
+
+func requestTouchOverlayMenu() {
+	if cb := OnTouchOverlayMenu; cb != nil {
+		fyne.Do(cb)
+	}
+}
+
 // releaseTouchOverlayInput unsticks everything when the stream stops or
 // the app goes to the background.
 func releaseTouchOverlayInput() {

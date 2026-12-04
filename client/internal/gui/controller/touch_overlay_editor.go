@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"usbridge-client/internal/gui/design"
 	"usbridge-client/internal/gui/graphics"
 	"usbridge-client/internal/gui/i18n"
 	"usbridge-client/internal/gui/touchctl"
@@ -16,6 +17,7 @@ import (
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/widget"
 )
 
@@ -38,6 +40,9 @@ type touchEditor struct {
 	// controls under them.
 	fullscreen   bool
 	panelsHidden bool
+
+	topBox       *fyne.Container
+	topLandscape bool
 
 	board  *layoutBoard
 	props  *fyne.Container
@@ -121,21 +126,48 @@ func (ed *touchEditor) build() {
 	ed.name.SetText(ed.layout.Name)
 	ed.name.SetPlaceHolder(s.TouchOverlayName)
 
-	add := func(label string, mk func() touchctl.Control) *widget.Button {
-		return widget.NewButton(label, func() {
+	ed.topBox = container.NewPadded()
+	ed.top = container.NewStack(canvas.NewRectangle(color.NRGBA{R: 0, G: 0, B: 0, A: 205}), ed.topBox)
+	ed.buildTop(ed.isLandscape())
+
+	ed.props = container.NewVBox()
+	ed.bottom = container.NewStack(
+		canvas.NewRectangle(color.NRGBA{R: 0, G: 0, B: 0, A: 215}),
+		container.NewVScroll(container.NewPadded(ed.props)),
+	)
+	ed.refreshProps()
+
+	unfold := newChip("▾", func() { ed.setPanelsHidden(false) })
+	ed.pill = unfold
+	ed.pill.Hide()
+
+	ed.body = container.New(&editorLayout{ed: ed}, bg, frame, ed.board, ed.top, ed.bottom, ed.pill)
+	ed.root = &editorRoot{ed: ed, content: ed.body}
+	ed.root.ExtendBaseWidget(ed.root)
+}
+
+func (ed *touchEditor) isLandscape() bool {
+	cs := ed.win.Canvas().Size()
+	return cs.Width > cs.Height
+}
+
+// buildTop fills the top bar, one row in both orientations: the four
+// "add" kinds sit behind a single ＋ menu so the row fits a phone in
+// portrait. Rebuilt on rotation by editorLayout.
+func (ed *touchEditor) buildTop(landscape bool) {
+	s := i18n.Current
+	ed.topLandscape = landscape
+	add := func(label string, mk func() touchctl.Control) view.StyledMenuItem {
+		return view.StyledMenuItem{Label: label, OnTap: func() {
 			c := mk()
 			c.ID = fmt.Sprintf("c%d", len(ed.layout.Controls)+1)
 			c.X, c.Y = 0.5, 0.5
 			ed.layout.Controls = append(ed.layout.Controls, c)
 			ed.layout.Normalize()
 			ed.selectCtl(len(ed.layout.Controls) - 1)
-		})
+		}}
 	}
-	addCols := 4
-	if ed.win.Canvas().Size().Width < 340 {
-		addCols = 2 // narrow phones: two rows of add buttons
-	}
-	adds := container.NewGridWithColumns(addCols,
+	addItems := []view.StyledMenuItem{
 		add(s.TouchOverlayAddButton, func() touchctl.Control {
 			return touchctl.Control{Type: touchctl.TypeButton, Size: 64, Bind: []string{"SPACE"}, Mode: touchctl.ModeHold}
 		}),
@@ -148,46 +180,62 @@ func (ed *touchEditor) build() {
 		add(s.TouchOverlayAddPad, func() touchctl.Control {
 			return touchctl.Control{Type: touchctl.TypePadButton, Size: 60, Pad: "A"}
 		}),
-	)
+	}
+	var plus *chipButton
+	plus = newChip("＋", func() { view.ShowMobileStyledMenu(plus, addItems) })
+	plus.SetActive(true)
 
-	cancel := widget.NewButton(s.Cancel, func() { ed.close(false) })
-	save := widget.NewButton(s.TouchOverlaySave, func() { ed.close(true) })
-	save.Importance = widget.HighImportance
-	full := widget.NewButton("⛶", nil)
-	full.OnTapped = func() {
+	cancel := newChip("✕", func() { ed.close(false) })
+	save := newChip("✓ "+s.TouchOverlaySave, func() { ed.close(true) })
+	save.primary = true
+	settings := newChip("⚙", ed.showLayoutSettings)
+	var full *chipButton
+	full = newChip("⛶", func() {
 		ed.fullscreen = !ed.fullscreen
-		if ed.fullscreen {
-			full.Importance = widget.HighImportance
-		} else {
-			full.Importance = widget.MediumImportance
-		}
-		full.Refresh()
+		full.SetActive(ed.fullscreen)
 		ed.body.Refresh()
+	})
+	full.SetActive(ed.fullscreen)
+	fold := newChip("▴", func() { ed.setPanelsHidden(true) })
+
+	right := container.NewHBox(plus, settings, full, fold, save)
+	ed.topBox.Objects = []fyne.CanvasObject{container.NewBorder(nil, nil, cancel, right, ed.name)}
+	ed.topBox.Refresh()
+}
+
+// showLayoutSettings edits the layout-wide settings: what touches outside
+// the controls do, and the overlay's opacity.
+func (ed *touchEditor) showLayoutSettings() {
+	s := i18n.Current
+	freeOpts := []string{s.TouchOverlayFreePointer, s.TouchOverlayFreeRMBDrag, s.TouchOverlayFreeMouseLook, s.TouchOverlayFreeNone}
+	freeModes := []string{touchctl.FreePointer, touchctl.FreeRMBDrag, touchctl.FreeMouseLook, touchctl.FreeNone}
+	free := newUpSelect(freeOpts, func(v string) {
+		for i, o := range freeOpts {
+			if o == v {
+				ed.layout.Free.Mode = freeModes[i]
+			}
+		}
+	})
+	for i, m := range freeModes {
+		if m == ed.layout.Free.Mode {
+			free.SetSelected(freeOpts[i])
+		}
 	}
-	if ed.fullscreen {
-		full.Importance = widget.HighImportance
+	opacity := widget.NewSlider(0.15, 1)
+	opacity.Step = 0.05
+	opacity.SetValue(ed.layout.Opacity)
+	opacity.OnChanged = func(v float64) {
+		ed.layout.Opacity = v
+		ed.board.Refresh()
 	}
-	fold := widget.NewButton("▴", func() { ed.setPanelsHidden(true) })
-	row1 := container.NewBorder(nil, nil, cancel, container.NewHBox(full, fold, save), ed.name)
-	ed.top = container.NewStack(
-		canvas.NewRectangle(color.NRGBA{R: 0, G: 0, B: 0, A: 205}),
-		container.NewPadded(container.NewVBox(row1, adds)),
+	content := container.NewVBox(
+		widget.NewLabel(s.TouchOverlayEditorHint),
+		field(s.TouchOverlayFreeArea, free),
+		field(s.TouchOverlayOpacity, opacity),
 	)
-
-	ed.props = container.NewVBox()
-	ed.bottom = container.NewStack(
-		canvas.NewRectangle(color.NRGBA{R: 0, G: 0, B: 0, A: 215}),
-		container.NewVScroll(container.NewPadded(ed.props)),
-	)
-	ed.refreshProps()
-
-	unfold := widget.NewButton("⚙ ▾", func() { ed.setPanelsHidden(false) })
-	ed.pill = unfold
-	ed.pill.Hide()
-
-	ed.body = container.New(&editorLayout{ed: ed}, bg, frame, ed.board, ed.top, ed.bottom, ed.pill)
-	ed.root = &editorRoot{ed: ed, content: ed.body}
-	ed.root.ExtendBaseWidget(ed.root)
+	d := dialog.NewCustom(s.TouchOverlayTitle, s.OK, content, ed.win)
+	d.Resize(fyne.NewSize(fyne.Min(420, ed.win.Canvas().Size().Width*0.9), content.MinSize().Height+120))
+	d.Show()
 }
 
 func (ed *touchEditor) setPanelsHidden(hidden bool) {
@@ -198,10 +246,22 @@ func (ed *touchEditor) setPanelsHidden(hidden bool) {
 		ed.pill.Show()
 	} else {
 		ed.top.Show()
-		ed.bottom.Show()
 		ed.pill.Hide()
+		ed.syncBottom()
 	}
 	ed.body.Refresh()
+}
+
+// syncBottom shows the property panel only while a control is selected.
+func (ed *touchEditor) syncBottom() {
+	if ed.bottom == nil {
+		return
+	}
+	if ed.panelsHidden || ed.sel < 0 || ed.sel >= len(ed.layout.Controls) {
+		ed.bottom.Hide()
+	} else {
+		ed.bottom.Show()
+	}
 }
 
 func (ed *touchEditor) selectCtl(i int) {
@@ -238,31 +298,9 @@ func (ed *touchEditor) refreshProps() {
 			ed.body.Refresh()
 		}
 	}
+	ed.syncBottom()
 	if ed.sel < 0 || ed.sel >= len(ed.layout.Controls) {
-		// Nothing selected: the layout-wide settings.
-		ed.props.Add(widget.NewLabel(s.TouchOverlayEditorHint))
-		freeOpts := []string{s.TouchOverlayFreePointer, s.TouchOverlayFreeRMBDrag, s.TouchOverlayFreeMouseLook, s.TouchOverlayFreeNone}
-		freeModes := []string{touchctl.FreePointer, touchctl.FreeRMBDrag, touchctl.FreeMouseLook, touchctl.FreeNone}
-		free := newUpSelect(freeOpts, func(v string) {
-			for i, o := range freeOpts {
-				if o == v {
-					ed.layout.Free.Mode = freeModes[i]
-				}
-			}
-		})
-		for i, m := range freeModes {
-			if m == ed.layout.Free.Mode {
-				free.SetSelected(freeOpts[i])
-			}
-		}
-		opacity := widget.NewSlider(0.15, 1)
-		opacity.Step = 0.05
-		opacity.SetValue(ed.layout.Opacity)
-		opacity.OnChanged = func(v float64) {
-			ed.layout.Opacity = v
-			ed.board.Refresh()
-		}
-		cells = append(cells, field(s.TouchOverlayFreeArea, free), field(s.TouchOverlayOpacity, opacity))
+		// Nothing selected: no panel (layout-wide settings are behind ⚙).
 		grid()
 		return
 	}
@@ -275,11 +313,11 @@ func (ed *touchEditor) refreshProps() {
 	size := widget.NewSlider(28, 240)
 	size.SetValue(c.Size)
 	size.OnChanged = func(v float64) { c.Size = v; ed.board.Refresh() }
-	remove := widget.NewButton(s.TouchOverlayRemove, func() {
+	remove := newChip("🗑 "+s.TouchOverlayRemove, func() {
 		ed.layout.Controls = append(ed.layout.Controls[:ed.sel], ed.layout.Controls[ed.sel+1:]...)
 		ed.selectCtl(-1)
 	})
-	remove.Importance = widget.DangerImportance
+	remove.danger = true
 	noneOr := func(opts []string, cur string, set func(string)) *upSelect {
 		sel := newUpSelect(opts, func(v string) {
 			if v == s.TouchOverlayNone {
@@ -298,8 +336,9 @@ func (ed *touchEditor) refreshProps() {
 
 	switch c.Type {
 	case touchctl.TypeButton:
-		change := widget.NewButton(strings.Join(c.Bind, " + "), nil)
-		change.OnTapped = func() {
+		var change *chipButton
+		change = newChip(strings.Join(c.Bind, " + "), nil)
+		change.onTap = func() {
 			showKeyPicker(ed.win, c.Bind, func(b []string) {
 				c.Bind = b
 				change.SetText(strings.Join(b, " + "))
@@ -479,6 +518,10 @@ func (l *editorLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
 	}
 	sx, sy := float32(0), float32(0)
 
+	if land := size.Width > size.Height; land != l.ed.topLandscape {
+		l.ed.topLandscape = land
+		fyne.Do(func() { l.ed.buildTop(land); l.ed.body.Refresh() })
+	}
 	th := top.MinSize().Height
 	top.Move(fyne.NewPos(sx, sy))
 	top.Resize(fyne.NewSize(sw, th))
@@ -486,7 +529,11 @@ func (l *editorLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
 	// The property panel scrolls past ~40% of the screen so the board
 	// stays reachable.
 	bh := l.ed.props.MinSize().Height + 2*8
-	if limit := sh * 0.4; bh > limit {
+	limit := sh * 0.4
+	if size.Width > size.Height {
+		limit = sh * 0.45 // landscape: wider grid, fewer rows
+	}
+	if bh > limit {
 		bh = limit
 	}
 	bottom.Move(fyne.NewPos(sx, sy+sh-bh))
@@ -670,25 +717,21 @@ func showKeyPicker(win fyne.Window, current []string, onPick func([]string)) {
 		{"LMB", "RMB", "MMB", "WHEELUP", "WHEELDOWN"},
 	}
 	var rows []fyne.CanvasObject
-	var keyBtns []*widget.Button
+	var keyBtns []*chipButton
 	for _, g := range groups {
 		var btns []fyne.CanvasObject
 		for _, k := range g {
 			k := k
-			var btn *widget.Button
-			btn = widget.NewButton(k, func() {
+			var btn *chipButton
+			btn = newChip(k, func() {
 				main = k
 				for _, o := range keyBtns {
-					o.Importance = widget.MediumImportance
-					o.Refresh()
+					o.SetActive(false)
 				}
-				btn.Importance = widget.HighImportance
-				btn.Refresh()
+				btn.SetActive(true)
 				update()
 			})
-			if k == main {
-				btn.Importance = widget.HighImportance
-			}
+			btn.SetActive(k == main)
 			keyBtns = append(keyBtns, btn)
 			btns = append(btns, btn)
 		}
@@ -714,7 +757,7 @@ func showKeyPicker(win fyne.Window, current []string, onPick func([]string)) {
 // Fyne's Select drops down, and in the editor's bottom panel that lands
 // under Android's navigation buttons (the canvas runs edge to edge).
 type upSelect struct {
-	widget.Button
+	chipButton
 	opts      []string
 	selected  string
 	OnChanged func(string)
@@ -723,8 +766,8 @@ type upSelect struct {
 func newUpSelect(opts []string, onChanged func(string)) *upSelect {
 	u := &upSelect{opts: opts, OnChanged: onChanged}
 	u.ExtendBaseWidget(u)
-	u.Alignment = widget.ButtonAlignLeading
-	u.OnTapped = u.open
+	u.leading = true
+	u.onTap = u.open
 	u.SetSelected("")
 	return u
 }
@@ -757,3 +800,99 @@ func (u *upSelect) open() {
 	}
 	view.ShowMobileStyledMenuAbove(u, items)
 }
+
+// chipButton is the editor's button, in the Control footer's look: a dark
+// rounded chip with a hairline border; active = teal tint, primary = the
+// accent lime of the stream dialogs' main action, danger = red text.
+type chipButton struct {
+	widget.BaseWidget
+	text    string
+	onTap   func()
+	active  bool
+	primary bool
+	danger  bool
+	leading bool
+	pressed bool
+}
+
+func newChip(text string, onTap func()) *chipButton {
+	b := &chipButton{text: text, onTap: onTap}
+	b.ExtendBaseWidget(b)
+	return b
+}
+
+func (b *chipButton) SetText(t string)  { b.text = t; b.Refresh() }
+func (b *chipButton) SetActive(on bool) { b.active = on; b.Refresh() }
+func (b *chipButton) Tapped(*fyne.PointEvent) {
+	if b.onTap != nil {
+		b.onTap()
+	}
+}
+
+// Touch feedback while the finger is down.
+func (b *chipButton) MouseDown(*desktop.MouseEvent) { b.pressed = true; b.Refresh() }
+func (b *chipButton) MouseUp(*desktop.MouseEvent)   { b.pressed = false; b.Refresh() }
+
+var chipLime = color.NRGBA{R: 0xc4, G: 0xe7, B: 0x7a, A: 0xff}
+
+func (b *chipButton) CreateRenderer() fyne.WidgetRenderer {
+	bg := canvas.NewRectangle(design.ColorGray900)
+	bg.CornerRadius = 8
+	bg.StrokeWidth = 1
+	label := canvas.NewText("", design.ColorTextLight)
+	label.TextSize = 14
+	label.TextStyle.Bold = true
+	r := &chipRenderer{b: b, bg: bg, label: label}
+	r.Refresh()
+	return r
+}
+
+type chipRenderer struct {
+	b     *chipButton
+	bg    *canvas.Rectangle
+	label *canvas.Text
+}
+
+func (r *chipRenderer) Layout(size fyne.Size) {
+	r.bg.Resize(size)
+	ts := r.label.MinSize()
+	x := (size.Width - ts.Width) / 2
+	if r.b.leading {
+		x = 12
+	}
+	r.label.Move(fyne.NewPos(x, (size.Height-ts.Height)/2))
+}
+
+func (r *chipRenderer) MinSize() fyne.Size {
+	ts := r.label.MinSize()
+	return fyne.NewSize(fyne.Max(40, ts.Width+24), 38)
+}
+
+func (r *chipRenderer) Refresh() {
+	b := r.b
+	r.label.Text = b.text
+	fill, stroke, text := color.Color(design.ColorGray900), color.Color(design.ColorStatusBarBorder), color.Color(design.ColorTextLight)
+	switch {
+	case b.primary:
+		fill, stroke, text = chipLime, chipLime, design.ColorGray900
+	case b.active:
+		fill, stroke, text = color.NRGBA{R: 0x41, G: 0xe0, B: 0xc3, A: 0x33}, design.ColorConnectionBadgeText, design.ColorConnectionBadgeText
+	}
+	if b.danger {
+		text = color.NRGBA{R: 0xff, G: 0x6b, B: 0x6b, A: 0xff}
+	}
+	if b.pressed {
+		if b.primary {
+			fill = color.NRGBA{R: 0xd6, G: 0xf2, B: 0x9a, A: 0xff}
+		} else {
+			fill = design.ColorAlphaWhite12
+		}
+	}
+	r.bg.FillColor, r.bg.StrokeColor, r.label.Color = fill, stroke, text
+	r.Layout(b.Size())
+	r.bg.Refresh()
+	r.label.Refresh()
+}
+
+func (r *chipRenderer) Objects() []fyne.CanvasObject { return []fyne.CanvasObject{r.bg, r.label} }
+func (r *chipRenderer) Destroy()                     {}

@@ -15,9 +15,18 @@ JNIEXPORT void JNICALL Java_io_usbridge_client_TouchOverlayBridge_nativeTouch(JN
     touchOverlayEventFromJNI(id, phase, x, y, ctl, viewW, viewH);
 }
 
+extern void touchOverlayMenuFromJNI(void);
+
+__attribute__((used))
+JNIEXPORT void JNICALL Java_io_usbridge_client_TouchOverlayBridge_nativeMenuLongPress(JNIEnv *env, jclass clazz) {
+    touchOverlayMenuFromJNI();
+}
+
 void touchOverlayKeepJNISymbols(void) {
     extern void Java_io_usbridge_client_TouchOverlayBridge_nativeTouch(JNIEnv*, jclass, jint, jint, jfloat, jfloat, jint, jfloat, jfloat);
+    extern void Java_io_usbridge_client_TouchOverlayBridge_nativeMenuLongPress(JNIEnv*, jclass);
     (void)Java_io_usbridge_client_TouchOverlayBridge_nativeTouch;
+    (void)Java_io_usbridge_client_TouchOverlayBridge_nativeMenuLongPress;
 }
 
 // tob_class loads TouchOverlayBridge through the activity's class loader
@@ -80,6 +89,9 @@ func init() { C.touchOverlayKeepJNISymbols() }
 func touchOverlayEventFromJNI(id, phase C.jint, x, y C.jfloat, ctl C.jint, viewW, viewH C.jfloat) {
 	deliverTouchOverlayEvent(int(id), int(phase), float64(x), float64(y), int(ctl), float64(viewW), float64(viewH))
 }
+
+//export touchOverlayMenuFromJNI
+func touchOverlayMenuFromJNI() { requestTouchOverlayMenu() }
 
 // tobCall runs TouchOverlayBridge.<method> on a JVM thread. w < 0 selects
 // the overloads without the rect.

@@ -23,6 +23,9 @@ func touchOverlayEventFromObjC(id, phase C.int, x, y C.float, ctl C.int, viewW, 
 	deliverTouchOverlayEvent(int(id), int(phase), float64(x), float64(y), int(ctl), float64(viewW), float64(viewH))
 }
 
+//export touchOverlayMenuFromObjC
+func touchOverlayMenuFromObjC() { requestTouchOverlayMenu() }
+
 // The rect is in UIWindow points (Fyne dp), like the Metal overlay's clip.
 
 func touchOverlayNativeShow(json string, x, y, w, h int) {

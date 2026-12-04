@@ -1050,6 +1050,17 @@ func ShowMobileDisplayMenuAbove(anchor fyne.CanvasObject, items []StyledMenuItem
 	showStyledMenu(anchor, items, opts)
 }
 
+// ShowMobileStyledMenuCentered is the mobile menu centred on anchor's
+// canvas, sized to its rows (anchor is only the canvas to open on, e.g.
+// the window content, not a width to match).
+func ShowMobileStyledMenuCentered(anchor fyne.CanvasObject, items []StyledMenuItem, maxHeight float32) {
+	opts := mobileStyledMenuOptions(false)
+	opts.Centered = true
+	opts.IgnoreAnchorWidth = true
+	opts.MaxHeight = maxHeight
+	showStyledMenu(anchor, items, opts)
+}
+
 func mobileStyledMenuOptions(openAbove bool) StyledMenuOptions {
 	return StyledMenuOptions{
 		OpenAbove: openAbove,

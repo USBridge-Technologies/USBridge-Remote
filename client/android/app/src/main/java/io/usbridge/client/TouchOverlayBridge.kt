@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
@@ -34,6 +35,10 @@ object TouchOverlayBridge {
 
     @JvmStatic
     external fun nativeTouch(id: Int, phase: Int, x: Float, y: Float, ctl: Int, viewW: Float, viewH: Float)
+
+    /** Long press on the overlay's menu button: Go opens the layout menu. */
+    @JvmStatic
+    external fun nativeMenuLongPress()
 
     private var view: OverlayView? = null
     private var lastRect = intArrayOf(0, 0, 1, 1)
@@ -165,6 +170,15 @@ private class OverlayView(context: Context) : View(context) {
     private var minimized = false
     private val owner = HashMap<Int, Int>() // pointer id -> control index (-1 free, -2 menu)
 
+    // Menu button: a tap folds the controls away, a long press asks Go for
+    // the layout menu (pick / edit a profile).
+    private var menuLongPressed = false
+    private val menuLongPress = Runnable {
+        menuLongPressed = true
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        TouchOverlayBridge.nativeMenuLongPress()
+    }
+
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -218,6 +232,7 @@ private class OverlayView(context: Context) : View(context) {
 
     /** Ends every pointer (Go releases its side on hide / layout change itself). */
     fun cancelAll() {
+        removeCallbacks(menuLongPress)
         for ((id, ci) in owner) {
             if (ci != -2) send(id, PHASE_CANCEL, 0f, 0f, -1)
         }
@@ -265,6 +280,9 @@ private class OverlayView(context: Context) : View(context) {
                 val ci = hit(px, py)
                 if (ci >= 0 && ctls[ci].type == "menu") {
                     owner[id] = -2
+                    menuLongPressed = false
+                    removeCallbacks(menuLongPress)
+                    postDelayed(menuLongPress, MENU_LONG_PRESS_MS)
                     return true
                 }
                 owner[id] = ci
@@ -293,7 +311,8 @@ private class OverlayView(context: Context) : View(context) {
                     val px = ev.getX(idx)
                     val py = ev.getY(idx)
                     if (ci == -2) {
-                        if (!cancel) {
+                        removeCallbacks(menuLongPress)
+                        if (!cancel && !menuLongPressed) {
                             minimized = !minimized
                             invalidate()
                         }
@@ -409,5 +428,6 @@ private class OverlayView(context: Context) : View(context) {
         const val PHASE_MOVE = 1
         const val PHASE_UP = 2
         const val PHASE_CANCEL = 3
+        const val MENU_LONG_PRESS_MS = 450L
     }
 }

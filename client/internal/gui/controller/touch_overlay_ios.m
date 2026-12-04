@@ -12,6 +12,11 @@
 // per frame and the Metal renderer is untouched.
 
 extern void touchOverlayEventFromObjC(int ident, int phase, float x, float y, int ctl, float viewW, float viewH);
+extern void touchOverlayMenuFromObjC(void);
+
+// A tap on the menu button folds the controls away; holding it this long
+// asks Go for the layout menu instead.
+static const NSTimeInterval kMenuLongPress = 0.45;
 
 enum { kPhaseDown = 0, kPhaseMove = 1, kPhaseUp = 2, kPhaseCancel = 3 };
 enum { kOwnerFree = -1, kOwnerMenu = -2 };
@@ -48,6 +53,7 @@ enum { kOwnerFree = -1, kOwnerMenu = -2 };
 @property (nonatomic, strong) NSMapTable<UITouch *, NSNumber *> *ids;   // touch -> pointer id
 @property (nonatomic, strong) NSMutableDictionary<NSNumber *, NSNumber *> *owner; // id -> control
 @property (nonatomic) int nextID;
+@property (nonatomic) BOOL menuLongPressed;
 @end
 
 @implementation USBTouchOverlayView
@@ -209,6 +215,9 @@ static NSString *str(NSDictionary *d, NSString *k) {
         int ci = [self hit:pt];
         if (ci >= 0 && [self.ctls[ci].type isEqualToString:@"menu"]) {
             self.owner[@(ident)] = @(kOwnerMenu);
+            self.menuLongPressed = NO;
+            [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(menuLongPress) object:nil];
+            [self performSelector:@selector(menuLongPress) withObject:nil afterDelay:kMenuLongPress];
             continue;
         }
         self.owner[@(ident)] = @(ci);
@@ -253,7 +262,8 @@ static NSString *str(NSDictionary *d, NSString *k) {
         int ci = [self.owner[ident] intValue];
         [self.owner removeObjectForKey:ident];
         if (ci == kOwnerMenu) {
-            if (phase == kPhaseUp) { self.minimized = !self.minimized; [self relayoutAll]; }
+            [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(menuLongPress) object:nil];
+            if (phase == kPhaseUp && !self.menuLongPressed) { self.minimized = !self.minimized; [self relayoutAll]; }
             continue;
         }
         CGPoint pt = [t locationInView:self];
@@ -271,8 +281,19 @@ static NSString *str(NSDictionary *d, NSString *k) {
 - (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event { [self endTouches:touches phase:kPhaseUp]; }
 - (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event { [self endTouches:touches phase:kPhaseCancel]; }
 
+- (void)menuLongPress {
+    self.menuLongPressed = YES;
+    if (@available(iOS 10.0, *)) {
+        UIImpactFeedbackGenerator *g = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium];
+        [g impactOccurred];
+        [g release];
+    }
+    touchOverlayMenuFromObjC();
+}
+
 // cancelAll ends every pointer (Go releases its own side on hide / layout change).
 - (void)cancelAll {
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(menuLongPress) object:nil];
     for (NSNumber *ident in self.owner.allKeys) {
         if (self.owner[ident].intValue != kOwnerMenu) [self send:ident.intValue phase:kPhaseCancel at:CGPointZero ctl:kOwnerFree];
     }

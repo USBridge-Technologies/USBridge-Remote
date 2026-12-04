@@ -28,6 +28,9 @@ func (mw *MainWindow) newMobileGameOverlayButton(btnSize float32) fyne.CanvasObj
 	b.SetHoverStyle(design.ColorAlphaWhite07, btnSize/2)
 	b.SetSelectedStyle(design.ColorAlphaWhite12, assets.GamepadIconActive)
 	mw.mobileGameOverlayToggle = b
+	// Long press on the overlay's own corner button: the same menu, centred
+	// (the footer may be off screen in fullscreen).
+	controller.OnTouchOverlayMenu = func() { mw.showGameOverlayMenuAt(nil) }
 	return container.NewGridWrap(fyne.NewSize(btnSize, btnSize), b)
 }
 
@@ -39,8 +42,16 @@ func (mw *MainWindow) syncGameOverlayToggleLook() {
 }
 
 func (mw *MainWindow) showGameOverlayMenu() {
+	if mw.mobileGameOverlayToggle != nil {
+		mw.showGameOverlayMenuAt(mw.mobileGameOverlayToggle)
+	}
+}
+
+// showGameOverlayMenuAt opens the menu above anchor, or centred on the
+// window when anchor is nil.
+func (mw *MainWindow) showGameOverlayMenuAt(anchor fyne.CanvasObject) {
 	vw := mw.videoWidget
-	if vw == nil || mw.mobileGameOverlayToggle == nil {
+	if vw == nil {
 		return
 	}
 	s := i18n.Current
@@ -90,5 +101,11 @@ func (mw *MainWindow) showGameOverlayMenu() {
 			vw.DeleteTouchOverlayLayout(active.ID)
 		}})
 	}
-	view.ShowMobileStyledMenuAbove(mw.mobileGameOverlayToggle, items)
+	if anchor != nil {
+		view.ShowMobileStyledMenuAbove(anchor, items)
+		return
+	}
+	c := mw.window.Canvas()
+	cs := c.Size()
+	view.ShowMobileStyledMenuCentered(c.Content(), items, cs.Height*0.85)
 }
