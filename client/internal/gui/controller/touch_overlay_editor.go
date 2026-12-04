@@ -16,7 +16,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/widget"
 )
@@ -233,9 +233,7 @@ func (ed *touchEditor) showLayoutSettings() {
 		field(s.TouchOverlayFreeArea, free),
 		field(s.TouchOverlayOpacity, opacity),
 	)
-	d := dialog.NewCustom(s.TouchOverlayTitle, s.OK, content, ed.win)
-	d.Resize(fyne.NewSize(fyne.Min(420, ed.win.Canvas().Size().Width*0.9), content.MinSize().Height+120))
-	d.Show()
+	showEditorSheet(ed.win, s.TouchOverlayTitle, content, 420, 0, nil)
 }
 
 func (ed *touchEditor) setPanelsHidden(hidden bool) {
@@ -742,15 +740,59 @@ func showKeyPicker(win fyne.Window, current []string, onPick func([]string)) {
 		container.NewVBox(container.NewHBox(modChecks...), preview), nil, nil, nil,
 		container.NewVScroll(container.NewVBox(rows...)),
 	)
-	d := dialog.NewCustomConfirm(s.TouchOverlayPickKey, s.OK, s.Cancel, content, func(ok bool) {
-		if ok && main != "" {
+	showEditorSheet(win, s.TouchOverlayPickKey, content, 0, 0.85, func() {
+		if main != "" {
 			onPick(compose())
 		}
-	}, win)
-	// Keep clear of the navigation bar (it is inside the canvas on Android).
-	cs := win.Canvas().Size()
-	d.Resize(fyne.NewSize(cs.Width*0.92, (cs.Height-2*graphics.GetLastIMEH())*0.85))
-	d.Show()
+	})
+}
+
+// showEditorSheet shows content on an opaque panel centred on win (the
+// translucent Fyne dialog let the board show through). It closes on a tap
+// outside, on ✕, on Back (handleAndroidSystemBack hides the top popup) and
+// on the lime button, which also runs onApply when given.
+// maxW 0 = 92% of the width; heightFrac 0 = the content's own height.
+func showEditorSheet(win fyne.Window, title string, content fyne.CanvasObject, maxW float32, heightFrac float32, onApply func()) {
+	s := i18n.Current
+	c := win.Canvas()
+	var pop *widget.PopUp
+	closeBtn := newChip("✕", func() { pop.Hide() })
+	ok := newChip("✓ "+s.OK, func() {
+		pop.Hide()
+		if onApply != nil {
+			onApply()
+		}
+	})
+	ok.primary = true
+	heading := canvas.NewText(title, design.ColorTextLight)
+	heading.TextSize = 16
+	heading.TextStyle.Bold = true
+	header := container.NewBorder(nil, nil, nil, closeBtn, container.NewCenter(heading))
+	footer := container.NewHBox(layout.NewSpacer(), ok)
+	panelBG := canvas.NewRectangle(color.NRGBA{R: 0x18, G: 0x1c, B: 0x1f, A: 0xfa})
+	panelBG.CornerRadius = 12
+	panelBG.StrokeColor = design.ColorStatusBarBorder
+	panelBG.StrokeWidth = 1
+	panel := container.NewStack(panelBG, container.NewPadded(container.NewBorder(header, footer, nil, nil, content)))
+
+	cs := c.Size()
+	w := cs.Width * 0.92
+	if maxW > 0 && w > maxW {
+		w = maxW
+	}
+	// The navigation bar is inside the canvas on Android: keep clear of it.
+	usableH := cs.Height - 2*graphics.GetLastIMEH()
+	h := panel.MinSize().Height
+	if heightFrac > 0 {
+		h = usableH * heightFrac
+	}
+	if h > usableH*0.95 {
+		h = usableH * 0.95
+	}
+	pop = widget.NewPopUp(panel, c)
+	pop.Resize(fyne.NewSize(w, h))
+	pop.Move(fyne.NewPos((cs.Width-w)/2, (usableH-h)/2))
+	pop.Show()
 }
 
 // upSelect is a select that opens the app's styled menu ABOVE itself:
