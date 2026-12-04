@@ -14,7 +14,9 @@ import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import android.view.WindowInsets
 import android.view.WindowManager
+import androidx.core.view.WindowInsetsCompat
 import org.json.JSONObject
 import kotlin.math.hypot
 import kotlin.math.min
@@ -116,6 +118,22 @@ object TouchOverlayBridge {
             } catch (e: Exception) {
                 Log.w(TAG, "hide: removeView failed", e)
             }
+        }
+    }
+
+    /** Lets taps fall through the overlay window (soft keyboard up). */
+    fun setTouchable(v: View, touchable: Boolean) {
+        val activity = MainActivity.getInstance() ?: return
+        val lp = v.layoutParams as? WindowManager.LayoutParams ?: return
+        lp.flags = if (touchable) {
+            lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        } else {
+            lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        }
+        try {
+            activity.windowManager.updateViewLayout(v, lp)
+        } catch (e: Exception) {
+            Log.w(TAG, "setTouchable: updateViewLayout failed", e)
         }
     }
 
@@ -244,8 +262,42 @@ private class OverlayView(context: Context) : View(context) {
         }
     }
 
-    private fun cx(c: OverlayCtl) = c.x * width
-    private fun cy(c: OverlayCtl) = c.y * height
+    // Safe area inside the window: the navigation bar (reserved even while
+    // immersive hides it, so controls don't jump when it swipes in) and the
+    // camera cutout. Controls are laid out, hit-tested and reported to Go
+    // relative to this area.
+    private var insL = 0
+    private var insT = 0
+    private var insR = 0
+    private var insB = 0
+    private var imeVisible = false
+
+    private val cw get() = (width - insL - insR).coerceAtLeast(1)
+    private val ch get() = (height - insT - insB).coerceAtLeast(1)
+
+    override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
+        val c = WindowInsetsCompat.toWindowInsetsCompat(insets, this)
+        val bars = c.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars())
+        val cut = c.getInsets(WindowInsetsCompat.Type.displayCutout())
+        insL = maxOf(bars.left, cut.left)
+        insT = maxOf(bars.top, cut.top)
+        insR = maxOf(bars.right, cut.right)
+        insB = maxOf(bars.bottom, cut.bottom)
+        // The panel sits above the soft keyboard: step aside while it is
+        // up, or the controls would cover the keys and eat their taps.
+        val ime = c.isVisible(WindowInsetsCompat.Type.ime())
+        if (ime != imeVisible) {
+            imeVisible = ime
+            if (ime) cancelAll()
+            TouchOverlayBridge.setTouchable(this, !ime)
+            visibility = if (ime) INVISIBLE else VISIBLE
+        }
+        invalidate()
+        return insets
+    }
+
+    private fun cx(c: OverlayCtl) = insL + c.x * cw
+    private fun cy(c: OverlayCtl) = insT + c.y * ch
     private fun radius(c: OverlayCtl) = c.size * density / 2f
 
     private fun hit(px: Float, py: Float): Int {
@@ -266,7 +318,7 @@ private class OverlayView(context: Context) : View(context) {
     }
 
     private fun send(id: Int, phase: Int, px: Float, py: Float, ctl: Int) {
-        TouchOverlayBridge.nativeTouch(id, phase, px / density, py / density, ctl, width / density, height / density)
+        TouchOverlayBridge.nativeTouch(id, phase, (px - insL) / density, (py - insT) / density, ctl, cw / density, ch / density)
     }
 
     @SuppressLint("ClickableViewAccessibility")
