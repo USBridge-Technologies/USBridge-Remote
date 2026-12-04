@@ -42,6 +42,18 @@ type micSource interface {
 	close()
 }
 
+// targetedMic is a microphone opened on a specific device (macOS, Linux):
+// target says which one should be recording now -- the picked one while
+// it's present, else the default -- and StartMicCapture reopens when that
+// is no longer the one open. Windows does this inside its capture thread.
+type targetedMic struct {
+	micSource
+	opened string
+	target func() string
+}
+
+func (m *targetedMic) moved() bool { return m.target() != m.opened }
+
 type micCapture struct {
 	stop atomic.Bool
 	done chan struct{}
@@ -77,6 +89,7 @@ func StartMicCapture(onFrame func(pcm []int16)) (UplinkCapture, error) {
 		}()
 		pcm := make([]int16, MicFrameSamples)
 		backoff := time.Second
+		checked := time.Now()
 		for !c.stop.Load() {
 			if cur == nil {
 				reopened, err := openMic()
@@ -93,6 +106,16 @@ func StartMicCapture(onFrame func(pcm []int16)) (UplinkCapture, error) {
 				logrus.Info("🎤 [UPLINK] microphone reconnected")
 				cur = reopened
 				backoff = time.Second
+				checked = time.Now()
+			}
+			if t, ok := cur.(*targetedMic); ok && time.Since(checked) >= time.Second {
+				checked = time.Now()
+				if t.moved() {
+					logrus.Info("🎤 [UPLINK] microphone device changed — reopening on it")
+					cur.close()
+					cur = nil
+					continue
+				}
 			}
 			ok, err := cur.read(pcm)
 			if err != nil {
