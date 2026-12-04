@@ -24,9 +24,14 @@ static const GUID kMicIID_IMMDeviceEnumerator = {0xA95664D2, 0x9614, 0x4F35, {0x
 static const GUID kMicIID_IAudioClient = {0x1CB9AD4C, 0xDBFA, 0x4C32, {0xB1, 0x78, 0xC2, 0xF5, 0x68, 0xA7, 0x03, 0xB2}};
 static const GUID kMicIID_IAudioCaptureClient = {0xC8ADBD64, 0xE71E, 0x48A0, {0xA4, 0xDE, 0x18, 0x5C, 0x39, 0x5C, 0xD3, 0x17}};
 
-// The default capture device in shared mode, event driven, converted by
+// The default communications capture device (what Teams and Zoom use;
+// Jabra Direct and the like set a headset as only that) in shared mode,
+// event driven, converted by
 // WASAPI itself to 48kHz mono S16 (AUTOCONVERTPCM, Windows 7+), on a thread
-// of its own that owns the COM objects.
+// of its own that owns the COM objects. When another device becomes the
+// default (a headset plugged in mid-session) the ring fails like an unplug
+// and StartMicCapture reopens on the new one; staying on the laptop's
+// built-in mic made the far end hear the headset user very quietly.
 typedef struct {
     mic_ring ring; // first: the mic_ring* handed out is this struct
     HANDLE thread, stop_ev, ready_ev;
@@ -41,6 +46,8 @@ static DWORD WINAPI win_mic_thread(LPVOID arg) {
     IAudioClient *client = NULL;
     IAudioCaptureClient *cap = NULL;
     HANDLE buf_ev = CreateEventW(NULL, FALSE, FALSE, NULL);
+    LPWSTR dev_id = NULL;
+    ULONGLONG checked_ms = GetTickCount64();
     HRESULT hr;
     int started = 0;
 
@@ -48,8 +55,9 @@ static DWORD WINAPI win_mic_thread(LPVOID arg) {
 #define FAIL(where) do { m->init_hr = hr; snprintf(m->init_where, sizeof(m->init_where), "%s", where); goto out; } while (0)
     hr = CoCreateInstance(&kMicCLSID_MMDeviceEnumerator, NULL, CLSCTX_ALL, &kMicIID_IMMDeviceEnumerator, (void **)&en);
     if (FAILED(hr)) FAIL("MMDeviceEnumerator");
-    hr = IMMDeviceEnumerator_GetDefaultAudioEndpoint(en, eCapture, eConsole, &dev);
+    hr = IMMDeviceEnumerator_GetDefaultAudioEndpoint(en, eCapture, eCommunications, &dev);
     if (FAILED(hr)) FAIL("no default microphone");
+    if (FAILED(IMMDevice_GetId(dev, &dev_id))) dev_id = NULL;
     hr = IMMDevice_Activate(dev, &kMicIID_IAudioClient, CLSCTX_ALL, NULL, (void **)&client);
     if (FAILED(hr)) FAIL("IMMDevice::Activate");
     WAVEFORMATEX wfx = {
@@ -89,6 +97,24 @@ static DWORD WINAPI win_mic_thread(LPVOID arg) {
             mic_ring_fail(&m->ring);
             break;
         }
+        ULONGLONG now = GetTickCount64();
+        if (dev_id && now - checked_ms >= 1000) {
+            checked_ms = now;
+            IMMDevice *def = NULL;
+            LPWSTR def_id = NULL;
+            int moved = 0;
+            if (SUCCEEDED(IMMDeviceEnumerator_GetDefaultAudioEndpoint(en, eCapture, eCommunications, &def))) {
+                if (SUCCEEDED(IMMDevice_GetId(def, &def_id))) {
+                    moved = wcscmp(def_id, dev_id) != 0;
+                    CoTaskMemFree(def_id);
+                }
+                IMMDevice_Release(def);
+            }
+            if (moved) {
+                mic_ring_fail(&m->ring);
+                break;
+            }
+        }
     }
 
 out:
@@ -96,6 +122,7 @@ out:
     if (client && started) IAudioClient_Stop(client);
     if (cap) IAudioCaptureClient_Release(cap);
     if (client) IAudioClient_Release(client);
+    if (dev_id) CoTaskMemFree(dev_id);
     if (dev) IMMDevice_Release(dev);
     if (en) IMMDeviceEnumerator_Release(en);
     CloseHandle(buf_ev);

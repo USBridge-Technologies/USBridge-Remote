@@ -149,6 +149,12 @@ static int                 g_wa_cs_init    = 0;
 static int                 g_wa_rate       = 48000;
 static int                 g_wa_fail_count = 0;
 static ULONGLONG           g_wa_last_write_ms = 0;
+// The endpoint playing, to follow the default device: a headset connected
+// mid-session became Windows' default, but the stream kept playing on the
+// laptop speakers until a reconnect.
+static IMMDeviceEnumerator *g_wa_enum       = NULL;
+static LPWSTR              g_wa_dev_id      = NULL;
+static ULONGLONG           g_wa_checked_ms  = 0;
 // Playback starts once audio_prebuffer_ms() of audio is queued and restarts the
 // same way after an underrun: packets reach us in bursts (Wi-Fi/tailnet jitter,
 // GC pauses), and a 10 ms-at-a-time feed straight into a 40 ms buffer crackled.
@@ -175,12 +181,15 @@ static void wasapi_init(int channels, int sample_rate) {
         goVTLog((char*)"WASAPI: GetDefaultAudioEndpoint FAILED");
         return;
     }
-    IMMDeviceEnumerator_Release(pEnum);
+    LPWSTR devId = NULL;
+    if (FAILED(IMMDevice_GetId(pDev, &devId))) devId = NULL;
 
     IAudioClient *pClient = NULL;
     if (FAILED(IMMDevice_Activate(pDev, &IID_IAudioClient, CLSCTX_ALL,
                                    NULL, (void**)&pClient))) {
         IMMDevice_Release(pDev);
+        IMMDeviceEnumerator_Release(pEnum);
+        if (devId) CoTaskMemFree(devId);
         goVTLog((char*)"WASAPI: IMMDevice::Activate FAILED");
         return;
     }
@@ -203,6 +212,8 @@ static void wasapi_init(int channels, int sample_rate) {
         0, &wfx, NULL);
     if (FAILED(hr)) {
         IAudioClient_Release(pClient);
+        IMMDeviceEnumerator_Release(pEnum);
+        if (devId) CoTaskMemFree(devId);
         goVTLog((char*)"WASAPI: IAudioClient::Initialize FAILED");
         return;
     }
@@ -210,6 +221,8 @@ static void wasapi_init(int channels, int sample_rate) {
     IAudioRenderClient *pRender = NULL;
     if (FAILED(IAudioClient_GetService(pClient, &IID_IAudioRenderClient, (void**)&pRender))) {
         IAudioClient_Release(pClient);
+        IMMDeviceEnumerator_Release(pEnum);
+        if (devId) CoTaskMemFree(devId);
         goVTLog((char*)"WASAPI: GetService IAudioRenderClient FAILED");
         return;
     }
@@ -219,6 +232,9 @@ static void wasapi_init(int channels, int sample_rate) {
     g_wa_client = pClient;
     g_wa_render = pRender;
     LeaveCriticalSection(&g_wa_cs);
+    g_wa_enum          = pEnum;
+    g_wa_dev_id        = devId;
+    g_wa_checked_ms    = GetTickCount64();
     g_wa_fail_count    = 0;
     g_wa_last_write_ms = 0;
     g_wa_started       = 0;
@@ -233,7 +249,27 @@ static void wasapi_teardown(void) {
     LeaveCriticalSection(&g_wa_cs);
     if (c) { IAudioClient_Stop(c); IAudioClient_Release(c); }
     if (r) { IAudioRenderClient_Release(r); }
+    if (g_wa_enum) { IMMDeviceEnumerator_Release(g_wa_enum); g_wa_enum = NULL; }
+    if (g_wa_dev_id) { CoTaskMemFree(g_wa_dev_id); g_wa_dev_id = NULL; }
     goVTLog((char*)"WASAPI: audio client stopped");
+}
+
+// wasapi_default_moved reports, at most once a second, that Windows' default
+// output is no longer the endpoint we play on.
+static int wasapi_default_moved(ULONGLONG now) {
+    if (!g_wa_enum || !g_wa_dev_id || now - g_wa_checked_ms < 1000) return 0;
+    g_wa_checked_ms = now;
+    IMMDevice *def = NULL;
+    LPWSTR id = NULL;
+    int moved = 0;
+    if (SUCCEEDED(IMMDeviceEnumerator_GetDefaultAudioEndpoint(g_wa_enum, eRender, eConsole, &def))) {
+        if (SUCCEEDED(IMMDevice_GetId(def, &id))) {
+            moved = wcscmp(id, g_wa_dev_id) != 0;
+            CoTaskMemFree(id);
+        }
+        IMMDevice_Release(def);
+    }
+    return moved;
 }
 
 // Repeated WASAPI failures (bad HRESULTs from a client that's fallen into an
@@ -257,6 +293,12 @@ static void wasapi_write(const opus_int16 *pcm, int samples) {
     if (!c || !r) return;
 
     ULONGLONG now = GetTickCount64();
+    if (wasapi_default_moved(now)) {
+        goVTLog((char*)"WASAPI: default output device changed, reopening on it");
+        wasapi_teardown();
+        wasapi_init(g_audio_channels, g_wa_rate);
+        return;
+    }
     UINT32 padding = 0;
     HRESULT hr = IAudioClient_GetCurrentPadding(c, &padding);
     if (FAILED(hr)) { wasapi_handle_failure("GetCurrentPadding"); return; }
