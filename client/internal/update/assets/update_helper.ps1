@@ -30,15 +30,58 @@ function Write-Log([string]$Message) {
     } catch {}
 }
 
+function Stop-InstallDirProcesses {
+    $installRoot = [System.IO.Path]::GetFullPath($InstallDir).TrimEnd('\') + '\'
+    $deadline = (Get-Date).AddSeconds(5)
+    while ((Get-Date) -lt $deadline) {
+        $others = @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
+            $_.Id -ne $PID -and $_.Path -and $_.Path.StartsWith($installRoot, [System.StringComparison]::OrdinalIgnoreCase)
+        })
+        if ($others.Count -eq 0) { break }
+        Start-Sleep -Milliseconds 300
+    }
+    $others = @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
+        $_.Id -ne $PID -and $_.Path -and $_.Path.StartsWith($installRoot, [System.StringComparison]::OrdinalIgnoreCase)
+    })
+    foreach ($p in $others) {
+        Write-Log "stopping lingering process pid=$($p.Id) ($($p.Path))"
+        Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+        try { Wait-Process -Id $p.Id -Timeout 5 -ErrorAction SilentlyContinue } catch {}
+    }
+}
+
 function Wait-ForParentExit {
     try {
         Wait-Process -Id $ParentPid -Timeout 30 -ErrorAction SilentlyContinue
     } catch {
         # Already gone, or never existed - either way, proceed.
     }
+    $parent = Get-Process -Id $ParentPid -ErrorAction SilentlyContinue
+    if ($parent) {
+        Write-Log "parent pid=$ParentPid still alive after 30s, forcing stop"
+        Stop-Process -Id $ParentPid -Force -ErrorAction SilentlyContinue
+        try { Wait-Process -Id $ParentPid -Timeout 5 -ErrorAction SilentlyContinue } catch {}
+    }
+    Stop-InstallDirProcesses
     # Give the OS a moment to release file locks on the just-exited
     # process's DLLs/exe even after Wait-Process returns.
     Start-Sleep -Milliseconds 750
+}
+
+function Copy-FileWithRetry([string]$Source, [string]$Dest) {
+    $maxAttempts = 8
+    for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
+        try {
+            Copy-Item -LiteralPath $Source -Destination $Dest -Force
+            return
+        } catch {
+            if ((Test-PermissionError $_) -or $attempt -eq $maxAttempts) {
+                throw $_
+            }
+            Write-Log "locked copying $(Split-Path -Leaf $Dest) (attempt $attempt/$maxAttempts), retrying: $_"
+            Start-Sleep -Milliseconds 500
+        }
+    }
 }
 
 # Copy-Update overwrites InstallDir with the staged files, first saving
@@ -60,7 +103,7 @@ function Copy-Update {
                 Copy-Item -LiteralPath $dest -Destination $saved -Force
             }
             New-Item -ItemType Directory -Path (Split-Path $dest) -Force | Out-Null
-            Copy-Item -LiteralPath $f.FullName -Destination $dest -Force
+            Copy-FileWithRetry -Source $f.FullName -Dest $dest
         }
     } catch {
         $err = $_
