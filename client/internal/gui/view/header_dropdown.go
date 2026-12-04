@@ -430,7 +430,7 @@ func (d *HeaderDropdown) openPopup() {
 		maxPopupHeight = 80
 	}
 	if popupHeight > maxPopupHeight {
-		scroll := container.NewVScroll(menuList)
+		scroll := container.NewVScroll(container.New(fillWidthLayout{}, menuList)) // no sideways pan, see fillWidthLayout
 		scroll.SetMinSize(fyne.NewSize(menuWidth-18, maxPopupHeight-12))
 		menuContent = NewInset(scroll, inset, inset+4, inset, inset)
 		popupContent = container.NewThemeOverride(container.NewStack(menuBG, menuContent, menuBorder), &dropdownMenuTheme{base: design.NewBrandTheme()})
@@ -1205,7 +1205,11 @@ func showStyledMenu(anchor fyne.CanvasObject, items []StyledMenuItem, options St
 	var scroll *container.Scroll
 	content := fyne.CanvasObject(menu)
 	if height > maxHeight {
-		scroll = container.NewVScroll(menuList)
+		// Fyne's Scroll still pans X when its content is wider than the
+		// viewport, even VerticalOnly, and the rows run a few px wider than
+		// width-18: the menu wobbled sideways under a finger. Pin the content
+		// to the viewport width.
+		scroll = container.NewVScroll(container.New(fillWidthLayout{}, menuList))
 		scroll.SetMinSize(fyne.NewSize(width-18, maxHeight-12))
 		menuContent = NewInset(scroll, 6, 10, 6, 6)
 		content = container.NewThemeOverride(container.NewStack(menuBG, menuContent, menuBorder), &dropdownMenuTheme{base: design.NewBrandTheme()})
@@ -1704,4 +1708,23 @@ func coloredArrowUp(c color.Color) fyne.Resource {
 	colorStr := fmt.Sprintf("#%02x%02x%02x", r>>8, g>>8, b>>8)
 	svg := fmt.Sprintf("<svg viewBox=\"0 0 24 24\" fill=\"%s\"><path d=\"M7 14l5-5 5 5z\"/></svg>", colorStr)
 	return fyne.NewStaticResource("custom_arrow_up.svg", []byte(svg))
+}
+
+// fillWidthLayout reports no minimum width and stretches its child to the
+// width it is given, so a vertical Scroll around it never pans sideways.
+type fillWidthLayout struct{}
+
+func (fillWidthLayout) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	var h float32
+	for _, o := range objs {
+		h = fyne.Max(h, o.MinSize().Height)
+	}
+	return fyne.NewSize(0, h)
+}
+
+func (fillWidthLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
+	for _, o := range objs {
+		o.Move(fyne.NewPos(0, 0))
+		o.Resize(size)
+	}
 }
