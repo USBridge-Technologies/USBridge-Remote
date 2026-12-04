@@ -37,8 +37,63 @@ static char *apple_cfstr(CFStringRef s) {
 }
 
 #if TARGET_OS_IPHONE
-static char *apple_mic_list(void) { return NULL; }
+static id ios_audio_session(void);
+
+// ios_mic_port is the AVAudioSessionPortDescription with this UID among
+// the session's available inputs, or NULL.
+static id ios_mic_port(id session, const char *uid) {
+    id inputs = ((id (*)(id, SEL))objc_msgSend)(session, sel_registerName("availableInputs"));
+    if (!inputs || !uid[0]) return NULL;
+    unsigned long n = ((unsigned long (*)(id, SEL))objc_msgSend)(inputs, sel_registerName("count"));
+    for (unsigned long i = 0; i < n; i++) {
+        id port = ((id (*)(id, SEL, unsigned long))objc_msgSend)(inputs, sel_registerName("objectAtIndex:"), i);
+        char *p = apple_cfstr((CFStringRef)((id (*)(id, SEL))objc_msgSend)(port, sel_registerName("UID")));
+        int match = p && strcmp(p, uid) == 0;
+        free(p);
+        if (match) return port;
+    }
+    return NULL;
+}
+
+// apple_mic_list returns the audio session's inputs (the built-in mic, a
+// wired or Bluetooth headset, a USB interface) as "uid\x1fname\x1e"
+// records (malloc'd, freed by the caller), or NULL.
+static char *apple_mic_list(void) {
+    id session = ios_audio_session();
+    id inputs = session ? ((id (*)(id, SEL))objc_msgSend)(session, sel_registerName("availableInputs")) : NULL;
+    if (!inputs) return NULL;
+    unsigned long n = ((unsigned long (*)(id, SEL))objc_msgSend)(inputs, sel_registerName("count"));
+    char *out = (char *)calloc(1, 1);
+    size_t len = 0;
+    for (unsigned long i = 0; i < n && out; i++) {
+        id port = ((id (*)(id, SEL, unsigned long))objc_msgSend)(inputs, sel_registerName("objectAtIndex:"), i);
+        char *uid8 = apple_cfstr((CFStringRef)((id (*)(id, SEL))objc_msgSend)(port, sel_registerName("UID")));
+        char *name8 = apple_cfstr((CFStringRef)((id (*)(id, SEL))objc_msgSend)(port, sel_registerName("portName")));
+        if (uid8 && name8 && uid8[0]) {
+            size_t add = strlen(uid8) + strlen(name8) + 2;
+            char *grown = (char *)realloc(out, len + add + 1);
+            if (grown) {
+                out = grown;
+                len += (size_t)snprintf(out + len, add + 1, "%s\x1f%s\x1e", uid8, name8);
+            }
+        }
+        free(uid8);
+        free(name8);
+    }
+    return out;
+}
+
+// No UID for Auto: the session routes to the headset when one comes.
 static char *apple_mic_default_uid(void) { return strdup(""); }
+
+// ios_mic_prefer makes g_mic_uid the session's preferred input, or clears
+// the preference (Auto, or the picked one isn't there).
+static void ios_mic_prefer(void) {
+    id session = ios_audio_session();
+    if (!session) return;
+    id port = ios_mic_port(session, g_mic_uid);
+    ((BOOL (*)(id, SEL, id, id *))objc_msgSend)(session, sel_registerName("setPreferredInput:error:"), port, NULL);
+}
 #else
 static CFStringRef apple_device_string(AudioObjectID dev, AudioObjectPropertySelector sel) {
     AudioObjectPropertyAddress a = { sel, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
@@ -181,6 +236,7 @@ mic_ring *plat_mic_open(char *err, int errlen) {
         mic_ring_destroy(&m->ring); free(m);
         return NULL;
     }
+    ios_mic_prefer();
 #endif
     AudioStreamBasicDescription f = {0};
     f.mSampleRate = 48000;
@@ -197,6 +253,7 @@ mic_ring *plat_mic_open(char *err, int errlen) {
         m->q = NULL; apple_mic_free(m);
         return NULL;
     }
+#if !TARGET_OS_IPHONE
     if (g_mic_uid[0]) {
         CFStringRef uid = CFStringCreateWithCString(NULL, g_mic_uid, kCFStringEncodingUTF8);
         if (uid) {
@@ -209,6 +266,7 @@ mic_ring *plat_mic_open(char *err, int errlen) {
             }
         }
     }
+#endif
     m->running = 1;
     for (int i = 0; i < MIC_AQ_BUFFERS; i++) {
         AudioQueueBufferRef b = NULL;
@@ -236,8 +294,8 @@ import (
 // MicSupported reports whether StartMicCapture can work in this build.
 func MicSupported() bool { return true }
 
-// MicDevices lists the macOS input devices (by UID) for the Devices picker;
-// nil on iOS, where the audio session picks the route.
+// MicDevices lists the macOS input devices (by UID), or on iOS the audio
+// session's inputs, for the Devices picker.
 func MicDevices() []MicDeviceInfo {
 	raw := C.apple_mic_list()
 	if raw == nil {
@@ -254,8 +312,9 @@ func MicDevices() []MicDeviceInfo {
 }
 
 // appleMicTarget is the input to record: the picked one while it's
-// present, else the default input -- by UID, so the queue is pinned to it
-// and a new default (a headset plugged in) reopens it there.
+// present, else on macOS the default input -- by UID, so the queue is
+// pinned to it and a new default (a headset plugged in) reopens it there.
+// On iOS Auto is "" (the session routes by itself).
 func appleMicTarget() string {
 	if want := micDevice(); want != "" {
 		for _, d := range MicDevices() {
@@ -283,7 +342,7 @@ func openMic() (micSource, error) {
 	C.apple_mic_set_uid(uid)
 	C.free(unsafe.Pointer(uid))
 	src, err := openRingMic()
-	if err != nil || target == "" {
+	if err != nil || (target == "" && micDevice() == "") {
 		return src, err
 	}
 	return &targetedMic{micSource: src, opened: target, target: appleMicTarget}, nil
