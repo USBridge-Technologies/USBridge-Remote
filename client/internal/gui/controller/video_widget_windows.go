@@ -179,7 +179,8 @@ func (vw *VideoWidget) stopVKMouseForwarding() {
 
 // startVKKeyForwarding polls the C key event queue (standalone fullscreen mode) and
 // routes Win32 Virtual Key codes directly to Moonlight input. exitFn is called on
-// F11 or Ctrl+Esc (isFullscreenExitVK); Esc alone goes to the host. The C side's
+// F11 or Ctrl+Esc (isFullscreenExitVK); Esc alone goes to the host. The other
+// Ctrl+Alt+Shift hotkeys run through handleHotkeyVK as in the window. The C side's
 // low-level hook also hands over Alt+Tab, Win and the like, so they reach the host
 // instead of switching apps here.
 func (vw *VideoWidget) startVKKeyForwarding(exitFn func()) {
@@ -224,6 +225,9 @@ func (vw *VideoWidget) startVKKeyForwarding(exitFn func()) {
 					switch typ {
 					case 1: // keydown
 						vkWinUpdateModifiers(&vw.keyboardModifierState, vkCode, true)
+						if vw.handleHotkeyVK(vkCode16) {
+							continue
+						}
 						mods := widgetToMoonlightModifiers(int(vw.keyboardModifierState.Load()))
 						// Auto-repeat of a held key: a press again, no release
 						// (see handlePhysicalKeyDown) -- held Cmd/Alt stays held.
@@ -231,6 +235,9 @@ func (vw *VideoWidget) startVKKeyForwarding(exitFn func()) {
 						mi.SendMoonlightKey(vkCode16, service.LiKeyActionDown, mods)
 					case 2: // keyup
 						vkWinUpdateModifiers(&vw.keyboardModifierState, vkCode, false)
+						if vw.consumeHotkeyUpVK(vkCode16) {
+							continue
+						}
 						mods := widgetToMoonlightModifiers(int(vw.keyboardModifierState.Load()))
 						vw.moonlightTrackKeyUp(vkCode16)
 						mi.SendMoonlightKey(vkCode16, service.LiKeyActionUp, mods)

@@ -68,11 +68,17 @@ func hotkeyVK(event *fyne.KeyEvent) int16 {
 // handleHotkeyDown runs a hotkey and reports whether the keystroke was
 // consumed (not sent to the host).
 func (vw *VideoWidget) handleHotkeyDown(event *fyne.KeyEvent) bool {
+	return vw.handleHotkeyVK(hotkeyVK(event))
+}
+
+// handleHotkeyVK is handleHotkeyDown by virtual key, for the Windows
+// standalone fullscreen window, whose keys come as Win32 VKs
+// (startVKKeyForwarding) and never reach Fyne.
+func (vw *VideoWidget) handleHotkeyVK(vk int16) bool {
 	mods := vw.currentHIDModifiers()
 	if mods&hotkeyModsMask != hotkeyModsMask || mods&hotkeySuperMask != 0 {
 		return false
 	}
-	vk := hotkeyVK(event)
 	switch vk {
 	case vkHotkeyQuit:
 		logrus.Info("⌨️ [hotkey] Ctrl+Alt+Shift+Q: stopping the stream")
@@ -105,10 +111,12 @@ func (vw *VideoWidget) handleHotkeyDown(event *fyne.KeyEvent) bool {
 		// apply_shortcut, RustShine the same), so let N through and only
 		// record the new state -- sending our own combo too would toggle
 		// it back.
-		vw.hostCursorShown = !vw.hostCursorShown
-		if fn := vw.hotkeyActions.ToggleShowMouse; fn != nil {
-			fyne.Do(fn)
-		}
+		fyne.Do(func() {
+			vw.hostCursorShown = !vw.hostCursorShown
+			if fn := vw.hotkeyActions.ToggleShowMouse; fn != nil {
+				fn()
+			}
+		})
 		return false
 	case vkHotkeyPaste:
 		vw.typeClipboardText()
@@ -124,7 +132,10 @@ func (vw *VideoWidget) handleHotkeyDown(event *fyne.KeyEvent) bool {
 
 // consumeHotkeyUp swallows the release of a key whose press was a hotkey.
 func (vw *VideoWidget) consumeHotkeyUp(event *fyne.KeyEvent) bool {
-	vk := hotkeyVK(event)
+	return vw.consumeHotkeyUpVK(hotkeyVK(event))
+}
+
+func (vw *VideoWidget) consumeHotkeyUpVK(vk int16) bool {
 	if !vw.hotkeysHeld[vk] {
 		return false
 	}

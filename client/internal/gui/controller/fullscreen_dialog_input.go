@@ -65,8 +65,8 @@ func isFullscreenExitKey(name fyne.KeyName, mods int32) bool {
 }
 
 // isFullscreenExitVK is isFullscreenExitKey for Win32 virtual keys, with
-// Ctrl+Alt+Shift+X: the standalone fullscreen window's keys skip
-// handleHotkeyDown.
+// Ctrl+Alt+Shift+X: the standalone fullscreen window checks it before
+// handleHotkeyVK, so X leaves fullscreen there and doesn't toggle it.
 func isFullscreenExitVK(vk int, mods int32) bool {
 	return vk == 0x7A /* VK_F11 */ || (vk == 0x1B /* VK_ESCAPE */ && mods&1 != 0) ||
 		(vk == 0x58 /* X */ && mods&hotkeyModsMask == hotkeyModsMask && mods&hotkeySuperMask == 0)
