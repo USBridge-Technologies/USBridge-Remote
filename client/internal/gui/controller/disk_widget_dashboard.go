@@ -450,7 +450,13 @@ func (dw *DiskWidget) refreshDashboard() {
 				extras...,
 			))
 		case drive.IsUplink:
-			audioRows = append(audioRows, view.NewDeviceDashboardAudioRow(icon, name, drive.IsMounted, withChip(dw.newEndpointChip(drive), dw.newUplinkToggle(drive))...))
+			controls := []fyne.CanvasObject{dw.newUplinkToggle(drive)}
+			if drive.UplinkKey == uplinkMicKey {
+				if p := dw.newMicDevicePicker(); p != nil {
+					controls = append([]fyne.CanvasObject{p}, controls...)
+				}
+			}
+			audioRows = append(audioRows, view.NewDeviceDashboardAudioRow(icon, name, drive.IsMounted, withChip(dw.newEndpointChip(drive), controls...)...))
 		case drive.IsAudio || drive.IsUSBAudio:
 			var extras []fyne.CanvasObject
 			if drive.IsUSBAudio {

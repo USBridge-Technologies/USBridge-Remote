@@ -198,6 +198,7 @@ type DiskWidget struct {
 	// Microphone/MIDI inputs played on the host (disk_widget_uplink.go)
 	midiInputs   []platform.MIDIInputInfo
 	cameras      []platform.CameraInfo
+	micDevices   []platform.MicDeviceInfo // the microphone picker's list; nil where none is offered
 	activeUplink map[string]platform.UplinkCapture
 	micAsking    bool // the OS microphone prompt is up (micPermissionReady)
 	// uplinkRestore: the uplinks (microphone, MIDI, cameras) last switched

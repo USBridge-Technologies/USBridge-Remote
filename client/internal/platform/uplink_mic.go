@@ -15,6 +15,24 @@ import (
 // AAudio on Android -- and this cuts it into frames. Encoding is the
 // caller's (service.StartMicUplink, Opus).
 
+// MicDeviceInfo is a microphone the Devices picker offers (MicDevices).
+type MicDeviceInfo struct {
+	ID   string
+	Name string
+}
+
+var micDeviceID atomic.Value // string
+
+// SetMicDevice picks the microphone StartMicCapture records from next time
+// it opens one ("": Auto, the system default). Only some platforms list
+// microphones (MicDevices); elsewhere this is ignored.
+func SetMicDevice(id string) { micDeviceID.Store(id) }
+
+func micDevice() string {
+	id, _ := micDeviceID.Load().(string)
+	return id
+}
+
 // micSource is an open microphone.
 type micSource interface {
 	// read fills pcm (48kHz mono S16) completely, blocking until it can;

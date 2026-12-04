@@ -27,6 +27,14 @@ import (
 
 const uplinkMicKey = "mic"
 
+// micDevicePref / micDeviceNamePref: the microphone picked on Devices (an
+// endpoint id; "" is Auto, the system default) and its name, to show it
+// while it's unplugged. One choice for this client, whatever the host.
+const (
+	micDevicePref     = "uplink_mic_device"
+	micDeviceNamePref = "uplink_mic_device_name"
+)
+
 func uplinkMIDIKey(id string) string { return "midi:" + id }
 
 const uplinkCameraPrefix = "cam:"
@@ -38,17 +46,31 @@ func uplinkCameraKey(id string) string { return uplinkCameraPrefix + id }
 func (dw *DiskWidget) loadUplinkDevices() {
 	inputs := platform.ListMIDIInputs()
 	cameras := platform.ListCameras()
+	mics := platform.MicDevices()
 	dw.updateUIAsync(func() {
-		if midiInputsEqual(dw.midiInputs, inputs) && camerasEqual(dw.cameras, cameras) {
+		if midiInputsEqual(dw.midiInputs, inputs) && camerasEqual(dw.cameras, cameras) && micDevicesEqual(dw.micDevices, mics) {
 			return
 		}
 		dw.midiInputs = inputs
 		dw.cameras = cameras
+		dw.micDevices = mics
 		dw.scheduleCombine()
 	})
 }
 
 func camerasEqual(a, b []platform.CameraInfo) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func micDevicesEqual(a, b []platform.MicDeviceInfo) bool {
 	if len(a) != len(b) {
 		return false
 	}
@@ -253,6 +275,9 @@ func (dw *DiskWidget) micPermissionReady() bool {
 
 func (dw *DiskWidget) startUplinkCapture(key string) (platform.UplinkCapture, error) {
 	if key == uplinkMicKey {
+		if dw.app != nil {
+			platform.SetMicDevice(dw.app.Preferences().String(micDevicePref))
+		}
 		return service.StartMicUplink(func(seq uint16, opus []byte) {
 			s := dw.uplinkSender()
 			if s == nil {
@@ -428,4 +453,81 @@ func (dw *DiskWidget) savedUplinks(deviceKey string) map[string]bool {
 		}
 	}
 	return on
+}
+
+// newMicDevicePicker is the microphone row's Auto / device dropdown, or nil
+// where the platform lists no microphones (MicDevices). A pick reopens a
+// running capture on it.
+func (dw *DiskWidget) newMicDevicePicker() *view.HeaderDropdown {
+	if len(dw.micDevices) == 0 || dw.app == nil {
+		return nil
+	}
+	prefs := dw.app.Preferences()
+	savedID := prefs.String(micDevicePref)
+	auto := i18n.Current.UplinkMicAuto
+	options := []string{auto}
+	ids := map[string]string{auto: ""}
+	selected := auto
+	add := func(id, name string) string {
+		label := shortMicName(name)
+		for n := 2; ids[label] != "" || label == auto; n++ {
+			label = fmt.Sprintf("%s (%d)", shortMicName(name), n)
+		}
+		options = append(options, label)
+		ids[label] = id
+		return label
+	}
+	present := false
+	for _, d := range dw.micDevices {
+		label := add(d.ID, d.Name)
+		if d.ID == savedID {
+			selected, present = label, true
+		}
+	}
+	if savedID != "" && !present {
+		// Unplugged: still the choice (Auto records meanwhile), shown so.
+		selected = add(savedID, prefs.StringWithFallback(micDeviceNamePref, savedID))
+	}
+	picker := view.NewDeviceDashboardModePicker(options, selected, func(label string) {
+		id, ok := ids[label]
+		if !ok || dw.controlsLocked() || id == prefs.String(micDevicePref) {
+			return
+		}
+		name := ""
+		for _, d := range dw.micDevices {
+			if d.ID == id {
+				name = d.Name
+			}
+		}
+		prefs.SetString(micDevicePref, id)
+		prefs.SetString(micDeviceNamePref, name)
+		logrus.Infof("🎤 [UPLINK] microphone -> %q", name)
+		dw.restartMicCapture()
+	})
+	picker.OnHover = dw.dashboardAudioHover
+	picker.SetDisabled(dw.controlsLocked())
+	return picker
+}
+
+// shortMicName keeps a long endpoint name ("Headset Microphone (Jabra
+// Evolve2 65)") from stretching the Audio card.
+func shortMicName(name string) string {
+	const max = 32
+	r := []rune(name)
+	if len(r) <= max {
+		return name
+	}
+	return string(r[:max-1]) + "…"
+}
+
+// restartMicCapture reopens a running microphone capture on the device
+// just picked; one not running picks it up when switched on.
+func (dw *DiskWidget) restartMicCapture() {
+	c, ok := dw.activeUplink[uplinkMicKey]
+	if !ok {
+		return
+	}
+	c.Stop()
+	delete(dw.activeUplink, uplinkMicKey)
+	dw.syncUplinkCaptures()
 }

@@ -9,6 +9,8 @@ package platform
 #include <mmdeviceapi.h>
 #include <audioclient.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <propsys.h>
 #include "uplink_mic_ring.h"
 
 #ifndef AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM
@@ -23,15 +25,90 @@ static const GUID kMicCLSID_MMDeviceEnumerator = {0xBCDE0395, 0xE52F, 0x467C, {0
 static const GUID kMicIID_IMMDeviceEnumerator = {0xA95664D2, 0x9614, 0x4F35, {0xA7, 0x46, 0xDE, 0x8D, 0xB6, 0x36, 0x17, 0xE6}};
 static const GUID kMicIID_IAudioClient = {0x1CB9AD4C, 0xDBFA, 0x4C32, {0xB1, 0x78, 0xC2, 0xF5, 0x68, 0xA7, 0x03, 0xB2}};
 static const GUID kMicIID_IAudioCaptureClient = {0xC8ADBD64, 0xE71E, 0x48A0, {0xA4, 0xDE, 0x18, 0x5C, 0x39, 0x5C, 0xD3, 0x17}};
+static const PROPERTYKEY kMicPKEY_Device_FriendlyName = {{0xA45C254E, 0xDF1C, 0x4EFD, {0x80, 0x20, 0x67, 0xD1, 0x46, 0xA8, 0x50, 0xE0}}, 14};
 
-// The default communications capture device (what Teams and Zoom use;
-// Jabra Direct and the like set a headset as only that) in shared mode,
-// event driven, converted by
-// WASAPI itself to 48kHz mono S16 (AUTOCONVERTPCM, Windows 7+), on a thread
-// of its own that owns the COM objects. When another device becomes the
-// default (a headset plugged in mid-session) the ring fails like an unplug
-// and StartMicCapture reopens on the new one; staying on the laptop's
-// built-in mic made the far end hear the headset user very quietly.
+// The microphone picked on Devices (an endpoint id), or empty for Auto.
+// Set from Go before each open; only the capture goroutine opens.
+static WCHAR g_mic_want[512];
+
+static void win_mic_set_want(const char *utf8) {
+    g_mic_want[0] = 0;
+    if (utf8 && utf8[0]) MultiByteToWideChar(CP_UTF8, 0, utf8, -1, g_mic_want, 512);
+}
+
+// win_mic_target is the endpoint to record: the picked one while it's
+// present, else the default communications capture device (what Teams and
+// Zoom use; Jabra Direct and the like set a headset as only that).
+static HRESULT win_mic_target(IMMDeviceEnumerator *en, IMMDevice **dev) {
+    if (g_mic_want[0] && SUCCEEDED(IMMDeviceEnumerator_GetDevice(en, g_mic_want, dev))) {
+        DWORD state = 0;
+        if (SUCCEEDED(IMMDevice_GetState(*dev, &state)) && state == DEVICE_STATE_ACTIVE) return S_OK;
+        IMMDevice_Release(*dev);
+        *dev = NULL;
+    }
+    return IMMDeviceEnumerator_GetDefaultAudioEndpoint(en, eCapture, eCommunications, dev);
+}
+
+static char *win_mic_utf8(LPCWSTR w) {
+    int n = WideCharToMultiByte(CP_UTF8, 0, w, -1, NULL, 0, NULL, NULL);
+    char *s = (char *)malloc(n > 0 ? n : 1);
+    if (n <= 0) { s[0] = 0; return s; }
+    WideCharToMultiByte(CP_UTF8, 0, w, -1, s, n, NULL, NULL);
+    return s;
+}
+
+// win_mic_list returns the active capture endpoints as "id\x1fname\x1e"
+// records (malloc'd, freed by the caller), or NULL.
+static char *win_mic_list(void) {
+    HRESULT co = CoInitializeEx(NULL, COINIT_MULTITHREADED);
+    IMMDeviceEnumerator *en = NULL;
+    IMMDeviceCollection *col = NULL;
+    char *out = NULL;
+    size_t len = 0;
+    if (FAILED(CoCreateInstance(&kMicCLSID_MMDeviceEnumerator, NULL, CLSCTX_ALL, &kMicIID_IMMDeviceEnumerator, (void **)&en))) goto done;
+    if (FAILED(IMMDeviceEnumerator_EnumAudioEndpoints(en, eCapture, DEVICE_STATE_ACTIVE, &col))) goto done;
+    UINT count = 0;
+    IMMDeviceCollection_GetCount(col, &count);
+    out = (char *)calloc(1, 1);
+    for (UINT i = 0; i < count && out; i++) {
+        IMMDevice *dev = NULL;
+        IPropertyStore *props = NULL;
+        LPWSTR id = NULL;
+        if (FAILED(IMMDeviceCollection_Item(col, i, &dev))) continue;
+        if (SUCCEEDED(IMMDevice_GetId(dev, &id)) && SUCCEEDED(IMMDevice_OpenPropertyStore(dev, STGM_READ, &props))) {
+            PROPVARIANT v;
+            PropVariantInit(&v);
+            if (SUCCEEDED(IPropertyStore_GetValue(props, &kMicPKEY_Device_FriendlyName, &v)) && v.vt == VT_LPWSTR) {
+                char *id8 = win_mic_utf8(id), *name8 = win_mic_utf8(v.pwszVal);
+                size_t add = strlen(id8) + strlen(name8) + 2;
+                char *grown = (char *)realloc(out, len + add + 1);
+                if (grown) {
+                    out = grown;
+                    len += (size_t)snprintf(out + len, add + 1, "%s\x1f%s\x1e", id8, name8);
+                }
+                free(id8);
+                free(name8);
+            }
+            PropVariantClear(&v);
+        }
+        if (props) IPropertyStore_Release(props);
+        if (id) CoTaskMemFree(id);
+        IMMDevice_Release(dev);
+    }
+done:
+    if (col) IMMDeviceCollection_Release(col);
+    if (en) IMMDeviceEnumerator_Release(en);
+    if (SUCCEEDED(co)) CoUninitialize();
+    return out;
+}
+
+// The target microphone (win_mic_target) in shared mode, event driven,
+// converted by WASAPI itself to 48kHz mono S16 (AUTOCONVERTPCM, Windows 7+),
+// on a thread of its own that owns the COM objects. When the target moves
+// (a headset plugged in mid-session became the default, or the picked one
+// came back) the ring fails like an unplug and StartMicCapture reopens on
+// it; staying on the laptop's built-in mic made the far end hear the headset
+// user very quietly.
 typedef struct {
     mic_ring ring; // first: the mic_ring* handed out is this struct
     HANDLE thread, stop_ev, ready_ev;
@@ -55,7 +132,7 @@ static DWORD WINAPI win_mic_thread(LPVOID arg) {
 #define FAIL(where) do { m->init_hr = hr; snprintf(m->init_where, sizeof(m->init_where), "%s", where); goto out; } while (0)
     hr = CoCreateInstance(&kMicCLSID_MMDeviceEnumerator, NULL, CLSCTX_ALL, &kMicIID_IMMDeviceEnumerator, (void **)&en);
     if (FAILED(hr)) FAIL("MMDeviceEnumerator");
-    hr = IMMDeviceEnumerator_GetDefaultAudioEndpoint(en, eCapture, eCommunications, &dev);
+    hr = win_mic_target(en, &dev);
     if (FAILED(hr)) FAIL("no default microphone");
     if (FAILED(IMMDevice_GetId(dev, &dev_id))) dev_id = NULL;
     hr = IMMDevice_Activate(dev, &kMicIID_IAudioClient, CLSCTX_ALL, NULL, (void **)&client);
@@ -103,7 +180,7 @@ static DWORD WINAPI win_mic_thread(LPVOID arg) {
             IMMDevice *def = NULL;
             LPWSTR def_id = NULL;
             int moved = 0;
-            if (SUCCEEDED(IMMDeviceEnumerator_GetDefaultAudioEndpoint(en, eCapture, eCommunications, &def))) {
+            if (SUCCEEDED(win_mic_target(en, &def))) {
                 if (SUCCEEDED(IMMDevice_GetId(def, &def_id))) {
                     moved = wcscmp(def_id, dev_id) != 0;
                     CoTaskMemFree(def_id);
@@ -160,6 +237,7 @@ import "C"
 
 import (
 	"strings"
+	"unsafe"
 
 	"golang.org/x/sys/windows/registry"
 )
@@ -167,7 +245,26 @@ import (
 // MicSupported reports whether StartMicCapture can work in this build.
 func MicSupported() bool { return true }
 
+// MicDevices lists the active capture endpoints for the Devices picker.
+func MicDevices() []MicDeviceInfo {
+	raw := C.win_mic_list()
+	if raw == nil {
+		return nil
+	}
+	defer C.free(unsafe.Pointer(raw))
+	var out []MicDeviceInfo
+	for _, rec := range strings.Split(C.GoString(raw), "\x1e") {
+		if id, name, ok := strings.Cut(rec, "\x1f"); ok && id != "" {
+			out = append(out, MicDeviceInfo{ID: id, Name: name})
+		}
+	}
+	return out
+}
+
 func openMic() (micSource, error) {
+	want := C.CString(micDevice())
+	C.win_mic_set_want(want)
+	C.free(unsafe.Pointer(want))
 	src, err := openRingMic()
 	if err != nil && micConsentDenied() {
 		return nil, ErrMicAccessDenied

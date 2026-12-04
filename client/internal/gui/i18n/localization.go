@@ -284,6 +284,7 @@ type LocalizedStrings struct {
 	UplinkMIDIPrefix                  string
 	UplinkCameraPrefix                string
 	UplinkMicFailed                   string
+	UplinkMicAuto                     string
 	UplinkMicAccessOff                string
 	UplinkMicAccessOffMacOS           string
 	UplinkMicAccessOffIOS             string
@@ -1237,6 +1238,7 @@ func EN() *LocalizedStrings {
 		UplinkMIDIPrefix:                  "MIDI → remote PC: ",
 		UplinkCameraPrefix:                "Camera → remote PC: ",
 		UplinkMicFailed:                   "The microphone could not be opened: %s",
+		UplinkMicAuto:                     "Auto",
 		UplinkMicAccessOff:                "Windows does not let apps use the microphone. Turn on Microphone access (and \"Let desktop apps access your microphone\") in Settings → Privacy & security → Microphone, then switch the microphone on again.",
 		UplinkMicAccessOffMacOS:           "macOS does not let USBridge use the microphone. Turn USBridge on in System Settings → Privacy & Security → Microphone, then switch the microphone on again.",
 		UplinkMicAccessOffIOS:             "USBridge is not allowed to use the microphone. Turn on Microphone in this app's page in Settings, then switch the microphone on again.",
@@ -2251,6 +2253,7 @@ func ES() *LocalizedStrings {
 	locale.UplinkMIDIPrefix = "MIDI → PC remoto: "
 	locale.UplinkCameraPrefix = "Cámara → PC remoto: "
 	locale.UplinkMicFailed = "No se pudo abrir el micrófono: %s"
+	locale.UplinkMicAuto = "Auto"
 	locale.UplinkMicAccessOff = "Windows no permite que las aplicaciones usen el micrófono. Activa el acceso al micrófono (y \"Permitir que las aplicaciones de escritorio accedan al micrófono\") en Configuración → Privacidad y seguridad → Micrófono y vuelve a activar el micrófono."
 	locale.UplinkMicAccessOffMacOS = "macOS no permite que USBridge use el micrófono. Activa USBridge en Ajustes del Sistema → Privacidad y seguridad → Micrófono y vuelve a activar el micrófono."
 	locale.UplinkMicAccessOffIOS = "USBridge no tiene permiso para usar el micrófono. Activa Micrófono en la página de esta app en Ajustes y vuelve a activar el micrófono."
@@ -2854,6 +2857,7 @@ func UKProper() *LocalizedStrings {
 	locale.UplinkMIDIPrefix = "MIDI → віддалений ПК: "
 	locale.UplinkCameraPrefix = "Камера → віддалений ПК: "
 	locale.UplinkMicFailed = "Не вдалося відкрити мікрофон: %s"
+	locale.UplinkMicAuto = "Авто"
 	locale.UplinkMicAccessOff = "Windows не дозволяє програмам користуватися мікрофоном. Увімкніть доступ до мікрофона (і \"Дозволити класичним програмам доступ до мікрофона\") у Параметри → Конфіденційність і захист → Мікрофон, потім знову увімкніть мікрофон."
 	locale.UplinkMicAccessOffMacOS = "macOS не дозволяє USBridge користуватися мікрофоном. Увімкніть USBridge у Системні параметри → Приватність і безпека → Мікрофон, потім знову увімкніть мікрофон."
 	locale.UplinkMicAccessOffIOS = "USBridge не має дозволу на мікрофон. Увімкніть Мікрофон на сторінці цієї програми в Параметрах, потім знову увімкніть мікрофон."
