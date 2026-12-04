@@ -959,6 +959,53 @@ type LocalizedStrings struct {
 	DevicesProfileEDIDLabel               string
 	DevicesProfileLockedBadge             string
 	DevicesProfileLockedHint              string
+
+	// Game controls overlay (controller/touch_overlay*.go).
+	TouchOverlayTitle         string
+	TouchOverlayShow          string
+	TouchOverlayEdit          string
+	TouchOverlayCopyCode      string
+	TouchOverlayImport        string
+	TouchOverlayDelete        string
+	TouchOverlayImported      string
+	TouchOverlayImportFailed  string
+	TouchOverlayCodeCopied    string
+	TouchOverlayAddButton     string
+	TouchOverlayAddStick      string
+	TouchOverlayAddLook       string
+	TouchOverlayAddPad        string
+	TouchOverlayFreeArea      string
+	TouchOverlayFreePointer   string
+	TouchOverlayFreeRMBDrag   string
+	TouchOverlayFreeMouseLook string
+	TouchOverlayFreeNone      string
+	TouchOverlayOpacity       string
+	TouchOverlaySize          string
+	TouchOverlayKey           string
+	TouchOverlayChangeKey     string
+	TouchOverlayMode          string
+	TouchOverlayModeHold      string
+	TouchOverlayModeTap       string
+	TouchOverlayModeToggle    string
+	TouchOverlayModeTurbo     string
+	TouchOverlayTurboRate     string
+	TouchOverlayLock2Tap      string
+	TouchOverlayLook          string
+	TouchOverlayLabel         string
+	TouchOverlayKeys          string
+	TouchOverlayDiagonals     string
+	TouchOverlayFloating      string
+	TouchOverlaySprint        string
+	TouchOverlaySensitivity   string
+	TouchOverlayHoldWhileDrag string
+	TouchOverlayStick         string
+	TouchOverlayPadButton     string
+	TouchOverlayRemove        string
+	TouchOverlayName          string
+	TouchOverlayNone          string
+	TouchOverlayPickKey       string
+	TouchOverlayEditorHint    string
+	TouchOverlaySave          string
 }
 
 // EN returns English localization
@@ -1914,6 +1961,51 @@ func EN() *LocalizedStrings {
 		DevicesProfileEDIDLabel:               "Monitor EDID",
 		DevicesProfileLockedBadge:             "Profile locked",
 		DevicesProfileLockedHint:              "Locked by active High Emulate profile. Switch to Full to enable this device.",
+		TouchOverlayTitle:                     "Game controls",
+		TouchOverlayShow:                      "Show game controls",
+		TouchOverlayEdit:                      "Edit layout…",
+		TouchOverlayCopyCode:                  "Copy layout code",
+		TouchOverlayImport:                    "Import layout from clipboard",
+		TouchOverlayDelete:                    "Delete this layout",
+		TouchOverlayImported:                  "Layout imported",
+		TouchOverlayImportFailed:              "No layout code in the clipboard",
+		TouchOverlayCodeCopied:                "Layout code copied",
+		TouchOverlayAddButton:                 "+ Button",
+		TouchOverlayAddStick:                  "+ Stick",
+		TouchOverlayAddLook:                   "+ Camera",
+		TouchOverlayAddPad:                    "+ Gamepad",
+		TouchOverlayFreeArea:                  "Free area",
+		TouchOverlayFreePointer:               "Tap = click",
+		TouchOverlayFreeRMBDrag:               "Tap = click, drag = camera (RMB)",
+		TouchOverlayFreeMouseLook:             "Mouse look",
+		TouchOverlayFreeNone:                  "Ignore",
+		TouchOverlayOpacity:                   "Opacity",
+		TouchOverlaySize:                      "Size",
+		TouchOverlayKey:                       "Key",
+		TouchOverlayChangeKey:                 "Change…",
+		TouchOverlayMode:                      "Mode",
+		TouchOverlayModeHold:                  "Hold",
+		TouchOverlayModeTap:                   "Tap",
+		TouchOverlayModeToggle:                "Toggle",
+		TouchOverlayModeTurbo:                 "Turbo",
+		TouchOverlayTurboRate:                 "Repeat, ms",
+		TouchOverlayLock2Tap:                  "Double tap locks",
+		TouchOverlayLook:                      "Drag moves camera",
+		TouchOverlayLabel:                     "Label",
+		TouchOverlayKeys:                      "Keys",
+		TouchOverlayDiagonals:                 "Diagonals",
+		TouchOverlayFloating:                  "Floating",
+		TouchOverlaySprint:                    "Key at full tilt",
+		TouchOverlaySensitivity:               "Sensitivity",
+		TouchOverlayHoldWhileDrag:             "Hold while dragging",
+		TouchOverlayStick:                     "Stick",
+		TouchOverlayPadButton:                 "Button",
+		TouchOverlayRemove:                    "Remove",
+		TouchOverlayName:                      "Name",
+		TouchOverlayNone:                      "None",
+		TouchOverlayPickKey:                   "Choose key",
+		TouchOverlayEditorHint:                "Drag to move · tap to edit",
+		TouchOverlaySave:                      "Save",
 	}
 }
 
@@ -3053,6 +3145,51 @@ func UKProper() *LocalizedStrings {
 	locale.HotkeyFKeysMac = "F1 … F12 на хост"
 	locale.FullscreenExitHint = "Ctrl+Alt+Shift+X, F11 або Ctrl+Esc: вийти з повного екрана"
 	locale.FullscreenExitHintMac = "Ctrl+Option+Shift+X або Ctrl+Esc: вийти з повного екрана"
+	locale.TouchOverlayTitle = "Ігрове керування"
+	locale.TouchOverlayShow = "Показати ігрове керування"
+	locale.TouchOverlayEdit = "Редагувати розкладку…"
+	locale.TouchOverlayCopyCode = "Скопіювати код розкладки"
+	locale.TouchOverlayImport = "Імпорт розкладки з буфера"
+	locale.TouchOverlayDelete = "Видалити цю розкладку"
+	locale.TouchOverlayImported = "Розкладку імпортовано"
+	locale.TouchOverlayImportFailed = "У буфері немає коду розкладки"
+	locale.TouchOverlayCodeCopied = "Код розкладки скопійовано"
+	locale.TouchOverlayAddButton = "+ Кнопка"
+	locale.TouchOverlayAddStick = "+ Стік"
+	locale.TouchOverlayAddLook = "+ Камера"
+	locale.TouchOverlayAddPad = "+ Геймпад"
+	locale.TouchOverlayFreeArea = "Вільна зона"
+	locale.TouchOverlayFreePointer = "Тап = клік"
+	locale.TouchOverlayFreeRMBDrag = "Тап = клік, протяжка = камера (ПКМ)"
+	locale.TouchOverlayFreeMouseLook = "Огляд мишею"
+	locale.TouchOverlayFreeNone = "Ігнорувати"
+	locale.TouchOverlayOpacity = "Прозорість"
+	locale.TouchOverlaySize = "Розмір"
+	locale.TouchOverlayKey = "Клавіша"
+	locale.TouchOverlayChangeKey = "Змінити…"
+	locale.TouchOverlayMode = "Режим"
+	locale.TouchOverlayModeHold = "Утримання"
+	locale.TouchOverlayModeTap = "Натискання"
+	locale.TouchOverlayModeToggle = "Перемикач"
+	locale.TouchOverlayModeTurbo = "Турбо"
+	locale.TouchOverlayTurboRate = "Повтор, мс"
+	locale.TouchOverlayLock2Tap = "Подвійний тап фіксує"
+	locale.TouchOverlayLook = "Протяжка рухає камеру"
+	locale.TouchOverlayLabel = "Підпис"
+	locale.TouchOverlayKeys = "Клавіші"
+	locale.TouchOverlayDiagonals = "Діагоналі"
+	locale.TouchOverlayFloating = "Плаваючий"
+	locale.TouchOverlaySprint = "Клавіша при повному нахилі"
+	locale.TouchOverlaySensitivity = "Чутливість"
+	locale.TouchOverlayHoldWhileDrag = "Утримувати під час протяжки"
+	locale.TouchOverlayStick = "Стік"
+	locale.TouchOverlayPadButton = "Кнопка"
+	locale.TouchOverlayRemove = "Видалити"
+	locale.TouchOverlayName = "Назва"
+	locale.TouchOverlayNone = "Немає"
+	locale.TouchOverlayPickKey = "Оберіть клавішу"
+	locale.TouchOverlayEditorHint = "Перетягніть для переміщення · тап для налаштування"
+	locale.TouchOverlaySave = "Зберегти"
 	return locale
 }
 

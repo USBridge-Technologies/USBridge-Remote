@@ -5,6 +5,7 @@ package controller
 import (
 	"fmt"
 	"image"
+	"math"
 	"time"
 
 	"usbridge-client/internal/gui/i18n"
@@ -136,6 +137,7 @@ func (vw *VideoWidget) stopMetalVideo() {
 	vw.onNativeReady = nil
 	view.OnOverlayShow = nil
 	view.OnOverlayHide = nil
+	suspendTouchOverlay(touchSuspendOccluded, true)
 	service.MetalVideoDestroy()
 	service.SetStreamingActive(false) // restore idle timer
 	vw.metalFPSWarned.Store(false)
@@ -247,6 +249,9 @@ func (vw *VideoWidget) updateMetalVideoFrame() {
 		}
 	}
 
+	updateTouchOverlayRect(int(math.Round(float64(clipX))), int(math.Round(float64(clipY))),
+		int(math.Round(float64(clipW))), int(math.Round(float64(clipH))))
+
 	// DIAGNOSTIC (temporary): exact rects handed to Metal, every call (not
 	// gated by the change-detection cache below) -- clipBottom vs
 	// contentBottom is the direct test for the black-strip-above-keyboard
@@ -260,7 +265,7 @@ func (vw *VideoWidget) updateMetalVideoFrame() {
 
 	// Cursor position: use virtualCursorU/V (persistent across touch events) so
 	// the arrow stays where the user left it rather than jumping to the finger tip.
-	cursorVisible := isVirtualCursorLikeMode(vw.GetMouseInputMode())
+	cursorVisible := isVirtualCursorLikeMode(vw.GetMouseInputMode()) && !touchOverlayHidesCursor()
 	var uc, vc float32
 	if cursorVisible {
 		cw := vw.contentRectW
@@ -330,7 +335,9 @@ func (vw *VideoWidget) syncMetalOcclusion() {
 	if vw.parentWindow != nil {
 		c = vw.parentWindow.Canvas()
 	}
-	metalOcclusion.sync(c, func(rects []view.OverlayRect) [][5]float32 {
+	popups := 0
+	shown, _ := metalOcclusion.sync(c, func(rects []view.OverlayRect) [][5]float32 {
+		popups = len(rects)
 		// Overlay positions are InteractiveArea-relative; the overlay lives
 		// on the UIWindow (see metalVideoTop), whose points Fyne units match.
 		inset := canvasInteractiveOrigin(c)
@@ -340,6 +347,16 @@ func (vw *VideoWidget) syncMetalOcclusion() {
 		}
 		return holes
 	})
+	// The game overlay view would cover a popup's hole: step aside.
+	suspendTouchOverlay(touchSuspendOccluded, !shown || popups > 0)
+	if !shown && lastMetalCursorVis {
+		// The cursor is its own layer on the UIWindow, outside the Metal
+		// overlay's mask: hiding the video (Devices tab, a modal) left it
+		// floating over the UI. Clearing the cache makes
+		// updateMetalVideoFrame show it again once the video is back.
+		lastMetalCursorVis = false
+		service.MetalVideoUpdateCursor(0, 0, false)
+	}
 }
 
 // updateNativeViewportAndCursor implements the iOS equivalent of Android's

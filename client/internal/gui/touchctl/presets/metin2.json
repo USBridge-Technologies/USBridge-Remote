@@ -1,0 +1,29 @@
+{
+  "id": "preset-metin2", "name": "Metin2", "game": "Metin2", "opacity": 0.6, "gap_ms": 30,
+  "free": {"mode": "pointer_rmbdrag", "sens": 1.5},
+  "controls": [
+    {"id": "move", "type": "joystick", "x": 0.13, "y": 0.70, "size": 150, "keys": ["W", "A", "S", "D"], "diag": true},
+    {"id": "attack", "type": "button", "x": 0.88, "y": 0.76, "size": 92, "label": "⚔", "bind": ["SPACE"], "mode": "hold", "lock2tap": true},
+    {"id": "loot", "type": "button", "x": 0.77, "y": 0.88, "size": 64, "label": "Z", "bind": ["Z"], "mode": "turbo", "rate_ms": 120, "lock2tap": true},
+    {"id": "s1", "type": "button", "x": 0.74, "y": 0.69, "size": 54, "bind": ["1"], "mode": "tap"},
+    {"id": "s2", "type": "button", "x": 0.76, "y": 0.57, "size": 54, "bind": ["2"], "mode": "tap"},
+    {"id": "s3", "type": "button", "x": 0.83, "y": 0.50, "size": 54, "bind": ["3"], "mode": "tap"},
+    {"id": "s4", "type": "button", "x": 0.91, "y": 0.50, "size": 54, "bind": ["4"], "mode": "tap"},
+    {"id": "f1", "type": "button", "x": 0.60, "y": 0.92, "size": 48, "bind": ["F1"], "mode": "tap"},
+    {"id": "f2", "type": "button", "x": 0.66, "y": 0.92, "size": 48, "bind": ["F2"], "mode": "tap"},
+    {"id": "f3", "type": "button", "x": 0.60, "y": 0.82, "size": 48, "bind": ["F3"], "mode": "tap"},
+    {"id": "f4", "type": "button", "x": 0.66, "y": 0.82, "size": 48, "bind": ["F4"], "mode": "tap"},
+    {"id": "mount", "type": "button", "x": 0.30, "y": 0.90, "size": 52, "label": "🐎", "bind": ["CTRL", "G"], "mode": "tap"},
+    {"id": "page1", "type": "button", "x": 0.95, "y": 0.36, "size": 40, "label": "P1", "bind": ["SHIFT", "1"], "mode": "tap"},
+    {"id": "page2", "type": "button", "x": 0.95, "y": 0.26, "size": 40, "label": "P2", "bind": ["SHIFT", "2"], "mode": "tap"},
+    {"id": "camL", "type": "button", "x": 0.05, "y": 0.38, "size": 44, "label": "⟲", "bind": ["Q"], "mode": "hold"},
+    {"id": "camR", "type": "button", "x": 0.12, "y": 0.38, "size": 44, "label": "⟳", "bind": ["E"], "mode": "hold"},
+    {"id": "zoomIn", "type": "button", "x": 0.05, "y": 0.27, "size": 44, "label": "R", "bind": ["R"], "mode": "hold"},
+    {"id": "zoomOut", "type": "button", "x": 0.12, "y": 0.27, "size": 44, "label": "F", "bind": ["F"], "mode": "hold"},
+    {"id": "inv", "type": "button", "x": 0.40, "y": 0.07, "size": 40, "bind": ["I"], "mode": "tap"},
+    {"id": "map", "type": "button", "x": 0.46, "y": 0.07, "size": 40, "bind": ["M"], "mode": "tap"},
+    {"id": "f5", "type": "button", "x": 0.52, "y": 0.07, "size": 40, "bind": ["F5"], "mode": "tap"},
+    {"id": "esc", "type": "button", "x": 0.58, "y": 0.07, "size": 40, "bind": ["ESC"], "mode": "tap"},
+    {"id": "menu", "type": "menu", "x": 0.03, "y": 0.06, "size": 36}
+  ]
+}

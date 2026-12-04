@@ -625,6 +625,7 @@ func NewDiskWidget(usbClient *api.USBClient, updateStatus func(), app fyne.App, 
 	dw.startPenTabletPolling()
 	go dw.loadUSBPassthroughDevices()
 
+	sharedPadSlots.Store(&dw.padSlots)
 	return dw
 }
 

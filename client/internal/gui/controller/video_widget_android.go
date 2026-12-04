@@ -113,6 +113,7 @@ func (vw *VideoWidget) stopMetalVideo() {
 	vw.onNativeReady = nil
 	view.OnOverlayShow = nil
 	view.OnOverlayHide = nil
+	suspendTouchOverlay(touchSuspendOccluded, true)
 	service.VKVideoAndroidDestroy()
 }
 
@@ -278,6 +279,7 @@ func (vw *VideoWidget) updateMetalVideoFrame() {
 	vkLastRenderedX, vkLastRenderedY = px, py
 	vkLastRenderedW, vkLastRenderedH = pw, ph
 	service.VKVideoAndroidUpdateRect(px, py, pw, ph)
+	updateTouchOverlayRect(px, py, pw, ph)
 	if tw := vw.activeViewportWrapper(); tw != nil {
 		if sz := tw.Size(); sz.Width > 0 && sz.Height > 0 {
 			vw.UpdateTouchpadAndContentRect(sz.Width, sz.Height, nil)
@@ -308,7 +310,9 @@ func (vw *VideoWidget) syncAndroidOcclusion() bool {
 	if vw.parentWindow != nil {
 		c = vw.parentWindow.Canvas()
 	}
+	popups := 0
 	shown, _ := androidOcclusion.sync(c, func(rects []view.OverlayRect) [][4]int {
+		popups = len(rects)
 		x, y, w, h := vw.videoCanvasFrame()
 		scale := c.Scale()
 		sx, sy, sw, sh := vkSurfacePx(x, y, w, h, scale)
@@ -323,6 +327,8 @@ func (vw *VideoWidget) syncAndroidOcclusion() bool {
 		}
 		return holes
 	})
+	// The game overlay window would cover a popup's hole: step aside.
+	suspendTouchOverlay(touchSuspendOccluded, !shown || popups > 0)
 	return shown
 }
 
@@ -418,7 +424,7 @@ func (vw *VideoWidget) updateNativeViewportAndCursor() {
 	// Write viewport + cursor in a single mutex-protected call so the C render
 	// thread always reads a consistent snapshot: never viewport from update N
 	// with cursor from update N+1, which would flash the cursor to a wrong position.
-	cursorVisible := isVirtualCursorLikeMode(vw.GetMouseInputMode())
+	cursorVisible := isVirtualCursorLikeMode(vw.GetMouseInputMode()) && !touchOverlayHidesCursor()
 	var uc, vc float32
 	if cursorVisible {
 		vw.vcMu.Lock()

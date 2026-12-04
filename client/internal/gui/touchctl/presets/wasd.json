@@ -1,0 +1,13 @@
+{
+  "id": "preset-wasd", "name": "WASD универсальный", "opacity": 0.6,
+  "free": {"mode": "pointer"},
+  "controls": [
+    {"id": "move", "type": "joystick", "x": 0.13, "y": 0.70, "size": 150, "keys": ["W", "A", "S", "D"], "diag": true},
+    {"id": "space", "type": "button", "x": 0.88, "y": 0.78, "size": 80, "bind": ["SPACE"], "mode": "hold"},
+    {"id": "e", "type": "button", "x": 0.78, "y": 0.86, "size": 56, "bind": ["E"], "mode": "hold"},
+    {"id": "q", "type": "button", "x": 0.80, "y": 0.66, "size": 56, "bind": ["Q"], "mode": "hold"},
+    {"id": "shift", "type": "button", "x": 0.30, "y": 0.90, "size": 52, "bind": ["SHIFT"], "mode": "hold"},
+    {"id": "esc", "type": "button", "x": 0.52, "y": 0.07, "size": 40, "bind": ["ESC"], "mode": "tap"},
+    {"id": "menu", "type": "menu", "x": 0.03, "y": 0.06, "size": 36}
+  ]
+}

@@ -1,6 +1,9 @@
 package controller
 
-import "sync"
+import (
+	"sync"
+	"sync/atomic"
+)
 
 // maxGamepadSlots is how many controllers one client reports. Moonlight numbers
 // them 0..N-1 and announces them with an "active gamepad mask" (bit i set = pad
@@ -81,3 +84,7 @@ func (t *gamepadSlots) idAt(s int) (string, bool) {
 	}
 	return "", false
 }
+
+// sharedPadSlots is the slot table of the captured physical pads, so the
+// touch overlay's virtual pad takes a free controller number beside them.
+var sharedPadSlots atomic.Pointer[gamepadSlots]

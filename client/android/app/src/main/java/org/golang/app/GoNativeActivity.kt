@@ -7,12 +7,16 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
 import android.text.method.DigitsKeyListener
 import android.util.Log
+import android.view.InputQueue
 import android.view.KeyEvent
+import android.view.SurfaceHolder
 import android.view.KeyCharacterMap
 import android.view.View
 import android.view.WindowInsets
@@ -41,13 +45,70 @@ open class GoNativeActivity : NativeActivity() {
         goNativeActivity = this
     }
 
+    // The input queue and surface NativeActivity last handed to Go for this
+    // instance (see reattachNative).
+    private var nativeInputQueue: InputQueue? = null
+    private var nativeSurface: SurfaceHolder? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        liveActivity = this
         loadLibraryFromManifest()
         preloadNativeRuntime()
         super.onCreate(savedInstanceState)
         applySystemChrome()
         setupEntry()
         setupSafeAreaInsets()
+    }
+
+    override fun onInputQueueCreated(queue: InputQueue) {
+        nativeInputQueue = queue
+        super.onInputQueueCreated(queue)
+    }
+
+    override fun onInputQueueDestroyed(queue: InputQueue) {
+        if (nativeInputQueue === queue) nativeInputQueue = null
+        super.onInputQueueDestroyed(queue)
+    }
+
+    override fun surfaceCreated(holder: SurfaceHolder) {
+        nativeSurface = holder
+        super.surfaceCreated(holder)
+    }
+
+    override fun surfaceDestroyed(holder: SurfaceHolder) {
+        if (nativeSurface === holder) nativeSurface = null
+        super.surfaceDestroyed(holder)
+    }
+
+    // A relaunch over a live instance (singleTask + clear-task: Samsung's
+    // post-update "open" button, a launcher tap racing a restart) creates the
+    // new activity before the old one is destroyed. Fyne's Go side keeps ONE
+    // input queue and ONE window, so the old instance's teardown -- its
+    // surface and input queue "destroyed" callbacks -- clears the NEW
+    // instance's: no touch is read any more (ANR "Input dispatching timed
+    // out") and the EGL surface is gone. Once the stale instance is down,
+    // hand the live one's queue and surface to Go again.
+    override fun onDestroy() {
+        super.onDestroy()
+        val live = liveActivity
+        if (live === this) {
+            liveActivity = null
+        } else if (live != null && !live.isDestroyed) {
+            Log.w(TAG, "stale activity destroyed under a live one: re-attaching the live one's input and surface")
+            Handler(Looper.getMainLooper()).post { live.reattachNative() }
+        }
+    }
+
+    private fun reattachNative() {
+        if (isDestroyed) return
+        nativeInputQueue?.let { super.onInputQueueCreated(it) }
+        nativeSurface?.let { h ->
+            if (!h.surface.isValid) return@let
+            val f = h.surfaceFrame
+            super.surfaceCreated(h)
+            super.surfaceChanged(h, android.graphics.PixelFormat.RGBA_8888, f.width(), f.height())
+            super.surfaceRedrawNeeded(h)
+        }
     }
 
     open fun launchQRScanner() = Unit
@@ -507,6 +568,8 @@ open class GoNativeActivity : NativeActivity() {
         private const val PASSWORD_KEYBOARD_CODE = 3
         @Volatile
         private var goNativeActivity: GoNativeActivity? = null
+        /** The newest created instance (main thread). */
+        private var liveActivity: GoNativeActivity? = null
 
         @JvmStatic
         fun getRune(deviceId: Int, keyCode: Int, metaState: Int): Int {

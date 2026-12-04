@@ -144,6 +144,7 @@ func (mw *MainWindow) createMobileConnectedFooter(tabs fyne.CanvasObject) fyne.C
 	mouse.SetHoverStyle(design.ColorAlphaWhite07, btnSize/2)
 	mw.mobileMouseToggle = mouse
 	mw.mobileMouseBtn = container.NewGridWrap(fyne.NewSize(btnSize, btnSize), mouse)
+	mw.mobileGameOverlayBtn = mw.newMobileGameOverlayButton(btnSize)
 
 	mw.mobileFooterGraphDivider = newMobileFooterDivider()
 	mw.mobileFooterGraphDivider.Hide()
@@ -168,6 +169,9 @@ func (mw *MainWindow) createMobileConnectedFooter(tabs fyne.CanvasObject) fyne.C
 		mw.mobileMouseToggle,
 		mw.mobileKeyboardToggle,
 	)
+	if mw.mobileGameOverlayToggle != nil {
+		view.AddMenuSwapTargets(mw.mobileGameOverlayToggle)
+	}
 
 	mw.mobileTabsRow = tabs
 	mw.connectedChromeHost = container.NewMax()
@@ -511,6 +515,9 @@ func (mw *MainWindow) mobileControlRightActions() fyne.CanvasObject {
 	if mw.mobileMouseBtn != nil {
 		parts = append(parts, mw.mobileMouseBtn)
 	}
+	if mw.mobileGameOverlayBtn != nil {
+		parts = append(parts, mw.mobileGameOverlayBtn)
+	}
 	if mw.mobileKeyboardBtn != nil {
 		parts = append(parts, mw.mobileKeyboardBtn)
 	}
@@ -672,6 +679,9 @@ func (mw *MainWindow) syncMobileKeyboardButton(controlActive bool) {
 		if mw.mobileMouseToggle != nil {
 			mw.mobileMouseToggle.Show()
 		}
+		if mw.mobileGameOverlayToggle != nil {
+			mw.mobileGameOverlayToggle.Show()
+		}
 	} else {
 		mw.mobileKeyboardToggle.Hide()
 		if mw.mobileViewportPanToggle != nil {
@@ -683,6 +693,9 @@ func (mw *MainWindow) syncMobileKeyboardButton(controlActive bool) {
 		if mw.mobileMouseToggle != nil {
 			mw.mobileMouseToggle.Hide()
 		}
+		if mw.mobileGameOverlayToggle != nil {
+			mw.mobileGameOverlayToggle.Hide()
+		}
 		if mw.videoWidget != nil {
 			mw.videoWidget.CloseAllKeyboards()
 			mw.videoWidget.SetViewportPanMode(false)
@@ -691,6 +704,7 @@ func (mw *MainWindow) syncMobileKeyboardButton(controlActive bool) {
 	mw.applyConnectedChromeLayout(true)
 	mw.syncMobileKeyboardToggleLook()
 	mw.syncMobileViewportPanToggleLook()
+	mw.syncGameOverlayToggleLook()
 }
 
 func (mw *MainWindow) syncMobileKeyboardToggleLook() {

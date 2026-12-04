@@ -72,6 +72,8 @@ type MainWindow struct {
 	mobileControlBurgerWrap   fyne.CanvasObject
 	mobileMouseBtn            fyne.CanvasObject
 	mobileMouseToggle         *headerStatusBadgeButton
+	mobileGameOverlayBtn      fyne.CanvasObject
+	mobileGameOverlayToggle   *headerStatusBadgeButton
 	mobileNetGraphBtn         fyne.CanvasObject
 	mobileNetGraphSettingsBtn fyne.CanvasObject
 	mobileMonitorBtn          fyne.CanvasObject

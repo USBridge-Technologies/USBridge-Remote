@@ -156,6 +156,8 @@ func (vw *VideoWidget) sendMoonlightKeyUp(vkCode int16) {
 func (vw *VideoWidget) ReleaseAllKeys() { vw.releaseAllMoonlightKeys() }
 
 func (vw *VideoWidget) releaseAllMoonlightKeys() {
+	// Before taking moonlightKeyMu: the overlay's releases track through it.
+	releaseTouchOverlayInput()
 	mi := vw.moonlightInput()
 	vw.moonlightKeyMu.Lock()
 	defer vw.moonlightKeyMu.Unlock()

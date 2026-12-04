@@ -1,0 +1,25 @@
+{
+  "id": "preset-gta5-pad", "name": "GTA V (геймпад)", "game": "GTA V", "opacity": 0.55,
+  "free": {"mode": "none"},
+  "controls": [
+    {"id": "ls", "type": "pad_stick", "stick": "L", "x": 0.14, "y": 0.68, "size": 160, "floating": true},
+    {"id": "rs", "type": "pad_stick", "stick": "R", "x": 0.62, "y": 0.70, "size": 140, "floating": true},
+    {"id": "a", "type": "pad_button", "pad": "A", "x": 0.88, "y": 0.82, "size": 60},
+    {"id": "b", "type": "pad_button", "pad": "B", "x": 0.95, "y": 0.68, "size": 60},
+    {"id": "x", "type": "pad_button", "pad": "X", "x": 0.81, "y": 0.68, "size": 60},
+    {"id": "y", "type": "pad_button", "pad": "Y", "x": 0.88, "y": 0.54, "size": 60},
+    {"id": "lt", "type": "pad_button", "pad": "LT", "x": 0.06, "y": 0.22, "size": 60},
+    {"id": "lb", "type": "pad_button", "pad": "LB", "x": 0.14, "y": 0.22, "size": 52},
+    {"id": "rt", "type": "pad_button", "pad": "RT", "x": 0.94, "y": 0.22, "size": 60},
+    {"id": "rb", "type": "pad_button", "pad": "RB", "x": 0.86, "y": 0.22, "size": 52},
+    {"id": "up", "type": "pad_button", "pad": "UP", "x": 0.33, "y": 0.80, "size": 42, "label": "▲"},
+    {"id": "down", "type": "pad_button", "pad": "DOWN", "x": 0.33, "y": 0.94, "size": 42, "label": "▼"},
+    {"id": "left", "type": "pad_button", "pad": "LEFT", "x": 0.29, "y": 0.87, "size": 42, "label": "◀"},
+    {"id": "right", "type": "pad_button", "pad": "RIGHT", "x": 0.37, "y": 0.87, "size": 42, "label": "▶"},
+    {"id": "back", "type": "pad_button", "pad": "BACK", "x": 0.45, "y": 0.07, "size": 40},
+    {"id": "start", "type": "pad_button", "pad": "START", "x": 0.55, "y": 0.07, "size": 40},
+    {"id": "l3", "type": "pad_button", "pad": "LS", "x": 0.22, "y": 0.45, "size": 40, "label": "L3"},
+    {"id": "r3", "type": "pad_button", "pad": "RS", "x": 0.78, "y": 0.45, "size": 40, "label": "R3"},
+    {"id": "menu", "type": "menu", "x": 0.03, "y": 0.06, "size": 36}
+  ]
+}

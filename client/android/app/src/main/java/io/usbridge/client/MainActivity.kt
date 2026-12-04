@@ -550,7 +550,8 @@ class MainActivity : GoNativeActivity() {
         gyroSensorManager.stop()
         gestureTracker.cancel()
         super.onDestroy()
-        instance = null
+        // A relaunch creates the new instance before this one goes: keep it.
+        if (instance === this) instance = null
         Log.i(TAG, "MainActivity destroyed")
     }
 

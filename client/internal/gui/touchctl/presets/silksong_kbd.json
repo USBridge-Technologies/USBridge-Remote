@@ -1,0 +1,18 @@
+{
+  "id": "preset-silksong-kbd", "name": "Hollow Knight: Silksong (клавиатура)", "game": "Silksong", "opacity": 0.55, "gap_ms": 30,
+  "free": {"mode": "none"},
+  "controls": [
+    {"id": "move", "type": "joystick", "x": 0.14, "y": 0.70, "size": 160, "keys": ["UP", "LEFT", "DOWN", "RIGHT"], "diag": true, "dead": 0.3},
+    {"id": "jump", "type": "button", "x": 0.90, "y": 0.80, "size": 84, "label": "⤒", "bind": ["Z"], "mode": "hold"},
+    {"id": "attack", "type": "button", "x": 0.77, "y": 0.86, "size": 72, "label": "⚔", "bind": ["X"], "mode": "hold"},
+    {"id": "dash", "type": "button", "x": 0.80, "y": 0.64, "size": 66, "label": "»", "bind": ["C"], "mode": "hold"},
+    {"id": "bind", "type": "button", "x": 0.66, "y": 0.88, "size": 60, "label": "✚", "bind": ["A"], "mode": "hold"},
+    {"id": "skill", "type": "button", "x": 0.92, "y": 0.58, "size": 60, "label": "✦", "bind": ["S"], "mode": "hold"},
+    {"id": "tool", "type": "button", "x": 0.68, "y": 0.70, "size": 54, "label": "🛠", "bind": ["F"], "mode": "hold"},
+    {"id": "map", "type": "button", "x": 0.36, "y": 0.90, "size": 50, "label": "🗺", "bind": ["TAB"], "mode": "hold"},
+    {"id": "inv", "type": "button", "x": 0.44, "y": 0.90, "size": 50, "label": "🎒", "bind": ["I"], "mode": "tap"},
+    {"id": "esc", "type": "button", "x": 0.55, "y": 0.07, "size": 40, "bind": ["ESC"], "mode": "tap"},
+    {"id": "enter", "type": "button", "x": 0.62, "y": 0.07, "size": 40, "label": "⏎", "bind": ["ENTER"], "mode": "tap"},
+    {"id": "menu", "type": "menu", "x": 0.03, "y": 0.06, "size": 36}
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "id": "preset-gta5-kbm", "name": "GTA V (клавиатура+мышь)", "game": "GTA V", "opacity": 0.55, "gap_ms": 30,
+  "free": {"mode": "mouselook", "sens": 2.0},
+  "controls": [
+    {"id": "move", "type": "joystick", "x": 0.13, "y": 0.70, "size": 160, "keys": ["W", "A", "S", "D"], "diag": true, "floating": true, "outer": "SHIFT", "outer_at": 0.92},
+    {"id": "fire", "type": "button", "x": 0.88, "y": 0.62, "size": 84, "label": "🔫", "bind": ["LMB"], "mode": "hold", "look": true, "sens": 2.0},
+    {"id": "aim", "type": "button", "x": 0.76, "y": 0.80, "size": 68, "label": "🎯", "bind": ["RMB"], "mode": "toggle"},
+    {"id": "jump", "type": "button", "x": 0.90, "y": 0.86, "size": 64, "label": "⤒", "bind": ["SPACE"], "mode": "hold"},
+    {"id": "car", "type": "button", "x": 0.80, "y": 0.42, "size": 56, "bind": ["F"], "mode": "tap"},
+    {"id": "reload", "type": "button", "x": 0.92, "y": 0.40, "size": 52, "bind": ["R"], "mode": "tap"},
+    {"id": "use", "type": "button", "x": 0.68, "y": 0.90, "size": 52, "bind": ["E"], "mode": "hold"},
+    {"id": "cover", "type": "button", "x": 0.68, "y": 0.72, "size": 52, "bind": ["Q"], "mode": "tap"},
+    {"id": "duck", "type": "button", "x": 0.30, "y": 0.90, "size": 52, "label": "Ctrl", "bind": ["CTRL"], "mode": "toggle"},
+    {"id": "wheel", "type": "button", "x": 0.38, "y": 0.90, "size": 52, "bind": ["TAB"], "mode": "hold", "look": true, "sens": 2.0},
+    {"id": "phone", "type": "button", "x": 0.95, "y": 0.22, "size": 44, "label": "📱", "bind": ["UP"], "mode": "tap"},
+    {"id": "map", "type": "button", "x": 0.88, "y": 0.22, "size": 44, "bind": ["ESC"], "mode": "tap"},
+    {"id": "menu", "type": "menu", "x": 0.03, "y": 0.06, "size": 36}
+  ]
+}
