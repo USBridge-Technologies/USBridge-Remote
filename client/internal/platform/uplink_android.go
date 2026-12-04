@@ -68,6 +68,11 @@ static void droid_mic_err(AAudioStream *s, void *ud, aaudio_result_t e) {
     mic_ring_fail(&((droid_mic *)ud)->ring);
 }
 
+// The AudioDeviceInfo id plat_mic_open records from; 0 is the system's
+// choice. Set from Go before each open; only the capture goroutine opens.
+static int32_t g_droid_mic_device;
+static void droid_mic_set_device(int32_t id) { g_droid_mic_device = id; }
+
 mic_ring *plat_mic_open(char *err, int errlen) {
     droid_mic *m = (droid_mic *)calloc(1, sizeof(*m));
     if (!m || mic_ring_init(&m->ring, 48000) != 0) { snprintf(err, errlen, "out of memory"); free(m); return NULL; }
@@ -75,6 +80,7 @@ mic_ring *plat_mic_open(char *err, int errlen) {
     aaudio_result_t r = AAudio_createStreamBuilder(&b);
     if (r != AAUDIO_OK) { snprintf(err, errlen, "AAudio: %s", AAudio_convertResultToText(r)); mic_ring_destroy(&m->ring); free(m); return NULL; }
     AAudioStreamBuilder_setDirection(b, AAUDIO_DIRECTION_INPUT);
+    if (g_droid_mic_device > 0) AAudioStreamBuilder_setDeviceId(b, g_droid_mic_device);
     AAudioStreamBuilder_setSampleRate(b, 48000);
     AAudioStreamBuilder_setChannelCount(b, 1);
     AAudioStreamBuilder_setFormat(b, AAUDIO_FORMAT_PCM_I16);
@@ -172,14 +178,15 @@ static void jni_open_app_settings(uintptr_t envp, uintptr_t ctxp) {
     (*env)->DeleteLocalRef(env, cls);
 }
 
-// jni_midi_list: malloc'd "id\tname\n" lines, NULL on failure.
-static char *jni_midi_list(uintptr_t envp, uintptr_t ctxp) {
+// jni_list calls UplinkBridge.<method>(Context): String; malloc'd, NULL on
+// failure.
+static char *jni_list(uintptr_t envp, uintptr_t ctxp, const char *method) {
     JNIEnv *env = (JNIEnv *)envp;
     jobject ctx = (jobject)ctxp;
     jclass cls = uplink_bridge(env, ctx);
     if (!cls) return NULL;
     char *out = NULL;
-    jmethodID mid = (*env)->GetStaticMethodID(env, cls, "listMidiInputs", "(Landroid/content/Context;)Ljava/lang/String;");
+    jmethodID mid = (*env)->GetStaticMethodID(env, cls, method, "(Landroid/content/Context;)Ljava/lang/String;");
     jstring s = mid ? (jstring)(*env)->CallStaticObjectMethod(env, cls, mid, ctx) : NULL;
     if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); s = NULL; }
     if (s) {
@@ -222,6 +229,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -247,13 +255,84 @@ func withJNI(fn func(env, ctx C.uintptr_t)) error {
 // MicSupported reports whether StartMicCapture can work in this build.
 func MicSupported() bool { return true }
 
+// jniList is UplinkBridge.<method>(Context)'s string, "" on failure.
+func jniList(method string) string {
+	cm := C.CString(method)
+	defer C.free(unsafe.Pointer(cm))
+	var list string
+	_ = withJNI(func(env, ctx C.uintptr_t) {
+		if s := C.jni_list(env, ctx, cm); s != nil {
+			list = C.GoString(s)
+			C.free(unsafe.Pointer(s))
+		}
+	})
+	return list
+}
+
+// androidMic is a microphone as UplinkBridge.listMicInputs lists it: key
+// is what the picker saves, id what AAudio opens (it changes when the
+// device comes back).
+type androidMic struct {
+	key, name string
+	id        int32
+}
+
+func listAndroidMics() []androidMic {
+	var out []androidMic
+	for _, line := range strings.Split(jniList("listMicInputs"), "\n") {
+		f := strings.SplitN(line, "\t", 3)
+		if len(f) != 3 || f[0] == "" {
+			continue
+		}
+		id, err := strconv.ParseInt(f[1], 10, 32)
+		if err != nil {
+			continue
+		}
+		out = append(out, androidMic{key: f[0], id: int32(id), name: f[2]})
+	}
+	return out
+}
+
+// MicDevices lists the microphones AudioManager reports (built-in, wired,
+// USB and Bluetooth headsets) for the Devices picker.
+func MicDevices() []MicDeviceInfo {
+	var out []MicDeviceInfo
+	for _, m := range listAndroidMics() {
+		out = append(out, MicDeviceInfo{ID: m.key, Name: m.name})
+	}
+	return out
+}
+
+// androidMicTarget is the picked microphone's key and AAudio id while it's
+// present, else "" and 0: the system's choice, which follows a headset
+// plugged in by itself (the stream is disconnected and reopened).
+func androidMicTarget() (string, int32) {
+	want := micDevice()
+	if want == "" {
+		return "", 0
+	}
+	for _, m := range listAndroidMics() {
+		if m.key == want {
+			return m.key, m.id
+		}
+	}
+	return "", 0
+}
+
 // openMic opens AAudio; without RECORD_AUDIO it would fail with a bare
 // error, so that is ErrMicAccessDenied (RequestMicPermission asks for it).
 func openMic() (micSource, error) {
 	if !micPermission(false) {
 		return nil, ErrMicAccessDenied
 	}
-	return openRingMic()
+	key, id := androidMicTarget()
+	C.droid_mic_set_device(C.int32_t(id))
+	src, err := openRingMic()
+	if err != nil || micDevice() == "" {
+		return src, err
+	}
+	target := func() string { k, _ := androidMicTarget(); return k }
+	return &targetedMic{micSource: src, opened: key, target: target}, nil
 }
 
 func micPermission(request bool) bool {
@@ -327,15 +406,8 @@ func ListMIDIInputs() []MIDIInputInfo {
 }
 
 func listAndroidMIDIInputs() []MIDIInputInfo {
-	var list string
-	_ = withJNI(func(env, ctx C.uintptr_t) {
-		if s := C.jni_midi_list(env, ctx); s != nil {
-			list = C.GoString(s)
-			C.free(unsafe.Pointer(s))
-		}
-	})
 	var out []MIDIInputInfo
-	for _, line := range strings.Split(list, "\n") {
+	for _, line := range strings.Split(jniList("listMidiInputs"), "\n") {
 		id, name, ok := strings.Cut(line, "\t")
 		if !ok || isGadgetMIDIName(name) {
 			continue

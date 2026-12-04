@@ -1,7 +1,6 @@
-//go:build !cgo || android || (!windows && !linux && !darwin)
+//go:build !cgo || (!windows && !linux && !darwin)
 
 package platform
 
-// MicDevices lists nothing here: Android records the system's choice of
-// microphone.
+// MicDevices lists nothing without microphone capture (MicSupported).
 func MicDevices() []MicDeviceInfo { return nil }

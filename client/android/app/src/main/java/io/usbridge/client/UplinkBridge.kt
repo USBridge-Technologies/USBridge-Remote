@@ -5,6 +5,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.media.midi.MidiDevice
 import android.media.midi.MidiDeviceInfo
 import android.media.midi.MidiManager
@@ -97,6 +99,41 @@ object UplinkBridge {
         if (!ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_MIDI)) return null
         return ctx.getSystemService(Context.MIDI_SERVICE) as? MidiManager
     }
+
+    /**
+     * The microphones for the Devices picker, one "key\tid\tname" line each.
+     * id is AudioDeviceInfo's, for AAudio, and changes when a device comes
+     * back; key (type:product:address) doesn't, so the choice is saved by it.
+     */
+    @JvmStatic
+    fun listMicInputs(ctx: Context): String {
+        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return ""
+        val sb = StringBuilder()
+        for (d in am.getDevices(AudioManager.GET_DEVICES_INPUTS)) {
+            val kind = when (d.type) {
+                AudioDeviceInfo.TYPE_BUILTIN_MIC -> "Built-in microphone"
+                AudioDeviceInfo.TYPE_WIRED_HEADSET -> "Wired headset"
+                AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_HEADSET,
+                AudioDeviceInfo.TYPE_USB_ACCESSORY -> "USB"
+                AudioDeviceInfo.TYPE_BLUETOOTH_SCO, TYPE_BLE_HEADSET -> "Bluetooth"
+                AudioDeviceInfo.TYPE_LINE_ANALOG, AudioDeviceInfo.TYPE_LINE_DIGITAL -> "Line in"
+                else -> continue // telephony, FM/TV tuners, remote submix, echo reference...
+            }
+            val product = d.productName?.toString()?.trim().orEmpty()
+            val address = d.address.orEmpty()
+            val name = when {
+                d.type == AudioDeviceInfo.TYPE_BUILTIN_MIC && address.isNotBlank() -> "$kind ($address)"
+                d.type == AudioDeviceInfo.TYPE_BUILTIN_MIC || product.isBlank() -> kind
+                else -> "$kind: $product"
+            }
+            val key = "${d.type}:$product:$address"
+            sb.append(key.replace('\t', ' ').replace('\n', ' ')).append('\t').append(d.id).append('\t')
+                .append(name.replace('\t', ' ').replace('\n', ' ')).append('\n')
+        }
+        return sb.toString()
+    }
+
+    private const val TYPE_BLE_HEADSET = 26 // AudioDeviceInfo.TYPE_BLE_HEADSET, API 31
 
     /** Every MIDI output port (what a device plays), one "id\tname" line each; id is "device:port". */
     @JvmStatic
