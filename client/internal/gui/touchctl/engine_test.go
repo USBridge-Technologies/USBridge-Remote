@@ -278,3 +278,21 @@ func TestShareCodeRoundTrip(t *testing.T) {
 		t.Fatalf("round trip: %v %+v", err, got)
 	}
 }
+
+func TestGroupLayoutsFoldsVariants(t *testing.T) {
+	user := Layout{ID: "user-1", Name: "Metin2 *"}
+	gs := GroupLayouts(append([]Layout{user}, Presets()...))
+	byName := map[string]Group{}
+	for _, g := range gs {
+		byName[g.Name] = g
+	}
+	if g := byName["GTA V"]; len(g.Variants) != 2 || UsesPad(g.Variants[0]) || !UsesPad(g.Variants[1]) {
+		t.Fatalf("GTA V group: %+v", g)
+	}
+	if g := byName["Hollow Knight: Silksong"]; len(g.Variants) != 2 {
+		t.Fatalf("Silksong group: %+v", g)
+	}
+	if gs[0].Name != "Metin2 *" || len(gs[0].Variants) != 1 {
+		t.Fatalf("user layout should stay first and alone: %+v", gs[0])
+	}
+}

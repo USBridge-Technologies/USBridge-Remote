@@ -1006,6 +1006,8 @@ type LocalizedStrings struct {
 	TouchOverlayPickKey       string
 	TouchOverlayEditorHint    string
 	TouchOverlaySave          string
+	TouchOverlayKBM           string
+	TouchOverlayPad           string
 }
 
 // EN returns English localization
@@ -2006,6 +2008,8 @@ func EN() *LocalizedStrings {
 		TouchOverlayPickKey:                   "Choose key",
 		TouchOverlayEditorHint:                "Drag to move · tap to edit",
 		TouchOverlaySave:                      "Save",
+		TouchOverlayKBM:                       "Keyboard + mouse",
+		TouchOverlayPad:                       "Gamepad",
 	}
 }
 
@@ -3190,6 +3194,8 @@ func UKProper() *LocalizedStrings {
 	locale.TouchOverlayPickKey = "Оберіть клавішу"
 	locale.TouchOverlayEditorHint = "Перетягніть для переміщення · тап для налаштування"
 	locale.TouchOverlaySave = "Зберегти"
+	locale.TouchOverlayKBM = "Клавіатура + миша"
+	locale.TouchOverlayPad = "Геймпад"
 	return locale
 }
 

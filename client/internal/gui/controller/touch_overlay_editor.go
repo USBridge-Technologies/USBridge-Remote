@@ -211,14 +211,19 @@ func (ed *touchEditor) buildTop(landscape bool) {
 		ed.toolbarY += dy
 		ed.body.Refresh()
 	})
-	right := container.NewHBox(plus, settings, full, fold, save)
-	// A fixed-width name keeps the floating bar compact in landscape;
-	// portrait gives it whatever the row leaves.
-	var name fyne.CanvasObject = ed.name
+	var bar fyne.CanvasObject
 	if landscape {
-		name = container.NewGridWrap(fyne.NewSize(220, ed.name.MinSize().Height), ed.name)
+		// One compact row; a fixed-width name keeps the floating bar narrow.
+		name := container.NewGridWrap(fyne.NewSize(220, ed.name.MinSize().Height), ed.name)
+		right := container.NewHBox(plus, settings, full, fold, save)
+		bar = container.NewBorder(nil, nil, container.NewHBox(handle, cancel), right, name)
+	} else {
+		// Portrait is too narrow for one row: name with ✕ / Save on top,
+		// the tools spread below.
+		row1 := container.NewBorder(nil, nil, container.NewHBox(handle, cancel), save, ed.name)
+		bar = container.NewVBox(row1, container.NewGridWithColumns(4, plus, settings, full, fold))
 	}
-	ed.topBox.Objects = []fyne.CanvasObject{container.NewBorder(nil, nil, container.NewHBox(handle, cancel), right, name)}
+	ed.topBox.Objects = []fyne.CanvasObject{bar}
 	ed.topBox.Refresh()
 }
 
@@ -851,7 +856,13 @@ func showKeyPicker(win fyne.Window, current []string, onPick func([]string)) {
 // outside, on ✕, on Back (handleAndroidSystemBack hides the top popup) and
 // on the lime button, which also runs onApply when given.
 // maxW 0 = 92% of the width; heightFrac 0 = the content's own height.
-func showEditorSheet(win fyne.Window, title string, content fyne.CanvasObject, maxW float32, heightFrac float32, onApply func()) {
+func showEditorSheet(win fyne.Window, title string, content fyne.CanvasObject, maxW float32, heightFrac float32, onApply func()) *widget.PopUp {
+	return showSheet(win, title, content, maxW, heightFrac, true, onApply)
+}
+
+// showSheet is showEditorSheet with the ✓ button optional (a menu-like
+// sheet acts on tap and only needs ✕).
+func showSheet(win fyne.Window, title string, content fyne.CanvasObject, maxW float32, heightFrac float32, withOK bool, onApply func()) *widget.PopUp {
 	s := i18n.Current
 	c := win.Canvas()
 	var pop *widget.PopUp
@@ -867,7 +878,10 @@ func showEditorSheet(win fyne.Window, title string, content fyne.CanvasObject, m
 	heading.TextSize = 16
 	heading.TextStyle.Bold = true
 	header := container.NewBorder(nil, nil, nil, closeBtn, container.NewCenter(heading))
-	footer := container.NewHBox(layout.NewSpacer(), ok)
+	var footer fyne.CanvasObject
+	if withOK {
+		footer = container.NewHBox(layout.NewSpacer(), ok)
+	}
 	panelBG := canvas.NewRectangle(color.NRGBA{R: 0x18, G: 0x1c, B: 0x1f, A: 0xfa})
 	panelBG.CornerRadius = 12
 	panelBG.StrokeColor = design.ColorStatusBarBorder
@@ -892,6 +906,7 @@ func showEditorSheet(win fyne.Window, title string, content fyne.CanvasObject, m
 	pop.Resize(fyne.NewSize(w, h))
 	pop.Move(fyne.NewPos((cs.Width-w)/2, (usableH-h)/2))
 	pop.Show()
+	return pop
 }
 
 // upSelect is a select that opens the app's styled menu ABOVE itself:
@@ -947,6 +962,7 @@ func (u *upSelect) open() {
 // accent lime of the stream dialogs' main action, danger = red text.
 type chipButton struct {
 	widget.BaseWidget
+	icons   []fyne.Resource // drawn before the text
 	text    string
 	onTap   func()
 	active  bool
@@ -984,6 +1000,11 @@ func (b *chipButton) CreateRenderer() fyne.WidgetRenderer {
 	label.TextSize = 14
 	label.TextStyle.Bold = true
 	r := &chipRenderer{b: b, bg: bg, label: label}
+	for _, ic := range b.icons {
+		img := canvas.NewImageFromResource(ic)
+		img.FillMode = canvas.ImageFillContain
+		r.imgs = append(r.imgs, img)
+	}
 	r.Refresh()
 	return r
 }
@@ -992,21 +1013,38 @@ type chipRenderer struct {
 	b     *chipButton
 	bg    *canvas.Rectangle
 	label *canvas.Text
+	imgs  []*canvas.Image
+}
+
+const chipIcon, chipGap = 18, 4
+
+func (r *chipRenderer) contentWidth() float32 {
+	w := float32(len(r.imgs)) * (chipIcon + chipGap)
+	if r.label.Text != "" {
+		w += r.label.MinSize().Width
+	} else if w > 0 {
+		w -= chipGap
+	}
+	return w
 }
 
 func (r *chipRenderer) Layout(size fyne.Size) {
 	r.bg.Resize(size)
-	ts := r.label.MinSize()
-	x := (size.Width - ts.Width) / 2
+	x := (size.Width - r.contentWidth()) / 2
 	if r.b.leading {
 		x = 12
 	}
+	for _, img := range r.imgs {
+		img.Resize(fyne.NewSize(chipIcon, chipIcon))
+		img.Move(fyne.NewPos(x, (size.Height-chipIcon)/2))
+		x += chipIcon + chipGap
+	}
+	ts := r.label.MinSize()
 	r.label.Move(fyne.NewPos(x, (size.Height-ts.Height)/2))
 }
 
 func (r *chipRenderer) MinSize() fyne.Size {
-	ts := r.label.MinSize()
-	return fyne.NewSize(fyne.Max(40, ts.Width+24), 38)
+	return fyne.NewSize(fyne.Max(40, r.contentWidth()+24), 38)
 }
 
 func (r *chipRenderer) Refresh() {
@@ -1035,5 +1073,11 @@ func (r *chipRenderer) Refresh() {
 	r.label.Refresh()
 }
 
-func (r *chipRenderer) Objects() []fyne.CanvasObject { return []fyne.CanvasObject{r.bg, r.label} }
+func (r *chipRenderer) Objects() []fyne.CanvasObject {
+	objs := []fyne.CanvasObject{r.bg}
+	for _, img := range r.imgs {
+		objs = append(objs, img)
+	}
+	return append(objs, r.label)
+}
 func (r *chipRenderer) Destroy()                     {}

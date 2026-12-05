@@ -154,3 +154,51 @@ func ParseShareCode(code string) (Layout, error) {
 	l.ID = ""
 	return l, nil
 }
+
+// UsesPad reports whether a layout drives the virtual gamepad.
+func UsesPad(l Layout) bool {
+	for _, c := range l.Controls {
+		if c.Type == TypePadStick || c.Type == TypePadButton {
+			return true
+		}
+	}
+	return false
+}
+
+// Group is one menu entry: a game's preset variants (keyboard+mouse
+// first, then gamepad), or a single user layout.
+type Group struct {
+	Name     string
+	Variants []Layout
+}
+
+// GroupLayouts folds presets that differ only by variant ("GTA V
+// (геймпад)", "GTA V (клавиатура+мышь)") into one group named after the
+// game; user layouts stay one group each, in order.
+func GroupLayouts(all []Layout) []Group {
+	var out []Group
+	index := map[string]int{}
+	for _, l := range all {
+		if !IsPreset(l.ID) {
+			out = append(out, Group{Name: l.Name, Variants: []Layout{l}})
+			continue
+		}
+		base := l.Name
+		if i := strings.LastIndex(base, " ("); i > 0 && strings.HasSuffix(base, ")") {
+			base = base[:i]
+		}
+		i, ok := index[base]
+		if !ok {
+			i = len(out)
+			index[base] = i
+			out = append(out, Group{Name: base})
+		}
+		g := &out[i]
+		if UsesPad(l) {
+			g.Variants = append(g.Variants, l)
+		} else {
+			g.Variants = append([]Layout{l}, g.Variants...)
+		}
+	}
+	return out
+}

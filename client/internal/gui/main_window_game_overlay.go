@@ -65,20 +65,52 @@ func (mw *MainWindow) showGameOverlayMenuAt(anchor fyne.CanvasObject) {
 			mw.syncGameOverlayToggleLook()
 		},
 	}}
-	for _, l := range controller.TouchOverlayLayouts() {
-		l := l
-		items = append(items, view.StyledMenuItem{
-			Label:          l.Name,
-			SecondaryLabel: l.Game,
-			Selected:       l.ID == active.ID,
-			OnTap: func() {
-				vw.SelectTouchOverlayLayout(l.ID)
-				if !vw.TouchOverlayEnabled() {
-					vw.SetTouchOverlayEnabled(true)
+	pick := func(id string) {
+		vw.SelectTouchOverlayLayout(id)
+		if !vw.TouchOverlayEnabled() {
+			vw.SetTouchOverlayEnabled(true)
+		}
+		mw.syncGameOverlayToggleLook()
+	}
+	variantIcon := func(l touchctl.Layout) fyne.Resource {
+		if touchctl.UsesPad(l) {
+			return assets.GamepadIcon
+		}
+		return assets.KeyboardIcon
+	}
+	// One row per game: presets that differ only by input (keyboard+mouse
+	// vs gamepad) open a two-item submenu instead of being listed twice.
+	for _, g := range touchctl.GroupLayouts(controller.TouchOverlayLayouts()) {
+		g := g
+		cur := g.Variants[0]
+		selected := false
+		for _, v := range g.Variants {
+			if v.ID == active.ID {
+				cur, selected = v, true
+			}
+		}
+		item := view.StyledMenuItem{Label: g.Name, Icon: variantIcon(cur), Selected: selected}
+		if len(g.Variants) == 1 {
+			item.OnTap = func() { pick(cur.ID) }
+		} else {
+			item.SecondaryLabel = "›"
+			item.OnTap = func() {
+				var sub []view.StyledMenuItem
+				for _, v := range g.Variants {
+					v := v
+					label := s.TouchOverlayKBM
+					if touchctl.UsesPad(v) {
+						label = s.TouchOverlayPad
+					}
+					sub = append(sub, view.StyledMenuItem{
+						Label: label, Icon: variantIcon(v), Selected: v.ID == active.ID,
+						OnTap: func() { pick(v.ID) },
+					})
 				}
-				mw.syncGameOverlayToggleLook()
-			},
-		})
+				mw.showStyledMenuAtOrCentered(anchor, sub)
+			}
+		}
+		items = append(items, item)
 	}
 	items = append(items,
 		view.StyledMenuItem{Label: s.TouchOverlayEdit, OnTap: vw.OpenTouchOverlayEditor},
@@ -101,11 +133,16 @@ func (mw *MainWindow) showGameOverlayMenuAt(anchor fyne.CanvasObject) {
 			vw.DeleteTouchOverlayLayout(active.ID)
 		}})
 	}
+	mw.showStyledMenuAtOrCentered(anchor, items)
+}
+
+// showStyledMenuAtOrCentered opens a menu above anchor, or centred on the
+// window when anchor is nil (the overlay's corner button, maybe fullscreen).
+func (mw *MainWindow) showStyledMenuAtOrCentered(anchor fyne.CanvasObject, items []view.StyledMenuItem) {
 	if anchor != nil {
 		view.ShowMobileStyledMenuAbove(anchor, items)
 		return
 	}
 	c := mw.window.Canvas()
-	cs := c.Size()
-	view.ShowMobileStyledMenuCentered(c.Content(), items, cs.Height*0.85)
+	view.ShowMobileStyledMenuCentered(c.Content(), items, c.Size().Height*0.85)
 }
