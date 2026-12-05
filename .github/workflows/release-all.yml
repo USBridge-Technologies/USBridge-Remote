@@ -39,6 +39,19 @@ name: release-all
 #                                                        separately, see
 #                                                        ~/usbridge-update-keys/README.md
 #                                                        (kept outside this repo).
+#   AZURE_TENANT_ID / AZURE_CLIENT_ID /                - Windows Authenticode signing via
+#   AZURE_CLIENT_SECRET                                  Azure Artifact Signing (app
+#                                                        registration with the "Artifact
+#                                                        Signing Certificate Profile Signer"
+#                                                        role on the signing account).
+#   AZURE_SIGNING_ENDPOINT / AZURE_SIGNING_ACCOUNT /   - the signing account's regional
+#   AZURE_SIGNING_PROFILE                                endpoint, its name, and the
+#                                                        certificate profile name. Every
+#                                                        exe/dll we ship, the installers and
+#                                                        the bundles are signed
+#                                                        (.github/actions/windows-sign) --
+#                                                        release builds only, a prerelease
+#                                                        ships unsigned.
 #   PLAY_WIF_PROVIDER, PLAY_WIF_SERVICE_ACCOUNT        - Keyless auth to Google Play for
 #                                                        client-android-market's publish step
 #                                                        (Workload Identity Federation, not a
@@ -367,6 +380,35 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: ./scripts/build_windows.sh
+      - name: Check bundled DLLs
+        # Everything is linked statically; each DLL that still ships has to
+        # be Authenticode-signed on its own. Only Mesa's OpenGL and the
+        # Microsoft-signed DLLs may be there.
+        shell: msys2 {0}
+        run: |
+          extra="$(find agent/dist/windows -iname '*.dll' -printf '%P\n' | grep -viE '(^|/)(opengl32|libgallium_wgl|dxil|onnxruntime|directml|msvcp140(_1)?|vcruntime140(_1)?)\.dll$' || true)"
+          [ -z "$extra" ] || { echo "::error::unexpected DLLs in agent/dist/windows (link them statically): $(echo $extra)"; exit 1; }
+          find agent/dist/windows -iname '*.dll' -printf '%P\n'
+      - name: Sign the agent exe and DLLs
+        if: ${{ !inputs.prerelease }}
+        uses: ./.github/actions/windows-sign
+        with:
+          files: agent/dist/windows
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          account: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          profile: ${{ secrets.AZURE_SIGNING_PROFILE }}
+      - name: Re-pack the zip with the signed binaries
+        if: ${{ !inputs.prerelease }}
+        shell: msys2 {0}
+        working-directory: agent
+        run: |
+          set -euo pipefail
+          ZIP="$(ls dist/USBridgeAgent-Windows-x86_64-*.zip)"
+          rm -f "$ZIP"
+          (cd dist/windows && zip -qr "../$(basename "$ZIP")" .)
       - name: Install Inno Setup
         shell: pwsh
         run: if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
@@ -374,6 +416,17 @@ jobs:
         shell: msys2 {0}
         working-directory: agent
         run: ./scripts/build_windows_installer.sh
+      - name: Sign the agent installer
+        if: ${{ !inputs.prerelease }}
+        uses: ./.github/actions/windows-sign
+        with:
+          files: agent/dist/USBridgeAgent-Windows-x86_64-Setup-*.exe
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          account: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          profile: ${{ secrets.AZURE_SIGNING_PROFILE }}
       - uses: actions/upload-artifact@v4
         with:
           name: release-agent-windows
@@ -391,7 +444,9 @@ jobs:
     # Windows on ARM (Snapdragon X), MSYS2 CLANGARM64 on GitHub's ARM64
     # runner. build_windows.sh picks arm64 from MSYSTEM and bundles Mesa's
     # OpenGL-on-D3D12 + dxil.dll (built by client/scripts, cached). Not a
-    # release gate, like client-windows-arm64.
+    # release gate, like client-windows-arm64. Builds only: Azure's signing
+    # action doesn't run on ARM runners, so agent-windows-arm64-package
+    # signs and packs the result on x64.
     runs-on: windows-11-arm
     steps:
       - uses: actions/checkout@v4
@@ -419,13 +474,69 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: ./scripts/build_windows.sh
+      - name: Check bundled DLLs
+        # Everything is linked statically; each DLL that still ships has to
+        # be Authenticode-signed on its own. Only Mesa's OpenGL and the
+        # Microsoft-signed DLLs may be there.
+        shell: msys2 {0}
+        run: |
+          extra="$(find agent/dist/windows -iname '*.dll' -printf '%P\n' | grep -viE '(^|/)(opengl32|libgallium_wgl|dxil|onnxruntime|directml|msvcp140(_1)?|vcruntime140(_1)?)\.dll$' || true)"
+          [ -z "$extra" ] || { echo "::error::unexpected DLLs in agent/dist/windows (link them statically): $(echo $extra)"; exit 1; }
+          find agent/dist/windows -iname '*.dll' -printf '%P\n'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build-agent-windows-arm64
+          path: agent/dist/windows/
+          if-no-files-found: error
+          retention-days: 1
+
+  agent-windows-arm64-package:
+    needs: agent-windows-arm64
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: build-agent-windows-arm64
+          path: agent/dist/windows
+      - name: Sign the agent exe and DLLs
+        if: ${{ !inputs.prerelease }}
+        uses: ./.github/actions/windows-sign
+        with:
+          files: agent/dist/windows
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          account: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          profile: ${{ secrets.AZURE_SIGNING_PROFILE }}
+      - name: Zip
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (Get-Content agent/VERSION -Raw).Trim()
+          Compress-Archive -Path agent/dist/windows/* -DestinationPath "agent/dist/USBridgeAgent-Windows-arm64-$version.zip"
       - name: Install Inno Setup
         shell: pwsh
         run: if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
-      - name: Build installer (Inno Setup)
-        shell: msys2 {0}
-        working-directory: agent
-        run: ./scripts/build_windows_installer.sh
+      - name: Build installer (Inno Setup, arm64)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (Get-Content agent/VERSION -Raw).Trim()
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DAppVersion=$version" "/DArch=arm64" agent/scripts/windows-installer/USBridgeAgent.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC exited with $LASTEXITCODE" }
+      - name: Sign the agent installer
+        if: ${{ !inputs.prerelease }}
+        uses: ./.github/actions/windows-sign
+        with:
+          files: agent/dist/USBridgeAgent-Windows-arm64-Setup-*.exe
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          account: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          profile: ${{ secrets.AZURE_SIGNING_PROFILE }}
       - uses: actions/upload-artifact@v4
         with:
           name: release-agent-windows-arm64
@@ -490,13 +601,21 @@ jobs:
             mingw-w64-ucrt-x86_64-cmake
             mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-glib2
-            mingw-w64-ucrt-x86_64-ffmpeg
+            mingw-w64-ucrt-x86_64-dav1d
+            mingw-w64-ucrt-x86_64-nasm
             mingw-w64-ucrt-x86_64-vulkan-headers
             mingw-w64-ucrt-x86_64-vulkan-loader
             mingw-w64-ucrt-x86_64-python
             git
+            make
+            diffutils
             zip
             unzip
+      - name: Cache the static FFmpeg build
+        uses: actions/cache@v4
+        with:
+          path: client/.build-cache/ffmpeg-static-amd64
+          key: ffmpeg-static-amd64-${{ hashFiles('client/scripts/build_ffmpeg_windows.sh') }}
       - name: Shim cross-compiler binary names
         # build_windows.sh looks for x86_64-w64-mingw32-{gcc,g++,pkg-config}
         # (the Debian/Ubuntu cross-compiler naming convention). Under MSYS2
@@ -521,6 +640,26 @@ jobs:
         if: failure()
         shell: msys2 {0}
         run: cat client/logs/build_windows.log 2>/dev/null || echo "no log file found"
+      - name: Check bundled DLLs
+        # Everything is linked statically; each DLL that still ships has to
+        # be Authenticode-signed on its own. Only Mesa's OpenGL and the
+        # Microsoft-signed DLLs may be there.
+        shell: msys2 {0}
+        run: |
+          extra="$(find client/dist/windows -iname '*.dll' -printf '%P\n' | grep -viE '(^|/)(opengl32|libgallium_wgl|dxil|onnxruntime|directml|msvcp140(_1)?|vcruntime140(_1)?)\.dll$' || true)"
+          [ -z "$extra" ] || { echo "::error::unexpected DLLs in client/dist/windows (link them statically): $(echo $extra)"; exit 1; }
+          find client/dist/windows -iname '*.dll' -printf '%P\n'
+      - name: Sign the client exe and DLLs
+        if: ${{ !inputs.prerelease }}
+        uses: ./.github/actions/windows-sign
+        with:
+          files: client/dist/windows
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          account: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          profile: ${{ secrets.AZURE_SIGNING_PROFILE }}
       - name: Package into a single archive
         # dist/windows/ is a portable app folder (exe + launcher + all DLLs)
         # — that's correct, it's meant
@@ -544,7 +683,9 @@ jobs:
     # target). build_windows.sh picks arm64 from MSYSTEM and bundles Mesa's
     # OpenGL-on-D3D12 plus dxil.dll for the GUI -- no Snapdragon driver ships
     # OpenGL. Not a release gate: a failure here only leaves the arm64 zip
-    # out (x64 still runs on these machines under emulation).
+    # out (x64 still runs on these machines under emulation). Builds only:
+    # client-windows-arm64-package signs and zips it on x64 (Azure's
+    # signing action doesn't run on ARM runners).
     runs-on: windows-11-arm
     steps:
       - uses: actions/checkout@v4
@@ -562,15 +703,21 @@ jobs:
             mingw-w64-clang-aarch64-cmake
             mingw-w64-clang-aarch64-ninja
             mingw-w64-clang-aarch64-glib2
-            mingw-w64-clang-aarch64-ffmpeg
+            mingw-w64-clang-aarch64-dav1d
             mingw-w64-clang-aarch64-vulkan-headers
             mingw-w64-clang-aarch64-vulkan-loader
             mingw-w64-clang-aarch64-libusb
-            mingw-w64-clang-aarch64-mesa
             mingw-w64-clang-aarch64-python
             git
+            make
+            diffutils
             zip
             unzip
+      - name: Cache the static FFmpeg build
+        uses: actions/cache@v4
+        with:
+          path: client/.build-cache/ffmpeg-static-arm64
+          key: ffmpeg-static-arm64-${{ hashFiles('client/scripts/build_ffmpeg_windows.sh') }}
       - name: Cache the d3d12-only Mesa build
         uses: actions/cache@v4
         with:
@@ -584,12 +731,48 @@ jobs:
         if: failure()
         shell: msys2 {0}
         run: cat client/logs/build_windows.log 2>/dev/null || echo "no log file found"
-      - name: Package into a single archive
+      - name: Check bundled DLLs
+        # Everything is linked statically; each DLL that still ships has to
+        # be Authenticode-signed on its own. Only Mesa's OpenGL and the
+        # Microsoft-signed DLLs may be there.
         shell: msys2 {0}
         run: |
-          set -euo pipefail
-          VERSION="$(cat client/VERSION 2>/dev/null || echo 1.0.0)"
-          (cd client/dist/windows && zip -r "../USBridgeClient-Windows-arm64-${VERSION}.zip" .)
+          extra="$(find client/dist/windows -iname '*.dll' -printf '%P\n' | grep -viE '(^|/)(opengl32|libgallium_wgl|dxil|onnxruntime|directml|msvcp140(_1)?|vcruntime140(_1)?)\.dll$' || true)"
+          [ -z "$extra" ] || { echo "::error::unexpected DLLs in client/dist/windows (link them statically): $(echo $extra)"; exit 1; }
+          find client/dist/windows -iname '*.dll' -printf '%P\n'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build-client-windows-arm64
+          path: client/dist/windows/
+          if-no-files-found: error
+          retention-days: 1
+
+  client-windows-arm64-package:
+    needs: client-windows-arm64
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: build-client-windows-arm64
+          path: client/dist/windows
+      - name: Sign the client exe and DLLs
+        if: ${{ !inputs.prerelease }}
+        uses: ./.github/actions/windows-sign
+        with:
+          files: client/dist/windows
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          account: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          profile: ${{ secrets.AZURE_SIGNING_PROFILE }}
+      - name: Package into a single archive
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (Get-Content client/VERSION -Raw).Trim()
+          Compress-Archive -Path client/dist/windows/* -DestinationPath "client/dist/USBridgeClient-Windows-arm64-$version.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: release-client-windows-arm64
@@ -1152,6 +1335,17 @@ jobs:
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DAppVersion=$version" "/DClientDir=$env:RUNNER_TEMP\client" "/DAgentSetup=$($agentSetup.FullName)" "/DOutputDir=$PWD\dist" scripts/windows-installer/USBridge.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC exited with $LASTEXITCODE" }
           Get-ChildItem dist
+      - name: Sign the bundle installer
+        if: ${{ !inputs.prerelease }}
+        uses: ./.github/actions/windows-sign
+        with:
+          files: dist/USBridge-Windows-x86_64-Setup-*.exe
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          account: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          profile: ${{ secrets.AZURE_SIGNING_PROFILE }}
       - uses: actions/upload-artifact@v4
         with:
           name: release-bundle-windows
@@ -1160,7 +1354,7 @@ jobs:
           retention-days: 7
 
   bundle-windows-arm64:
-    needs: [agent-windows-arm64, client-windows-arm64]
+    needs: [agent-windows-arm64-package, client-windows-arm64-package]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -1182,6 +1376,17 @@ jobs:
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DAppVersion=$version" "/DArch=arm64" "/DClientDir=$env:RUNNER_TEMP\client" "/DAgentSetup=$($agentSetup.FullName)" "/DOutputDir=$PWD\dist" scripts/windows-installer/USBridge.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC exited with $LASTEXITCODE" }
           Get-ChildItem dist
+      - name: Sign the bundle installer
+        if: ${{ !inputs.prerelease }}
+        uses: ./.github/actions/windows-sign
+        with:
+          files: dist/USBridge-Windows-arm64-Setup-*.exe
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          account: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          profile: ${{ secrets.AZURE_SIGNING_PROFILE }}
       - uses: actions/upload-artifact@v4
         with:
           name: release-bundle-windows-arm64
@@ -1252,10 +1457,10 @@ jobs:
       - client-linux
       - client-snap
       - client-flatpak
-      - agent-windows-arm64
+      - agent-windows-arm64-package
       - bundle-windows-arm64
       - client-windows
-      - client-windows-arm64
+      - client-windows-arm64-package
       - client-android
       - client-android-market
       - client-macos
@@ -1288,6 +1493,9 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
+          # Only release-*: the build-* artifacts are the unsigned arm64
+          # dist folders handed to the *-package jobs, not release assets.
+          pattern: release-*
           path: artifacts
 
       - name: Flatten artifacts

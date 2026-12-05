@@ -325,27 +325,10 @@ _walk_deps() {
 }
 
 # ── MinGW / UCRT64 runtime DLLs ──────────────────────────────────────────────
-# The agent uses CGO (Fyne requires it for OpenGL on Windows). On a clean
-# machine without MSYS2 these runtime DLLs are missing → silent crash on launch.
-echo -e "\n${YELLOW}Bundling MinGW runtime DLLs...${NC}"
-_runtime_copied=0
-if [[ "$WIN_GOARCH" == "arm64" ]]; then
-    _runtime_dlls=("libc++.dll" "libunwind.dll" "libwinpthread-1.dll")
-else
-    _runtime_dlls=("libgcc_s_seh-1.dll" "libwinpthread-1.dll" "libstdc++-6.dll")
-fi
-for _dll in "${_runtime_dlls[@]}"
-do
-    _src="$(_resolve_dll "$_dll")"
-    if [[ -n "$_src" && -f "$_src" ]]; then
-        cp -L "$_src" "$DIST_DIR/"
-        echo -e "   ${GREEN}✓${NC} $_dll"
-        _runtime_copied=$(( _runtime_copied + 1 ))
-    else
-        echo -e "   ${YELLOW}⚠${NC} $_dll not found (may be statically linked or not needed)"
-    fi
-done
-echo -e "${GREEN}✓${NC} MinGW runtime: $_runtime_copied DLL(s) staged"
+# None copied up front: the exe links libgcc/libstdc++/winpthread (or libc++/
+# libunwind on arm64) statically and imports only system DLLs, so the walk
+# below finds nothing to add for it. Every DLL shipped is one more file to
+# Authenticode-sign, so only what something actually imports goes in.
 
 # Walk transitive deps of the agent exe to catch anything we missed
 if [[ -n "$OBJDUMP_BIN" ]]; then

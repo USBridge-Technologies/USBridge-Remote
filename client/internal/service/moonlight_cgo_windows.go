@@ -1,16 +1,15 @@
 //go:build windows && cgo
 
-// Cache-bust (rev 13): go build's cache doesn't see changes to libmoonlight-common-c.a
+// Cache-bust (rev 14): go build's cache doesn't see changes to libmoonlight-common-c.a
 // (only referenced via CGO_LDFLAGS -l, not a tracked Go source dependency), so
 // a C-only submodule edit silently relinks against a stale .a unless some .go
 // file in this package also changes. Bump this comment whenever that happens.
 package service
 
 /*
-#cgo pkg-config: opus openssl
+#cgo pkg-config: --static opus openssl libavcodec libswscale libavutil
 #cgo CFLAGS: -I${SRCDIR}/../../moonlight-common-c/src -I${SRCDIR}/../../moonlight-common-c/enet/include
 #cgo LDFLAGS: -L${SRCDIR}/../../moonlight-common-c/build -L${SRCDIR}/../../moonlight-common-c/build/enet -lmoonlight-common-c -lenet -lws2_32 -lwinmm
-#cgo LDFLAGS: -lavcodec -lavutil -lswscale
 #cgo LDFLAGS: -lole32 -loleaut32 -luuid -lmfplat -lmfuuid -ld3d11 -ldxgi
 
 #define COBJMACROS

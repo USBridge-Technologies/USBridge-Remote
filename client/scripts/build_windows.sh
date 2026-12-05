@@ -4,9 +4,11 @@
 # Requirements:
 #   Mandatory:  Go, mingw-w64, Fyne
 #   For Moonlight (HW decode + WASAPI audio):
-#     FFmpeg MinGW DLLs (avcodec, avutil, swscale, opus):
-#       Download: https://github.com/BtbN/FFmpeg-Builds/releases (ffmpeg-master-latest-win64-gpl-shared.zip)
-#       Extract and specify: export FFMPEG_ROOT="/path/to/ffmpeg-mingw"
+#     Under MSYS2 nothing to provide: build_ffmpeg_windows.sh builds a minimal
+#     static FFmpeg, and opus/openssl/dav1d/libusb come from MSYS2's static
+#     .a files -- the exe is linked -static, so dist/windows carries no
+#     MinGW/FFmpeg DLLs at all (each one would need its own signature).
+#     Cross-compiling from Linux/macOS: export FFMPEG_ROOT="/path/to/ffmpeg-mingw"
 #   Optional:   python3 (pip) -- fetches the local ui.parse/AI Vision ONNX
 #               runtime DLL (see fetch_onnxruntime.sh); its absence only
 #               disables that one feature, the rest of the build is
@@ -247,6 +249,18 @@ fi
 export PKG_CONFIG="$PKG_CONFIG_BIN"
 echo -e "${GREEN}✓${NC} PKG_CONFIG: $PKG_CONFIG"
 
+# Natively in MSYS2 without an FFMPEG_ROOT: our own static FFmpeg, found by
+# pkg-config ahead of MSYS2's (which isn't needed installed at all).
+if [ -z "${FFMPEG_ROOT:-}" ] && [ -n "${MSYSTEM:-}" ]; then
+    FFMPEG_STATIC="$REPO_ROOT/.build-cache/ffmpeg-static-$WIN_GOARCH"
+    echo -e "${YELLOW}🎞  Building static FFmpeg (logs/build_ffmpeg.log)...${NC}"
+    mkdir -p "$REPO_ROOT/logs"
+    "$SCRIPTS_DIR/build_ffmpeg_windows.sh" "$FFMPEG_STATIC" > "$REPO_ROOT/logs/build_ffmpeg.log" 2>&1 \
+        || { tail -40 "$REPO_ROOT/logs/build_ffmpeg.log"; echo -e "${RED}❌ static FFmpeg build failed${NC}"; exit 1; }
+    export PKG_CONFIG_PATH="$FFMPEG_STATIC/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+    echo -e "${GREEN}✓${NC} static FFmpeg: $FFMPEG_STATIC"
+fi
+
 # Moonlight requires FFmpeg (libavcodec/libavutil/libswscale) + opus + openssl.
 # GStreamer is not used on Windows at all — the QR scanner uses Media
 # Foundation directly (mfcamera_impl_windows.c).
@@ -333,14 +347,17 @@ export GOFLAGS="${GOFLAGS:-} -buildvcs=false"
 # without -ldflags passthrough) in sync with the repo-root VERSION file.
 cp "$REPO_ROOT/VERSION" "$REPO_ROOT/cmd/VERSION" 2>/dev/null || true
 VERSION=$(cat "$REPO_ROOT/VERSION" 2>/dev/null || echo "1.0.0")
-BUILD_LDFLAGS="-H=windowsgui -X main.version=$VERSION -extldflags '-static-libgcc -static-libstdc++ -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic'"
-if [ "$WIN_GOARCH" = "arm64" ]; then
-    # clang: libc++/libunwind come in statically via pyrowave_link_windows_arm64.go.
-    BUILD_LDFLAGS="-H=windowsgui -X main.version=$VERSION -extldflags '-Wl,-Bstatic -lwinpthread -Wl,-Bdynamic'"
-fi
+# -static: every library comes from its .a (FFmpeg, dav1d, opus, openssl,
+# libusb, libstdc++/libc++, winpthread), so the exe imports only Windows'
+# own DLLs plus vulkan-1.dll (linked -Bdynamic in vk_video_windows.go). A
+# shared FFmpeg from FFMPEG_ROOT has only import libraries, so that build
+# keeps just the toolchain runtimes static.
+EXTLDFLAGS="-static"
+[ -n "${FFMPEG_ROOT:-}" ] && EXTLDFLAGS="-static-libgcc -static-libstdc++ -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic"
+BUILD_LDFLAGS="-H=windowsgui -X main.version=$VERSION -extldflags '$EXTLDFLAGS'"
 BUILD_VARIANT="release"
 if [ "${DEBUG_CONSOLE:-0}" = "1" ]; then
-    BUILD_LDFLAGS="-H=console -X main.version=$VERSION"
+    BUILD_LDFLAGS="-H=console -X main.version=$VERSION -extldflags '$EXTLDFLAGS'"
     BUILD_VARIANT="console"
     echo -e "${YELLOW}⚠${NC} DEBUG_CONSOLE=1: building console version"
 fi
@@ -740,91 +757,14 @@ if [ -z "${FFMPEG_ROOT:-}" ] && [ "$HAS_FFMPEG" = "1" ]; then
     done
 fi
 
-FFMPEG_DLLS=(
-    "avcodec-*.dll"    # H.264 decoder
-    "avutil-*.dll"     # utilities
-    "swscale-*.dll"    # pixel format conversion
-    "swresample-*.dll" # audio resampling (avcodec dep)
-    "avformat-*.dll"   # format/container (avcodec dep on some builds)
-    "postproc-*.dll"   # postprocessing (dep on some GPL builds)
-    "libjxl*.dll"      # JPEG XL (needed for some FFmpeg builds)
-    "libhwy*.dll"      # Highway (jxl dep)
-    "libbrotli*.dll"   # Brotli (jxl dep)
-    "liblcms2-*.dll"   # Little CMS (jxl dep)
-    "libogg-*.dll"     # Ogg (vorbis dep)
-    "libvorbis*.dll"   # Vorbis
-    "libopus-*.dll"    # Opus
-    "libsoxr*.dll"     # SoX resampler (swresample dep)
-    "libsharpyuv-*.dll" # Sharp YUV (webp dep)
-    "libshaderc*.dll"  # Shaderc (swscale/vulkan dep)
-    "libgomp-*.dll"    # OpenMP runtime (aom/dav1d dep)
-)
-# Moonlight runtime DLLs: openssl + MinGW C runtime + additional deps
-MOONLIGHT_RUNTIME_DLLS=(
-    "libcrypto-*.dll"
-    "libssl-*.dll"
-    "libgcc_s_*.dll"
-    "libwinpthread-*.dll"
-    "libstdc++-*.dll"
-    "libzstd.dll"
-    "libdeflate.dll"
-)
-FFMPEG_COPIED=0
+# A shared FFmpeg from FFMPEG_ROOT (cross builds): nothing is copied up
+# front, the dependency walk below takes exactly what the exe imports.
 FFMPEG_BIN_DIR=""
-
 if [ -n "${FFMPEG_ROOT:-}" ] && [ -d "$FFMPEG_ROOT" ]; then
     for d in "$FFMPEG_ROOT/bin" "$FFMPEG_ROOT"; do
         if ls "$d"/*.dll &>/dev/null 2>&1; then FFMPEG_BIN_DIR="$d"; break; fi
     done
-    # Add to DLL_EXTRA_DIRS so the final dependency walk can find FFmpeg deps
     [ -n "$FFMPEG_BIN_DIR" ] && DLL_EXTRA_DIRS=("$FFMPEG_BIN_DIR" "${DLL_EXTRA_DIRS[@]}")
-
-    if [ -n "$FFMPEG_BIN_DIR" ]; then
-        echo "=> Copying libraries from $FFMPEG_BIN_DIR..."
-        for pattern in "${FFMPEG_DLLS[@]}"; do
-            while IFS= read -r dll; do
-                [ -f "$dll" ] || continue
-                base_dll="$(basename "$dll")"
-                if [ ! -f "$DIST_WIN_DLLS/$base_dll" ]; then
-                    cp -L "$dll" "$DIST_WIN_DLLS/"
-                    echo -e "   ${GREEN}✓${NC} $base_dll"
-                    FFMPEG_COPIED=$((FFMPEG_COPIED + 1))
-                fi
-            done < <(find "$FFMPEG_BIN_DIR" -maxdepth 1 -iname "$pattern" 2>/dev/null)
-        done
-        echo -e "${GREEN}✓${NC} FFmpeg/Dependencies: $FFMPEG_COPIED base DLLs copied"
-
-        # Walk recursive deps of all copied DLLs in lib/
-        mapfile -t _all_copied < <(find "$DIST_WIN_DLLS" -maxdepth 1 -name "*.dll" 2>/dev/null)
-        [ "${#_all_copied[@]}" -gt 0 ] && _walk_deps "$DIST_WIN_DLLS" "${_all_copied[@]}"
-    else
-        :
-    fi
-else
-    :
-fi
-
-# Copy Moonlight-specific runtime DLLs (opus, openssl, MinGW runtime)
-echo -e "\n${YELLOW}📚 Copying Moonlight runtime DLLs (opus, openssl, MinGW)...${NC}"
-MOONLIGHT_COPIED=0
-for _dll_name in "${MOONLIGHT_RUNTIME_DLLS[@]}"; do
-    _copied="$(_copy_dll "$_dll_name" "$DIST_WIN_DLLS")"
-    if [ -n "$_copied" ]; then
-        echo -e "   ${GREEN}✓${NC} $_copied"
-        MOONLIGHT_COPIED=$((MOONLIGHT_COPIED + 1))
-    else
-        # We don't fail for wildcard patterns that might legitimately match 0 files,
-        # but for explicit exact DLL names, we print an error.
-        if [[ "$_dll_name" != *"*"* ]]; then
-            echo -e "   ${RED}❌ ERROR: Base library not found $_dll_name${NC}" >&2
-            MISSING_DLLS_FOUND=1
-        fi
-    fi
-done
-if [ "$MOONLIGHT_COPIED" -gt 0 ]; then
-    echo -e "${GREEN}✓${NC} Moonlight runtime: $MOONLIGHT_COPIED DLLs copied"
-else
-    echo -e "${YELLOW}⚠${NC} Moonlight runtime DLLs not found (opus/openssl may be statically linked or missing)"
 fi
 
 echo -e "\n${YELLOW}📀 Copying QEMU (qemu-nbd, qemu-img)...${NC}"
@@ -916,29 +856,6 @@ if [ "$WIN_GOARCH" = "arm64" ]; then
     fi
 fi
 
-# 7e. Sanity check for known problematic DLLs
-FORCE_DLLS=(
-    "libhwy.dll" "libogg-0.dll" "libbrotlienc.dll" "libjxl_cms.dll"
-    "libsoxr.dll" "libsharpyuv-0.dll" "libshaderc_shared.dll" "liblcms2-2.dll"
-    "libpng16-16.dll"
-)
-# gcc's runtimes only exist in the gcc (amd64) toolchain; clang/arm64 has none.
-[ "$WIN_GOARCH" = "amd64" ] && FORCE_DLLS+=("libgomp-1.dll" "libstdc++-6.dll")
-for _fdll in "${FORCE_DLLS[@]}"; do
-    _existing="$(find "$DIST_WIN_DLLS" -maxdepth 1 -iname "$_fdll" 2>/dev/null | head -1)"
-    if [ -z "$_existing" ]; then
-        _copied="$(_copy_dll "$_fdll" "$DIST_WIN_DLLS")"
-        if [ -n "$_copied" ]; then
-            _walk_deps "$DIST_WIN_DLLS" "$DIST_WIN_DLLS/$_copied"
-        else
-            echo -e "   ${RED}❌ ERROR: Required DLL not found $_fdll${NC}" >&2
-            MISSING_DLLS_FOUND=1
-        fi
-    else
-        :
-    fi
-done
-
 # 8. README
 
 cat > "$DIST_WIN/README.txt" << 'README'
@@ -951,7 +868,6 @@ Folder structure:
   bin\USBridge_Client_app.exe  —   ( )
   bin\qemu-nbd.exe             — QEMU NBD (for   VMDK/QCOW2/VDI )
   bin\qemu-img.exe             — QEMU image tool
-  lib\                         — runtime DLLs (FFmpeg, OpenSSL, MinGW runtime, etc.)
 
 Tailscale / networking:
   The app uses built-in (embedded) Tailscale (tsnet) for all connections,
@@ -988,7 +904,6 @@ cd "$REPO_ROOT"
 if [ "$MISSING_DLLS_FOUND" = "1" ]; then
     echo -e "\n${RED}❌ Build completed with warnings!${NC}"
     echo -e "${RED}Some required DLLs were not found.${NC}"
-    echo -e "   pacman -S mingw-w64-ucrt-x86_64-brotli mingw-w64-ucrt-x86_64-libjxl mingw-w64-ucrt-x86_64-libogg"
     exit 1
 fi
 

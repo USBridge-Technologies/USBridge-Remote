@@ -3,12 +3,14 @@
 package service
 
 // PyroWave decode (pyrowave_decode_windows.c): one static archive from
-// scripts/build_pyrowave_windows.sh.
+// scripts/build_pyrowave_windows.sh. The C++ runtime comes in as .a too: the
+// exe is linked -static (build_windows.sh), and no -Bdynamic here may leak
+// into the libraries other packages link after this one.
 
 /*
 #cgo CFLAGS: -I${SRCDIR}/../../third_party/pyrowave/vendor/pyrowave
 #cgo amd64 LDFLAGS: -L${SRCDIR}/../../third_party/pyrowave/build-win -lusbridge-pyrowave -lstdc++
-#cgo arm64 LDFLAGS: -L${SRCDIR}/../../third_party/pyrowave/build-win -lusbridge-pyrowave -Wl,-Bstatic -lc++ -lunwind -Wl,-Bdynamic
+#cgo arm64 LDFLAGS: -L${SRCDIR}/../../third_party/pyrowave/build-win -lusbridge-pyrowave -lc++ -lunwind
 #include <stdint.h>
 int pyrowave_win_supported(void);
 int pyrowave_win_color_supported(int c444, int hdr);

@@ -3,7 +3,9 @@
 package service
 
 /*
-#cgo LDFLAGS: -lvulkan-1 -lgdi32 -luser32
+// vulkan-1.dll is the loader the GPU driver installs, never bundled: linked
+// -Bdynamic against its import library while the rest of the exe is -static.
+#cgo LDFLAGS: -Wl,-Bdynamic -lvulkan-1 -Wl,-Bstatic -lgdi32 -luser32
 
 #include <stdint.h>
 

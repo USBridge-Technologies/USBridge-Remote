@@ -1,0 +1,91 @@
+name: Windows code signing (Azure Artifact Signing)
+description: >-
+  Authenticode-signs the given files with the company's Azure Artifact
+  Signing (formerly Trusted Signing) certificate profile, timestamps them,
+  and fails unless every file then carries a valid signature. x64 Windows
+  runners only: Microsoft's action does not run on Windows ARM runners, so
+  arm64 binaries are built on windows-11-arm and signed on windows-latest.
+
+inputs:
+  files:
+    description: >-
+      Newline-separated paths, relative to the workspace or absolute. A file
+      or wildcard must match at least one file; a directory means every
+      .exe/.dll under it. Files that already carry a valid signature (e.g.
+      Microsoft's dxil.dll) are left alone.
+    required: true
+  tenant-id:
+    required: true
+  client-id:
+    required: true
+  client-secret:
+    required: true
+  endpoint:
+    description: Regional endpoint of the signing account, e.g. https://weu.codesigning.azure.net/
+    required: true
+  account:
+    description: Artifact Signing account name
+    required: true
+  profile:
+    description: Certificate profile name
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve files to sign
+      id: resolve
+      shell: pwsh
+      env:
+        FILES: ${{ inputs.files }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $all = foreach ($line in ($env:FILES -split "`n")) {
+          $p = $line.Trim()
+          if (-not $p) { continue }
+          if (Test-Path -Path $p -PathType Container) {
+            Get-ChildItem -Path $p -Recurse -File -Include *.exe, *.dll | ForEach-Object { $_.FullName }
+            continue
+          }
+          $hits = @(Resolve-Path -Path $p -ErrorAction SilentlyContinue)
+          if ($hits.Count -eq 0) { throw "Nothing to sign matches '$p'" }
+          $hits | ForEach-Object { $_.ProviderPath }
+        }
+        $paths = foreach ($f in ($all | Sort-Object -Unique)) {
+          $sig = Get-AuthenticodeSignature -FilePath $f
+          if ($sig.Status -eq 'Valid') { Write-Host "  already signed, skipping: $f ($($sig.SignerCertificate.Subject))"; continue }
+          $f
+        }
+        if (-not $paths) { throw "No unsigned files left to sign" }
+        Write-Host "Signing $(@($paths).Count) file(s):"
+        $paths | ForEach-Object { Write-Host "  $_" }
+        "files<<EOF`n$(@($paths) -join "`n")`nEOF" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+    - name: Sign
+      uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+      with:
+        azure-tenant-id: ${{ inputs.tenant-id }}
+        azure-client-id: ${{ inputs.client-id }}
+        azure-client-secret: ${{ inputs.client-secret }}
+        endpoint: ${{ inputs.endpoint }}
+        signing-account-name: ${{ inputs.account }}
+        certificate-profile-name: ${{ inputs.profile }}
+        files: ${{ steps.resolve.outputs.files }}
+        file-digest: SHA256
+        timestamp-rfc3161: http://timestamp.acs.microsoft.com
+        timestamp-digest: SHA256
+        description: USBridge
+        description-url: https://usbridge.io
+
+    - name: Verify signatures
+      shell: pwsh
+      env:
+        FILES: ${{ steps.resolve.outputs.files }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        foreach ($f in ($env:FILES -split "`n" | Where-Object { $_ })) {
+          $sig = Get-AuthenticodeSignature -FilePath $f
+          if ($sig.Status -ne 'Valid') { throw "$f is not validly signed: $($sig.Status) $($sig.StatusMessage)" }
+          if (-not $sig.TimeStamperCertificate) { throw "$f has no timestamp" }
+          Write-Host "✓ $f — $($sig.SignerCertificate.Subject)"
+        }
