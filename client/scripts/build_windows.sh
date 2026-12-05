@@ -352,7 +352,9 @@ VERSION=$(cat "$REPO_ROOT/VERSION" 2>/dev/null || echo "1.0.0")
 # own DLLs plus vulkan-1.dll (linked -Bdynamic in vk_video_windows.go). A
 # shared FFmpeg from FFMPEG_ROOT has only import libraries, so that build
 # keeps just the toolchain runtimes static.
-EXTLDFLAGS="-static"
+# -lwinpthread named explicitly: clang (arm64) does not add it on its own the
+# way gcc does, and the WASAPI mic ring (uplink_mic_ring.h) uses pthreads.
+EXTLDFLAGS="-static -lwinpthread"
 [ -n "${FFMPEG_ROOT:-}" ] && EXTLDFLAGS="-static-libgcc -static-libstdc++ -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic"
 BUILD_LDFLAGS="-H=windowsgui -X main.version=$VERSION -extldflags '$EXTLDFLAGS'"
 BUILD_VARIANT="release"
