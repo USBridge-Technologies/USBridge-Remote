@@ -829,7 +829,7 @@ if [ "$WIN_GOARCH" = "arm64" ]; then
     MESA_CACHE_DIR="$REPO_ROOT/.build-cache/mesa-d3d12-arm64"
     mkdir -p "$REPO_ROOT/logs"
     "$SCRIPTS_DIR/build_mesa_windows_arm64.sh" "$MESA_CACHE_DIR" > "$REPO_ROOT/logs/build_mesa.log" 2>&1 \
-        || echo -e "   ${YELLOW}⚠${NC} d3d12-only Mesa build failed (logs/build_mesa.log) -- bundling MSYS2's Mesa (with libLLVM) instead"
+        || { tail -60 "$REPO_ROOT/logs/build_mesa.log"; echo -e "   ${YELLOW}⚠${NC} d3d12-only Mesa build failed (logs/build_mesa.log) -- bundling MSYS2's Mesa (with libLLVM) instead"; }
     for _mdll in opengl32.dll libgallium_wgl.dll; do
         if [ -f "$MESA_CACHE_DIR/$_mdll" ] && [ -f "$MESA_CACHE_DIR/libgallium_wgl.dll" ]; then
             cp "$MESA_CACHE_DIR/$_mdll" "$DIST_WIN_DLLS/" && _copied="$_mdll"

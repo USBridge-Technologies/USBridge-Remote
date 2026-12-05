@@ -123,3 +123,7 @@ replace github.com/fyne-io/glfw-js => ./third_party/glfw-js
 // One fix to startup threading in the mobile driver (see
 // third_party/fyne/USBRIDGE-PATCH.md).
 replace fyne.io/fyne/v2 => ./third_party/fyne
+
+// GetVersion renamed in the C wrapper: it collided with kernel32's in the
+// static Windows link (see third_party/onnxruntime_go/USBRIDGE-PATCH.md).
+replace github.com/yalue/onnxruntime_go => ./third_party/onnxruntime_go

@@ -352,7 +352,7 @@ if [[ "$WIN_GOARCH" == "arm64" ]]; then
     CLIENT_SCRIPTS="$REPO_ROOT/../client/scripts"
     MESA_CACHE="$REPO_ROOT/.cache/mesa-d3d12-arm64"
     "$CLIENT_SCRIPTS/build_mesa_windows_arm64.sh" "$MESA_CACHE" > "$REPO_ROOT/.cache/build_mesa.log" 2>&1 \
-        || { echo -e "${RED}✗${NC} Mesa build failed (.cache/build_mesa.log)" >&2; exit 1; }
+        || { tail -60 "$REPO_ROOT/.cache/build_mesa.log" >&2; echo -e "${RED}✗${NC} Mesa build failed (.cache/build_mesa.log)" >&2; exit 1; }
     cp "$MESA_CACHE/opengl32.dll" "$MESA_CACHE/libgallium_wgl.dll" "$DIST_DIR/"
     _walk_deps "$DIST_DIR" "$DIST_DIR/libgallium_wgl.dll"
     "$CLIENT_SCRIPTS/fetch_dxil.sh" "$REPO_ROOT/.cache/dxil-arm64" arm64
