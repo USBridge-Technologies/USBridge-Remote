@@ -2,6 +2,30 @@
   "app": "client",
   "cards": [
     {
+      "version": "3.2.75",
+      "date": "December 2026",
+      "items": [
+        {
+          "kind": "free",
+          "points": [
+            {
+              "glyph": "display",
+              "title": {
+                "en": "Game controls for phones and tablets",
+                "es": "Controles de juego para móviles y tabletas",
+                "uk": "Ігрове керування для телефонів і планшетів"
+              },
+              "body": {
+                "en": "An on-screen overlay for PC games on Android and iOS: a WASD stick, buttons for any key or combo (hold, tap, toggle, turbo), mouse camera and a virtual gamepad. Edit layouts, share them as codes, presets for Metin2, GTA V and Hollow Knight: Silksong. Gamepad button in the stream footer; long-press the overlay's corner button for profiles.",
+                "es": "Una capa en pantalla para juegos de PC en Android e iOS: stick WASD, botones para cualquier tecla o combinación (mantener, pulsar, alternar, turbo), cámara con ratón y mando virtual. Edita diseños, compártelos como códigos; ajustes para Metin2, GTA V y Hollow Knight: Silksong.",
+                "uk": "Екранне керування для ПК-ігор на Android та iOS: стік WASD, кнопки для будь-якої клавіші чи комбінації (утримання, натискання, перемикач, турбо), камера мишею та віртуальний геймпад. Редагуйте розкладки, діліться кодами; пресети для Metin2, GTA V та Hollow Knight: Silksong."
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
       "version": "3.2.74",
       "date": "December 2026",
       "items": [
