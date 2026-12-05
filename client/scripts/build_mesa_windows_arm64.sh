@@ -29,30 +29,19 @@ cd "$WORK"
 [ -f "mesa-$MESA_VERSION.tar.xz" ] || curl -fsSLO "https://archive.mesa3d.org/mesa-$MESA_VERSION.tar.xz"
 [ -d "mesa-$MESA_VERSION" ] || tar xf "mesa-$MESA_VERSION.tar.xz"
 
-# Mesa links regex as a bare -lregex, but MSYS2's static libsystre needs tre,
-# intl and iconv after it. One merged libregex.a, found ahead of
-# /clangarm64/lib, carries all four.
-# Windows-style paths throughout: llvm-ar is a native program, and MSYS2 does
-# not convert the POSIX paths in a script it reads from stdin.
-STATIC_LIBS="$WORK/static-libs"
-rm -rf "$STATIC_LIBS" && mkdir -p "$STATIC_LIBS"
-STATIC_LIBS_W="$(cygpath -m "$STATIC_LIBS")"
-{
-    echo "CREATE $STATIC_LIBS_W/libregex.a"
-    for l in systre tre intl iconv charset; do echo "ADDLIB $(cygpath -m "/clangarm64/lib/lib$l.a")"; done
-    echo "SAVE"
-    echo "END"
-} | llvm-ar -M
-
 cd "mesa-$MESA_VERSION"
 rm -rf build
+# Mesa links MSYS2's static libregex.a (systre), which calls into tre, and tre
+# into intl/iconv. Meson puts the link args inside the same --start-group as
+# its libraries, so naming them here resolves systre.
+REGEX_DEPS="-ltre -lintl -liconv"
 meson setup build --buildtype=release -Db_ndebug=true -Dstrip=true \
     -Dgallium-drivers=d3d12 -Dvulkan-drivers= -Dllvm=disabled -Dshared-llvm=disabled \
     -Dgles1=disabled -Dgles2=enabled -Degl=disabled -Dglx=disabled -Dplatforms=windows \
     -Dmicrosoft-clc=disabled -Dspirv-to-dxil=false -Dgallium-va=disabled \
     -Dgallium-mediafoundation=disabled -Dvideo-codecs= -Dzstd=disabled \
     -Dbuild-tests=false -Dshader-cache=disabled \
-    -Dprefer_static=true -Dc_link_args="-static -L$STATIC_LIBS_W" -Dcpp_link_args="-static -L$STATIC_LIBS_W"
+    -Dprefer_static=true -Dc_link_args="-static $REGEX_DEPS" -Dcpp_link_args="-static $REGEX_DEPS"
 ninja -C build
 cp build/src/gallium/targets/libgl-gdi/opengl32.dll build/src/gallium/targets/wgl/libgallium_wgl.dll "$OUT_DIR/"
 for dll in "$OUT_DIR/opengl32.dll" "$OUT_DIR/libgallium_wgl.dll"; do
