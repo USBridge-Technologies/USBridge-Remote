@@ -32,15 +32,17 @@ cd "$WORK"
 # Mesa links regex as a bare -lregex, but MSYS2's static libsystre needs tre,
 # intl and iconv after it. One merged libregex.a, found ahead of
 # /clangarm64/lib, carries all four.
+# Windows-style paths throughout: llvm-ar is a native program, and MSYS2 does
+# not convert the POSIX paths in a script it reads from stdin.
 STATIC_LIBS="$WORK/static-libs"
 rm -rf "$STATIC_LIBS" && mkdir -p "$STATIC_LIBS"
+STATIC_LIBS_W="$(cygpath -m "$STATIC_LIBS")"
 {
-    echo "CREATE $STATIC_LIBS/libregex.a"
-    for l in systre tre intl iconv charset; do echo "ADDLIB /clangarm64/lib/lib$l.a"; done
+    echo "CREATE $STATIC_LIBS_W/libregex.a"
+    for l in systre tre intl iconv charset; do echo "ADDLIB $(cygpath -m "/clangarm64/lib/lib$l.a")"; done
     echo "SAVE"
     echo "END"
 } | llvm-ar -M
-STATIC_LIBS_W="$(cygpath -m "$STATIC_LIBS")"
 
 cd "mesa-$MESA_VERSION"
 rm -rf build
