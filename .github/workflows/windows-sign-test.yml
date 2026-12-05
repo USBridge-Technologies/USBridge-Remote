@@ -1,0 +1,63 @@
+name: windows-sign-test
+
+# Temporary: exercises .github/actions/windows-sign against the Azure
+# Artifact Signing account on artifacts from test run 47554227321, without
+# cutting a real release. Delete before merging.
+
+on:
+  push:
+    branches: [windows-static-signing]
+    paths: [.github/workflows/windows-sign-test.yml, .github/actions/windows-sign/action.yml]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  sign:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 47554227321
+          github-token: ${{ github.token }}
+          pattern: release-*-windows*
+          path: artifacts
+      - name: Unpack
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Get-ChildItem artifacts -Recurse -File | Select FullName, Length | Format-Table -Auto
+          foreach ($z in Get-ChildItem artifacts -Recurse -Filter *.zip) {
+            Expand-Archive $z.FullName -DestinationPath "unpacked/$($z.BaseName)"
+          }
+          New-Item -ItemType Directory -Force installers | Out-Null
+          Get-ChildItem artifacts -Recurse -Filter *Setup*.exe | Copy-Item -Destination installers
+          Get-ChildItem unpacked, installers -Recurse -Include *.exe, *.dll | Select FullName | Format-Table -Auto
+      - name: Sign
+        uses: ./.github/actions/windows-sign
+        with:
+          files: |
+            unpacked
+            installers
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          account: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          profile: ${{ secrets.AZURE_SIGNING_PROFILE }}
+      - name: Show signers
+        shell: pwsh
+        run: |
+          Get-ChildItem unpacked, installers -Recurse -Include *.exe, *.dll | ForEach-Object {
+            $s = Get-AuthenticodeSignature $_.FullName
+            "{0,-8} {1}  <-  {2}" -f $s.Status, $_.Name, $s.SignerCertificate.Subject
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-windows
+          path: |
+            unpacked
+            installers
+          retention-days: 3
