@@ -372,13 +372,13 @@ var connectionActionBlockedFill = design.ColorGray900
 var connectLoadingFill = color.NRGBA{R: 0x9d, G: 0xb9, B: 0x62, A: 0xff}
 
 // NewConnectionManagerUI builds the connections screen. initialViewMode is
-// "grid" or "list" (anything else falls back to "grid", this screen's
+// "grid" or "list" (anything else falls back to "list", this screen's
 // default); onViewModeChange, if non-nil, is called whenever the Grid/List
 // toggle actually changes it -- see ConnectionManagerUI.onViewModeChange's
 // doc comment.
 func NewConnectionManagerUI(onQR func(), onAdd func(), onHelp func(), onPromo func(), onPasteLink func(), onSortToggle func(kind string), initialViewMode string, onViewModeChange func(mode string)) *ConnectionManagerUI {
 	if initialViewMode != "grid" && initialViewMode != "list" {
-		initialViewMode = "grid"
+		initialViewMode = "list"
 	}
 	connectionsBox := container.NewVBox()
 	// Side margins match connectionsHeaderSideMargin (the section header

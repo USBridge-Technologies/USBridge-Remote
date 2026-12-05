@@ -1006,7 +1006,7 @@ func (cm *ConnectionManager) GetContainer() fyne.CanvasObject {
 
 func (cm *ConnectionManager) ViewMode() string {
 	if cm == nil || cm.ui == nil {
-		return "grid"
+		return "list"
 	}
 	return cm.ui.CurrentViewMode()
 }

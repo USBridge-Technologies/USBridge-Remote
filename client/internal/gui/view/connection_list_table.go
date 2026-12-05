@@ -148,7 +148,7 @@ func connectionListDesktopColumnWidths(items []ConnectionListItem) []float32 {
 		nameW = connectionListMaxFloat32(nameW, newConnectionListNameCell(data, item.Actions.OnEdit, isAgent, isKVM, false).MinSize().Width)
 		stateW = connectionListMaxFloat32(stateW, newConnectionListStateCell(isAgent, isKVM).MinSize().Width)
 		syncW = connectionListMaxFloat32(syncW, newConnectionListSyncCell(data, item.Actions.OnSyncChange, item.Actions.OnSyncLocked, item.State).MinSize().Width)
-		networkW = connectionListMaxFloat32(networkW, newConnectionListNetworkCell(data.LANAddress, data.TailscaleAddress).MinSize().Width)
+		networkW = connectionListMaxFloat32(networkW, connectionListNetworkCellWidth(data.LANAddress, data.TailscaleAddress))
 		routeW = connectionListMaxFloat32(routeW, newConnectionListRouteCell(data, item.Actions.OnProtocolChange, item.State).MinSize().Width)
 	}
 
@@ -444,14 +444,41 @@ func newConnectionListNetworkCell(lanAddress, tailscaleAddress string) fyne.Canv
 	return container.New(&tightStatsVBoxLayout{Gap: 2}, lanRow, tsRow)
 }
 
+// connectionListNetworkMaxWidth caps the NETWORK column: a full Tailscale
+// MagicDNS name fits, anything longer elides instead of pushing ROUTE
+// BRIDGE/ACTIONS off the table.
+const connectionListNetworkMaxWidth float32 = 280
+
+const (
+	connectionListNetworkTextSize float32 = 9
+	connectionListNetworkLabelGap float32 = 6
+)
+
 func newConnectionListNetworkLine(label, value string, valueColor color.Color) fyne.CanvasObject {
 	c5c8b5Color := color.NRGBA{R: 0xc5, G: 0xc8, B: 0xb5, A: 0xff}
 	labelText := canvas.NewText(label, c5c8b5Color)
-	labelText.TextSize = 9
+	labelText.TextSize = connectionListNetworkTextSize
 	labelText.TextStyle.Monospace = true
 
-	valueText := newElidedText(value, valueColor, 9, fyne.TextStyle{Monospace: true}, fyne.TextAlignLeading)
-	return container.NewBorder(nil, nil, NewInsetExact(labelText, 0, 6, 0, 0), nil, valueText)
+	valueText := newElidedText(value, valueColor, connectionListNetworkTextSize, fyne.TextStyle{Monospace: true}, fyne.TextAlignLeading)
+	return container.NewBorder(nil, nil, NewInsetExact(labelText, 0, connectionListNetworkLabelGap, 0, 0), nil, valueText)
+}
+
+// connectionListNetworkCellWidth is the width the NETWORK cell needs to show
+// both addresses in full. The cell's own MinSize can't say: its values are
+// elidedText, which reports zero width so it can shrink, and the column then
+// collapsed to the header's width with every address cut off.
+func connectionListNetworkCellWidth(lanAddress, tailscaleAddress string) float32 {
+	style := fyne.TextStyle{Monospace: true}
+	line := func(label, value string) float32 {
+		return fyne.MeasureText(label, connectionListNetworkTextSize, style).Width + connectionListNetworkLabelGap +
+			fyne.MeasureText(value, connectionListNetworkTextSize, style).Width
+	}
+	w := connectionListMaxFloat32(
+		line("LAN", connectionCardLANAddressOrNone(lanAddress)),
+		line("TS", connectionCardAddressOrNone(tailscaleAddress)),
+	)
+	return min(w, connectionListNetworkMaxWidth)
 }
 
 func newConnectionListSyncCell(data ConnectionRowData, onChange func(string), onLocked func(), state ConnectionRowState) fyne.CanvasObject {

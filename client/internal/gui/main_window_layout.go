@@ -563,7 +563,7 @@ func (mw *MainWindow) createConnectionAddressBar() *fyne.Container {
 			if mw.connectionManager != nil {
 				return mw.connectionManager.ViewMode()
 			}
-			return "grid"
+			return "list"
 		},
 		OnViewModeChange: func(mode string) {
 			if mw.connectionManager != nil {

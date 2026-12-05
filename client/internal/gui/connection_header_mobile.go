@@ -75,7 +75,7 @@ func newMobileConnectionHeader(actions connectionHeaderActions) (*fyne.Container
 func newMobileConnectionOverflowButton(actions connectionHeaderActions) fyne.CanvasObject {
 	var btn *headerStatusBadgeButton
 	btn = newHeaderStatusBadgeButton(gearIconHeader, func() {
-		mode := "grid"
+		mode := "list"
 		if actions.ViewMode != nil {
 			if current := actions.ViewMode(); current != "" {
 				mode = current
