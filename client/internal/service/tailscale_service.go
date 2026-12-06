@@ -649,6 +649,7 @@ func (s *TailscaleService) serverInstance() (*tsnet.Server, error) {
 	// (denied by the iOS sandbox) on each Status poll.
 	if lc, err := s.server.LocalClient(); err == nil {
 		lc.OmitAuth = true
+		go logPeerPaths(lc)
 	}
 	return s.server, nil
 }
@@ -857,4 +858,41 @@ func userLogin(st *ipnstate.Status, id tailcfg.UserID) string {
 		return u.LoginName
 	}
 	return ""
+}
+
+// logPeerPaths logs, while a peer is carrying traffic, whether the path to it is direct
+// (CurAddr) or a DERP relay, with the endpoints this node advertises and the peer's, so a
+// stream that goes through the relay shows why no direct path was found. Quiet otherwise.
+func logPeerPaths(lc *local.Client) {
+	var last string
+	for {
+		time.Sleep(5 * time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		st, err := lc.Status(ctx)
+		cancel()
+		if err != nil || st == nil {
+			continue
+		}
+		for _, p := range st.Peer {
+			if !p.Active {
+				continue
+			}
+			path := "none"
+			switch {
+			case p.CurAddr != "":
+				path = "direct " + p.CurAddr
+			case p.Relay != "":
+				path = "DERP " + p.Relay
+			}
+			var self []string
+			if st.Self != nil {
+				self = st.Self.Addrs
+			}
+			line := fmt.Sprintf("peer %s path=%s peerAddrs=%v selfAddrs=%v", p.HostName, path, p.Addrs, self)
+			if line != last {
+				last = line
+				logrus.Infof("🛰️ [Tailscale] %s", line)
+			}
+		}
+	}
 }
