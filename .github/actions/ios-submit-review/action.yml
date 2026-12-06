@@ -80,4 +80,18 @@ runs:
         end
         RUBY
         cd "$RUNNER_TEMP"
-        fastlane submit_review
+        # App Store Connect needs a few minutes after the upload to process the build; until
+        # then deliver fails with "Build number: N does not exist". Retry for up to 30 minutes.
+        for attempt in $(seq 1 30); do
+          if fastlane submit_review 2>&1 | tee "$RUNNER_TEMP/deliver.log"; then
+            if ! grep -q "fastlane finished with errors" "$RUNNER_TEMP/deliver.log"; then exit 0; fi
+          fi
+          if ! grep -q "does not exist" "$RUNNER_TEMP/deliver.log"; then
+            echo "::error::App Store submission failed (not a build-still-processing error)"
+            exit 1
+          fi
+          echo "Build $APP_VERSION ($BUILD_NUMBER) is still processing in App Store Connect; retry $attempt/30 in 60 s"
+          sleep 60
+        done
+        echo "::error::Build $APP_VERSION ($BUILD_NUMBER) did not finish processing within 30 minutes"
+        exit 1

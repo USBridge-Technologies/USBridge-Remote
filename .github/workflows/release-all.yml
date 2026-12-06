@@ -1208,6 +1208,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+          # Build number = commit count (build_ios.sh); shallow made it 1 every time.
+          fetch-depth: 0
 
       - name: Select latest available Xcode
         run: |
