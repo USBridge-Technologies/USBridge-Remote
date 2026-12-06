@@ -476,6 +476,21 @@ func (c *Client) SetStreamBackend(kind string) error {
 	return c.do(http.MethodPost, "/token/set-stream-backend", map[string]string{"kind": kind}, nil)
 }
 
+// StreamerChannel is "release" or "test".
+func (c *Client) StreamerChannel() string {
+	var out struct {
+		Channel string `json:"channel"`
+	}
+	if err := c.do(http.MethodGet, "/token/streamer-channel", nil, &out); err != nil || out.Channel == "" {
+		return "release"
+	}
+	return out.Channel
+}
+
+func (c *Client) SetStreamerChannel(channel string) error {
+	return c.do(http.MethodPost, "/token/set-streamer-channel", map[string]string{"channel": channel}, nil)
+}
+
 func (c *Client) CaptureModeChoices(kind string) []string {
 	var out streamCaptureBody
 	if err := c.do(http.MethodPost, "/token/stream-capture-mode", streamCaptureBody{Kind: kind}, &out); err != nil {

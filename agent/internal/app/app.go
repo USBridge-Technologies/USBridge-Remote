@@ -913,6 +913,7 @@ func (a *App) Run(headless, startHidden bool) error {
 	if pw, ok := a.stream.(streamhost.ProcessWatcher); ok {
 		pw.SetOnExit(a.restartStreamerAfterExit)
 	}
+	a.applyStreamerChannel()
 	go a.sunshineWatchdog(ctx)
 	go a.x11SessionEnvWatchdog(ctx)
 	go a.awdlWatchdog(ctx)

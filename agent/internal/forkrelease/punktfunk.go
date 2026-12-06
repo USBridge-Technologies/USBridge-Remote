@@ -108,11 +108,15 @@ type signedManifest struct{ body, sig []byte }
 
 // fetchManifest downloads and verifies the latest release's signed manifest.
 func fetchManifest(ctx context.Context) (*manifest, signedManifest, error) {
-	body, err := fetch(ctx, baseURL+manifestName)
+	prefix, err := base(ctx)
+	if err != nil {
+		return nil, signedManifest{}, err
+	}
+	body, err := fetch(ctx, prefix+manifestName)
 	if err != nil {
 		return nil, signedManifest{}, fmt.Errorf("fetch %s: %w", manifestName, err)
 	}
-	sig, err := fetch(ctx, baseURL+manifestName+".sig")
+	sig, err := fetch(ctx, prefix+manifestName+".sig")
 	if err != nil {
 		return nil, signedManifest{}, fmt.Errorf("fetch %s.sig: %w", manifestName, err)
 	}
@@ -172,7 +176,11 @@ func PreparePunktfunk(ctx context.Context, stateDir string, onProgress ProgressF
 	if !ok || len(entry.SHA256) != 64 {
 		return nil, fmt.Errorf("release %s has no signed %s", m.Version, asset)
 	}
-	archive, err := download(ctx, baseURL+asset, entry.SHA256, onProgress)
+	prefix, err := base(ctx)
+	if err != nil {
+		return nil, err
+	}
+	archive, err := download(ctx, prefix+asset, entry.SHA256, onProgress)
 	if err != nil {
 		return nil, fmt.Errorf("download %s: %w", asset, err)
 	}

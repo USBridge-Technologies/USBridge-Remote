@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -145,9 +146,23 @@ func ResolveUSBBrokerDownload(ctx context.Context, entitlementToken, platform st
 	return resolveDownload(ctx, entitlementToken, platform, "usb-broker")
 }
 
+// testChannel makes the download endpoints serve the newest release with pre-releases
+// counted instead of the latest release (Config.StreamerChannel).
+var testChannel atomic.Bool
+
+// SetTestChannel selects the test channel for ResolveDownload and
+// ResolveUSBBrokerDownload.
+func SetTestChannel(on bool) { testChannel.Store(on) }
+
+// TestChannel reports whether the test channel is selected.
+func TestChannel() bool { return testChannel.Load() }
+
 func resolveDownload(ctx context.Context, entitlementToken, platform, app string) (*DownloadInfo, error) {
 	var out DownloadInfo
 	path := "/v1/download/" + app + "?platform=" + url.QueryEscape(platform)
+	if testChannel.Load() {
+		path += "&channel=test"
+	}
 	if err := doJSON(ctx, http.MethodGet, path, nil, entitlementToken, &out); err != nil {
 		return nil, err
 	}

@@ -109,7 +109,11 @@ func PrepareVibepollo(ctx context.Context, stateDir string, onProgress ProgressF
 	if !ok || len(entry.SHA256) != 64 {
 		return nil, fmt.Errorf("release %s has no signed %s", m.Version, asset)
 	}
-	archive, err := download(ctx, baseURL+asset, entry.SHA256, onProgress)
+	prefix, err := base(ctx)
+	if err != nil {
+		return nil, err
+	}
+	archive, err := download(ctx, prefix+asset, entry.SHA256, onProgress)
 	if err != nil {
 		return nil, fmt.Errorf("download %s: %w", asset, err)
 	}

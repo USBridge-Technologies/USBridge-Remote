@@ -145,6 +145,9 @@ type TokenProvider interface {
 	CheckVibepolloUpdateNow() error
 	CheckSunshineUpdateNow() error
 	SetStreamBackend(kind string) error
+	// Streamer release channel ("release" or "test") for every streamer download.
+	StreamerChannel() string
+	SetStreamerChannel(channel string) error
 	SetRustShineWebRTCEnabled(enabled bool) error
 	SetRustShineWebTransportEnabled(enabled bool) error
 	// Linux capture pick on a stream host's card ("sunshine", "vibepollo"):

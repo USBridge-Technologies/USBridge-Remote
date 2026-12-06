@@ -10,6 +10,7 @@ import (
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/driver/desktop"
+	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
@@ -391,10 +392,42 @@ func (w *Window) newProtocolPanel(parent fyne.Window) fyne.CanvasObject {
 	// All protocol tiles share one row. Each card's min width is small
 	// enough that four of them fit the width three used to take.
 	grid := container.New(&equalHBoxLayout{gap: 8}, tiles...)
-	return container.New(&tightVBoxLayout{gap: 12},
-		grid,
-		rule,
-	)
+	parts := []fyne.CanvasObject{grid}
+	if ch := w.newStreamerChannelDropdown(); ch != nil {
+		parts = append(parts, container.NewHBox(ch, layout.NewSpacer()))
+	}
+	parts = append(parts, rule)
+	return container.New(&tightVBoxLayout{gap: 12}, parts...)
+}
+
+const (
+	streamerChannelReleaseLabel = "Updates: Release"
+	streamerChannelTestLabel    = "Updates: Test (pre-releases)"
+)
+
+// newStreamerChannelDropdown picks which published builds every streamer (USBridge
+// Streamer and the forks) downloads and updates from: the latest release, or the
+// newest one with pre-releases counted. Nil without an agent behind the panel.
+func (w *Window) newStreamerChannelDropdown() fyne.CanvasObject {
+	if w.token == nil {
+		return nil
+	}
+	token := w.token
+	current := streamerChannelReleaseLabel
+	if token.StreamerChannel() == "test" {
+		current = streamerChannelTestLabel
+	}
+	return newDialogDropdown([]string{streamerChannelReleaseLabel, streamerChannelTestLabel}, current, func(label string) {
+		channel := "release"
+		if label == streamerChannelTestLabel {
+			channel = "test"
+		}
+		go func() {
+			if err := token.SetStreamerChannel(channel); err != nil {
+				log.Printf("[ui] streamer channel %q: %v", channel, err)
+			}
+		}()
+	})
 }
 
 func (w *Window) protocolStatus() (entitlement.Status, account.Status) {

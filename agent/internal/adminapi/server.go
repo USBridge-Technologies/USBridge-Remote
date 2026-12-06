@@ -105,6 +105,9 @@ type TokenBackend interface {
 	CheckSunshineUpdateNow() error
 	CheckVibepolloUpdateNow() error
 	SetStreamBackend(kind string) error
+	// Streamer release channel: "release" or "test" (config.StreamerChannel).
+	StreamerChannel() string
+	SetStreamerChannel(channel string) error
 	SetRustShineWebRTCEnabled(enabled bool) error
 	SetRustShineWebTransportEnabled(enabled bool) error
 	CaptureModeChoices(kind string) []string
@@ -309,6 +312,8 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /token/check-sunshine-update", s.handleCheckSunshineUpdateNow)
 	mux.HandleFunc("POST /token/check-vibepollo-update", s.handleCheckVibepolloUpdateNow)
 	mux.HandleFunc("POST /token/set-stream-backend", s.handleSetStreamBackend)
+	mux.HandleFunc("GET /token/streamer-channel", s.handleStreamerChannel)
+	mux.HandleFunc("POST /token/set-streamer-channel", s.handleSetStreamerChannel)
 	mux.HandleFunc("POST /token/set-rustshine-webrtc-enabled", s.handleSetRustShineWebRTCEnabled)
 	mux.HandleFunc("POST /token/set-rustshine-webtransport-enabled", s.handleSetRustShineWebTransportEnabled)
 	mux.HandleFunc("POST /token/stream-capture-mode", s.handleStreamCaptureMode)
@@ -924,6 +929,27 @@ func (s *Server) handleSetStreamBackend(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if err := s.token.SetStreamBackend(body.Kind); err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct{}{})
+}
+
+// handleStreamerChannel reports the streamer release channel.
+func (s *Server) handleStreamerChannel(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]string{"channel": s.token.StreamerChannel()})
+}
+
+// handleSetStreamerChannel changes it (and checks the streamer in use for an update).
+func (s *Server) handleSetStreamerChannel(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Channel string `json:"channel"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.token.SetStreamerChannel(body.Channel); err != nil {
 		writeError(w, err)
 		return
 	}
