@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"math"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -858,7 +859,9 @@ func (mw *MainWindow) applyPhonePreviewScale(scale float32) {
 
 func (mw *MainWindow) createDeviceFooterBar() *fyne.Container {
 	bottomInset := float32(6)
-	if view.IsMobile() {
+	// 36 clears Android's navigation bar. iOS already keeps the canvas inside the
+	// safe area, so the same padding there is an empty row under the buttons.
+	if view.IsMobile() && runtime.GOOS != "ios" {
 		bottomInset = 36
 	}
 	bar := view.NewInset(container.NewCenter(mw.deviceButtonsPanel), 6, 8, 2, bottomInset)
