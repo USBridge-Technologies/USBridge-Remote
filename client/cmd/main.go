@@ -99,6 +99,7 @@ func main() {
 	}
 
 	setupLogging(*logLevel)
+	startIOSDiagnostics()
 	// Normal-exit counterpart to the panic-recovery defer above -- flushes
 	// whatever's still queued in asyncLog before the process actually
 	// exits on any ordinary return from main(). Registered right after

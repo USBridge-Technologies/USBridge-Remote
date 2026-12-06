@@ -642,6 +642,12 @@ func (s *TailscaleService) serverInstance() (*tsnet.Server, error) {
 		return nil, err
 	}
 	logrus.Info("🛰️ [Tailscale] tsnet server started successfully")
+	// The in-memory LocalAPI needs no token, but without OmitAuth every request
+	// asks safesocket for the macOS sameuserproof token, which execs lsof
+	// (denied by the iOS sandbox) on each Status poll.
+	if lc, err := s.server.LocalClient(); err == nil {
+		lc.OmitAuth = true
+	}
 	return s.server, nil
 }
 
