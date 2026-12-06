@@ -61,6 +61,7 @@ static void USBExitBuildWindow(void) {
     gExitTarget = [[USBExitTarget alloc] init];
     UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
     b.frame = CGRectMake(12, 12, 44, 44);
+    b.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin; // stays at the right edge on rotation
     b.backgroundColor = [UIColor colorWithWhite:0 alpha:0.5];
     b.layer.cornerRadius = 22;
     b.layer.borderWidth = 1;
@@ -91,7 +92,10 @@ void usbridgeFullscreenExitButton(int on) {
         UIView *b = [gExitWindow.rootViewController.view viewWithTag:1];
         CGFloat top = 12;
         if (@available(iOS 11.0, *)) top = MAX(gExitWindow.safeAreaInsets.top, 20) + 8;
-        b.frame = CGRectMake(12, top, 44, 44);
+        // Top right: the game overlay's controls sit on the left.
+        CGFloat width = gExitWindow.rootViewController.view.bounds.size.width;
+        if (width <= 0) width = gExitWindow.bounds.size.width;
+        b.frame = CGRectMake(width - 12 - 44, top, 44, 44);
         gExitWindow.hidden = NO;
     });
 }

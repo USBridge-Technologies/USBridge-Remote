@@ -9,10 +9,11 @@ import (
 	"fyne.io/fyne/v2"
 )
 
-// Portrait Control chrome under the video: 52dp row + 6/10 pads + 1dp TopLine.
+// Portrait Control chrome under the video: 36dp row + 4/6 pads + 1dp TopLine
+// (buildControlFooterStrip).
 // Landscape uses the compact strip only (version sits in that row).
 const (
-	mobileControlPortraitStrip  = float32(52 + 6 + 10 + 1)
+	mobileControlPortraitStrip  = float32(36 + 4 + 6 + 1)
 	mobileControlLandscapeStrip = float32(36 + 4 + 4 + 1)
 )
 

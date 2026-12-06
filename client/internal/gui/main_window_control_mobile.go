@@ -488,10 +488,10 @@ func (mw *MainWindow) buildControlFooterStrip(landscape bool) fyne.CanvasObject 
 		leading = container.NewCenter(left)
 	}
 	row := container.NewBorder(nil, nil, leading, trailing, center)
-	minH := float32(52)
-	// Match buildTabsFooterStrip padding so Control actions sit on the same
-	// baseline as the Tabs button row.
-	padT, padB := float32(6), float32(10)
+	// The Control icons are 32dp: a 52dp row (the Tabs row, which stacks icon
+	// and label) leaves them floating in a strip twice their height.
+	minH := float32(36)
+	padT, padB := float32(4), float32(6)
 	if landscape {
 		minH = 36
 		padT, padB = 4, 4
