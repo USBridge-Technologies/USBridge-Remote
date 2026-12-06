@@ -70,6 +70,7 @@ func (fd *FullscreenDialog) platformShow() {
 	// so Android immediately draws the new (transparent) content without flashing the old UI.
 	fd.fullscreenWindow.SetFullScreen(true)
 	fd.fullscreenWindow.Show()
+	setNativeFullscreenExitButton(true)
 	// Unfocus any widgets (e.g. TouchpadWrapper) that might trigger the IME keyboard automatically.
 	if canvas := fd.fullscreenWindow.Canvas(); canvas != nil {
 		canvas.Unfocus()
@@ -77,6 +78,7 @@ func (fd *FullscreenDialog) platformShow() {
 }
 
 func (fd *FullscreenDialog) platformExit() {
+	setNativeFullscreenExitButton(false)
 	logrus.Info("🔍 Mobile: restoring the main window's original content")
 	fd.parent.SetFullScreen(false)
 	if fd.originalContent != nil {
