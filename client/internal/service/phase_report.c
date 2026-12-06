@@ -19,6 +19,8 @@ static atomic_flag g_busy = ATOMIC_FLAG_INIT; // a platform's callbacks may come
 static int64_t g_slack[WINDOW];
 static int g_count;
 static int64_t g_window_start_us;
+static int64_t g_last_lead_us, g_last_spread_us; // the last report, for logs
+static int g_last_frames;
 
 void phase_report_set_enabled(int on) { atomic_store(&g_enabled, on); }
 int phase_report_enabled(void) { return atomic_load(&g_enabled); }
@@ -100,6 +102,9 @@ static void note_slack(int64_t slack_us, int64_t period_us, int64_t now_us) {
             memcpy(m + 4, &period, 4);
             memcpy(m + 8, &lead_ns, 4);
             memcpy(m + 12, &spread_ns, 4);
+            g_last_lead_us = lead;
+            g_last_spread_us = spread;
+            g_last_frames = n;
             LiSendPhaseReport(m, sizeof(m));
             atomic_fetch_add(&g_reports_sent, 1);
         }
@@ -127,4 +132,10 @@ void phase_report_presented(int64_t ready_us, int64_t present_us, int64_t period
 void phase_report_ready(int64_t next_refresh_in_us, int64_t period_us, int64_t latch_us, int64_t now_us) {
     if (period_us <= 0) return;
     note_slack(wrapped(next_refresh_in_us - latch_us, period_us), period_us, now_us);
+}
+
+void phase_report_last(int64_t *lead_us, int64_t *spread_us, int *frames) {
+    *lead_us = g_last_lead_us;
+    *spread_us = g_last_spread_us;
+    *frames = g_last_frames;
 }

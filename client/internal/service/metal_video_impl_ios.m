@@ -421,8 +421,12 @@ int metal_video_try_submit(CVImageBufferRef img) {
     }
     static int ph_frames = 0;
     if (++ph_frames % 600 == 0) {
-        NSLog(@"[USBridge] phase: enabled=%d reports_sent=%d period_us=%.0f", phase_report_enabled(),
-              phase_report_sent_count(), atomic_load(&g_ph_period) * 1e6);
+        int64_t lead = 0, spread = 0;
+        int frames = 0;
+        phase_report_last(&lead, &spread, &frames);
+        NSLog(@"[USBridge] phase: enabled=%d reports_sent=%d period_us=%.0f lead_us=%lld spread_us=%lld frames/window=%d",
+              phase_report_enabled(), phase_report_sent_count(), atomic_load(&g_ph_period) * 1e6,
+              (long long)lead, (long long)spread, frames);
     }
     return 1;
 }

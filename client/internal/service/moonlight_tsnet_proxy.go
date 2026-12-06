@@ -431,6 +431,26 @@ func (p *moonlightTSNetProxy) createServerUDPProxy(serverPort int) (localPort in
 	// when the IDR burst of 200 packets arrives. This effectively acts as a 4MB userspace UDP buffer.
 	s2cQueue := make(chan []byte, 4096)
 
+	// Once a second while packets flow: how many came off the tailnet and went to
+	// the loopback socket, the deepest the queue got, and the write errors that
+	// used to be dropped silently.
+	var s2cRead, s2cWritten, s2cWriteErrs, s2cQueueMax atomic.Int64
+	go func() {
+		t := time.NewTicker(time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-p.ctx.Done():
+				return
+			case <-t.C:
+				r, w, e, q := s2cRead.Swap(0), s2cWritten.Swap(0), s2cWriteErrs.Load(), s2cQueueMax.Swap(0)
+				if r > 100 || e > 0 {
+					logrus.Infof("🌕 [Moonlight/Proxy] s→c serverPort=%d last 1s: tsnet read=%d loopback written=%d queue max=%d write errors total=%d", serverPort, r, w, q, e)
+				}
+			}
+		}
+	}()
+
 	// Write goroutine
 	go func() {
 		s2cCount := 0
@@ -468,7 +488,13 @@ func (p *moonlightTSNetProxy) createServerUDPProxy(serverPort int) (localPort in
 						logrus.Infof("🌕 [Moonlight/Proxy] s→c serverPort=%d pkt#%d %d bytes → %s", serverPort, s2cCount, len(packet), ca)
 					}
 					wStart := time.Now()
-					ln.WriteToUDP(packet, ca) //nolint:errcheck
+					if _, werr := ln.WriteToUDP(packet, ca); werr != nil {
+						s2cWriteErrs.Add(1)
+						if s2cWriteErrs.Load() <= 3 {
+							logrus.Warnf("🌕 [Moonlight/Proxy] s→c serverPort=%d loopback write error: %v", serverPort, werr)
+						}
+					}
+					s2cWritten.Add(1)
 					if wElapsed := time.Since(wStart); wElapsed > 50*time.Millisecond {
 						logrus.Warnf("🌕 [Moonlight/Proxy] s→c serverPort=%d SLOW WriteToUDP: %v (pkt#%d)", serverPort, wElapsed, s2cCount)
 					}
@@ -522,7 +548,10 @@ func (p *moonlightTSNetProxy) createServerUDPProxy(serverPort int) (localPort in
 				case <-p.ctx.Done():
 					return
 				case s2cQueue <- packet:
-					// Enqueued successfully
+					s2cRead.Add(1)
+					if q := int64(len(s2cQueue)); q > s2cQueueMax.Load() {
+						s2cQueueMax.Store(q)
+					}
 				default:
 					logrus.Warnf("🌕 [Moonlight/Proxy] s→c serverPort=%d DROPPED packet (s2cQueue is full!)", serverPort)
 				}

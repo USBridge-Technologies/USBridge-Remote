@@ -11,6 +11,8 @@
 void phase_report_set_enabled(int on);
 int  phase_report_enabled(void);
 int  phase_report_sent_count(void); // reports sent so far, for logs
+// The last report sent: the lead (how early frames land before the latch), the spread, the frames in its window.
+void phase_report_last(int64_t *lead_us, int64_t *spread_us, int *frames);
 
 // A frame ready at ready_us was shown at present_us (a platform that knows it, any one
 // clock). latch_us: how long before the refresh the compositor takes its last frame.
