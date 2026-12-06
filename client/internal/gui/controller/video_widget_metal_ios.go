@@ -3,9 +3,9 @@
 package controller
 
 import (
-	"fmt"
 	"image"
 	"math"
+	"sync/atomic"
 	"time"
 
 	"usbridge-client/internal/gui/i18n"
@@ -182,7 +182,6 @@ func (vw *VideoWidget) videoWidgetFrame() (x, y, w, h float32) {
 	szMain := vw.container.Size()
 	canvasH := vw.parentWindow.Canvas().Size().Height
 	topOffset := vw.metalVideoTop()
-	service.Syslog(fmt.Sprintf("M:cH=%.0f,sH=%.0f,tO=%.0f,ch=%.0f", canvasH, szMain.Height, topOffset, videoChromeBelow()))
 
 	szVideo := vw.touchpadWrapper.Size()
 	width := szVideo.Width
@@ -252,20 +251,9 @@ func (vw *VideoWidget) updateMetalVideoFrame() {
 	updateTouchOverlayRect(int(math.Round(float64(clipX))), int(math.Round(float64(clipY))),
 		int(math.Round(float64(clipW))), int(math.Round(float64(clipH))))
 
-	// DIAGNOSTIC (temporary): exact rects handed to Metal, every call (not
-	// gated by the change-detection cache below) -- clipBottom vs
-	// contentBottom is the direct test for the black-strip-above-keyboard
-	// bug: a gap means contentBottom < clipBottom while the keyboard is up.
-	service.Syslog(fmt.Sprintf("GEO:clip=(%.0f,%.0f,%.0f,%.0f)b=%.0f content=(%.0f,%.0f,%.0f,%.0f)b=%.0f zoom=%.2f pan=(%.0f,%.0f) anchor=%v lift=%v base=(%.0f,%.0f)",
-		clipX, clipY, clipW, clipH, clipY+clipH,
-		contentX, contentY, contentW, contentH, contentY+contentH,
-		vw.zoomScale, vw.panOffsetX, vw.panOffsetY,
-		vw.bottomAnchorContentVertically, vw.keyboardViewportLift,
-		vw.baseContentRectW, vw.baseContentRectH))
-
 	// Cursor position: use virtualCursorU/V (persistent across touch events) so
 	// the arrow stays where the user left it rather than jumping to the finger tip.
-	cursorVisible := isVirtualCursorLikeMode(vw.GetMouseInputMode()) && !touchOverlayHidesCursor()
+	cursorVisible := isVirtualCursorLikeMode(vw.GetMouseInputMode()) && !touchOverlayHidesCursor() && !metalVideoCovered.Load()
 	var uc, vc float32
 	if cursorVisible {
 		cw := vw.contentRectW
@@ -313,6 +301,9 @@ func (vw *VideoWidget) maybeShowWiFiInterferenceHint() {
 	view.ShowHintToast(i18n.Current.WiFiInterferenceTitle, i18n.Current.WiFiInterferenceHint, 12*time.Second, vw.parentWindow)
 }
 
+// metalVideoCovered is set while the Metal overlay is hidden (Devices tab, a modal).
+var metalVideoCovered atomic.Bool
+
 // metalOcclusion holds the holes pushed to the Metal overlay's mask.
 var metalOcclusion = overlayOcclusion[[5]float32]{
 	setHidden: service.MetalVideoSetHidden,
@@ -349,6 +340,9 @@ func (vw *VideoWidget) syncMetalOcclusion() {
 	})
 	// The game overlay view would cover a popup's hole: step aside.
 	suspendTouchOverlay(touchSuspendOccluded, !shown || popups > 0)
+	// updateMetalVideoFrame keeps the cursor hidden while the video is covered;
+	// without this it re-showed it every frame and the cursor blinked.
+	metalVideoCovered.Store(!shown)
 	if !shown && lastMetalCursorVis {
 		// The cursor is its own layer on the UIWindow, outside the Metal
 		// overlay's mask: hiding the video (Devices tab, a modal) left it
@@ -479,7 +473,6 @@ func (vw *VideoWidget) videoCanvasFrame() (x, y, w, h float32) {
 	szMain := vw.container.Size()
 	canvasH := vw.parentWindow.Canvas().Size().Height
 	topOffset := vw.metalVideoTop()
-	service.Syslog(fmt.Sprintf("MC:cH=%.0f,sH=%.0f,ime=%.0f,tO=%.0f,ch=%.0f", canvasH, szMain.Height, getImeExpandHeightDp(), topOffset, videoChromeBelow()))
 
 	// Apply zoom and pan coordinates directly to the native overlay frame!
 	// This naturally zooms and crops the CALayer.
