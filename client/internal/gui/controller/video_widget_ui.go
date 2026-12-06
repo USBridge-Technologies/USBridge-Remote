@@ -1138,7 +1138,11 @@ func (vw *VideoWidget) handleVideoFrame(frame image.Image) {
 	if frameNum == 1 {
 		bounds := rgba.Bounds()
 		logrus.Infof("✅ [VIDEO] first frame reached client trace=%s frame=%d size=%dx%d", vw.currentVideoTraceLabel(), frameNum, bounds.Dx(), bounds.Dy())
-		vw.dumpFrameSnapshot(rgba, frameNum)
+		// A PNG of the first frame, for debugging only: at 2560x1600 it costs a few
+		// hundred ms of CPU and megabytes of disk writes on every stream start.
+		if os.Getenv("USBRIDGE_DUMP_FRAME") != "" {
+			vw.dumpFrameSnapshot(rgba, frameNum)
+		}
 		// Start native GPU overlay only when we still want to be streaming.
 		// Frames can arrive from C callbacks even after LiStopConnection is called,
 		// so guard against starting the overlay on the connection-manager screen.
