@@ -100,15 +100,27 @@ static int                  g_ca_started  = 0;
 static int                  g_ca_prebuffer_cnt = 0; // frames enqueued while waiting to (re)start
 static pthread_mutex_t      g_ca_mu       = PTHREAD_MUTEX_INITIALIZER;
 
+static uint64_t g_ca_cb_count = 0; // buffers the queue has finished playing
+// iOS: an underrun is first ridden out without a restart. The queue keeps
+// running on its own, and a restart is a click plus a fresh cushion of silence.
+// If no buffer completes within 200 ms of the underrun the queue is not
+// consuming what was enqueued after it (macOS was seen doing that), and the
+// restart below runs after all.
+static int      g_ca_soft_pending  = 0;
+static uint64_t g_ca_soft_cb       = 0;
+static double   g_ca_soft_deadline = 0.0;
+
 static void ca_callback(void *userData, AudioQueueRef aq, AudioQueueBufferRef buf) {
     (void)userData; (void)aq;
     pthread_mutex_lock(&g_ca_mu);
+    g_ca_cb_count++;
     if (g_ca_free_cnt < CA_NUM_BUFFERS)
         g_ca_free[g_ca_free_cnt++] = buf;
     pthread_mutex_unlock(&g_ca_mu);
 }
 
 static uint64_t g_ca_drop_count    = 0; // frames dropped due to empty free pool
+static uint64_t g_ca_underrun_count = 0; // underruns ridden out without a restart (iOS)
 static uint64_t g_ca_restart_count = 0; // queue restarts (stall/interruption)
 static uint64_t g_ca_frame_count   = 0; // frames decoded successfully
 static double   g_ca_stats_start   = 0.0;
@@ -120,15 +132,9 @@ static double   g_ca_last_decode_ts   = 0.0; // wall-clock time of the previous 
 // ca_prebuffer_frames: CA_PREBUFFER_FRAMES at the low-latency end of the
 // slider, more toward the smooth end -- the slider's prebuffer
 // (audio_shed.h) less the frame that starts playing.
-// g_ca_extra_ms grows by 20 ms every time the queue starves (a restart is a
-// click and a gap), up to 100 ms, and resets with a new stream: a link with
-// stalls longer than the slider's cushion (Wi-Fi at -73 dBm restarted it every
-// 5-10 s) ends up with a cushion that outlasts them, one that never needs to
-// restart settles at the slider's own depth.
-static int g_ca_extra_ms = 0;
 static int ca_prebuffer_frames(void) {
     int spf = g_audio_samples_per_frame > 0 ? g_audio_samples_per_frame : 480;
-    int n = (audio_prebuffer_ms() + g_ca_extra_ms) * g_ca_sample_rate / (1000 * spf) - 1;
+    int n = audio_prebuffer_ms() * g_ca_sample_rate / (1000 * spf) - 1;
     return n > CA_PREBUFFER_FRAMES ? n : CA_PREBUFFER_FRAMES;
 }
 
@@ -177,7 +183,6 @@ static void ca_running_listener(void *userData, AudioQueueRef aq, AudioQueueProp
 
 void platform_ar_init(int channels, int sample_rate) {
     g_ca_sample_rate = sample_rate;
-    g_ca_extra_ms = 0;
     pthread_mutex_lock(&g_ca_mu);
     int already = (g_ca_queue != NULL);
     pthread_mutex_unlock(&g_ca_mu);
@@ -258,6 +263,7 @@ void platform_ar_decode(const opus_int16 *pcm, int byte_count, int samples) {
 
     pthread_mutex_lock(&g_ca_mu);
     int was_empty = (g_ca_free_cnt == CA_NUM_BUFFERS);
+    uint64_t cb_now = g_ca_cb_count;
     AudioQueueRef aq = g_ca_queue;
     AudioQueueBufferRef buf = (g_ca_free_cnt > 0) ? g_ca_free[--g_ca_free_cnt] : NULL;
     int queued_bufs = CA_NUM_BUFFERS - g_ca_free_cnt - (buf ? 1 : 0);
@@ -268,14 +274,21 @@ void platform_ar_decode(const opus_int16 *pcm, int byte_count, int samples) {
         return;
     }
     // See audio_shed.h: every enqueued buffer holds one decoded frame.
-    // The shed bound must sit above the cushion the starvation backoff built.
-    int64_t shed_floor = (int64_t)g_ca_sample_rate * (audio_prebuffer_ms() + g_ca_extra_ms + AUDIO_SHED_HEADROOM_MS) / 1000;
-    if (g_ca_started && audio_should_shed((int64_t)queued_bufs * g_audio_samples_per_frame, g_ca_sample_rate, shed_floor)) {
+    if (g_ca_started && audio_should_shed((int64_t)queued_bufs * g_audio_samples_per_frame, g_ca_sample_rate, 0)) {
         pthread_mutex_lock(&g_ca_mu);
         g_ca_free[g_ca_free_cnt++] = buf;
         pthread_mutex_unlock(&g_ca_mu);
         return;
     }
+    // iOS soft recovery: see g_ca_soft_pending.
+    int hard_needed = 0, soft_underrun = 0;
+#if TARGET_OS_IPHONE
+    if (g_ca_soft_pending && now > g_ca_soft_deadline) {
+        hard_needed = (cb_now == g_ca_soft_cb); // nothing played since the underrun
+        g_ca_soft_pending = 0;
+    }
+    soft_underrun = g_ca_started && !hard_needed && !g_ca_was_dropping && (was_empty || long_gap);
+#endif
     if (byte_count <= (int)buf->mAudioDataBytesCapacity) {
         memcpy(buf->mAudioData, pcm, byte_count);
         buf->mAudioDataByteSize = (UInt32)byte_count;
@@ -299,7 +312,13 @@ void platform_ar_decode(const opus_int16 *pcm, int byte_count, int samples) {
             ca_log_device();
 #endif
             goVTLog((char*)"CoreAudio: AudioQueue started (S16LE native output)");
-        } else if (g_ca_was_dropping || was_empty || long_gap) {
+        } else if (soft_underrun) {
+            g_ca_soft_pending  = 1;
+            g_ca_soft_cb       = cb_now;
+            g_ca_soft_deadline = now + 0.2;
+            g_ca_underrun_count++;
+            AudioQueueEnqueueBuffer(g_ca_queue, buf, 0, NULL);
+        } else if (g_ca_was_dropping || was_empty || long_gap || hard_needed) {
             // Drop burst ended OR queue completely starved (underflow) OR a
             // long real-time gap passed since the last frame (network stall).
             // IsRunning stays 1 on macOS even when the queue plays silence after
@@ -322,12 +341,11 @@ void platform_ar_decode(const opus_int16 *pcm, int byte_count, int samples) {
             // a queue that's already clean.
             g_ca_was_dropping = 0;
             g_ca_restart_count++;
-            if (was_empty && g_ca_extra_ms < 100) g_ca_extra_ms += 20;
-            char rmsg[200];
+            char rmsg[160];
             snprintf(rmsg, sizeof(rmsg),
-                "CoreAudio: %s (total_drops=%llu, cushion +%dms), forcing restart",
+                "CoreAudio: %s (total_drops=%llu), forcing restart",
                 was_empty ? "queue starved" : (long_gap ? "long stall detected" : "drop burst ended"),
-                (unsigned long long)g_ca_drop_count, g_ca_extra_ms);
+                (unsigned long long)g_ca_drop_count);
             goVTLog(rmsg);
 #if TARGET_OS_MAC && !TARGET_OS_IPHONE
             ca_log_device();
@@ -359,11 +377,12 @@ void platform_ar_decode(const opus_int16 *pcm, int byte_count, int samples) {
                 AudioQueueGetProperty(g_ca_queue, kAudioQueueProperty_IsRunning, &running, &propSz2);
                 char msg[256];
                 snprintf(msg, sizeof(msg),
-                    "CoreAudio: frames=%llu drops=%llu restarts=%llu free=%d/%d "
+                    "CoreAudio: frames=%llu drops=%llu restarts=%llu underruns=%llu free=%d/%d "
                     "running=%u muted=%d plc=%llu opus_err=%llu",
                     (unsigned long long)g_ca_frame_count,
                     (unsigned long long)g_ca_drop_count,
                     (unsigned long long)g_ca_restart_count,
+                    (unsigned long long)g_ca_underrun_count,
                     free_cnt, CA_NUM_BUFFERS,
                     (unsigned)running,
                     g_audio_muted,
