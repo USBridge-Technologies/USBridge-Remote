@@ -317,6 +317,26 @@ void platform_ar_decode(const opus_int16 *pcm, int byte_count, int samples) {
             g_ca_soft_cb       = cb_now;
             g_ca_soft_deadline = now + 0.2;
             g_ca_underrun_count++;
+            // Rebuild the cushion the restart used to: queue silence ahead of this
+            // frame (the same gap, without the Stop/Start click). Without it the queue
+            // plays every frame the moment it arrives and runs dry again on the next
+            // bit of jitter, underrunning on most frames.
+            for (int pad = ca_prebuffer_frames() - 1; pad > 0; pad--) {
+                pthread_mutex_lock(&g_ca_mu);
+                AudioQueueBufferRef sil = (g_ca_free_cnt > 0) ? g_ca_free[--g_ca_free_cnt] : NULL;
+                pthread_mutex_unlock(&g_ca_mu);
+                if (!sil) break;
+                if (byte_count <= (int)sil->mAudioDataBytesCapacity) {
+                    memset(sil->mAudioData, 0, byte_count);
+                    sil->mAudioDataByteSize = (UInt32)byte_count;
+                    AudioQueueEnqueueBuffer(g_ca_queue, sil, 0, NULL);
+                } else {
+                    pthread_mutex_lock(&g_ca_mu);
+                    g_ca_free[g_ca_free_cnt++] = sil;
+                    pthread_mutex_unlock(&g_ca_mu);
+                    break;
+                }
+            }
             AudioQueueEnqueueBuffer(g_ca_queue, buf, 0, NULL);
         } else if (g_ca_was_dropping || was_empty || long_gap || hard_needed) {
             // Drop burst ended OR queue completely starved (underflow) OR a
