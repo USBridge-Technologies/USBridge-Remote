@@ -24,7 +24,7 @@ inputs:
   release-notes:
     description: The What's New text for the version
     required: false
-    default: Bug fixes and improvements.
+    default: Smoother video and audio streaming, a fullscreen exit gesture and button, and connection fixes.
 
 runs:
   using: composite
@@ -65,8 +65,12 @@ runs:
               build_number: ENV["BUILD_NUMBER"],
               skip_binary_upload: true,
               skip_screenshots: true,
-              skip_metadata: true,
-              release_notes: { "default" => ENV["RELEASE_NOTES"] },
+              # Metadata is uploaded so release_notes replaces the What's New text in the store;
+              # with it skipped the previous text stayed (precheck flagged "android" in it).
+              skip_metadata: false,
+              metadata_path: File.join(Dir.pwd, "metadata"),
+              run_precheck_before_submit: false,
+              release_notes: { "default" => ENV["RELEASE_NOTES"], "en-US" => ENV["RELEASE_NOTES"], "uk" => ENV["RELEASE_NOTES"] },
               submit_for_review: true,
               automatic_release: true,
               force: true,
@@ -80,6 +84,7 @@ runs:
         end
         RUBY
         cd "$RUNNER_TEMP"
+        mkdir -p metadata
         # App Store Connect needs a few minutes after the upload to process the build; until
         # then deliver fails with "Build number: N does not exist". Retry for up to 30 minutes.
         for attempt in $(seq 1 30); do
