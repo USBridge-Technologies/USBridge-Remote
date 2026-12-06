@@ -75,6 +75,7 @@ func (w *Window) installUpdatesBackend(parent fyne.Window) {
 				update.SetChannel(update.ChannelStable)
 			}
 			startWhatsNewSync()
+			fyne.Do(w.applyStreamerChannelFooters)
 		},
 		check: func() (string, error) {
 			manifest, err := update.CheckNow(context.Background(), appVersion)
@@ -174,6 +175,7 @@ func (w *Window) installRemoteUpdatesBackend(parent fyne.Window, r remoteAgentUp
 				update.SetChannel(update.ChannelStable)
 			}
 			startWhatsNewSync()
+			fyne.Do(w.applyStreamerChannelFooters)
 		},
 		check: func() (string, error) {
 			v, err := r.CheckAgentUpdate()

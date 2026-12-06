@@ -10,13 +10,13 @@ import (
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/driver/desktop"
-	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	"usbridge_agent/internal/account"
 	"usbridge_agent/internal/entitlement"
 	"usbridge_agent/internal/ui/design"
+	"usbridge_agent/internal/update"
 )
 
 const (
@@ -349,7 +349,7 @@ func (w *Window) newProtocolPanel(parent fyne.Window) fyne.CanvasObject {
 	}
 	w.protocolRows = make([]*protocolPickRow, 0, len(options))
 	tiles := make([]fyne.CanvasObject, 0, len(options))
-	dropdowns := make([]fyne.CanvasObject, 0, len(options))
+	w.protocolCaptureDDs = make([]fyne.CanvasObject, 0, len(options))
 	for _, opt := range options {
 		opt := opt
 		row := newProtocolPickRow(opt, protocolPickerKey(opt.key) == protocolPickerKey(w.protocolPick), func() {
@@ -367,21 +367,10 @@ func (w *Window) newProtocolPanel(parent fyne.Window) fyne.CanvasObject {
 		})
 		w.protocolRows = append(w.protocolRows, row)
 		tiles = append(tiles, row)
-		dropdowns = append(dropdowns, w.newProtocolCaptureDropdown(opt.key))
+		w.protocolCaptureDDs = append(w.protocolCaptureDDs, w.newProtocolCaptureDropdown(opt.key))
+		w.protocolChannelDDs = append(w.protocolChannelDDs, w.newStreamerChannelDropdown())
 	}
-	// A fork card's capture pick sits inside it, under the header; the
-	// other cards keep the same height with an empty strip.
-	var slotH float32
-	for _, d := range dropdowns {
-		if d != nil && d.MinSize().Height > slotH {
-			slotH = d.MinSize().Height
-		}
-	}
-	if slotH > 0 {
-		for i, d := range dropdowns {
-			w.protocolRows[i].SetFooter(d, slotH)
-		}
-	}
+	w.applyStreamerChannelFooters()
 
 	w.protocolChange = nil
 	w.protocolPanel = nil
@@ -392,12 +381,47 @@ func (w *Window) newProtocolPanel(parent fyne.Window) fyne.CanvasObject {
 	// All protocol tiles share one row. Each card's min width is small
 	// enough that four of them fit the width three used to take.
 	grid := container.New(&equalHBoxLayout{gap: 8}, tiles...)
-	parts := []fyne.CanvasObject{grid}
-	if ch := w.newStreamerChannelDropdown(); ch != nil {
-		parts = append(parts, container.NewHBox(ch, layout.NewSpacer()))
+	return container.New(&tightVBoxLayout{gap: 12}, grid, rule)
+}
+
+// applyStreamerChannelFooters fills every card's footer: a fork card's
+// capture pick, and, only while this agent follows the Test channel, the
+// Release/Test pick for streamer builds. Cards without either keep the
+// same height with an empty strip. Called on build and whenever the agent's
+// own channel is switched.
+func (w *Window) applyStreamerChannelFooters() {
+	test := update.GetChannel() == update.ChannelTest
+	footers := make([]fyne.CanvasObject, len(w.protocolRows))
+	var slotH float32
+	for i := range w.protocolRows {
+		var parts []fyne.CanvasObject
+		if i < len(w.protocolCaptureDDs) && w.protocolCaptureDDs[i] != nil {
+			parts = append(parts, w.protocolCaptureDDs[i])
+		}
+		if test && i < len(w.protocolChannelDDs) && w.protocolChannelDDs[i] != nil {
+			parts = append(parts, w.protocolChannelDDs[i])
+		}
+		var h float32
+		for _, p := range parts {
+			h += p.MinSize().Height
+		}
+		switch len(parts) {
+		case 0:
+		case 1:
+			footers[i] = parts[0]
+		default:
+			footers[i] = container.NewVBox(parts...)
+		}
+		if h > slotH {
+			slotH = h
+		}
 	}
-	parts = append(parts, rule)
-	return container.New(&tightVBoxLayout{gap: 12}, parts...)
+	for i, row := range w.protocolRows {
+		row.SetFooter(footers[i], slotH)
+	}
+	if w.protocolPanel != nil {
+		w.protocolPanel.Refresh()
+	}
 }
 
 const (

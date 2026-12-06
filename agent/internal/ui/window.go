@@ -420,18 +420,22 @@ type Window struct {
 
 	loginAvatar *loginAvatarButton
 
-	permPanel        *themedPanel
-	statusPanel      *themedPanel
-	protocolPanel    *themedPanel
-	graphicsPanel    *themedPanel
-	autostartLang    *autostartRow
-	nvidiaPowerLabel *canvas.Text
-	gpuSettingsBox   *fyne.Container
-	nvencTwoPassLang *permToggleRow
-	mlClientsLang    *canvas.Text
-	usbDriverLang    *canvas.Text
-	clipboardLang    *widget.Label
-	awdlDisableLang  *widget.Label
+	permPanel     *themedPanel
+	statusPanel   *themedPanel
+	protocolPanel *themedPanel
+	// per-card capture / streamer-channel dropdowns, laid out by
+	// applyStreamerChannelFooters
+	protocolCaptureDDs []fyne.CanvasObject
+	protocolChannelDDs []fyne.CanvasObject
+	graphicsPanel      *themedPanel
+	autostartLang      *autostartRow
+	nvidiaPowerLabel   *canvas.Text
+	gpuSettingsBox     *fyne.Container
+	nvencTwoPassLang   *permToggleRow
+	mlClientsLang      *canvas.Text
+	usbDriverLang      *canvas.Text
+	clipboardLang      *widget.Label
+	awdlDisableLang    *widget.Label
 
 	// guiWin is the Fyne window ShowAndRun created -- confirm dialogs from
 	// the protocol card's Change button need a parent.
