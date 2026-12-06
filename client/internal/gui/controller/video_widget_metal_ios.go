@@ -462,7 +462,9 @@ func (vw *VideoWidget) metalVideoExitFullscreen() {
 	lastMetalClipX, lastMetalClipY, lastMetalClipW, lastMetalClipH = -1, -1, -1, -1
 	lastMetalFrameX, lastMetalFrameY, lastMetalFrameW, lastMetalFrameH = -1, -1, -1, -1
 	service.MetalVideoDestroy()
-	vw.startMetalVideoOnWindow(vw.parentWindow, false)
+	// startMetalVideoOnWindow waits on fyne.Do for the layout; exit runs on the
+	// Fyne goroutine itself (the edge swipe), so waiting here would deadlock it.
+	go vw.startMetalVideoOnWindow(vw.parentWindow, false)
 }
 
 // videoCanvasFrame returns the video container bounds in window-local dp coordinates.
