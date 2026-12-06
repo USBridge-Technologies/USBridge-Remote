@@ -450,7 +450,7 @@ func (r *scrollContainerRenderer) Refresh() {
 }
 
 func (r *scrollContainerRenderer) handleAreaVisibility(contentSize, scrollSize float32, area *scrollBarArea) {
-	if contentSize <= scrollSize {
+	if r.scroll.HideBars || contentSize <= scrollSize {
 		area.Hide()
 	} else if r.scroll.Visible() {
 		area.Show()
@@ -521,6 +521,11 @@ type Scroll struct {
 	//
 	// Since: 2.0
 	OnScrolled func(fyne.Position) `json:"-"`
+
+	// HideBars keeps both scroll bars hidden however far the content overflows
+	// (touch strips that scroll by swipe). A theme override is not enough: the
+	// bar can still draw while the override has not reached it.
+	HideBars bool
 
 	scrolling      bool
 	scrollEndTimer *time.Timer

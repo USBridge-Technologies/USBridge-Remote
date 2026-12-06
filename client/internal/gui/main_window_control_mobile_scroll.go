@@ -33,6 +33,7 @@ func newMobileFooterActionScroller(content fyne.CanvasObject) *mobileFooterActio
 	s.ExtendBaseWidget(s)
 	s.scroll = container.NewHScroll(content)
 	s.scroll.Direction = container.ScrollHorizontalOnly
+	s.scroll.HideBars = true
 	// Hide Fyne's scrollbar thumb/track — swipe + chevrons are enough on phones.
 	s.scrollHost = container.NewThemeOverride(s.scroll, &footerHideScrollBarTheme{Theme: design.NewBrandTheme()})
 	s.leftArrow = newMobileFooterScrollArrow(true, func() {
