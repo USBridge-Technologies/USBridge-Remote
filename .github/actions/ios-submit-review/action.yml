@@ -1,0 +1,83 @@
+name: ios-submit-review
+description: >-
+  Submits the build that was just uploaded to App Store Connect for App Store
+  review, to be released automatically once approved (fastlane deliver). Needs
+  an App Store Connect API key: altool's Apple-ID auth cannot do this. Without
+  the key it only warns, and the build stays in TestFlight to publish by hand.
+
+inputs:
+  version:
+    description: CFBundleShortVersionString of the uploaded build
+    required: true
+  build-number:
+    description: CFBundleVersion of the uploaded build (build_ios.sh uses the git commit count)
+    required: true
+  key-id:
+    description: App Store Connect API key id
+    required: false
+  issuer-id:
+    description: App Store Connect API issuer id
+    required: false
+  key-p8-base64:
+    description: Base64 of the AuthKey_XXXX.p8 file
+    required: false
+  release-notes:
+    description: The What's New text for the version
+    required: false
+    default: Bug fixes and improvements.
+
+runs:
+  using: composite
+  steps:
+    - name: Submit for App Store review (automatic release)
+      shell: bash
+      env:
+        ASC_KEY_ID: ${{ inputs.key-id }}
+        ASC_ISSUER_ID: ${{ inputs.issuer-id }}
+        ASC_KEY_P8_BASE64: ${{ inputs.key-p8-base64 }}
+        APP_VERSION: ${{ inputs.version }}
+        BUILD_NUMBER: ${{ inputs.build-number }}
+        RELEASE_NOTES: ${{ inputs.release-notes }}
+        APP_ID: io.usbridge.client
+      run: |
+        set -euo pipefail
+        if [ -z "$ASC_KEY_ID" ] || [ -z "$ASC_ISSUER_ID" ] || [ -z "$ASC_KEY_P8_BASE64" ]; then
+          echo "::warning::No App Store Connect API key (secrets ASC_API_KEY_ID / ASC_API_ISSUER_ID / ASC_API_KEY_P8_BASE64): build $APP_VERSION ($BUILD_NUMBER) is in TestFlight only. Submit it for review in App Store Connect."
+          exit 0
+        fi
+
+        gem install fastlane --no-document
+        mkdir -p "$RUNNER_TEMP/fastlane"
+        cat > "$RUNNER_TEMP/fastlane/Fastfile" <<'RUBY'
+        default_platform(:ios)
+        platform :ios do
+          lane :submit_review do
+            api_key = app_store_connect_api_key(
+              key_id: ENV["ASC_KEY_ID"],
+              issuer_id: ENV["ASC_ISSUER_ID"],
+              key_content: ENV["ASC_KEY_P8_BASE64"],
+              is_key_content_base64: true
+            )
+            deliver(
+              api_key: api_key,
+              app_identifier: ENV["APP_ID"],
+              app_version: ENV["APP_VERSION"],
+              build_number: ENV["BUILD_NUMBER"],
+              skip_binary_upload: true,
+              skip_screenshots: true,
+              skip_metadata: true,
+              release_notes: { "default" => ENV["RELEASE_NOTES"] },
+              submit_for_review: true,
+              automatic_release: true,
+              force: true,
+              precheck_include_in_app_purchases: false,
+              submission_information: {
+                add_id_info_uses_idfa: false,
+                export_compliance_uses_encryption: false
+              }
+            )
+          end
+        end
+        RUBY
+        cd "$RUNNER_TEMP"
+        fastlane submit_review

@@ -1269,6 +1269,8 @@ jobs:
           set -euo pipefail
           IPA="$(ls client/dist/ios/*.ipa)"
           echo "IPA=$IPA" >> "$GITHUB_ENV"
+          echo "IOS_VERSION=$(tr -d '[:space:]' < client/VERSION)" >> "$GITHUB_ENV"
+          echo "IOS_BUILD_NUMBER=$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
           EXTRACT_DIR="$RUNNER_TEMP/ipa-verify"
           rm -rf "$EXTRACT_DIR"; mkdir -p "$EXTRACT_DIR"
           unzip -q "$IPA" -d "$EXTRACT_DIR"
@@ -1297,6 +1299,16 @@ jobs:
         run: |
           set -euo pipefail
           xcrun altool --upload-app --type ios -f "$IPA" -u "$APPLE_ID" -p "$APPLE_NOTARIZATION_PASSWORD" --team-id "$APPLE_TEAM_ID"
+
+      - name: Submit for App Store review (release builds only)
+        if: ${{ !inputs.prerelease }}
+        uses: ./.github/actions/ios-submit-review
+        with:
+          version: ${{ env.IOS_VERSION }}
+          build-number: ${{ env.IOS_BUILD_NUMBER }}
+          key-id: ${{ secrets.ASC_API_KEY_ID }}
+          issuer-id: ${{ secrets.ASC_API_ISSUER_ID }}
+          key-p8-base64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
 
       - name: Remove temporary keychain & provisioning profile
         if: always()

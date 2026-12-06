@@ -34,7 +34,16 @@ name: client-release-ios
 # certificate/profile must match those exactly.
 
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      submit_for_review:
+        description: >-
+          Publish: submit the build for App Store review and release it
+          automatically once approved. Leave off for a pre-release, which
+          only goes to TestFlight.
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -148,6 +157,9 @@ jobs:
           set -euo pipefail
           IPA="$(ls client/dist/ios/*.ipa)"
           echo "IPA=$IPA" >> "$GITHUB_ENV"
+          echo "IOS_VERSION=$(tr -d '[:space:]' < client/VERSION)" >> "$GITHUB_ENV"
+          # Same counter build_ios.sh stamps into CFBundleVersion.
+          echo "IOS_BUILD_NUMBER=$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
 
           EXTRACT_DIR="$RUNNER_TEMP/ipa-verify"
           rm -rf "$EXTRACT_DIR"
@@ -211,6 +223,16 @@ jobs:
             -u "$APPLE_ID" \
             -p "$APPLE_NOTARIZATION_PASSWORD" \
             --team-id "$APPLE_TEAM_ID"
+
+      - name: Submit for App Store review
+        if: ${{ inputs.submit_for_review }}
+        uses: ./.github/actions/ios-submit-review
+        with:
+          version: ${{ env.IOS_VERSION }}
+          build-number: ${{ env.IOS_BUILD_NUMBER }}
+          key-id: ${{ secrets.ASC_API_KEY_ID }}
+          issuer-id: ${{ secrets.ASC_API_ISSUER_ID }}
+          key-p8-base64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
 
       - name: Remove temporary keychain & provisioning profile
         if: always()
