@@ -368,7 +368,7 @@ func (w *Window) newProtocolPanel(parent fyne.Window) fyne.CanvasObject {
 		w.protocolRows = append(w.protocolRows, row)
 		tiles = append(tiles, row)
 		w.protocolCaptureDDs = append(w.protocolCaptureDDs, w.newProtocolCaptureDropdown(opt.key))
-		w.protocolChannelDDs = append(w.protocolChannelDDs, w.newStreamerChannelDropdown())
+		w.protocolChannelDDs = append(w.protocolChannelDDs, w.newStreamerChannelDropdown(opt.key))
 	}
 	w.applyStreamerChannelFooters()
 
@@ -429,16 +429,32 @@ const (
 	streamerChannelTestLabel    = "Updates: Test (pre-releases)"
 )
 
-// newStreamerChannelDropdown picks which published builds every streamer (USBridge
-// Streamer and the forks) downloads and updates from: the latest release, or the
-// newest one with pre-releases counted. Nil without an agent behind the panel.
-func (w *Window) newStreamerChannelDropdown() fyne.CanvasObject {
-	if w.token == nil {
+// protocolStreamerKind is the streamer a card stands for.
+func protocolStreamerKind(key string) string {
+	switch key {
+	case protocolFree, protocolPro, protocolEnterprise:
+		return "rustshine"
+	case protocolOpensource:
+		return "sunshine"
+	case protocolPunktfunk:
+		return "punktfunk"
+	case protocolVibepollo:
+		return "vibepollo"
+	}
+	return ""
+}
+
+// newStreamerChannelDropdown picks which published builds one card's streamer downloads
+// and updates from: the latest release, or the newest one with pre-releases counted. Nil
+// without an agent behind the panel.
+func (w *Window) newStreamerChannelDropdown(key string) fyne.CanvasObject {
+	kind := protocolStreamerKind(key)
+	if w.token == nil || kind == "" {
 		return nil
 	}
 	token := w.token
 	current := streamerChannelReleaseLabel
-	if token.StreamerChannel() == "test" {
+	if token.StreamerChannel(kind) == "test" {
 		current = streamerChannelTestLabel
 	}
 	return newDialogDropdown([]string{streamerChannelReleaseLabel, streamerChannelTestLabel}, current, func(label string) {
@@ -447,8 +463,8 @@ func (w *Window) newStreamerChannelDropdown() fyne.CanvasObject {
 			channel = "test"
 		}
 		go func() {
-			if err := token.SetStreamerChannel(channel); err != nil {
-				log.Printf("[ui] streamer channel %q: %v", channel, err)
+			if err := token.SetStreamerChannel(kind, channel); err != nil {
+				log.Printf("[ui] %s channel %q: %v", kind, channel, err)
 			}
 		}()
 	})

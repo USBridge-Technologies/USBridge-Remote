@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"sync"
 	"time"
 
@@ -476,19 +477,19 @@ func (c *Client) SetStreamBackend(kind string) error {
 	return c.do(http.MethodPost, "/token/set-stream-backend", map[string]string{"kind": kind}, nil)
 }
 
-// StreamerChannel is "release" or "test".
-func (c *Client) StreamerChannel() string {
+// StreamerChannel is "release" or "test" for one streamer.
+func (c *Client) StreamerChannel(kind string) string {
 	var out struct {
 		Channel string `json:"channel"`
 	}
-	if err := c.do(http.MethodGet, "/token/streamer-channel", nil, &out); err != nil || out.Channel == "" {
+	if err := c.do(http.MethodGet, "/token/streamer-channel?kind="+url.QueryEscape(kind), nil, &out); err != nil || out.Channel == "" {
 		return "release"
 	}
 	return out.Channel
 }
 
-func (c *Client) SetStreamerChannel(channel string) error {
-	return c.do(http.MethodPost, "/token/set-streamer-channel", map[string]string{"channel": channel}, nil)
+func (c *Client) SetStreamerChannel(kind, channel string) error {
+	return c.do(http.MethodPost, "/token/set-streamer-channel", map[string]string{"kind": kind, "channel": channel}, nil)
 }
 
 func (c *Client) CaptureModeChoices(kind string) []string {

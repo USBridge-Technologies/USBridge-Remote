@@ -75,7 +75,7 @@ func LatestVibepolloVersion(ctx context.Context) (string, error) {
 	if asset == "" {
 		return "", fmt.Errorf("no Vibepollo build for %s/%s", runtime.GOOS, runtime.GOARCH)
 	}
-	m, _, err := fetchManifest(ctx)
+	m, _, err := fetchManifest(ctx, "vibepollo")
 	if err != nil {
 		return "", err
 	}
@@ -101,7 +101,7 @@ func PrepareVibepollo(ctx context.Context, stateDir string, onProgress ProgressF
 	if asset == "" {
 		return nil, fmt.Errorf("no Vibepollo build for %s/%s", runtime.GOOS, runtime.GOARCH)
 	}
-	m, sm, err := fetchManifest(ctx)
+	m, sm, err := fetchManifest(ctx, "vibepollo")
 	if err != nil {
 		return nil, err
 	}
@@ -109,7 +109,7 @@ func PrepareVibepollo(ctx context.Context, stateDir string, onProgress ProgressF
 	if !ok || len(entry.SHA256) != 64 {
 		return nil, fmt.Errorf("release %s has no signed %s", m.Version, asset)
 	}
-	prefix, err := base(ctx)
+	prefix, err := base(ctx, "vibepollo")
 	if err != nil {
 		return nil, err
 	}

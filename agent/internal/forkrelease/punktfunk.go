@@ -107,8 +107,8 @@ func PunktfunkStagedVersion(stateDir string) string {
 type signedManifest struct{ body, sig []byte }
 
 // fetchManifest downloads and verifies the latest release's signed manifest.
-func fetchManifest(ctx context.Context) (*manifest, signedManifest, error) {
-	prefix, err := base(ctx)
+func fetchManifest(ctx context.Context, name string) (*manifest, signedManifest, error) {
+	prefix, err := base(ctx, name)
 	if err != nil {
 		return nil, signedManifest{}, err
 	}
@@ -141,7 +141,7 @@ func LatestPunktfunkVersion(ctx context.Context) (string, error) {
 	if asset == "" {
 		return "", fmt.Errorf("no punktfunk-host build for %s/%s", runtime.GOOS, runtime.GOARCH)
 	}
-	m, _, err := fetchManifest(ctx)
+	m, _, err := fetchManifest(ctx, "punktfunk")
 	if err != nil {
 		return "", err
 	}
@@ -168,7 +168,7 @@ func PreparePunktfunk(ctx context.Context, stateDir string, onProgress ProgressF
 	if asset == "" {
 		return nil, fmt.Errorf("no punktfunk-host build for %s/%s", runtime.GOOS, runtime.GOARCH)
 	}
-	m, _, err := fetchManifest(ctx)
+	m, _, err := fetchManifest(ctx, "punktfunk")
 	if err != nil {
 		return nil, err
 	}
@@ -176,7 +176,7 @@ func PreparePunktfunk(ctx context.Context, stateDir string, onProgress ProgressF
 	if !ok || len(entry.SHA256) != 64 {
 		return nil, fmt.Errorf("release %s has no signed %s", m.Version, asset)
 	}
-	prefix, err := base(ctx)
+	prefix, err := base(ctx, "punktfunk")
 	if err != nil {
 		return nil, err
 	}

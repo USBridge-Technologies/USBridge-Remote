@@ -106,8 +106,8 @@ type TokenBackend interface {
 	CheckVibepolloUpdateNow() error
 	SetStreamBackend(kind string) error
 	// Streamer release channel: "release" or "test" (config.StreamerChannel).
-	StreamerChannel() string
-	SetStreamerChannel(channel string) error
+	StreamerChannel(kind string) string
+	SetStreamerChannel(kind, channel string) error
 	SetRustShineWebRTCEnabled(enabled bool) error
 	SetRustShineWebTransportEnabled(enabled bool) error
 	CaptureModeChoices(kind string) []string
@@ -935,21 +935,22 @@ func (s *Server) handleSetStreamBackend(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, struct{}{})
 }
 
-// handleStreamerChannel reports the streamer release channel.
+// handleStreamerChannel reports one streamer's release channel (?kind=sunshine).
 func (s *Server) handleStreamerChannel(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]string{"channel": s.token.StreamerChannel()})
+	writeJSON(w, http.StatusOK, map[string]string{"channel": s.token.StreamerChannel(r.URL.Query().Get("kind"))})
 }
 
 // handleSetStreamerChannel changes it (and checks the streamer in use for an update).
 func (s *Server) handleSetStreamerChannel(w http.ResponseWriter, r *http.Request) {
 	var body struct {
+		Kind    string `json:"kind"`
 		Channel string `json:"channel"`
 	}
 	if err := readJSON(r, &body); err != nil {
 		writeError(w, err)
 		return
 	}
-	if err := s.token.SetStreamerChannel(body.Channel); err != nil {
+	if err := s.token.SetStreamerChannel(body.Kind, body.Channel); err != nil {
 		writeError(w, err)
 		return
 	}

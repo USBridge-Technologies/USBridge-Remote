@@ -140,11 +140,12 @@ type Config struct {
 	// it installs a sudoers.d NOPASSWD rule (one admin-password prompt) so
 	// it can run without a prompt on every toggle.
 	DisableAWDLDuringStreaming bool `yaml:"disable_awdl_during_streaming,omitempty"`
-	// StreamerChannel picks which published streamer builds the agent downloads and
-	// updates to: "" or "release" is each source's latest release, "test" the newest
-	// one with pre-releases counted (USBridge Streamer through the entitlement
-	// backend, the Sunshine/Vibepollo/Punktfunk forks from Streamers-Forks releases).
-	StreamerChannel string `yaml:"streamer_channel,omitempty"`
+	// StreamerChannels picks, per streamer ("rustshine", "sunshine", "vibepollo",
+	// "punktfunk"), which published builds the agent downloads and updates to: absent or
+	// "release" is the latest release, "test" the newest one with pre-releases counted
+	// (USBridge Streamer through the entitlement backend, the forks from Streamers-Forks
+	// releases).
+	StreamerChannels map[string]string `yaml:"streamer_channels,omitempty"`
 	// WebRTCSignalRelayEnabled gates the agent's outbound WebSocket to
 	// usbridge-entitlement's WebRTC signaling relay (see
 	// internal/app/webrtc_signal_relay.go, usbridge-entitlement-backend's
@@ -252,8 +253,8 @@ func (c Config) StreamerAutoUpdateEnabled() bool {
 
 // NvencTwoPassOK is false unless explicitly turned on; NvidiaMaxPerformanceOK
 // is true unless turned off.
-// StreamerTestChannel reports whether streamers follow the test channel.
-func (c Config) StreamerTestChannel() bool { return c.StreamerChannel == "test" }
+// StreamerTestChannel reports whether a streamer follows the test channel.
+func (c Config) StreamerTestChannel(kind string) bool { return c.StreamerChannels[kind] == "test" }
 
 // WantsRustShine reports whether the USBridge streamer is the stream host to
 // run: picked explicitly, or nothing picked yet (it is the default).

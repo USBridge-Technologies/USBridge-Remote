@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"sync"
-	"sync/atomic"
 	"time"
 )
 
@@ -14,7 +13,8 @@ import (
 // which GitHub never makes a pre-release. On the test channel the newest published
 // release with pre-releases counted -- the same rule the app's own Test update channel
 // follows.
-var testChannel atomic.Bool
+// Each streamer (sunshine, vibepollo, punktfunk) has its own channel.
+var testChannels sync.Map // name -> bool
 
 // releasesURL lists the repo's releases newest first; a variable for tests.
 var releasesURL = "https://api.github.com/repos/" + repo + "/releases?per_page=30"
@@ -28,30 +28,36 @@ const testBaseTTL = 2 * time.Minute
 
 var (
 	baseMu     sync.Mutex
-	baseCached string
-	baseAt     time.Time
+	baseCached = map[string]string{}
+	baseAt     = map[string]time.Time{}
 )
 
-// SetTestChannel selects the test channel.
-func SetTestChannel(on bool) {
-	testChannel.Store(on)
+// SetTestChannel selects the test channel for one streamer ("sunshine", "vibepollo",
+// "punktfunk").
+func SetTestChannel(name string, on bool) {
+	testChannels.Store(name, on)
 	baseMu.Lock()
-	baseCached, baseAt = "", time.Time{}
+	delete(baseCached, name)
+	delete(baseAt, name)
 	baseMu.Unlock()
 }
 
-// TestChannel reports whether the test channel is selected.
-func TestChannel() bool { return testChannel.Load() }
+// TestChannel reports whether the test channel is selected for a streamer.
+func TestChannel(name string) bool {
+	v, _ := testChannels.Load(name)
+	on, _ := v.(bool)
+	return on
+}
 
-// base is the download prefix of the release to use now.
-func base(ctx context.Context) (string, error) {
-	if !testChannel.Load() {
+// base is the download prefix of the release a streamer uses now.
+func base(ctx context.Context, name string) (string, error) {
+	if !TestChannel(name) {
 		return baseURL, nil
 	}
 	baseMu.Lock()
 	defer baseMu.Unlock()
-	if baseCached != "" && time.Since(baseAt) < testBaseTTL {
-		return baseCached, nil
+	if c := baseCached[name]; c != "" && time.Since(baseAt[name]) < testBaseTTL {
+		return c, nil
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, releasesURL, nil)
 	if err != nil {
@@ -78,8 +84,8 @@ func base(ctx context.Context) (string, error) {
 		if r.Draft || r.Tag == "" {
 			continue
 		}
-		baseCached, baseAt = releaseDownloadPrefix+r.Tag+"/", time.Now()
-		return baseCached, nil
+		baseCached[name], baseAt[name] = releaseDownloadPrefix+r.Tag+"/", time.Now()
+		return baseCached[name], nil
 	}
 	return "", fmt.Errorf("list releases: no published release")
 }
