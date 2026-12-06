@@ -470,7 +470,6 @@ func (vw *VideoWidget) videoCanvasFrame() (x, y, w, h float32) {
 	if vw.container == nil || vw.touchpadWrapper == nil || vw.parentWindow == nil {
 		return
 	}
-	szMain := vw.container.Size()
 	canvasH := vw.parentWindow.Canvas().Size().Height
 	topOffset := vw.metalVideoTop()
 
