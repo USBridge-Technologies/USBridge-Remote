@@ -5,6 +5,7 @@
 #include <TargetConditionals.h>
 #if TARGET_OS_IPHONE
 
+#include "phase_report.h"
 #import <UIKit/UIKit.h>
 #import <CoreVideo/CoreVideo.h>
 #import <QuartzCore/QuartzCore.h>
@@ -172,6 +173,10 @@ static double  g_lastKnownDecodeMs = 0.0;
 // by IOSMetalDisplayLinkTarget's displayLinkFired above that definition.
 static void metal_video_apply_pending_hud_overlay(void);
 
+// Phase lock (see phase_report.h): the present link's last refresh grid, read by
+// the decoder thread when a frame is ready. CACurrentMediaTime clock.
+static _Atomic double g_ph_target = 0, g_ph_period = 0, g_ph_fired = 0;
+
 static double mono_sec(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -303,7 +308,10 @@ static UIWindow *_find_key_window(void);
     }
 }
 // Present thread: puts the newest decoded frame on the video layer.
-- (void)presentLinkFired:(CADisplayLink __unused *)link {
+- (void)presentLinkFired:(CADisplayLink *)link {
+    atomic_store(&g_ph_target, link.targetTimestamp);
+    atomic_store(&g_ph_period, link.targetTimestamp - link.timestamp);
+    atomic_store(&g_ph_fired, CACurrentMediaTime());
     if (!atomic_load(&g_active)) return;
     pthread_mutex_lock(&g_mu);
     double submitTime = 0.0;
@@ -400,6 +408,22 @@ int metal_video_try_submit(CVImageBufferRef img) {
     metal_queue_push((CVPixelBufferRef)img, mono_sec());
     g_submitCount++;
     pthread_mutex_unlock(&g_mu);
+
+    // Phase lock: how long this frame has until the display's next refresh.
+    if (phase_report_enabled()) {
+        double nowm = CACurrentMediaTime();
+        double target = atomic_load(&g_ph_target), period = atomic_load(&g_ph_period);
+        if (period > 0 && target > 0 && nowm - atomic_load(&g_ph_fired) < 0.25) {
+            double rem = fmod(target - nowm, period);
+            if (rem < 0) rem += period;
+            phase_report_ready((int64_t)(rem * 1e6), (int64_t)(period * 1e6), 4000, (int64_t)(nowm * 1e6));
+        }
+    }
+    static int ph_frames = 0;
+    if (++ph_frames % 600 == 0) {
+        NSLog(@"[USBridge] phase: enabled=%d reports_sent=%d period_us=%.0f", phase_report_enabled(),
+              phase_report_sent_count(), atomic_load(&g_ph_period) * 1e6);
+    }
     return 1;
 }
 

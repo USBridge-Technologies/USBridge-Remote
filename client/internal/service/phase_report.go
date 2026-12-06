@@ -1,4 +1,4 @@
-//go:build cgo && !ios && (linux || darwin || windows || android)
+//go:build cgo && (linux || darwin || windows || android)
 
 package service
 
