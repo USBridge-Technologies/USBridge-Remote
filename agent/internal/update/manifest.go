@@ -40,6 +40,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -102,7 +104,13 @@ func latestTestTag(ctx context.Context, client *http.Client) (string, error) {
 	api := fmt.Sprintf("https://api.github.com/repos/%s/%s/releases?per_page=15", repoOwner, repoName)
 	body, err := fetchBytesMax(ctx, client, api, releaseListMaxBytes)
 	if err != nil {
-		return "", fmt.Errorf("list releases: %w", err)
+		// The unauthenticated API allows 60 requests an hour per IP (403
+		// beyond that); the releases feed has no such limit.
+		tags, ferr := listTagsFromFeed(ctx, client)
+		if ferr != nil {
+			return "", fmt.Errorf("list releases: %w", err)
+		}
+		return newestReleaseTag(tags)
 	}
 	var releases []struct {
 		Tag   string `json:"tag_name"`
@@ -118,6 +126,33 @@ func latestTestTag(ctx context.Context, client *http.Client) (string, error) {
 		}
 	}
 	return newestReleaseTag(tags)
+}
+
+var feedTagRE = regexp.MustCompile(`/releases/tag/([^"'<>\s]+)`)
+
+// listTagsFromFeed reads release tags (drafts excluded, newest first) from
+// the repo's public releases.atom feed, which github.com serves without the
+// API's per-IP rate limit.
+func listTagsFromFeed(ctx context.Context, client *http.Client) ([]string, error) {
+	u := fmt.Sprintf("https://github.com/%s/%s/releases.atom", repoOwner, repoName)
+	body, err := fetchBytesMax(ctx, client, u, releaseListMaxBytes)
+	if err != nil {
+		return nil, err
+	}
+	var tags []string
+	seen := map[string]bool{}
+	for _, m := range feedTagRE.FindAllStringSubmatch(string(body), -1) {
+		t, err := url.PathUnescape(m[1])
+		if err != nil || seen[t] {
+			continue
+		}
+		seen[t] = true
+		tags = append(tags, t)
+	}
+	if len(tags) == 0 {
+		return nil, fmt.Errorf("no releases in feed")
+	}
+	return tags, nil
 }
 
 // newestReleaseTag picks the tag with the highest version (release-v3.2.21,
@@ -176,16 +211,24 @@ type ReleaseEntry struct {
 // newest-first. When includePrerelease is false, pre-releases are skipped.
 func listReleaseEntries(ctx context.Context, client *http.Client, includePrerelease bool) ([]ReleaseEntry, error) {
 	api := fmt.Sprintf("https://api.github.com/repos/%s/%s/releases?per_page=25", repoOwner, repoName)
-	body, err := fetchBytesMax(ctx, client, api, releaseListMaxBytes)
-	if err != nil {
-		return nil, fmt.Errorf("list releases: %w", err)
-	}
-	var releases []struct {
+	type listedRelease struct {
 		Tag        string `json:"tag_name"`
 		Draft      bool   `json:"draft"`
 		Prerelease bool   `json:"prerelease"`
 	}
-	if err := json.Unmarshal(body, &releases); err != nil {
+	var releases []listedRelease
+	body, err := fetchBytesMax(ctx, client, api, releaseListMaxBytes)
+	if err != nil {
+		tags, ferr := listTagsFromFeed(ctx, client)
+		if ferr != nil {
+			return nil, fmt.Errorf("list releases: %w", err)
+		}
+		// The feed doesn't say which releases are pre-releases; the test
+		// workflow's tag prefix does.
+		for _, t := range tags {
+			releases = append(releases, listedRelease{Tag: t, Prerelease: strings.HasPrefix(t, "test-")})
+		}
+	} else if err := json.Unmarshal(body, &releases); err != nil {
 		return nil, fmt.Errorf("parse releases: %w", err)
 	}
 	seen := make(map[string]struct{}, len(releases))
