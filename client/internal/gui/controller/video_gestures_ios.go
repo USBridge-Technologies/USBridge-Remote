@@ -16,6 +16,7 @@ import (
 	"usbridge-client/internal/service"
 
 	"fyne.io/fyne/v2"
+	"github.com/sirupsen/logrus"
 )
 
 var iosScrollAccumY float32
@@ -108,4 +109,20 @@ func deliverScrollGestureFromObjC(dy C.float) {
 	iosScrollAccumY -= float32(ticks) * pixelsPerTick
 	ticks = clamp(ticks, -127, 127)
 	vw.enqueueMouseScroll(ticks)
+}
+
+// deliverEdgeBackFromObjC is iOS's "Back": a swipe in from the left edge leaves
+// fullscreen, like the system Back does on Android.
+//
+//export deliverEdgeBackFromObjC
+func deliverEdgeBackFromObjC() {
+	vw := activeGestureVideoWidget()
+	if vw == nil {
+		return
+	}
+	fyne.Do(func() {
+		if vw.ExitFullscreenIfNeeded() {
+			logrus.Info("⬅️ Edge swipe: left fullscreen")
+		}
+	})
 }

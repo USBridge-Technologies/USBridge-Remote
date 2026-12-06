@@ -184,6 +184,7 @@ type LocalizedStrings struct {
 	HotkeyFKeysMac                    string // hotkeys dialog row (macOS): F keys to the host
 	FullscreenExitHint                string // shown over the video on entering fullscreen
 	FullscreenExitHintMac             string // the same on macOS (F11 is a media key there)
+	FullscreenExitSwipe               string // the same on iOS, which has no Back key
 	BenchTitle                        string
 	BenchHint                         string
 	BenchDuration                     string
@@ -1186,6 +1187,7 @@ func EN() *LocalizedStrings {
 		HotkeyLeaveFullscreen:             "Leave fullscreen (Esc alone goes to the host)",
 		HotkeyFKeysMac:                    "F1 … F12 to the host",
 		FullscreenExitHint:                "Ctrl+Alt+Shift+X, F11 or Ctrl+Esc: leave fullscreen",
+		FullscreenExitSwipe:               "Swipe in from the left edge to leave fullscreen",
 		FullscreenExitHintMac:             "Ctrl+Option+Shift+X or Ctrl+Esc: leave fullscreen",
 		BenchTitle:                        "Streamer benchmark",
 		BenchHint:                         "Each selected streamer is switched on the host, started from scratch and shown the same fast-moving video with the Net Graph on. Startup is timed separately; the video starts only once the stream is up.",
@@ -2544,6 +2546,7 @@ func ES() *LocalizedStrings {
 	locale.HotkeyLeaveFullscreen = "Salir de pantalla completa (Esc solo va al host)"
 	locale.HotkeyFKeysMac = "F1 … F12 al host"
 	locale.FullscreenExitHint = "Ctrl+Alt+Shift+X, F11 o Ctrl+Esc: salir de pantalla completa"
+	locale.FullscreenExitSwipe = "Desliza desde el borde izquierdo para salir de pantalla completa"
 	locale.FullscreenExitHintMac = "Ctrl+Option+Shift+X o Ctrl+Esc: salir de pantalla completa"
 	return locale
 }
@@ -3148,6 +3151,7 @@ func UKProper() *LocalizedStrings {
 	locale.HotkeyLeaveFullscreen = "Вийти з повного екрана (сам Esc іде на хост)"
 	locale.HotkeyFKeysMac = "F1 … F12 на хост"
 	locale.FullscreenExitHint = "Ctrl+Alt+Shift+X, F11 або Ctrl+Esc: вийти з повного екрана"
+	locale.FullscreenExitSwipe = "Свайпніть від лівого краю, щоб вийти з повного екрана"
 	locale.FullscreenExitHintMac = "Ctrl+Option+Shift+X або Ctrl+Esc: вийти з повного екрана"
 	locale.TouchOverlayTitle = "Ігрове керування"
 	locale.TouchOverlayShow = "Показати ігрове керування"

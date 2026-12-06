@@ -6,6 +6,7 @@
 extern void deliverViewportGestureStateFromObjC(int active);
 extern void deliverViewportGestureUpdateFromObjC(float scaleFactor, float focusX, float focusY, float panDx, float panDy);
 extern void deliverScrollGestureFromObjC(float dy);
+extern void deliverEdgeBackFromObjC(void);
 
 // Two-finger touch distance, as a fraction of the smaller screen dimension, that separates
 // "scroll wheel" gestures (fingers close together) from "pan+zoom / resize" gestures (fingers
@@ -24,6 +25,7 @@ static float USBridgeTwoTouchDistance(UIGestureRecognizer *recognizer) {
 @interface USBridgeGestureObserver : NSObject <UIGestureRecognizerDelegate>
 @property (nonatomic, strong) UIPinchGestureRecognizer *pinchRecognizer;
 @property (nonatomic, strong) UIPanGestureRecognizer *panRecognizer;
+@property (nonatomic, strong) UIScreenEdgePanGestureRecognizer *edgeRecognizer;
 @property (nonatomic, assign) float initialPinchScale;
 @property (nonatomic, assign) float lastScale;
 @property (nonatomic, assign) BOOL modeDecided;
@@ -61,6 +63,16 @@ static float USBridgeTwoTouchDistance(UIGestureRecognizer *recognizer) {
 #pragma clang diagnostic pop
         }
         
+        // Left-edge swipe = "Back" (leaves fullscreen). On the window, not the root view:
+        // the game overlay and the Metal layer are siblings above it and take the touches.
+        if (window) {
+            self.edgeRecognizer = [[UIScreenEdgePanGestureRecognizer alloc] initWithTarget:self action:@selector(handleEdge:)];
+            self.edgeRecognizer.edges = UIRectEdgeLeft;
+            self.edgeRecognizer.delegate = self;
+            self.edgeRecognizer.cancelsTouchesInView = NO;
+            [window addGestureRecognizer:self.edgeRecognizer];
+        }
+
         UIView *view = window.rootViewController.view;
         if (!view) return;
 
@@ -98,6 +110,12 @@ static float USBridgeTwoTouchDistance(UIGestureRecognizer *recognizer) {
     if (!self.modeDecided) return;
     self.modeDecided = NO;
     deliverViewportGestureStateFromObjC(0);
+}
+
+- (void)handleEdge:(UIScreenEdgePanGestureRecognizer *)recognizer {
+    if (recognizer.state != UIGestureRecognizerStateEnded) return;
+    if ([recognizer translationInView:recognizer.view].x < 50) return;
+    deliverEdgeBackFromObjC();
 }
 
 - (void)handlePinch:(UIPinchGestureRecognizer *)recognizer {

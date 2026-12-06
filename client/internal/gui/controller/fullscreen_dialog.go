@@ -75,7 +75,10 @@ func (fd *FullscreenDialog) Show() {
 	if fd.isFullscreen {
 		startFullscreenExitKeys(fd)
 	}
-	if fd.isFullscreen && !fullscreenExitLearned() {
+	if fd.isFullscreen && runtime.GOOS == "ios" {
+		// No Back key and no keyboard: the only way out is the edge swipe.
+		service.ShowVideoHint(i18n.Current.FullscreenExitSwipe, 5*time.Second)
+	} else if fd.isFullscreen && !fullscreenExitLearned() {
 		// Esc no longer leaves fullscreen (it goes to the host): say how,
 		// until the user has once left with F11 / Ctrl+Esc.
 		hint := i18n.Current.FullscreenExitHint
