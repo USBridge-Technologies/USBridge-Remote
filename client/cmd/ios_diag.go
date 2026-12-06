@@ -22,6 +22,7 @@ func startIOSDiagnostics() {
 	go func() {
 		time.Sleep(5 * time.Second) // let the fyne app come up before queueing UI callbacks
 		var lastCPU time.Duration
+		var lastPaints, lastPaintNs int64
 		last := time.Now()
 		for range time.Tick(time.Second) {
 			var ru syscall.Rusage
@@ -31,10 +32,14 @@ func startIOSDiagnostics() {
 			pct := 100 * float64(cpu-lastCPU) / float64(now.Sub(last))
 			lastCPU, last = cpu, now
 
+			paints, paintNs := fyne.DiagPaintCount.Load(), fyne.DiagPaintNanos.Load()
+			dp, dns := paints-lastPaints, paintNs-lastPaintNs
+			lastPaints, lastPaintNs = paints, paintNs
+
 			lat := uiLatency()
-			if pct > 40 || lat > 150*time.Millisecond {
-				logrus.Warnf("[diag] cpu=%.0f%% goroutines=%d ui-latency=%v hot: %s",
-					pct, runtime.NumGoroutine(), lat.Round(time.Millisecond), hotGoroutines())
+			if pct > 40 || lat > 150*time.Millisecond || dp > 30 {
+				logrus.Warnf("[diag] cpu=%.0f%% goroutines=%d ui-latency=%v paints/s=%d paint-ms/s=%d hot: %s",
+					pct, runtime.NumGoroutine(), lat.Round(time.Millisecond), dp, dns/1e6, hotGoroutines())
 			}
 		}
 	}()
@@ -59,7 +64,7 @@ func uiLatency() (d time.Duration) {
 }
 
 // hotGoroutines takes a few goroutine dumps and counts the top frame of every
-// goroutine that is running, runnable or in a syscall.
+// goroutine that is running or runnable.
 func hotGoroutines() string {
 	counts := map[string]int{}
 	buf := make([]byte, 1<<20)
@@ -71,12 +76,19 @@ func hotGoroutines() string {
 				continue
 			}
 			st := lines[0]
-			if !strings.Contains(st, "[running") && !strings.Contains(st, "[runnable") && !strings.Contains(st, "[syscall") {
+			if !strings.Contains(st, "[running") && !strings.Contains(st, "[runnable") {
 				continue
 			}
 			fn := lines[1]
-			if j := strings.Index(fn, "("); j > 0 {
+			if j := strings.LastIndex(fn, "("); j > 0 {
 				fn = fn[:j]
+			}
+			if len(lines) > 2 { // top frame's file:line
+				loc := strings.TrimSpace(strings.SplitN(lines[2], "\n", 2)[0])
+				if k := strings.Index(loc, " +0x"); k > 0 {
+					loc = loc[:k]
+				}
+				fn += " @" + loc[strings.LastIndex(loc, "/")+1:]
 			}
 			if strings.Contains(fn, "hotGoroutines") || strings.HasPrefix(fn, "runtime.Stack") {
 				continue

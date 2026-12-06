@@ -275,12 +275,14 @@ func (s *TailscaleService) StartLogin(ctx context.Context) (string, error) {
 	// server refuse a different account (Microsoft): "device with nodekey
 	// ... already exists; please log out explicitly". We are not signed in
 	// here, so log out explicitly first and sign in with a fresh key. A
-	// press within a minute of the last start keeps the pending sign-in.
+	// press within a minute of the last start keeps the pending sign-in. So does
+	// an AuthURL tsnet already issued on its own (and the app already opened):
+	// logging out would invalidate that page and open a second one.
 	s.mu.Lock()
 	recent := time.Since(s.lastLoginStart) < time.Minute
 	s.lastLoginStart = time.Now()
 	s.mu.Unlock()
-	if st, serr := lc.Status(ctx); !recent && serr == nil && st != nil && strings.TrimSpace(st.BackendState) == "NeedsLogin" {
+	if st, serr := lc.Status(ctx); !recent && serr == nil && st != nil && strings.TrimSpace(st.BackendState) == "NeedsLogin" && strings.TrimSpace(st.AuthURL) == "" {
 		if lerr := lc.Logout(ctx); lerr != nil {
 			logrus.WithError(lerr).Debug("🛰️ [Tailscale] logout before a new sign-in failed (continuing)")
 		} else {

@@ -345,6 +345,12 @@ func (d *driver) handlePaint(e paint.Event, w *window) {
 		return
 	}
 
+	paintStart := time.Now()
+	defer func() {
+		fyne.DiagPaintCount.Add(1)
+		fyne.DiagPaintNanos.Add(int64(time.Since(paintStart)))
+	}()
+
 	// Everything below queues GL calls that only the UI thread can run, and it blocks on each one.
 	app.BeginPaint()
 
