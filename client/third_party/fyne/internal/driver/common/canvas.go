@@ -3,6 +3,7 @@ package common
 import (
 	"image/color"
 	"reflect"
+	"sync/atomic"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -47,7 +48,7 @@ type Canvas struct {
 	// the refreshQueue is an unbounded queue which is able to cache
 	// arbitrary number of fyne.CanvasObject for the rendering.
 	refreshQueue deduplicatedObjectQueue
-	dirty        bool
+	dirty        atomic.Bool
 
 	mWindowHeadTree, contentTree, menuTree *renderCacheTree
 }
@@ -279,7 +280,10 @@ func (c *Canvas) Painter() gl.Painter {
 // Refresh refreshes a canvas object.
 func (c *Canvas) Refresh(obj fyne.CanvasObject) {
 	c.refreshQueue.In(obj)
-	async.EnsureMain(c.SetDirty)
+	// SetDirty is atomic: hopping to the main goroutine for it made every
+	// Refresh pay for a runtime.Stack goroutine-id lookup (~15% of the CPU on
+	// an iPhone 8 while streaming).
+	c.SetDirty()
 }
 
 // RemoveShortcut removes a shortcut from the canvas.
@@ -306,14 +310,12 @@ func (c *Canvas) SetContentTreeAndFocusMgr(content fyne.CanvasObject) {
 // CheckDirtyAndClear returns true if the canvas is dirty and
 // clears the dirty state atomically.
 func (c *Canvas) CheckDirtyAndClear() bool {
-	wasDirty := c.dirty
-	c.dirty = false
-	return wasDirty
+	return c.dirty.Swap(false)
 }
 
 // SetDirty sets canvas dirty flag atomically.
 func (c *Canvas) SetDirty() {
-	c.dirty = true
+	c.dirty.Store(true)
 }
 
 // SetMenuTreeAndFocusMgr sets menu tree and focus manager.

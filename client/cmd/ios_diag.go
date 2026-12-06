@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"os"
 	"runtime"
 	"runtime/pprof"
 	"sort"
@@ -22,11 +23,16 @@ import (
 // also samples which goroutines are running or runnable, so a busy-loop shows
 // up in the syslog as a function name.
 func startIOSDiagnostics() {
+	// Six Ps on the A11 mean idle threads being woken and parked for every
+	// packet handed between goroutines; four keep the same throughput.
+	if os.Getenv("GOMAXPROCS") == "" && runtime.NumCPU() > 4 {
+		runtime.GOMAXPROCS(4)
+	}
 	go func() {
 		time.Sleep(5 * time.Second) // let the fyne app come up before queueing UI callbacks
 		var lastCPU time.Duration
 		var lastPaints, lastPaintNs int64
-		var lastProf time.Time
+		var lastProf, lastHot time.Time
 		last := time.Now()
 		for range time.Tick(time.Second) {
 			var ru syscall.Rusage
@@ -47,8 +53,13 @@ func startIOSDiagnostics() {
 
 			lat := uiLatency()
 			if pct > 40 || lat > 150*time.Millisecond || dp > 30 {
+				hot := ""
+				if time.Since(lastHot) > 10*time.Second { // Stack(all) stops the world
+					lastHot = time.Now()
+					hot = hotGoroutines()
+				}
 				logrus.Warnf("[diag] cpu=%.0f%% goroutines=%d ui-latency=%v paints/s=%d paint-ms/s=%d hot: %s",
-					pct, runtime.NumGoroutine(), lat.Round(time.Millisecond), dp, dns/1e6, hotGoroutines())
+					pct, runtime.NumGoroutine(), lat.Round(time.Millisecond), dp, dns/1e6, hot)
 			}
 		}
 	}()

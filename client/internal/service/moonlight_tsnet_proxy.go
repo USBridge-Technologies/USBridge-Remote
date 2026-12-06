@@ -480,6 +480,7 @@ func (p *moonlightTSNetProxy) createServerUDPProxy(serverPort int) (localPort in
 	// Read goroutine
 	go func() {
 		s2cErrs := 0
+		var deadlineSetAt time.Time
 		defer close(s2cQueue)
 
 		// Use a large preallocated slab to avoid per-packet allocations and GC pauses
@@ -494,9 +495,16 @@ func (p *moonlightTSNetProxy) createServerUDPProxy(serverPort int) (localPort in
 			}
 			buf := slab[slabOffset : slabOffset+2048]
 
-			tsConn.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
+			// The deadline only exists to wake this loop up now and then, so
+			// re-arming it for every packet (thousands a second while streaming)
+			// just churns the runtime timer heap and wakes threads.
+			if now := time.Now(); now.Sub(deadlineSetAt) > 100*time.Millisecond {
+				tsConn.SetReadDeadline(now.Add(500 * time.Millisecond))
+				deadlineSetAt = now
+			}
 			n, readErr := tsConn.Read(buf)
 			if readErr != nil {
+				deadlineSetAt = time.Time{}
 				select {
 				case <-p.ctx.Done():
 					return
