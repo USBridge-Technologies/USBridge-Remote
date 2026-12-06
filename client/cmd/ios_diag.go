@@ -5,7 +5,6 @@ package main
 import (
 	"bytes"
 	"fmt"
-	"os"
 	"runtime"
 	"runtime/pprof"
 	"sort"
@@ -23,11 +22,6 @@ import (
 // also samples which goroutines are running or runnable, so a busy-loop shows
 // up in the syslog as a function name.
 func startIOSDiagnostics() {
-	// Six Ps on the A11 mean idle threads being woken and parked for every
-	// packet handed between goroutines; four keep the same throughput.
-	if os.Getenv("GOMAXPROCS") == "" && runtime.NumCPU() > 4 {
-		runtime.GOMAXPROCS(4)
-	}
 	go func() {
 		time.Sleep(5 * time.Second) // let the fyne app come up before queueing UI callbacks
 		var lastCPU time.Duration
