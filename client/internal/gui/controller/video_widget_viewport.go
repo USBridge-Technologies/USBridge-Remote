@@ -31,6 +31,15 @@ func SetControlChromeHiddenForKeyboard(on bool) {
 	setControlChromeHiddenForKeyboard(on)
 }
 
+// controlVersionFooterHidden is set while the portrait Control chrome has no
+// version/status row under the buttons (iOS), so videoChromeBelow stops
+// reserving it.
+var controlVersionFooterHidden atomic.Bool
+
+func SetControlVersionFooterHidden(on bool) {
+	controlVersionFooterHidden.Store(on)
+}
+
 func videoChromeBelow() float32 {
 	if controlChromeHiddenForKeyboard.Load() {
 		return 0
@@ -40,6 +49,9 @@ func videoChromeBelow() float32 {
 	}
 	if view.IsLandscape() {
 		return mobileControlLandscapeStrip
+	}
+	if controlVersionFooterHidden.Load() {
+		return mobileControlPortraitStrip
 	}
 	return mobileControlPortraitStrip + view.AppFooterOuterHeight()
 }

@@ -2,6 +2,7 @@ package gui
 
 import (
 	"image/color"
+	"runtime"
 	"strings"
 	"time"
 
@@ -420,6 +421,14 @@ func (mw *MainWindow) buildPortraitConnectedChrome() fyne.CanvasObject {
 	} else {
 		tabBar = mw.buildTabsFooterStrip(false)
 	}
+	// iOS draws this row empty (no version, idle chips) and it leaves a blank
+	// strip under the buttons: leave it out there and tell videoChromeBelow.
+	if runtime.GOOS == "ios" {
+		mw.connectedVersionFooter = nil
+		controller.SetControlVersionFooterHidden(true)
+		return container.NewVBox(tabBar)
+	}
+	controller.SetControlVersionFooterHidden(false)
 	mw.connectedVersionFooter = view.NewAppFooterNoLine(
 		view.AppVersion(), nil, mw.connectedFooterBusy, mw.connectedFooterScript,
 	)
