@@ -1,0 +1,1 @@
+Mouse and trackpad support on iPhone and iPad: hover, click, right-click and scroll lists with the wheel or two fingers instead of dragging them, and in a session the computer's pointer follows yours exactly. Finger gestures work as before. In a wide iPad window the app shows the desktop layout, with the settings gear and the Grid/List switch.

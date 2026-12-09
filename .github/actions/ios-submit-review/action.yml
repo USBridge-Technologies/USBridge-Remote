@@ -22,9 +22,9 @@ inputs:
     description: Base64 of the AuthKey_XXXX.p8 file
     required: false
   release-notes:
-    description: The What's New text for the version
+    description: The What's New text for the version; empty takes client/appstore/whatsnew-en.txt and whatsnew-uk.txt
     required: false
-    default: Smoother video and audio streaming, a fullscreen exit gesture and button, and connection fixes.
+    default: ""
 
 runs:
   using: composite
@@ -45,6 +45,20 @@ runs:
           echo "::warning::No App Store Connect API key (secrets ASC_API_KEY_ID / ASC_API_ISSUER_ID / ASC_API_KEY_P8_BASE64): build $APP_VERSION ($BUILD_NUMBER) is in TestFlight only. Submit it for review in App Store Connect."
           exit 0
         fi
+
+        # The store text lives in the repo (client/appstore), so it is not the
+        # last release's wording again. An explicit input wins.
+        NOTES_DIR="$GITHUB_WORKSPACE/client/appstore"
+        RELEASE_NOTES_UK="$RELEASE_NOTES"
+        if [ -z "$RELEASE_NOTES" ]; then
+          RELEASE_NOTES="$(cat "$NOTES_DIR/whatsnew-en.txt")"
+          RELEASE_NOTES_UK="$RELEASE_NOTES"
+          if [ -s "$NOTES_DIR/whatsnew-uk.txt" ]; then
+            RELEASE_NOTES_UK="$(cat "$NOTES_DIR/whatsnew-uk.txt")"
+          fi
+        fi
+        export RELEASE_NOTES RELEASE_NOTES_UK
+        echo "What's New (en): $RELEASE_NOTES"
 
         gem install fastlane --no-document
         mkdir -p "$RUNNER_TEMP/fastlane"
@@ -70,7 +84,7 @@ runs:
               skip_metadata: false,
               metadata_path: File.join(Dir.pwd, "metadata"),
               run_precheck_before_submit: false,
-              release_notes: { "default" => ENV["RELEASE_NOTES"], "en-US" => ENV["RELEASE_NOTES"], "uk" => ENV["RELEASE_NOTES"] },
+              release_notes: { "default" => ENV["RELEASE_NOTES"], "en-US" => ENV["RELEASE_NOTES"], "uk" => ENV["RELEASE_NOTES_UK"] },
               submit_for_review: true,
               automatic_release: true,
               force: true,
