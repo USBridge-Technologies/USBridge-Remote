@@ -42,7 +42,7 @@ func (fd *FullscreenDialog) platformSetupUI() {
 			if fd.ui != nil {
 				// Compute the total inset: virtual keyboard buttons + system IME/NavBar
 				var inset float32
-				if fd.ui.KeyboardLayout.Visible() {
+				if fd.ui.KeyboardLayout != nil && fd.ui.KeyboardLayout.Visible() {
 					// If the virtual keyboard is shown, its height already includes the system imeSpacer
 					inset = fd.ui.KeyboardLayout.MinSize().Height
 				} else {

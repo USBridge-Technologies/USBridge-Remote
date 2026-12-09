@@ -252,6 +252,10 @@ open class GoNativeActivity : NativeActivity() {
         }
     }
 
+    /** Set by MainActivity.setWindowFullscreen while the client is fullscreen. */
+    @JvmField
+    protected var captionInsetOff = false
+
     private fun pushSafeAreaInsets(insets: WindowInsets) {
         var top: Int
         var bottom: Int
@@ -304,15 +308,33 @@ open class GoNativeActivity : NativeActivity() {
             left = 0
             right = 0
         }
+        // A desktop-mode window (Samsung DeX) has a caption bar over the top
+        // of the edge-to-edge content: always keep clear of it, landscape or
+        // not (the DeX window is landscape, so the header was hidden under
+        // it). A phone has none: 0.
+        // Not in the client's fullscreen: the video spans the whole window
+        // there, and the offset moved the mouse off the host's pointer.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !captionInsetOff) {
+            try {
+                top = maxOf(top, insets.getInsets(WindowInsets.Type.captionBar()).top)
+            } catch (_: Throwable) {
+            }
+        }
         try {
             insetsChanged(top, bottom, left, right)
         } catch (_: Throwable) {
         }
     }
 
+    override fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean, newConfig: Configuration) {
+        super.onMultiWindowModeChanged(isInMultiWindowMode, newConfig)
+        io.usbridge.client.DesktopModeBridge.reportWindowMode(this)
+    }
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         io.usbridge.client.DesktopModeBridge.report(this)
+        io.usbridge.client.DesktopModeBridge.reportWindowMode(this)
         // Orientation / size class changes swap which edges are status vs
         // nav / cutout. Re-apply chrome and push fresh insets so the header
         // does not keep a stale portrait top pad in landscape (and vice versa).

@@ -10,6 +10,7 @@ import (
 	"usbridge-client/internal/gui/graphics"
 	"usbridge-client/internal/gui/i18n"
 	"usbridge-client/internal/gui/view"
+	"usbridge-client/internal/platform"
 	"usbridge-client/internal/service"
 
 	"fyne.io/fyne/v2"
@@ -74,6 +75,21 @@ func (fd *FullscreenDialog) Show() {
 	fd.enterFullscreen()
 	if fd.isFullscreen {
 		startFullscreenExitKeys(fd)
+		// DeX: the app window itself goes fullscreen, not only the video
+		// inside it.
+		go platform.SetWindowFullscreen(true)
+		// Leaving it with the DeX caption button (Ctrl+Esc never reaches
+		// the app there: DeX keeps it) leaves the client's fullscreen too.
+		platform.SetWindowFullscreenHook(func(on bool) {
+			if on {
+				return
+			}
+			fyne.Do(func() {
+				if fd.isFullscreen {
+					fd.exitFullscreen()
+				}
+			})
+		})
 	}
 	if fd.isFullscreen && runtime.GOOS == "ios" {
 		// No Back key and no keyboard: the only way out is the edge swipe.
@@ -394,6 +410,7 @@ func (fd *FullscreenDialog) exitFullscreen() {
 
 	logrus.Info("🔍 Exiting fullscreen mode")
 	stopFullscreenExitKeys()
+	go platform.SetWindowFullscreen(false)
 	fd.keyboardModifierState.Store(0)
 	if fd.videoWidget != nil {
 		fd.videoWidget.releaseAllMoonlightKeys()

@@ -17,6 +17,31 @@ object DesktopModeBridge {
     @JvmStatic
     external fun onDesktopModeChanged(enabled: Boolean)
 
+    /** The window went in or out of fullscreen (also by the DeX caption button). */
+    @JvmStatic
+    external fun onWindowFullscreenChanged(fullscreen: Boolean)
+
+    private var lastFullscreen: Boolean? = null
+
+    /** Reports to Go when the desktop window enters or leaves fullscreen. */
+    @JvmStatic
+    fun reportWindowMode(activity: Activity) {
+        if (!isDesktopMode(activity)) {
+            lastFullscreen = null
+            return
+        }
+        val fs = !activity.isInMultiWindowMode
+        if (lastFullscreen == fs) return
+        val first = lastFullscreen == null
+        lastFullscreen = fs
+        Log.i(TAG, "window fullscreen=$fs")
+        if (first) return
+        try {
+            onWindowFullscreenChanged(fs)
+        } catch (_: Throwable) {
+        }
+    }
+
     /** Detects the mode for [activity] and reports it to Go. */
     @JvmStatic
     fun report(activity: Activity) {

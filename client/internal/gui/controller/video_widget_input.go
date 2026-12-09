@@ -223,10 +223,25 @@ func (vw *VideoWidget) handlePhysicalKeyDown(event *fyne.KeyEvent) {
 			// let go of the key on the host -- Cmd/Alt held for an IDE hover
 			// dropped after the repeat delay (0.5 s) -- and a USB host repeats
 			// a held key on its own anyway.
+			if androidTapKey(event.Name) {
+				vw.enqueueSend(func() {
+					mi.SendMoonlightKey(vkCode, service.LiKeyActionDown, mods)
+					mi.SendMoonlightKey(vkCode, service.LiKeyActionUp, mods)
+				})
+				return
+			}
 			vw.moonlightTrackKeyDown(vkCode)
 			vw.enqueueSend(func() { mi.SendMoonlightKey(vkCode, service.LiKeyActionDown, mods) })
 		}
 	}
+}
+
+// androidTapKey: on Android, Backspace and Delete go out as a whole tap on
+// each press, Android's own auto-repeat included, never as a key held on
+// the host: a release that came late or got lost left the host repeating
+// Backspace until the next key, wiping the whole line (Samsung DeX).
+func androidTapKey(name fyne.KeyName) bool {
+	return runtime.GOOS == "android" && (name == fyne.KeyBackspace || name == fyne.KeyDelete)
 }
 
 func (vw *VideoWidget) handlePhysicalKeyUp(event *fyne.KeyEvent) {
@@ -256,6 +271,9 @@ func (vw *VideoWidget) handlePhysicalKeyUp(event *fyne.KeyEvent) {
 	}
 	if vw.consumeHotkeyUp(event) {
 		return
+	}
+	if androidTapKey(event.Name) && !vw.moonlightKeyHeld(vw.keystrokeVKCode(event)) {
+		return // its press went out as a whole tap
 	}
 	// A key whose press went out as a raw VK must get its release, even if
 	// it would route as text now: Ctrl+C pressed with Ctrl held goes as VK

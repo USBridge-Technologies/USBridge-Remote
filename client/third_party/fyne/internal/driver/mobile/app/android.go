@@ -476,7 +476,19 @@ func mainUI(vm, jniEnv, ctx uintptr) error {
 		case <-donec:
 			return nil
 		case cfg := <-windowConfigChange:
+			changed := cfg.pixelsPerPt != pixelsPerPt
 			pixelsPerPt = cfg.pixelsPerPt
+			// USBridge patch: a density change (moving between the phone and a
+			// DeX monitor, with density in configChanges) applied only at the
+			// next redraw, which may have come already: the UI stayed at the
+			// phone's scale (x3) on the monitor. Resend the size with it.
+			if changed && currentWindow != nil && currentSize.WidthPx > 0 {
+				currentSize.WidthPt = float32(currentSize.WidthPx) / pixelsPerPt
+				currentSize.HeightPt = float32(currentSize.HeightPx) / pixelsPerPt
+				currentSize.PixelsPerPt = pixelsPerPt
+				theApp.events.In() <- currentSize
+				theApp.events.In() <- paint.Event{External: true, Window: uintptr(unsafe.Pointer(currentWindow))}
+			}
 		case w := <-windowCreated:
 			if err := ensureSurface(w); err != nil {
 				return err
@@ -915,6 +927,16 @@ var androidKeycoe = map[int32]key.Code{
 	C.AKEYCODE_NUMPAD_ENTER:    key.CodeKeypadEnter,
 	C.AKEYCODE_NUMPAD_EQUALS:   key.CodeKeypadEqualSign,
 	C.AKEYCODE_VOLUME_MUTE:     key.CodeMute,
+
+	// USBridge patch: a physical keyboard's arrows, Home, End and Pause
+	// (Samsung DeX) were unknown codes and never reached the app.
+	C.AKEYCODE_DPAD_UP:    key.CodeUpArrow,
+	C.AKEYCODE_DPAD_DOWN:  key.CodeDownArrow,
+	C.AKEYCODE_DPAD_LEFT:  key.CodeLeftArrow,
+	C.AKEYCODE_DPAD_RIGHT: key.CodeRightArrow,
+	C.AKEYCODE_MOVE_HOME:  key.CodeHome,
+	C.AKEYCODE_MOVE_END:   key.CodeEnd,
+	C.AKEYCODE_BREAK:      key.CodePause,
 }
 
 func convAndroidKeyCode(aKeyCode int32) key.Code {
@@ -937,10 +959,6 @@ func convAndroidKeyCode(aKeyCode int32) key.Code {
 	C.AKEYCODE_ENDCALL
 	C.AKEYCODE_STAR
 	C.AKEYCODE_POUND
-	C.AKEYCODE_DPAD_UP
-	C.AKEYCODE_DPAD_DOWN
-	C.AKEYCODE_DPAD_LEFT
-	C.AKEYCODE_DPAD_RIGHT
 	C.AKEYCODE_DPAD_CENTER
 	C.AKEYCODE_POWER
 	C.AKEYCODE_CAMERA
@@ -983,9 +1001,6 @@ func convAndroidKeyCode(aKeyCode int32) key.Code {
 	C.AKEYCODE_SCROLL_LOCK
 	C.AKEYCODE_FUNCTION
 	C.AKEYCODE_SYSRQ
-	C.AKEYCODE_BREAK
-	C.AKEYCODE_MOVE_HOME
-	C.AKEYCODE_MOVE_END
 	C.AKEYCODE_FORWARD
 	C.AKEYCODE_MEDIA_PLAY
 	C.AKEYCODE_MEDIA_PAUSE

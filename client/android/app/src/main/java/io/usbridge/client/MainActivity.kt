@@ -1353,6 +1353,46 @@ class MainActivity : GoNativeActivity() {
         }
     }
 
+    // ── Desktop-mode fullscreen ─────────────────────────────────────────────
+    // Called from Go (platform.SetWindowFullscreen) only in desktop mode
+    // (Samsung DeX): the client's fullscreen filled only the window it had.
+    // Android 15+ lets a freeform window ask to go fullscreen and back.
+    fun setWindowFullscreen(enter: Boolean) {
+        Log.i(TAG, "window fullscreen request enter=$enter multiWindow=$isInMultiWindowMode")
+        runOnUiThread {
+            captionInsetOff = enter
+            try {
+                window.decorView.requestApplyInsets()
+            } catch (_: Throwable) {
+            }
+            if (Build.VERSION.SDK_INT >= 35) {
+                val request = if (enter) FULLSCREEN_MODE_REQUEST_ENTER else FULLSCREEN_MODE_REQUEST_EXIT
+                try {
+                    requestFullscreenMode(request, object : android.os.OutcomeReceiver<Void?, Throwable> {
+                        override fun onResult(result: Void?) {
+                            Log.i(TAG, "window fullscreen enter=$enter: done")
+                        }
+                        override fun onError(error: Throwable) {
+                            Log.w(TAG, "window fullscreen enter=$enter: $error")
+                        }
+                    })
+                } catch (e: Throwable) {
+                    Log.w(TAG, "window fullscreen enter=$enter failed: $e")
+                }
+            }
+            try {
+                val c = window.insetsController ?: return@runOnUiThread
+                if (enter) {
+                    c.systemBarsBehavior = android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    c.hide(android.view.WindowInsets.Type.systemBars())
+                } else {
+                    c.show(android.view.WindowInsets.Type.systemBars())
+                }
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
     /**
      * Self-update (internal/update/apply_android.go): path must already be
      * a file this app owns (the update package downloads it under its own

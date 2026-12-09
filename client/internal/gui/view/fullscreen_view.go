@@ -22,7 +22,9 @@ func NewFullscreenUI(videoImage *canvas.Image, touchpad fyne.CanvasObject, keybo
 	themedKeyboard := container.NewThemeOverride(keyboardLayout, design.NewBrandTheme())
 
 	var mainContainer *fyne.Container
-	if IsMobile() {
+	// A real phone or tablet keeps this layout in desktop mode (DeX) too:
+	// the Android/iOS fullscreen code drives its keyboard strip.
+	if IsMobile() || fyne.CurrentDevice().IsMobile() {
 		bg := canvas.NewRectangle(color.Black)
 		mainContentItems := []fyne.CanvasObject{bg, videoContainer}
 		mainContentItems = append(mainContentItems, container.NewBorder(nil, themedKeyboard, nil, nil))
