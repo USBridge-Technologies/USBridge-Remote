@@ -89,3 +89,31 @@ func (t *TouchpadWrapper) checkMouseConnectedAsync() {
 }
 
 var lastMouseEventCheck atomic.Int64
+
+// hardwareKeyCanvas is the Android Fyne canvas (third_party/fyne, USBridge
+// patch): physical keyboard keys while no widget is focused.
+type hardwareKeyCanvas interface {
+	SetOnHardwareKey(down, up func(*fyne.KeyEvent))
+}
+
+// attachHardwareKeyboard sends a physical keyboard (DeX, Bluetooth) on a
+// phone or tablet to the session as on desktop. Desktop focuses the video
+// view and gets KeyDown/KeyUp/TypedRune through it; a phone never focuses
+// it (that would fight the soft keyboard), so the keys went nowhere:
+// letters typed nothing on the host. Fyne Entries that have focus (dialogs)
+// still get their keys first.
+func (vw *VideoWidget) attachHardwareKeyboard(window fyne.Window) {
+	if window == nil || !fyne.CurrentDevice().IsMobile() {
+		return
+	}
+	c := window.Canvas()
+	hk, ok := c.(hardwareKeyCanvas)
+	if !ok {
+		return
+	}
+	hk.SetOnHardwareKey(vw.handlePhysicalKeyDown, vw.handlePhysicalKeyUp)
+	// Characters (Characters mode, the client's layout -- Alt+Shift on the
+	// phone switches it) come as TypedRune; soft-keyboard runes are already
+	// ignored there while the sticky IME owns typing.
+	c.SetOnTypedRune(vw.handlePhysicalRunePress)
+}

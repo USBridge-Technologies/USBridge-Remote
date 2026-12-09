@@ -664,19 +664,22 @@ func processPointerMotion(e *C.AInputEvent) (handled, ok bool) {
 	action := int32(C.AMotionEvent_getAction(e)) & C.AMOTION_EVENT_ACTION_MASK
 	x, y := float32(C.AMotionEvent_getX(e, 0)), float32(C.AMotionEvent_getY(e, 0))
 	switch action {
+	// Hover and scroll go on to the view hierarchy as well (handled false):
+	// it sets the pointer icon, which otherwise kept the last one, e.g. the
+	// DeX window-resize arrows over the video.
 	case motionActionHoverEnter, motionActionHoverMove:
 		theApp.events.In() <- touch.Event{X: x, Y: y, Type: touch.TypeHover}
-		return true, true
+		return false, true
 	case motionActionHoverExit:
 		theApp.events.In() <- touch.Event{X: x, Y: y, Type: touch.TypeHoverExit}
-		return true, true
+		return false, true
 	case motionActionScroll:
 		theApp.events.In() <- touch.Event{
 			X: x, Y: y, Type: touch.TypeScroll,
 			ScrollX: float32(C.AMotionEvent_getAxisValue(e, motionAxisHScroll, 0)),
 			ScrollY: float32(C.AMotionEvent_getAxisValue(e, motionAxisVScroll, 0)),
 		}
-		return true, true
+		return false, true
 	case motionActionButtonPress, motionActionButtonRelease:
 		// Sent alongside DOWN / UP, which carry the press itself.
 		return true, true
@@ -705,7 +708,16 @@ func processKey(env *C.JNIEnv, e *C.AInputEvent) bool {
 		Rune: rune(C.getKeyRune(env, e)),
 		Code: convAndroidKeyCode(int32(C.AKeyEvent_getKeyCode(e))),
 	}
-	if k.Rune >= '0' && k.Rune <= '9' { // GBoard generates key events for numbers, but we see them in textChanged
+	// A physical keyboard has a real device id; soft keyboards send their
+	// key events as the virtual keyboard (-1). USBridge patch.
+	if deviceID > 0 && int32(C.AInputEvent_getSource(e))&C.AINPUT_SOURCE_KEYBOARD == C.AINPUT_SOURCE_KEYBOARD {
+		k.Hardware = true
+		k.ScanCode = int(C.AKeyEvent_getScanCode(e))
+	}
+	if k.Hardware {
+		k.Modifiers = metaToModifiers(int32(C.AKeyEvent_getMetaState(e)))
+	}
+	if !k.Hardware && k.Rune >= '0' && k.Rune <= '9' { // GBoard generates key events for numbers, but we see them in textChanged
 		return false
 	}
 	switch C.AKeyEvent_getAction(e) {
@@ -719,7 +731,36 @@ func processKey(env *C.JNIEnv, e *C.AInputEvent) bool {
 	// TODO(crawshaw): set Modifiers.
 	theApp.events.In() <- k
 
+	// A physical Escape left to Android can act as Back. USBridge patch.
+	if k.Hardware && k.Code == key.CodeEscape {
+		return true
+	}
 	return keyEditsText(k)
+}
+
+// metaToModifiers reads Android's meta state: which modifiers are down
+// right now, whatever key events the system kept for itself. USBridge patch.
+func metaToModifiers(meta int32) key.Modifiers {
+	const (
+		metaShiftOn = 0x1
+		metaAltOn   = 0x2
+		metaCtrlOn  = 0x1000
+		metaMetaOn  = 0x10000
+	)
+	var m key.Modifiers
+	if meta&metaShiftOn != 0 {
+		m |= key.ModShift
+	}
+	if meta&metaAltOn != 0 {
+		m |= key.ModAlt
+	}
+	if meta&metaCtrlOn != 0 {
+		m |= key.ModControl
+	}
+	if meta&metaMetaOn != 0 {
+		m |= key.ModMeta
+	}
+	return m
 }
 
 // keyEditsText reports whether Android would also apply this key to the hidden

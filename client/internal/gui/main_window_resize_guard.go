@@ -75,6 +75,7 @@ func (mw *MainWindow) observeContentResize(size, minSize fyne.Size) {
 		return
 	}
 	mw.noteConnectedChromeForSize(size)
+	mw.noteWindowWidthForLayout(size.Width)
 
 	if view.ForceMobileDesign {
 		p := view.CurrentPhonePreview()

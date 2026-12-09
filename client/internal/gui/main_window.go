@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"usbridge-client/internal/api"
 	"usbridge-client/internal/clipboard"
@@ -338,6 +339,7 @@ type MainWindow struct {
 	// down to its content's bare MinSize instead of its actual prior size.
 	lastGoodWindowSize fyne.Size
 	resizeGuardPending bool
+	layoutCheckTimer   *time.Timer // see scheduleLayoutModeCheck
 	designModeChip     *view.FooterTintChip
 	// windowPlacementStop ends the periodic save of the window's last
 	// monitor/position so the next launch can reopen on the same display.

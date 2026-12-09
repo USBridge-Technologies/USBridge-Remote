@@ -296,6 +296,15 @@ func (d *driver) Run() {
 						break // we are getting release/press on backspace during soft backspace
 					}
 
+					if e.Hardware {
+						c.hardwareKey(e) // KeyDown / KeyUp first, as glfw (USBridge patch)
+						// Tab with nothing focused moves focus; while a
+						// receiver (the video) takes the keys it is the
+						// remote's Tab, not a jump to some button.
+						if e.Code == key.CodeTab && c.Focused() == nil && c.onHardwareKeyDown != nil {
+							break
+						}
+					}
 					switch e.Direction {
 					case key.DirPress:
 						d.typeDownCanvas(c, e.Rune, e.Code, e.Modifiers)

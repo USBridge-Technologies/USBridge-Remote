@@ -14,6 +14,7 @@ import (
 	"fyne.io/fyne/v2/internal/app"
 	intdriver "fyne.io/fyne/v2/internal/driver"
 	"fyne.io/fyne/v2/internal/driver/common"
+	"fyne.io/fyne/v2/internal/driver/mobile/event/key"
 	"fyne.io/fyne/v2/theme"
 )
 
@@ -49,6 +50,12 @@ type canvas struct {
 	touchTapCount   int
 
 	pointer pointerState // mouse hover / right click (USBridge patch)
+
+	// Physical keyboard keys when nothing is focused (USBridge patch, see
+	// SetOnHardwareKey in canvas_pointer.go).
+	onHardwareKeyDown, onHardwareKeyUp func(*fyne.KeyEvent)
+	heldModifiers                      map[key.Code]bool // modifier keys physically down
+	sentModifiers                      map[key.Code]bool // of those, sent as KeyDown
 }
 
 func newCanvas(dev fyne.Device) fyne.Canvas {

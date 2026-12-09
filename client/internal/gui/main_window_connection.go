@@ -1446,6 +1446,9 @@ func (mw *MainWindow) handleConnectFailure(message string, err error) {
 // handleDisconnect handles disconnecting
 func (mw *MainWindow) handleDisconnect() {
 	defer mw.setGuestSession(nil)
+	// A DeX switch or window resize during the session changes the layout
+	// now (scheduleLayoutModeCheck runs later, once the disconnect is done).
+	defer mw.scheduleLayoutModeCheck()
 	logrus.Infof("[shutdown] handleDisconnect: start connected=%v", mw.isConnected)
 
 	// Copy references for background cleanup

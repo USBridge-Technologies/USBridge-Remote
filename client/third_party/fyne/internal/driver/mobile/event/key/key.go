@@ -50,6 +50,15 @@ type Event struct {
 	// or DirNone (for key repeats).
 	Direction Direction
 
+	// Hardware is set for a key of a physical keyboard (Samsung DeX, a
+	// Bluetooth keyboard), not a soft keyboard. USBridge patch: the driver
+	// then also sends desktop.Keyable KeyDown/KeyUp, with ScanCode.
+	Hardware bool
+
+	// ScanCode is the Linux evdev code of a Hardware key (equal to the PS/2
+	// set 1 code for the main block). USBridge patch.
+	ScanCode int
+
 	// TODO: add a Device ID, for multiple input devices?
 	// TODO: add a time.Time?
 }

@@ -48,12 +48,17 @@
         android:largeHeap="true"
         android:supportsRtl="true">
 
-        <!-- Main activity - MainActivity extends GoNativeActivity, camera/QR/SAF -->
+        <!-- Main activity - MainActivity extends GoNativeActivity, camera/QR/SAF.
+             configChanges: Fyne and the video views follow size, density and
+             input changes themselves. Without smallestScreenSize/density a
+             Samsung DeX window resize or a move between phone and monitor
+             relaunched the activity, and the video SurfaceView of the old
+             instance went black ("BufferQueue has been abandoned"). -->
         <activity
             android:name="io.usbridge.client.MainActivity"
             android:label="USBridge Client"
             android:theme="@style/AppTheme"
-            android:configChanges="orientation|keyboardHidden|screenSize|screenLayout|uiMode"
+            android:configChanges="orientation|keyboard|keyboardHidden|navigation|screenSize|smallestScreenSize|screenLayout|density|uiMode"
             android:windowSoftInputMode="adjustResize"
             android:launchMode="singleTask"
             android:enableOnBackInvokedCallback="true"

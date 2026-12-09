@@ -1386,6 +1386,7 @@ func (vw *VideoWidget) SetParentWindow(window fyne.Window) {
 	vw.parentWindow = window
 
 	vw.touchpadWrapper.SetKeyHandlers(vw.handlePhysicalKeyDown, vw.handlePhysicalKeyUp, vw.handlePhysicalKeyPress, vw.handlePhysicalRunePress)
+	vw.attachHardwareKeyboard(window)
 	vw.touchpadWrapper.SetWindowForFocus(window)
 	vw.touchpadWrapper.SetWindowFocusTarget(nil)
 	vw.ensureInputFocusAsync("set-parent-window", 150*time.Millisecond)

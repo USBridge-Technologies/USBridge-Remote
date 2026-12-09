@@ -27,12 +27,48 @@ func IsMobile() bool {
 // never mixes the two layouts.
 var desktopLayout atomic.Bool
 
-// ApplyDesktopMode takes the phone's current desktop mode (DeX) for the
-// layout, to be followed by building the UI. It reports whether that
-// changed the layout.
+// ApplyDesktopMode takes the phone's current desktop mode (DeX) or a wide
+// window for the layout, to be followed by building the UI. It reports
+// whether that changed the layout.
 func ApplyDesktopMode() bool {
-	on := platform.DesktopMode()
+	on := WantsDesktopLayout()
 	return desktopLayout.Swap(on) != on
+}
+
+// WantsDesktopLayout reports whether a phone or tablet should show the
+// desktop layout now: in DeX, or in a window wide enough for it (a tablet,
+// a resized window). A phone, even in landscape, stays below the width.
+func WantsDesktopLayout() bool {
+	return platform.DesktopMode() || wideWindow.Load()
+}
+
+// Window width, in Fyne units, from which a phone or tablet gets the
+// desktop layout, and below which it goes back (apart, so a window resized
+// around the edge does not flip back and forth).
+const (
+	desktopLayoutMinWidth  float32 = 1000
+	desktopLayoutExitWidth float32 = 900
+)
+
+var wideWindow atomic.Bool
+
+// NoteWindowWidth records the window width for WantsDesktopLayout on a
+// phone or tablet. It reports whether the wide-window bit changed.
+func NoteWindowWidth(width float32) bool {
+	if !fyne.CurrentDevice().IsMobile() || width <= 0 {
+		return false
+	}
+	wide := wideWindow.Load()
+	switch {
+	case !wide && width >= desktopLayoutMinWidth:
+		wide = true
+	case wide && width < desktopLayoutExitWidth:
+		wide = false
+	default:
+		return false
+	}
+	wideWindow.Store(wide)
+	return true
 }
 
 // landscapeCanvas is 1 when the last noted window canvas is wider than tall.

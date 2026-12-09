@@ -272,6 +272,12 @@ func (fd *FullscreenDialog) createFullscreenWindow() {
 	fd.fullscreenWindow.Canvas().SetOnTypedRune(func(r rune) {
 		fd.handleRunePress(r)
 	})
+	// A phone's physical keyboard (DeX): KeyDown/KeyUp without focus, as
+	// the main window's video (attachHardwareKeyboard). Esc goes to the
+	// host, Ctrl+Esc leaves fullscreen, as on desktop (isFullscreenExitKey).
+	if hk, ok := fd.fullscreenWindow.Canvas().(hardwareKeyCanvas); ok && fyne.CurrentDevice().IsMobile() {
+		hk.SetOnHardwareKey(fd.handleKeyDown, fd.handleKeyUp)
+	}
 
 	go func() {
 		time.Sleep(150 * time.Millisecond)

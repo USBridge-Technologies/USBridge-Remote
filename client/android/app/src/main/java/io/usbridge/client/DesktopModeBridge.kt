@@ -2,7 +2,9 @@ package io.usbridge.client
 
 import android.app.Activity
 import android.content.res.Configuration
+import android.os.Build
 import android.util.Log
+import android.view.Display
 
 /**
  * Tells Go whether the phone is in a desktop mode (Samsung DeX, or a
@@ -19,6 +21,7 @@ object DesktopModeBridge {
     @JvmStatic
     fun report(activity: Activity) {
         val on = isDesktopMode(activity)
+        Log.i(TAG, "desktop mode=$on display=${try { activity.display?.displayId } catch (_: Throwable) { null }}")
         try {
             onDesktopModeChanged(on)
         } catch (e: UnsatisfiedLinkError) {
@@ -38,6 +41,13 @@ object DesktopModeBridge {
             val current = cls.getField("semDesktopModeEnabled").getInt(config)
             if (enabled == current) return true
         } catch (_: Throwable) {
+        }
+        // DeX on One UI 8 is Android's desktop windowing: the app runs on the
+        // external monitor's display. (Not freeform alone: that is also the
+        // phone's own pop-up window, which keeps the phone layout.)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val display = try { activity.display } catch (_: Throwable) { null }
+            if (display != null && display.displayId != Display.DEFAULT_DISPLAY) return true
         }
         return (config.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_DESK
     }

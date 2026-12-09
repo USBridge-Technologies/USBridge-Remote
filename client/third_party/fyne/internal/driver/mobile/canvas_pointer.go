@@ -3,6 +3,7 @@ package mobile
 import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/driver/desktop"
+	"fyne.io/fyne/v2/internal/driver/mobile/event/key"
 )
 
 // USBridge patch: what a mouse or touchpad adds to touch on Android (Samsung
@@ -50,6 +51,9 @@ func (c *canvas) mouseDown(pos fyne.Position, id int, secondary bool) bool {
 	c.pointer.mouseID = id
 	c.pointer.mouseButton = button
 	c.pointer.mouseOrigin = pos.Subtract(objPos)
+	if c.heldModifiers != nil {
+		c.flushModifiers() // Shift/Ctrl+click on the host
+	}
 	ev := &desktop.MouseEvent{Button: button}
 	ev.Position = objPos
 	ev.AbsolutePosition = pos
@@ -169,4 +173,122 @@ func (c *canvas) secondaryUp(pos fyne.Position, id int) bool {
 		wid.TappedSecondary(ev)
 	}
 	return true
+}
+
+// SetOnHardwareKey sets what gets physical keyboard presses and releases
+// (as desktop.Keyable KeyDown / KeyUp) while no widget is focused: the
+// client's video view, which a phone never focuses. USBridge patch.
+func (c *canvas) SetOnHardwareKey(down, up func(*fyne.KeyEvent)) {
+	c.onHardwareKeyDown = down
+	c.onHardwareKeyUp = up
+}
+
+// hardwareKeyNames names the physical keys keyCodeMap leaves out, which
+// only KeyDown / KeyUp carry: the modifiers.
+var hardwareKeyNames = map[key.Code]fyne.KeyName{
+	key.CodeLeftShift:    desktop.KeyShiftLeft,
+	key.CodeRightShift:   desktop.KeyShiftRight,
+	key.CodeLeftControl:  desktop.KeyControlLeft,
+	key.CodeRightControl: desktop.KeyControlRight,
+	key.CodeLeftAlt:      desktop.KeyAltLeft,
+	key.CodeRightAlt:     desktop.KeyAltRight,
+	key.CodeLeftGUI:      desktop.KeySuperLeft,
+	key.CodeRightGUI:     desktop.KeySuperRight,
+}
+
+// hardwareKey sends a physical keyboard key as KeyDown / KeyUp, as the glfw
+// driver does on desktop: to the focused desktop.Keyable, or with nothing
+// focused to SetOnHardwareKey's handlers. TypedKey / TypedRune still come
+// from typeDownCanvas.
+func (c *canvas) hardwareKey(e key.Event) {
+	if c.heldModifiers == nil {
+		c.heldModifiers = make(map[key.Code]bool)
+		c.sentModifiers = make(map[key.Code]bool)
+	}
+	down := e.Direction != key.DirRelease
+	c.releaseLostModifiers(e)
+	if _, ok := modifierBits[e.Code]; ok {
+		if down {
+			c.heldModifiers[e.Code] = true // sent with the next key or click
+			return
+		}
+		delete(c.heldModifiers, e.Code)
+		if c.sentModifiers[e.Code] {
+			delete(c.sentModifiers, e.Code)
+			c.deliverHardwareKey(e.Code, e.ScanCode, false)
+		}
+		return
+	}
+	if down {
+		c.flushModifiers()
+	}
+	c.deliverHardwareKey(e.Code, e.ScanCode, down)
+}
+
+// modifierBits is the meta-state bit of each modifier key.
+var modifierBits = map[key.Code]key.Modifiers{
+	key.CodeLeftShift: key.ModShift, key.CodeRightShift: key.ModShift,
+	key.CodeLeftControl: key.ModControl, key.CodeRightControl: key.ModControl,
+	key.CodeLeftAlt: key.ModAlt, key.CodeRightAlt: key.ModAlt,
+	key.CodeLeftGUI: key.ModMeta, key.CodeRightGUI: key.ModMeta,
+}
+
+// Modifiers go out lazily: a modifier press is sent only with the next key
+// or mouse press, its release only if the press went. Alt+Shift, which
+// switches the phone's keyboard layout, then never reaches the host: there
+// it switched the host's layout too, and a lone Alt opened the menu bar of
+// the focused Windows program, so the letters after it went to the menu.
+
+// flushModifiers sends the KeyDown of the modifiers held but not yet sent.
+func (c *canvas) flushModifiers() {
+	for code := range c.heldModifiers {
+		if !c.sentModifiers[code] {
+			c.sentModifiers[code] = true
+			c.deliverHardwareKey(code, 0, true)
+		}
+	}
+}
+
+// releaseLostModifiers forgets the modifiers Android no longer reports
+// down, sending the KeyUp of those already sent. Android keeps some key
+// events for itself (the layout switch swallows a release); each key event
+// carries the real modifier state. Before this the modifier stayed held on
+// our side and every letter after it went out as Alt+letter, no text.
+func (c *canvas) releaseLostModifiers(e key.Event) {
+	for code := range c.heldModifiers {
+		if code == e.Code || e.Modifiers&modifierBits[code] != 0 {
+			continue
+		}
+		delete(c.heldModifiers, code)
+		if c.sentModifiers[code] {
+			delete(c.sentModifiers, code)
+			c.deliverHardwareKey(code, 0, false)
+		}
+	}
+}
+
+func (c *canvas) deliverHardwareKey(code key.Code, scanCode int, down bool) {
+	name := keyToName(code)
+	if name == "" {
+		name = hardwareKeyNames[code]
+	}
+	if name == "" {
+		return
+	}
+	ev := &fyne.KeyEvent{Name: name, Physical: fyne.HardwareKey{ScanCode: scanCode}}
+	if focused := c.Focused(); focused != nil {
+		if k, ok := focused.(desktop.Keyable); ok {
+			if down {
+				k.KeyDown(ev)
+			} else {
+				k.KeyUp(ev)
+			}
+		}
+		return
+	}
+	if down && c.onHardwareKeyDown != nil {
+		c.onHardwareKeyDown(ev)
+	} else if !down && c.onHardwareKeyUp != nil {
+		c.onHardwareKeyUp(ev)
+	}
 }
