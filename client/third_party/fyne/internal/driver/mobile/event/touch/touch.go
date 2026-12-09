@@ -29,6 +29,20 @@ type Event struct {
 
 	// Type is the touch type.
 	Type Type
+
+	// ScrollX and ScrollY are the wheel steps of a TypeScroll event, in
+	// Android's AXIS_HSCROLL / AXIS_VSCROLL units (positive is right / up).
+	// USBridge patch: mouse support in desktop mode (Samsung DeX).
+	ScrollX, ScrollY float32
+
+	// Secondary is set on the TypeBegin of a press with the secondary
+	// (right) mouse button. USBridge patch.
+	Secondary bool
+
+	// Mouse is set when the event comes from a mouse or touchpad pointer,
+	// not a finger: its position is exact, without the finger offset.
+	// USBridge patch.
+	Mouse bool
 }
 
 // Sequence identifies a sequence of touch events.
@@ -57,6 +71,19 @@ const (
 	// On Android, this is a AMOTION_EVENT_ACTION_UP.
 	// On iOS, this is a call to touchesEnded.
 	TypeEnd
+
+	// TypeHover is a mouse pointer moving with no button pressed
+	// (AMOTION_EVENT_ACTION_HOVER_ENTER / HOVER_MOVE). USBridge patch: before
+	// it these reached Fyne as TypeMove and dragged lists under the pointer.
+	TypeHover
+
+	// TypeHoverExit is the mouse pointer leaving the window, or a button
+	// going down (AMOTION_EVENT_ACTION_HOVER_EXIT). USBridge patch.
+	TypeHoverExit
+
+	// TypeScroll is a mouse wheel or touchpad scroll
+	// (AMOTION_EVENT_ACTION_SCROLL). USBridge patch.
+	TypeScroll
 )
 
 func (t Type) String() string {
@@ -67,6 +94,12 @@ func (t Type) String() string {
 		return "move"
 	case TypeEnd:
 		return "end"
+	case TypeHover:
+		return "hover"
+	case TypeHoverExit:
+		return "hoverexit"
+	case TypeScroll:
+		return "scroll"
 	}
 	return fmt.Sprintf("touch.Type(%d)", t)
 }

@@ -161,7 +161,7 @@ func updateConfig(width, height, orientation int32) {
 var touchIDs [11]uintptr
 
 //export sendTouch
-func sendTouch(cTouch, cTouchType uintptr, x, y float32) {
+func sendTouch(cTouch, cTouchType uintptr, x, y float32, mouse, secondary bool) {
 	id := -1
 	for i, val := range touchIDs {
 		if val == cTouch {
@@ -194,10 +194,24 @@ func sendTouch(cTouch, cTouchType uintptr, x, y float32) {
 	}
 
 	theApp.events.In() <- touch.Event{
-		X:        x,
-		Y:        y,
-		Sequence: touch.Sequence(id),
-		Type:     t,
+		X:         x,
+		Y:         y,
+		Sequence:  touch.Sequence(id),
+		Type:      t,
+		Mouse:     mouse,
+		Secondary: secondary && t == touch.TypeBegin,
+	}
+}
+
+// sendPointer passes what a mouse or trackpad adds to touch: hover and
+// scroll (USBridge patch, see darwin_ios.m). sx and sy are in wheel steps,
+// as on Android.
+//
+//export sendPointer
+func sendPointer(cType uintptr, x, y, sx, sy float32) {
+	theApp.events.In() <- touch.Event{
+		X: x, Y: y, Type: touch.Type(cType), Mouse: true,
+		ScrollX: sx, ScrollY: sy,
 	}
 }
 

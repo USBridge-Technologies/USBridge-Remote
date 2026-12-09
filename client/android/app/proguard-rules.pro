@@ -15,6 +15,7 @@
 -keep class io.usbridge.client.MainActivity { *; }
 -keep class io.usbridge.client.GyroBridge { *; }
 -keep class io.usbridge.client.NetworkBridge { *; }
+-keep class io.usbridge.client.DesktopModeBridge { *; }
 -keep class io.usbridge.client.QRResultBridge { *; }
 -keep class io.usbridge.client.KeyboardBridge { *; }
 -keep class io.usbridge.client.GestureBridge { *; }

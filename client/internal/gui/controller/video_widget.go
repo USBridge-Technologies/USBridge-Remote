@@ -310,6 +310,11 @@ type VideoWidget struct {
 	// moves itself (video_widget_windows.go), so Fyne's MouseMoved must not
 	// send an older position on top.
 	absFastActive atomic.Bool
+	// mousePointerActive: a real mouse (DeX, Bluetooth) last moved the
+	// pointer on a phone or tablet; the system draws its pointer, so the
+	// Vulkan virtual cursor is hidden until a finger touches again (see
+	// video_mouse_pointer.go).
+	mousePointerActive atomic.Bool
 	absFlushArmed            bool
 	// Per-2s absolute-move diagnostics (see logAbsMoveStats).
 	absStatRecv, absStatThrottled, absStatFlushed, absStatSent atomic.Int64

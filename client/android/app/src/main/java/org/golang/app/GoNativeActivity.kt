@@ -54,6 +54,8 @@ open class GoNativeActivity : NativeActivity() {
         liveActivity = this
         loadLibraryFromManifest()
         preloadNativeRuntime()
+        // Before Go builds its first screen: DeX gets the desktop layout.
+        io.usbridge.client.DesktopModeBridge.report(this)
         super.onCreate(savedInstanceState)
         applySystemChrome()
         setupEntry()
@@ -310,6 +312,7 @@ open class GoNativeActivity : NativeActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        io.usbridge.client.DesktopModeBridge.report(this)
         // Orientation / size class changes swap which edges are status vs
         // nav / cutout. Re-apply chrome and push fresh insets so the header
         // does not keep a stale portrait top pad in landscape (and vice versa).

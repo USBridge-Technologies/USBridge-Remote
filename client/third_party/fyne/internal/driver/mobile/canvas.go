@@ -47,6 +47,8 @@ type canvas struct {
 	touchCancelLock sync.Mutex
 	touchLastTapped fyne.CanvasObject
 	touchTapCount   int
+
+	pointer pointerState // mouse hover / right click (USBridge patch)
 }
 
 func newCanvas(dev fyne.Device) fyne.Canvas {

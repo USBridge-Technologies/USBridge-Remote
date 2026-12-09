@@ -526,6 +526,7 @@ func (t *TouchpadWrapper) MouseDown(ev *desktop.MouseEvent) {
 		return
 	}
 	if !t.videoWidget.isMouseConnected {
+		t.checkMouseConnectedAsync()
 		return
 	}
 	if t.sideButton(ev, 2) {
@@ -573,7 +574,7 @@ func (t *TouchpadWrapper) MouseDown(ev *desktop.MouseEvent) {
 	// Only forward the press when the cursor is within the actual video content area —
 	// clicks in letterbox/pillarbox regions or outside the widget must not reach the
 	// remote, otherwise both the local OS and the remote system register the click.
-	if t.videoWidget.IsAbsoluteLikeInputMode() {
+	if t.mouseAbsolute() {
 		if !t.videoWidget.isPositionInContentRect(ev.Position.X, ev.Position.Y) {
 			t.videoWidget.dragButton = 0
 			return
@@ -640,7 +641,7 @@ func (t *TouchpadWrapper) MouseUp(ev *desktop.MouseEvent) {
 		return
 	}
 
-	if t.videoWidget.IsAbsoluteLikeInputMode() {
+	if t.mouseAbsolute() {
 		button := t.videoWidget.dragButton
 		t.videoWidget.dragButton = 0
 		t.videoWidget.isDragging = false
@@ -688,6 +689,7 @@ func (t *TouchpadWrapper) MouseMoved(ev *desktop.MouseEvent) {
 		return
 	}
 	if !t.videoWidget.isMouseConnected {
+		t.checkMouseConnectedAsync()
 		return
 	}
 	t.updateTouchpadSize()
@@ -710,9 +712,10 @@ func (t *TouchpadWrapper) MouseMoved(ev *desktop.MouseEvent) {
 	}
 
 	// Absolute: cursor positioning via absolute tablet.
-	if t.videoWidget.IsAbsoluteLikeInputMode() && !t.videoWidget.absFastActive.Load() {
+	if t.mouseAbsolute() && !t.videoWidget.absFastActive.Load() {
 		x, y := t.videoWidget.PositionToAbsolute(ev.Position.X, ev.Position.Y)
 		t.videoWidget.SendAbsolutePosition(x, y, false)
+		t.syncVirtualCursorToMouse(ev.Position)
 	}
 
 	t.videoWidget.currentMouseX = ev.Position.X
@@ -725,6 +728,7 @@ func (t *TouchpadWrapper) MouseIn(ev *desktop.MouseEvent) {
 		return
 	}
 	if !t.videoWidget.isMouseConnected {
+		t.checkMouseConnectedAsync()
 		return
 	}
 	t.updateTouchpadSize()
@@ -734,9 +738,10 @@ func (t *TouchpadWrapper) MouseIn(ev *desktop.MouseEvent) {
 	t.videoWidget.currentMouseX = ev.Position.X
 	t.videoWidget.currentMouseY = ev.Position.Y
 	t.videoWidget.resetRelativeMoveAccumulator()
-	if t.videoWidget.IsAbsoluteLikeInputMode() {
+	if t.mouseAbsolute() {
 		x, y := t.videoWidget.PositionToAbsolute(ev.Position.X, ev.Position.Y)
 		t.videoWidget.SendAbsolutePosition(x, y, true)
+		t.syncVirtualCursorToMouse(ev.Position)
 	}
 }
 
@@ -786,7 +791,7 @@ func (t *TouchpadWrapper) ForceReleaseStuckButton(reason string) {
 		}
 		return
 	}
-	if t.videoWidget.IsAbsoluteLikeInputMode() {
+	if t.mouseAbsolute() {
 		if t.videoWidget.dragButton == 0 && t.videoWidget.absButtons == 0 {
 			return
 		}
@@ -834,7 +839,7 @@ func (t *TouchpadWrapper) MouseOut() {
 		}
 		return
 	}
-	if t.videoWidget.IsAbsoluteLikeInputMode() {
+	if t.mouseAbsolute() {
 		// Don't release during an active drag — Fyne delivers MouseUp to the original
 		// widget even outside its bounds (implicit mouse capture), so the button will be
 		// properly released there. Releasing here would cause phantom button-up events
@@ -868,6 +873,7 @@ func (t *TouchpadWrapper) Scrolled(ev *fyne.ScrollEvent) {
 		return
 	}
 	if !t.videoWidget.isMouseConnected {
+		t.checkMouseConnectedAsync()
 		return
 	}
 
@@ -889,7 +895,7 @@ func (t *TouchpadWrapper) Scrolled(ev *fyne.ScrollEvent) {
 		return
 	}
 	// Absolute: sync the absolute position before scrolling.
-	if t.videoWidget.IsAbsoluteLikeInputMode() {
+	if t.mouseAbsolute() {
 		// Take the current cursor position within the widget (last known).
 		// MouseMoved/TouchMove update lastAbsX/Y, but on some platforms scroll can arrive without movement.
 		x, y := t.videoWidget.lastAbsX, t.videoWidget.lastAbsY
@@ -907,6 +913,7 @@ func (t *TouchpadWrapper) TouchDown(ev *mobile.TouchEvent) {
 	// the only interface a real mouse drag drives everywhere else. Flag
 	// this for Dragged() below (see its own doc comment).
 	t.videoWidget.touchDrivenGesture = true
+	t.videoWidget.fingerTouched()
 	if !t.videoWidget.isMouseConnected {
 		// On mobile there is no overlay event dispatch to trigger checkMouseConnected.
 		// Retry it here on the first touch so the move worker starts promptly.

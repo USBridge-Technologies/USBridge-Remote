@@ -378,6 +378,7 @@ func NewMainWindow(cfg *models.AppConfig) *MainWindow {
 		lifecycleOps: make(chan func(), 32),
 	}
 	view.ForceMobileDesign = a.Preferences().BoolWithFallback(view.ForceMobileDesignPrefKey, false)
+	mw.followDesktopMode()
 	view.ForceMobilePresetID = view.CompactWindowPreset().ID
 	view.ForceMobileScale = view.ClampPhonePreviewScale(float32(a.Preferences().FloatWithFallback(view.ForceMobileScalePrefKey, float64(view.DefaultPhonePreviewScale))))
 	view.ApplyPreviewUserScale()

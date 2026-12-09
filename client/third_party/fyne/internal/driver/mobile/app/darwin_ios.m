@@ -137,6 +137,7 @@ static CGFloat keyboardHeight;
 	self.glview.multipleTouchEnabled = true; // TODO expose setting to user.
 	self.glview.context = self.context;
 	self.glview.userInteractionEnabled = YES;
+	[self setupPointerInput];
 	//self.glview.enableSetNeedsDisplay = YES; // only invoked once
 
 	// Do not use the GLKViewController draw loop.
@@ -183,28 +184,80 @@ static CGFloat keyboardHeight;
 #define TOUCH_TYPE_MOVE  1 // touch.TypeMove
 #define TOUCH_TYPE_END   2 // touch.TypeEnd
 
-static void sendTouches(int change, NSSet* touches) {
+#define TOUCH_TYPE_HOVER      3 // touch.TypeHover
+#define TOUCH_TYPE_HOVER_EXIT 4 // touch.TypeHoverExit
+#define TOUCH_TYPE_SCROLL     5 // touch.TypeScroll
+#define SCROLL_POINTS_PER_STEP 25.0 // mouseWheelStep in driver.go
+
+// A mouse or trackpad click is a UITouchTypeIndirectPointer touch (with
+// UIApplicationSupportsIndirectInputEvents in Info.plist): exact, no finger
+// offset, and the right button is a secondary tap. USBridge patch.
+static void sendTouches(int change, NSSet* touches, UIEvent* event) {
 	CGFloat scale = [UIScreen mainScreen].nativeScale;
+	BOOL secondary = (event.buttonMask & UIEventButtonMaskSecondary) != 0;
 	for (UITouch* touch in touches) {
 		CGPoint p = [touch locationInView:touch.view];
-		sendTouch((GoUintptr)touch, (GoUintptr)change, p.x*scale, p.y*scale);
+		BOOL mouse = touch.type == UITouchTypeIndirectPointer;
+		sendTouch((GoUintptr)touch, (GoUintptr)change, p.x*scale, p.y*scale, mouse, mouse && secondary);
 	}
 }
 
 - (void)touchesBegan:(NSSet*)touches withEvent:(UIEvent*)event {
-	sendTouches(TOUCH_TYPE_BEGIN, touches);
+	sendTouches(TOUCH_TYPE_BEGIN, touches, event);
 }
 
 - (void)touchesMoved:(NSSet*)touches withEvent:(UIEvent*)event {
-	sendTouches(TOUCH_TYPE_MOVE, touches);
+	sendTouches(TOUCH_TYPE_MOVE, touches, event);
 }
 
 - (void)touchesEnded:(NSSet*)touches withEvent:(UIEvent*)event {
-	sendTouches(TOUCH_TYPE_END, touches);
+	sendTouches(TOUCH_TYPE_END, touches, event);
 }
 
 - (void)touchesCanceled:(NSSet*)touches withEvent:(UIEvent*)event {
-    sendTouches(TOUCH_TYPE_END, touches);
+    sendTouches(TOUCH_TYPE_END, touches, event);
+}
+
+// Mouse / trackpad hover and scroll (USBridge patch). Fingers never hover,
+// and the scroll recogniser takes no touches, so finger input is unchanged.
+- (void)setupPointerInput {
+	UIHoverGestureRecognizer* hover = [[UIHoverGestureRecognizer alloc] initWithTarget:self action:@selector(handleHover:)];
+	hover.cancelsTouchesInView = NO;
+	[self.view addGestureRecognizer:hover];
+
+	UIPanGestureRecognizer* scroll = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(handleScroll:)];
+	scroll.allowedScrollTypesMask = UIScrollTypeMaskAll;
+	scroll.allowedTouchTypes = @[];
+	scroll.cancelsTouchesInView = NO;
+	[self.view addGestureRecognizer:scroll];
+}
+
+- (void)handleHover:(UIHoverGestureRecognizer*)gr {
+	CGFloat scale = [UIScreen mainScreen].nativeScale;
+	CGPoint p = [gr locationInView:self.view];
+	switch (gr.state) {
+	case UIGestureRecognizerStateBegan:
+	case UIGestureRecognizerStateChanged:
+		sendPointer(TOUCH_TYPE_HOVER, p.x*scale, p.y*scale, 0, 0);
+		break;
+	default:
+		sendPointer(TOUCH_TYPE_HOVER_EXIT, p.x*scale, p.y*scale, 0, 0);
+		break;
+	}
+}
+
+- (void)handleScroll:(UIPanGestureRecognizer*)gr {
+	if (gr.state != UIGestureRecognizerStateBegan && gr.state != UIGestureRecognizerStateChanged) {
+		return;
+	}
+	CGFloat scale = [UIScreen mainScreen].nativeScale;
+	CGPoint p = [gr locationInView:self.view];
+	CGPoint t = [gr translationInView:self.view];
+	[gr setTranslation:CGPointZero inView:self.view];
+	// Content pulled down (t.y > 0) is a scroll up, positive as Android's
+	// AXIS_VSCROLL; pulled right is a scroll left, negative AXIS_HSCROLL.
+	sendPointer(TOUCH_TYPE_SCROLL, p.x*scale, p.y*scale,
+		-t.x/SCROLL_POINTS_PER_STEP, t.y/SCROLL_POINTS_PER_STEP);
 }
 
 - (void) traitCollectionDidChange: (UITraitCollection *) previousTraitCollection {

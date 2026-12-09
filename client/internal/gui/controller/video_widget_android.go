@@ -387,7 +387,9 @@ func (vw *VideoWidget) updateNativeViewportAndCursor() {
 		// Two-finger pan/zoom owns the viewport until the user moves the
 		// virtual cursor again. Auto-centering while zoomed was overwriting
 		// panOffset every push and snapping the picture back to center.
-		if !vw.multiTouchActive && !vw.viewportManualControl {
+		// A mouse points where it wants: following it would pan the picture
+		// out from under the pointer.
+		if !vw.multiTouchActive && !vw.viewportManualControl && !vw.mousePointerActive.Load() {
 			vw.vcMu.Lock()
 			targetU := vw.virtualCursorU
 			targetV := vw.virtualCursorV
@@ -424,7 +426,7 @@ func (vw *VideoWidget) updateNativeViewportAndCursor() {
 	// Write viewport + cursor in a single mutex-protected call so the C render
 	// thread always reads a consistent snapshot: never viewport from update N
 	// with cursor from update N+1, which would flash the cursor to a wrong position.
-	cursorVisible := isVirtualCursorLikeMode(vw.GetMouseInputMode()) && !touchOverlayHidesCursor()
+	cursorVisible := isVirtualCursorLikeMode(vw.GetMouseInputMode()) && !touchOverlayHidesCursor() && !vw.mousePointerActive.Load()
 	var uc, vc float32
 	if cursorVisible {
 		vw.vcMu.Lock()

@@ -4,6 +4,8 @@ import (
 	"sync/atomic"
 
 	"fyne.io/fyne/v2"
+
+	"usbridge-client/internal/platform"
 )
 
 // CompactLayoutWidth is the canvas-width breakpoint below which the app
@@ -14,9 +16,23 @@ import (
 const CompactLayoutWidth float32 = 600
 
 // IsMobile is true on a real phone/tablet, or when ForceMobileDesign is on
-// so the desktop build can preview the mobile layout.
+// so the desktop build can preview the mobile layout. A phone in desktop
+// mode (Samsung DeX) gets the desktop layout: see ApplyDesktopMode.
 func IsMobile() bool {
-	return ForceMobileDesign || fyne.CurrentDevice().IsMobile()
+	return ForceMobileDesign || (fyne.CurrentDevice().IsMobile() && !desktopLayout.Load())
+}
+
+// desktopLayout is the desktop mode the current UI was built for. It
+// follows platform.DesktopMode only through ApplyDesktopMode, so a screen
+// never mixes the two layouts.
+var desktopLayout atomic.Bool
+
+// ApplyDesktopMode takes the phone's current desktop mode (DeX) for the
+// layout, to be followed by building the UI. It reports whether that
+// changed the layout.
+func ApplyDesktopMode() bool {
+	on := platform.DesktopMode()
+	return desktopLayout.Swap(on) != on
 }
 
 // landscapeCanvas is 1 when the last noted window canvas is wider than tall.

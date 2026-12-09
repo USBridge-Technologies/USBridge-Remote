@@ -38,6 +38,29 @@ existed, the client never showed). The build constraints of
 `internal/painter/gl/{gl_core,gl_es,shaders,shaders_es}.go` now exclude
 Windows from that arm rule.
 
+## Mobile: mouse and trackpad (Samsung DeX, iPad)
+
+The mobile driver took every pointer action for a finger. On Android hover
+and wheel events reached Fyne as `touch.TypeMove`: moving the mouse dragged
+the list under it, and the click after ended that drag instead of tapping.
+Each tap was also moved 8dp up (`tapYOffset`, a finger correction), so a
+click landed above the pointer.
+
+- `event/touch`: `TypeHover`, `TypeHoverExit`, `TypeScroll`, and `Mouse`,
+  `Secondary`, `ScrollX/Y` on `touch.Event`.
+- `app/android.go` (`processPointerMotion`): hover, scroll and the right
+  button from a mouse; `app/darwin_ios.{go,m}`: the same from
+  `UIHoverGestureRecognizer`, a scroll-only `UIPanGestureRecognizer` and
+  `UITouchTypeIndirectPointer` touches (needs
+  `UIApplicationSupportsIndirectInputEvents`, set in scripts/build_ios.sh).
+- `driver.go`, `canvas_pointer.go`: hover drives `desktop.Hoverable`, wheel
+  `fyne.Scrollable` (25 units a notch, as glfw on Linux), right click
+  `TappedSecondary`; mouse presses skip `tapYOffset`. An object with
+  `PrefersMouseEvents() bool` (the client's video view) gets mouse presses
+  as `desktop.Mouseable` MouseDown/MouseUp instead of touch.
+
+Finger input is unchanged: none of these events come from a finger.
+
 ## Upgrading Fyne
 
 Copy the new version here, reapply the patch and rerun the test:

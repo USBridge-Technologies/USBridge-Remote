@@ -35,6 +35,7 @@ const (
 	tapMoveEndThreshold = 2.0                    // at what offset will we stop decaying?
 	tapMoveThreshold    = 4.0                    // how far can we move before it is a drag
 	tapSecondaryDelay   = 300 * time.Millisecond // how long before secondary tap
+	mouseWheelStep      = float32(25)            // canvas units per wheel notch, as glfw on Linux (USBridge patch)
 	tapDoubleDelay      = 500 * time.Millisecond // max duration between taps for a DoubleTap event
 )
 
@@ -260,11 +261,35 @@ func (d *driver) Run() {
 				case touch.Event:
 					switch e.Type {
 					case touch.TypeBegin:
-						d.tapDownCanvas(current, e.X, e.Y, e.Sequence)
+						if e.Mouse && current.canvas.mouseDown(d.pointerPos(current, e.X, e.Y), int(e.Sequence), e.Secondary) {
+							break
+						}
+						if e.Secondary {
+							current.canvas.secondaryDown(d.pointerPos(current, e.X, e.Y), int(e.Sequence))
+							break
+						}
+						d.tapDownCanvas(current, e.X, e.Y, e.Sequence, e.Mouse)
 					case touch.TypeMove:
-						d.tapMoveCanvas(current, e.X, e.Y, e.Sequence)
+						if current.canvas.mouseMove(d.pointerPos(current, e.X, e.Y), int(e.Sequence)) ||
+							current.canvas.secondaryPressed(int(e.Sequence)) {
+							break
+						}
+						d.tapMoveCanvas(current, e.X, e.Y, e.Sequence, e.Mouse)
 					case touch.TypeEnd:
-						d.tapUpCanvas(current, e.X, e.Y, e.Sequence)
+						if current.canvas.mouseUp(d.pointerPos(current, e.X, e.Y), int(e.Sequence)) {
+							break
+						}
+						if current.canvas.secondaryUp(d.pointerPos(current, e.X, e.Y), int(e.Sequence)) {
+							break
+						}
+						d.tapUpCanvas(current, e.X, e.Y, e.Sequence, e.Mouse)
+					case touch.TypeHover:
+						current.canvas.hover(d.pointerPos(current, e.X, e.Y))
+					case touch.TypeHoverExit:
+						current.canvas.hoverExit()
+					case touch.TypeScroll:
+						current.canvas.scroll(d.pointerPos(current, e.X, e.Y),
+							fyne.NewDelta(-e.ScrollX*mouseWheelStep, e.ScrollY*mouseWheelStep))
 					}
 				case key.Event:
 					if runtime.GOOS == "android" && e.Code == key.CodeDeleteBackspace && e.Rune < 0 && d.device.keyboardShown {
@@ -447,18 +472,31 @@ func (d *driver) setTheme(dark bool) {
 	d.theme = mode
 }
 
-func (d *driver) tapDownCanvas(w *window, x, y float32, tapID touch.Sequence) {
-	tapX := scale.ToFyneCoordinate(w.canvas, int(x))
-	tapY := scale.ToFyneCoordinate(w.canvas, int(y))
-	pos := fyne.NewPos(tapX, tapY+tapYOffset)
+// pointerPos converts a mouse pointer position in pixels to canvas
+// coordinates. Unlike a finger, a mouse pointer is exact: no tapYOffset,
+// which put every click 8dp above the pointer (USBridge patch).
+func (d *driver) pointerPos(w *window, x, y float32) fyne.Position {
+	return fyne.NewPos(scale.ToFyneCoordinate(w.canvas, int(x)), scale.ToFyneCoordinate(w.canvas, int(y)))
+}
+
+// touchPos converts a touch position in pixels to canvas coordinates, with
+// the finger offset unless the touch is a mouse press.
+func (d *driver) touchPos(w *window, x, y float32, mouse bool) fyne.Position {
+	pos := d.pointerPos(w, x, y)
+	if !mouse {
+		pos.Y += tapYOffset
+	}
+	return pos
+}
+
+func (d *driver) tapDownCanvas(w *window, x, y float32, tapID touch.Sequence, mouse bool) {
+	pos := d.touchPos(w, x, y, mouse)
 
 	w.canvas.tapDown(pos, int(tapID))
 }
 
-func (d *driver) tapMoveCanvas(w *window, x, y float32, tapID touch.Sequence) {
-	tapX := scale.ToFyneCoordinate(w.canvas, int(x))
-	tapY := scale.ToFyneCoordinate(w.canvas, int(y))
-	pos := fyne.NewPos(tapX, tapY+tapYOffset)
+func (d *driver) tapMoveCanvas(w *window, x, y float32, tapID touch.Sequence, mouse bool) {
+	pos := d.touchPos(w, x, y, mouse)
 
 	co, posMovable, _ := w.canvas.findObjectAtPositionMatching(pos, func(object fyne.CanvasObject) bool {
 		if _, ok := object.(mobile.Movable); ok {
@@ -483,10 +521,8 @@ func (d *driver) tapMoveCanvas(w *window, x, y float32, tapID touch.Sequence) {
 	}
 }
 
-func (d *driver) tapUpCanvas(w *window, x, y float32, tapID touch.Sequence) {
-	tapX := scale.ToFyneCoordinate(w.canvas, int(x))
-	tapY := scale.ToFyneCoordinate(w.canvas, int(y))
-	pos := fyne.NewPos(tapX, tapY+tapYOffset)
+func (d *driver) tapUpCanvas(w *window, x, y float32, tapID touch.Sequence, mouse bool) {
+	pos := d.touchPos(w, x, y, mouse)
 
 	w.canvas.tapUp(pos, int(tapID), func(wid fyne.Tappable, ev *fyne.PointEvent) {
 		wid.Tapped(ev)

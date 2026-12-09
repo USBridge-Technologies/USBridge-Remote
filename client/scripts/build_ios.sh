@@ -111,6 +111,12 @@ if [ -f "$INFO_PLIST" ]; then
     /usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" "$INFO_PLIST" 2>/dev/null || \
     /usr/libexec/PlistBuddy -c "Set :ITSAppUsesNonExemptEncryption false" "$INFO_PLIST"
 
+    # A mouse or trackpad (iPad) clicks as UITouchTypeIndirectPointer
+    # touches and scrolls as scroll events, which the Fyne driver tells from
+    # fingers (third_party/fyne/internal/driver/mobile/app/darwin_ios.m).
+    /usr/libexec/PlistBuddy -c "Add :UIApplicationSupportsIndirectInputEvents bool true" "$INFO_PLIST" 2>/dev/null || \
+    /usr/libexec/PlistBuddy -c "Set :UIApplicationSupportsIndirectInputEvents true" "$INFO_PLIST"
+
     # usbridge:// links (guest invitations, connect links) open the app;
     # internal/platform/openurl_darwin.go receives them.
     /usr/libexec/PlistBuddy -c "Delete :CFBundleURLTypes" "$INFO_PLIST" 2>/dev/null || true

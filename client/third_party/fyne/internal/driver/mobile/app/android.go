@@ -592,6 +592,9 @@ func processEvent(env *C.JNIEnv, e *C.AInputEvent) bool {
 	case C.AINPUT_EVENT_TYPE_KEY:
 		return processKey(env, e)
 	case C.AINPUT_EVENT_TYPE_MOTION:
+		if handled, ok := processPointerMotion(e); ok {
+			return handled
+		}
 		// At most one of the events in this batch is an up or down event; get its index and change.
 		upDownIndex := C.size_t(C.AMotionEvent_getAction(e)&C.AMOTION_EVENT_ACTION_POINTER_INDEX_MASK) >> C.AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT
 		upDownType := touch.TypeMove
@@ -602,6 +605,7 @@ func processEvent(env *C.JNIEnv, e *C.AInputEvent) bool {
 			upDownType = touch.TypeEnd
 		}
 
+		mouse := isMousePointer(e)
 		for i, n := C.size_t(0), C.AMotionEvent_getPointerCount(e); i < n; i++ {
 			t := touch.TypeMove
 			if i == upDownIndex {
@@ -612,12 +616,82 @@ func processEvent(env *C.JNIEnv, e *C.AInputEvent) bool {
 				Y:        float32(C.AMotionEvent_getY(e, i)),
 				Sequence: touch.Sequence(C.AMotionEvent_getPointerId(e, i)),
 				Type:     t,
+				Mouse:    mouse,
 			}
 		}
 	default:
 		log.Printf("unknown input event, type=%d", C.AInputEvent_getType(e))
 	}
 	return false
+}
+
+// Android motion actions and axes the NDK headers of older API levels lack.
+const (
+	motionActionHoverMove     = 7
+	motionActionScroll        = 8
+	motionActionHoverEnter    = 9
+	motionActionHoverExit     = 10
+	motionActionButtonPress   = 11
+	motionActionButtonRelease = 12
+	motionAxisVScroll         = 9
+	motionAxisHScroll         = 10
+	motionButtonSecondary     = 2
+	inputSourceMouse          = 0x2002
+	inputSourceTouchpad       = 0x100008
+	inputSourceMouseRelative  = 0x20004
+	motionToolTypeMouse       = 3
+)
+
+// isMousePointer reports whether a motion event comes from a mouse or
+// touchpad pointer (DeX, a Bluetooth mouse), not a finger or stylus.
+func isMousePointer(e *C.AInputEvent) bool {
+	source := int32(C.AInputEvent_getSource(e))
+	if source&inputSourceMouse == inputSourceMouse || source&inputSourceMouseRelative == inputSourceMouseRelative {
+		return true
+	}
+	return int32(C.AMotionEvent_getToolType(e, 0)) == motionToolTypeMouse
+}
+
+// processPointerMotion handles what a mouse, touchpad or hovering stylus
+// adds to touch: hover, wheel and the secondary button (USBridge patch for
+// Samsung DeX and other desktop modes). ok is false for anything else, which
+// then goes through the touch path as before, so finger input is unchanged.
+//
+// Before this every one of these actions reached Fyne as touch.TypeMove:
+// moving the mouse dragged the list under it, and the click that followed
+// ended that "drag" instead of tapping.
+func processPointerMotion(e *C.AInputEvent) (handled, ok bool) {
+	action := int32(C.AMotionEvent_getAction(e)) & C.AMOTION_EVENT_ACTION_MASK
+	x, y := float32(C.AMotionEvent_getX(e, 0)), float32(C.AMotionEvent_getY(e, 0))
+	switch action {
+	case motionActionHoverEnter, motionActionHoverMove:
+		theApp.events.In() <- touch.Event{X: x, Y: y, Type: touch.TypeHover}
+		return true, true
+	case motionActionHoverExit:
+		theApp.events.In() <- touch.Event{X: x, Y: y, Type: touch.TypeHoverExit}
+		return true, true
+	case motionActionScroll:
+		theApp.events.In() <- touch.Event{
+			X: x, Y: y, Type: touch.TypeScroll,
+			ScrollX: float32(C.AMotionEvent_getAxisValue(e, motionAxisHScroll, 0)),
+			ScrollY: float32(C.AMotionEvent_getAxisValue(e, motionAxisVScroll, 0)),
+		}
+		return true, true
+	case motionActionButtonPress, motionActionButtonRelease:
+		// Sent alongside DOWN / UP, which carry the press itself.
+		return true, true
+	case C.AMOTION_EVENT_ACTION_DOWN:
+		// A mouse (not a finger) pressed with the secondary button: a right
+		// click. Consumed below, so Android does not turn it into Back.
+		if isMousePointer(e) && int32(C.AMotionEvent_getButtonState(e))&motionButtonSecondary != 0 {
+			theApp.events.In() <- touch.Event{
+				X: x, Y: y, Sequence: touch.Sequence(C.AMotionEvent_getPointerId(e, 0)),
+				Type: touch.TypeBegin, Secondary: true, Mouse: true,
+			}
+			return true, true
+		}
+	}
+	return false, false
 }
 
 func processKey(env *C.JNIEnv, e *C.AInputEvent) bool {
