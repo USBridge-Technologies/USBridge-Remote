@@ -51,6 +51,15 @@ func (dw *DiskWidget) loadUplinkDevices() {
 		if midiInputsEqual(dw.midiInputs, inputs) && camerasEqual(dw.cameras, cameras) && micDevicesEqual(dw.micDevices, mics) {
 			return
 		}
+		if !micDevicesEqual(dw.micDevices, mics) {
+			// Logged: a Bluetooth headset's microphone came and went from
+			// the list on Windows; this shows when the system dropped it.
+			names := make([]string, len(mics))
+			for i, d := range mics {
+				names[i] = d.Name
+			}
+			logrus.Infof("🎤 [UPLINK] microphones (%d): %s", len(mics), strings.Join(names, " | "))
+		}
 		dw.midiInputs = inputs
 		dw.cameras = cameras
 		dw.micDevices = mics
