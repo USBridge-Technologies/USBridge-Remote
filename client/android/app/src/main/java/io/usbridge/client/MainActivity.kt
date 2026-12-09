@@ -1367,6 +1367,7 @@ class MainActivity : GoNativeActivity() {
             }
             if (Build.VERSION.SDK_INT >= 35) {
                 val request = if (enter) FULLSCREEN_MODE_REQUEST_ENTER else FULLSCREEN_MODE_REQUEST_EXIT
+                Log.i(TAG, "window fullscreen: requestFullscreenMode($request) sdk=${Build.VERSION.SDK_INT} focus=${hasWindowFocus()}")
                 try {
                     requestFullscreenMode(request, object : android.os.OutcomeReceiver<Void?, Throwable> {
                         override fun onResult(result: Void?) {
@@ -1379,7 +1380,10 @@ class MainActivity : GoNativeActivity() {
                 } catch (e: Throwable) {
                     Log.w(TAG, "window fullscreen enter=$enter failed: $e")
                 }
+            } else {
+                Log.i(TAG, "window fullscreen: sdk ${Build.VERSION.SDK_INT} has no requestFullscreenMode")
             }
+
             try {
                 val c = window.insetsController ?: return@runOnUiThread
                 if (enter) {

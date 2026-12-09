@@ -740,6 +740,22 @@ func processKey(env *C.JNIEnv, e *C.AInputEvent) bool {
 	default:
 		k.Direction = key.DirNone
 	}
+	// USBridge patch: the cases above compare the action with key STATE
+	// constants (UP=0, DOWN=1) while the action is ACTION_DOWN=0 / UP=1, so
+	// every press came as a release and the other way round. A physical
+	// keyboard reached the host with the press last: the host held the key
+	// and repeated it (Backspace wiped the line, arrows ran on) until the
+	// next key. Soft keyboard handling is tuned to the old order: kept.
+	if k.Hardware {
+		switch C.AKeyEvent_getAction(e) {
+		case C.AKEY_EVENT_ACTION_DOWN:
+			k.Direction = key.DirPress
+		case C.AKEY_EVENT_ACTION_UP:
+			k.Direction = key.DirRelease
+		default:
+			k.Direction = key.DirNone
+		}
+	}
 	// TODO(crawshaw): set Modifiers.
 	theApp.events.In() <- k
 
