@@ -2,6 +2,56 @@
   "app": "client",
   "cards": [
     {
+      "version": "3.2.100",
+      "date": "December 2026",
+      "items": [
+        {
+          "kind": "free",
+          "points": [
+            {
+              "glyph": "display",
+              "title": {
+                "en": "Samsung DeX and desktop mode",
+                "es": "Samsung DeX y modo escritorio",
+                "uk": "Samsung DeX і режим робочого столу"
+              },
+              "body": {
+                "en": "On a DeX monitor or in a window 1000 dp wide or more, the Android client shows the desktop layout with the settings gear and Grid/List switch, at the monitor's own scale. Resizing the window or moving it between phone and monitor no longer blacks out the video. Fullscreen fills the window; leave it with F11 or the DeX caption button (DeX keeps Ctrl+Esc).",
+                "es": "En un monitor DeX o en una ventana de 1000 dp o más, el cliente de Android muestra el diseño de escritorio con el engranaje de ajustes y el selector Cuadrícula/Lista, a la escala del monitor. Cambiar el tamaño de la ventana o moverla entre el móvil y el monitor ya no deja el vídeo en negro. La pantalla completa ocupa la ventana; sal con F11 o el botón de DeX (DeX se queda Ctrl+Esc).",
+                "uk": "На моніторі DeX або у вікні завширшки від 1000 dp клієнт Android показує десктопний інтерфейс із шестернею налаштувань і перемикачем Сітка/Список, у масштабі монітора. Зміна розміру вікна чи перенесення між телефоном і монітором більше не гасить відео. Повний екран заповнює вікно; вихід — F11 або кнопка DeX (Ctrl+Esc DeX забирає собі)."
+              }
+            },
+            {
+              "glyph": "display",
+              "title": {
+                "en": "Mouse and trackpad on Android and iOS",
+                "es": "Ratón y trackpad en Android e iOS",
+                "uk": "Миша й трекпад на Android та iOS"
+              },
+              "body": {
+                "en": "A connected mouse hovers, clicks and scrolls lists with its wheel instead of dragging them, right-click works, and in a session the host's pointer follows the mouse exactly. Finger gestures are unchanged.",
+                "es": "Un ratón conectado señala, hace clic y desplaza las listas con la rueda en vez de arrastrarlas, el clic derecho funciona y en la sesión el puntero del equipo sigue exactamente al ratón. Los gestos con el dedo no cambian.",
+                "uk": "Підключена миша наводить, клікає й гортає списки коліщатком замість перетягування, працює правий клік, а в сеансі курсор хоста точно йде за мишею. Жести пальцем не змінилися."
+              }
+            },
+            {
+              "glyph": "board",
+              "title": {
+                "en": "Physical keyboard on Android",
+                "es": "Teclado físico en Android",
+                "uk": "Фізична клавіатура на Android"
+              },
+              "body": {
+                "en": "A Bluetooth or USB keyboard types into the session in any layout, Alt+Shift switches layouts without breaking input, arrows, Home, End, Tab and Esc reach the host, and keys no longer stick and repeat on the host (Backspace wiping a whole line).",
+                "es": "Un teclado Bluetooth o USB escribe en la sesión con cualquier distribución, Alt+Shift cambia de distribución sin romper la entrada, las flechas, Inicio, Fin, Tab y Esc llegan al equipo, y las teclas ya no se quedan pulsadas repitiéndose (Retroceso borrando una línea entera).",
+                "uk": "Bluetooth- або USB-клавіатура друкує в сеансі будь-якою розкладкою, Alt+Shift перемикає розкладку без збою вводу, стрілки, Home, End, Tab та Esc доходять до хоста, а клавіші більше не залипають і не повторюються на хості (Backspace, що стирав увесь рядок)."
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
       "version": "3.2.75",
       "date": "December 2026",
       "items": [
