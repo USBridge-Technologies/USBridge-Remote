@@ -241,15 +241,48 @@ func (mw *MainWindow) showKVMSettingsDialog() {
 	updatesPage, loadUpdates := kvmUpdatesPage(client)
 	sdPage, loadSD := kvmSDPage(client, mw.window)
 
-	// Section switch. loaders run when a section is shown; pollers also
-	// on every refresh tick while it's the one shown.
-	sections := []string{i18n.Current.KVMNetEthernet, i18n.Current.KVMNetWiFi, "Tailscale", i18n.Current.KVMPower,
-		i18n.Current.KVMUpdates, i18n.Current.KVMSDCard, i18n.Current.KVMEventLog}
-	pages := []fyne.CanvasObject{ethPage, wifiPage, tsPage, powerPage, updatesPage, sdPage, eventsPage}
-	loaders := []func(){nil, nil, loadTS, loadPower, loadUpdates, loadSD, loadEvents}
-	pollers := []func(){nil, nil, loadTS, nil, loadUpdates, loadSD, nil}
-	var shown atomic.Int32
-	show := func(name string) {
+	// Section switch. The KVM says which sections it has (and the generic
+	// "rows" ones it describes itself); an older KVM that doesn't gets the
+	// built-in list. loaders run when a section is shown; pollers also on
+	// every refresh tick while it's the one shown.
+	type section struct {
+		id, title string
+		page      fyne.CanvasObject
+		load      func()
+		poll      bool
+	}
+	known := map[string]section{
+		"ethernet":  {title: i18n.Current.KVMNetEthernet, page: ethPage},
+		"wifi":      {title: i18n.Current.KVMNetWiFi, page: wifiPage},
+		"tailscale": {title: "Tailscale", page: tsPage, load: loadTS, poll: true},
+		"power":     {title: i18n.Current.KVMPower, page: powerPage, load: loadPower},
+		"updates":   {title: i18n.Current.KVMUpdates, page: updatesPage, load: loadUpdates, poll: true},
+		"sdcard":    {title: i18n.Current.KVMSDCard, page: sdPage, load: loadSD, poll: true},
+		"events":    {title: i18n.Current.KVMEventLog, page: eventsPage, load: loadEvents},
+	}
+	localTitle := map[string]string{"info": i18n.Current.KVMInfo}
+	builtin := func() []models.MenuSection {
+		var m []models.MenuSection
+		for _, id := range []string{"ethernet", "wifi", "tailscale", "power", "updates", "sdcard", "events"} {
+			m = append(m, models.MenuSection{ID: id, Kind: "native"})
+		}
+		return m
+	}
+
+	// The dialog opens at once; the sections fill in when the KVM's menu
+	// arrives (fetched off the UI thread). Everything below touches
+	// sections / pages / pollers on the UI thread only.
+	var (
+		sections []string
+		pages    []fyne.CanvasObject
+		loaders  []func()
+		pollers  []func()
+		shown    atomic.Int32
+	)
+	pagesBox := container.NewStack()
+	var show func(name string)
+	sectionPick := view.NewDialogPicker(nil, "", func(v string) { show(v) })
+	show = func(name string) {
 		for i, s := range sections {
 			if s == name {
 				pages[i].Show()
@@ -262,8 +295,53 @@ func (mw *MainWindow) showKVMSettingsDialog() {
 			}
 		}
 	}
-	sectionPick := view.NewDialogPicker(sections, sections[0], show)
-	show(sections[0])
+	applyMenu := func(menu []models.MenuSection) {
+		var secs []section
+		for _, m := range menu {
+			if m.Kind == "rows" {
+				page, load := kvmRowsPage(client, m.ID)
+				title := m.Title
+				if t := localTitle[m.ID]; t != "" {
+					title = t
+				}
+				secs = append(secs, section{m.ID, title, page, load, true})
+			} else if sec, ok := known[m.ID]; ok {
+				sec.id = m.ID
+				secs = append(secs, sec)
+			}
+		}
+		if len(secs) == 0 {
+			secs = append(secs, known["ethernet"])
+		}
+		sections = make([]string, len(secs))
+		pages = make([]fyne.CanvasObject, len(secs))
+		loaders = make([]func(), len(secs))
+		pollers = make([]func(), len(secs))
+		for i, sec := range secs {
+			sections[i], pages[i], loaders[i] = sec.title, sec.page, sec.load
+			if sec.poll {
+				pollers[i] = sec.load
+			}
+		}
+		pagesBox.Objects = pages
+		pagesBox.Refresh()
+		sectionPick.SetOptions(sections)
+		sectionPick.SetSelected(sections[0])
+		show(sections[0])
+	}
+	go func() {
+		menu, err := client.GetSettingsMenu()
+		if err != nil || len(menu) == 0 {
+			menu = builtin() // an older KVM has no menu call
+		}
+		fyne.Do(func() {
+			select {
+			case <-done: // closed meanwhile
+			default:
+				applyMenu(menu)
+			}
+		})
+	}()
 
 	// Status, refreshed while the dialog is open. The forms are filled
 	// from the KVM's saved settings once, not on every refresh (that
@@ -320,7 +398,8 @@ func (mw *MainWindow) showKVMSettingsDialog() {
 				refresh()
 				i := shown.Load()
 				fyne.Do(func() {
-					if p := pollers[i]; p != nil {
+					if int(i) < len(pollers) && pollers[i] != nil {
+						p := pollers[i]
 						p()
 					}
 				})
@@ -331,7 +410,7 @@ func (mw *MainWindow) showKVMSettingsDialog() {
 	body := container.NewVBox(
 		view.NewDialogField(i18n.Current.KVMNetSection, sectionPick),
 		view.NewDialogVSpace(10),
-		container.NewStack(pages...),
+		pagesBox,
 	)
 	view.ShowBrandFormDialog(view.BrandFormDialogSpec{
 		Parent:     mw.window,

@@ -149,6 +149,7 @@ type LocalizedStrings struct {
 	KVMEventsRefresh                  string
 	KVMEventsEmpty                    string
 	KVMPower                          string
+	KVMInfo                           string
 	KVMPowerNone                      string
 	KVMPowerStock                     string
 	KVMUpdates                        string
@@ -1152,6 +1153,7 @@ func EN() *LocalizedStrings {
 		KVMWiFiPickNetwork:                "Scan and pick a network first",
 		KVMEventsRefresh:                  "Refresh",
 		KVMPower:                          "Power & performance",
+		KVMInfo:                           "Info",
 		KVMPowerNone:                      "This board has no power settings.",
 		KVMPowerStock:                     "stock",
 		KVMUpdates:                        "Updates",
@@ -2480,6 +2482,7 @@ func ES() *LocalizedStrings {
 	locale.KVMEventsRefresh = "Actualizar"
 	locale.KVMEventsEmpty = "Aún no hay eventos"
 	locale.KVMPower = "Energía y rendimiento"
+	locale.KVMInfo = "Información"
 	locale.KVMPowerNone = "Esta placa no tiene ajustes de energía."
 	locale.KVMPowerStock = "de fábrica"
 	locale.KVMUpdates = "Actualizaciones"
@@ -3085,6 +3088,7 @@ func UKProper() *LocalizedStrings {
 	locale.KVMEventsRefresh = "Оновити"
 	locale.KVMEventsEmpty = "Подій ще немає"
 	locale.KVMPower = "Живлення й продуктивність"
+	locale.KVMInfo = "Інфо"
 	locale.KVMPowerNone = "На цій платі немає налаштувань живлення."
 	locale.KVMPowerStock = "штатно"
 	locale.KVMUpdates = "Оновлення"

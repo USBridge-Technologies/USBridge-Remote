@@ -151,3 +151,17 @@ type USBIdentityStatus struct {
 	Audio      string        `json:"audio"`
 	Profile    string        `json:"profile,omitempty"`
 }
+
+// The KVM describes its settings menu itself (/api/settings/menu); a "rows"
+// section is a read-only page drawn from /api/settings/section?id=.
+type MenuSection struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Kind  string `json:"kind"`
+}
+
+type InfoRow struct {
+	Label string `json:"label"`
+	Value string `json:"value"`
+	Level string `json:"level,omitempty"` // ok, warn, crit
+}

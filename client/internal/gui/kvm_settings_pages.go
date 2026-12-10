@@ -374,3 +374,26 @@ func kvmTailscalePage(client *api.USBClient) (fyne.CanvasObject, func()) {
 		msg,
 	), load
 }
+
+// kvmRowsPage is a page the KVM describes itself (label / value rows, such
+// as Info): a new row or a whole new page of this kind needs no client update.
+func kvmRowsPage(client *api.USBClient, id string) (fyne.CanvasObject, func()) {
+	text := newWrapLabel()
+	load := func() {
+		go func() {
+			rows, err := client.GetSettingsRows(id)
+			fyne.Do(func() {
+				if err != nil {
+					text.SetText(err.Error())
+					return
+				}
+				lines := make([]string, 0, len(rows))
+				for _, r := range rows {
+					lines = append(lines, r.Label+": "+r.Value)
+				}
+				text.SetText(strings.Join(lines, "\n"))
+			})
+		}()
+	}
+	return view.NewDialogSurfaceCard(text), load
+}

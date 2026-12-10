@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"net/url"
 
 	"usbridge-client/internal/models"
 )
@@ -101,4 +102,29 @@ func (c *USBClient) LoginKVMTailscale(authKey string) (*models.TailscaleStatus, 
 func (c *USBClient) LogoutKVMTailscale() error {
 	resp, err := c.makeRequest("POST", "/api/auth/tailscale/logout", []byte("{}"))
 	return apiData(resp, err, "Tailscale", nil)
+}
+
+// GetSettingsMenu is the sections the KVM says it has (an older KVM has no
+// such call: the error then means "use the built-in list").
+func (c *USBClient) GetSettingsMenu() ([]models.MenuSection, error) {
+	var m struct {
+		Sections []models.MenuSection `json:"sections"`
+	}
+	resp, err := c.makeRequest("GET", "/api/settings/menu", nil)
+	if err := apiData(resp, err, "settings menu", &m); err != nil {
+		return nil, err
+	}
+	return m.Sections, nil
+}
+
+// GetSettingsRows is a generic "rows" page of the KVM's menu.
+func (c *USBClient) GetSettingsRows(id string) ([]models.InfoRow, error) {
+	var m struct {
+		Rows []models.InfoRow `json:"rows"`
+	}
+	resp, err := c.makeRequest("GET", "/api/settings/section?id="+url.QueryEscape(id), nil)
+	if err := apiData(resp, err, "settings page", &m); err != nil {
+		return nil, err
+	}
+	return m.Rows, nil
 }
