@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"usbridge-client/internal/gui/i18n"
 	"usbridge-client/internal/gui/view"
@@ -201,6 +202,7 @@ func (dw *DiskWidget) syncUplinkCaptures() {
 		logrus.Infof("🎤 [UPLINK] started %s", key)
 		dw.activeUplink[key] = c
 	}
+	dw.updateMicUplinkActive()
 }
 
 // restoreSavedUplinksNow starts saved uplinks (e.g. Mic -> remote PC) right
@@ -236,6 +238,7 @@ func (dw *DiskWidget) restoreSavedUplinksNow() {
 			}
 		}
 	}
+	dw.updateMicUplinkActive()
 }
 
 // uplinkStartFailed switches the row back off rather than retry on every
@@ -378,31 +381,100 @@ func micAccessOffText() string {
 // time, since combineDrives rebuilds dw.allDrives on its own cadence (see
 // newPenTabletToggle).
 func (dw *DiskWidget) newUplinkToggle(drive DriveItem) *view.DeviceToggle {
-	key := drive.UplinkKey
 	allowed := dw.profileAllowsDrive(drive)
 	t := view.NewDeviceToggle(drive.IsMounted, func(on bool) {
-		if on && !dw.profileAllowsDrive(drive) {
-			return
-		}
-		if on && dw.refuseForEndpoints(drive, "") {
-			return
-		}
-		if !on {
-			delete(dw.uplinkRestore, key)
-		}
-		for i := range dw.allDrives {
-			if dw.allDrives[i].IsUplink && dw.allDrives[i].UplinkKey == key {
-				dw.allDrives[i].IsMounted = on
-				break
-			}
-		}
-		dw.saveUplinks()
-		dw.syncUplinkCaptures()
-		dw.requestDevicesRefresh()
+		dw.setUplinkEnabled(drive, on)
 	})
 	dw.scrollWithPage(t)
 	t.SetEnabled(!dw.controlsLocked() && (drive.IsMounted || allowed))
 	return t
+}
+
+func (dw *DiskWidget) setUplinkEnabled(drive DriveItem, on bool) {
+	key := drive.UplinkKey
+	if on && !dw.profileAllowsDrive(drive) {
+		return
+	}
+	if on && dw.refuseForEndpoints(drive, "") {
+		return
+	}
+	if !on {
+		delete(dw.uplinkRestore, key)
+	}
+	found := false
+	for i := range dw.allDrives {
+		if dw.allDrives[i].IsUplink && dw.allDrives[i].UplinkKey == key {
+			dw.allDrives[i].IsMounted = on
+			found = true
+			break
+		}
+	}
+	if !found && on {
+		drive.IsMounted = true
+		dw.allDrives = append(dw.allDrives, drive)
+	}
+	dw.saveUplinks()
+	dw.syncUplinkCaptures()
+	dw.requestDevicesRefresh()
+}
+
+// ToggleMicUplink flips Microphone -> remote PC on or off (for the
+// Ctrl+Alt+Shift+I hotkey). Must run on the UI goroutine.
+func (dw *DiskWidget) ToggleMicUplink() {
+	if dw == nil || !service.MicUplinkSupported() || dw.controlsLocked() {
+		return
+	}
+	currentlyOn := false
+	drive := DriveItem{
+		Name:      i18n.Current.UplinkMicrophone,
+		Size:      "N/A",
+		Source:    "uplink",
+		IsUplink:  true,
+		UplinkKey: uplinkMicKey,
+	}
+	found := false
+	for _, d := range dw.allDrives {
+		if d.IsUplink && d.UplinkKey == uplinkMicKey {
+			currentlyOn = d.IsMounted
+			drive = d
+			found = true
+			break
+		}
+	}
+	if !found {
+		_, active := dw.activeUplink[uplinkMicKey]
+		currentlyOn = active || dw.uplinkRestore[uplinkMicKey]
+	}
+	next := !currentlyOn
+	logrus.Infof("⌨️ [hotkey] Ctrl+Alt+Shift+I: microphone -> %v", next)
+	dw.setUplinkEnabled(drive, next)
+	if next && dw.IsMicUplinkActive() {
+		service.ShowVideoHint(i18n.Current.HotkeyMicToastOn, 2*time.Second)
+	} else if !next && !dw.IsMicUplinkActive() {
+		service.ShowVideoHint(i18n.Current.HotkeyMicToastOff, 2*time.Second)
+	}
+}
+
+// IsMicUplinkActive reports whether the microphone uplink capture is currently running.
+func (dw *DiskWidget) IsMicUplinkActive() bool {
+	return dw != nil && dw.micUplinkActive.Load()
+}
+
+// SetOnMicUplinkChanged registers a callback fired on the UI goroutine when
+// microphone uplink starts or stops.
+func (dw *DiskWidget) SetOnMicUplinkChanged(fn func(bool)) {
+	if dw == nil {
+		return
+	}
+	dw.onMicUplinkChanged = fn
+}
+
+func (dw *DiskWidget) updateMicUplinkActive() {
+	_, active := dw.activeUplink[uplinkMicKey]
+	prev := dw.micUplinkActive.Swap(active)
+	if prev != active && dw.onMicUplinkChanged != nil {
+		dw.onMicUplinkChanged(active)
+	}
 }
 
 // stopAllUplinkCaptures stops every capture and switches the rows off;
@@ -417,6 +489,7 @@ func (dw *DiskWidget) stopAllUplinkCaptures() {
 		c.Stop()
 		delete(dw.activeUplink, key)
 	}
+	dw.updateMicUplinkActive()
 }
 
 // uplinkPrefPrefix + DeviceKey: the uplinks switched on for that device, one

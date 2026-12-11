@@ -52,7 +52,17 @@ func (mw *MainWindow) wireVideoHotkeys() {
 			}
 		},
 		ToggleShowMouse: mw.toggleShowMouse,
+		ToggleMic: func() {
+			if mw.diskWidget != nil {
+				mw.diskWidget.ToggleMicUplink()
+			}
+		},
 	})
+	if mw.diskWidget != nil {
+		mw.diskWidget.SetOnMicUplinkChanged(func(bool) {
+			mw.updateStatusBar()
+		})
+	}
 }
 
 func (mw *MainWindow) toggleShowMouse() {
@@ -188,6 +198,7 @@ func (mw *MainWindow) showHotkeysDialog() {
 		{"Z", i18n.Current.HotkeyMouseRelease},
 		{"N", i18n.Current.HotkeyCursor},
 		{"V", i18n.Current.HotkeyPaste},
+		{"I", i18n.Current.HotkeyMic},
 		{"F1 … F12", i18n.Current.HotkeyDisplays},
 	}
 

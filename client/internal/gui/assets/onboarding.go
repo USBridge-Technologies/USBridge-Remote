@@ -284,6 +284,7 @@ var (
 	DiscIconIndicator      = fyne.NewStaticResource("disc-svgrepo-com-indicator.svg", recolorFillIcon(discIcon, "#c5c8b5"))
 	GamepadIconIndicator   = fyne.NewStaticResource("gamepad-svgrepo-com-indicator.svg", recolorGamepadIcon(gamepadIcon, "#c5c8b5"))
 	SDCardIconIndicator    = fyne.NewStaticResource("sd-card-svgrepo-com-indicator.svg", recolorFillIcon(sdCardIcon, "#c5c8b5"))
+	MicIconIndicator       = fyne.NewStaticResource("mic-indicator.svg", []byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"><path fill="#c4e77a" d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm-1 1.93c-3.94-.49-7-3.85-7-7.93h2c0 3.31 2.69 6 6 6s6-2.69 6-6h2c0 4.08-3.06 7.44-7 7.93V19h4v2H8v-2h4v-3.07z"/></svg>`))
 
 	// CameraIconStatusBarHover/AudioIconStatusBarHover/KeyboardIconStatusBarHover/
 	// MouseIconStatusBarHover/NetworkIconStatusBarHover are those same

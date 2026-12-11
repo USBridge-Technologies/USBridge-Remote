@@ -309,6 +309,7 @@ type MainWindow struct {
 	cdromIcon         fyne.CanvasObject
 	backupIcon        fyne.CanvasObject
 	snapshotIcon      fyne.CanvasObject
+	micIcon           fyne.CanvasObject
 	scriptIcon        *widget.Button
 	runningScriptPath string
 	runningScriptName string

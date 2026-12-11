@@ -1481,6 +1481,8 @@ func (mw *MainWindow) createStatusBar() *fyne.Container {
 	mw.backupIcon.Hide()
 	mw.snapshotIcon = newHeaderPassiveIndicator(assets.SnapshotsIconIndicator, fyne.NewSize(13, 13))
 	mw.snapshotIcon.Hide()
+	mw.micIcon = newHeaderPassiveIndicator(assets.MicIconIndicator, fyne.NewSize(14, 14))
+	mw.micIcon.Hide()
 	mw.scriptIcon = widget.NewButtonWithIcon("", fynetheme.MediaPlayIcon(), func() {
 		mw.showScriptRunningMenu()
 	})
@@ -1501,6 +1503,7 @@ func (mw *MainWindow) createStatusBar() *fyne.Container {
 			container.NewGridWrap(statusBarIconBoxSize, mw.cdromIcon),
 			container.NewGridWrap(statusBarIconBoxSize, mw.gamepadIcon),
 			container.NewGridWrap(statusBarIconBoxSize, mw.snapshotIcon),
+			container.NewGridWrap(statusBarIconBoxSize, mw.micIcon),
 		)
 		mw.statusBarIndicatorsDivider = newStatusBarDivider()
 		mw.statusBarIndicatorsDivider.Hide()
@@ -1571,7 +1574,7 @@ func (mw *MainWindow) updateDeviceButtonsVisibility() {
 // updateStatusBar updates the status panel.
 func (mw *MainWindow) updateStatusBar() {
 	if mw.usbClient == nil {
-		mw.updateStatusBarUI(false, false, false, false, false, false, mw.videoWidget != nil && mw.videoWidget.IsStreaming(), false, false)
+		mw.updateStatusBarUI(false, false, false, false, false, false, mw.videoWidget != nil && mw.videoWidget.IsStreaming(), false, false, false)
 		return
 	}
 
@@ -1671,6 +1674,7 @@ func (mw *MainWindow) pollStatusBar() {
 		if info, err := client.GetAudioInfo(); err == nil && info != nil {
 			audioStreaming = info.Streaming
 		}
+		micActive := mw.diskWidget != nil && mw.diskWidget.IsMicUplinkActive()
 
 		if debugForceAllStatusIndicators {
 			keyboardConnected = true
@@ -1681,9 +1685,10 @@ func (mw *MainWindow) pollStatusBar() {
 			snapshotConnected = true
 			gamepadConnected = true
 			audioStreaming = true
+			micActive = true
 		}
 
-		mw.updateStatusBarUI(keyboardConnected, mouseConnected, rndisConnected, cdromConnected, backupConnected, snapshotConnected, videoStreaming, gamepadConnected, audioStreaming)
+		mw.updateStatusBarUI(keyboardConnected, mouseConnected, rndisConnected, cdromConnected, backupConnected, snapshotConnected, videoStreaming, gamepadConnected, audioStreaming, micActive)
 
 		if scriptStatuses, err := client.GetScriptStatus(); err == nil {
 			var runningPath, runningName string
@@ -1753,11 +1758,11 @@ func (mw *MainWindow) pollStatusBar() {
 	}
 }
 
-func (mw *MainWindow) updateStatusBarUI(keyboardConnected, mouseConnected, rndisConnected, cdromConnected, backupConnected, snapshotConnected, videoStreaming, gamepadConnected, audioStreaming bool) {
+func (mw *MainWindow) updateStatusBarUI(keyboardConnected, mouseConnected, rndisConnected, cdromConnected, backupConnected, snapshotConnected, videoStreaming, gamepadConnected, audioStreaming, micActive bool) {
 	fyne.Do(func() {
 		// %p: a rebuilt window (language change, reload) has new widgets.
 		key := fmt.Sprint(keyboardConnected, mouseConnected, rndisConnected, cdromConnected, backupConnected, snapshotConnected,
-			videoStreaming, gamepadConnected, audioStreaming, useMobileControl(), mw.connectedProtocol, fmt.Sprintf("%p", mw.statusPanel))
+			videoStreaming, gamepadConnected, audioStreaming, micActive, useMobileControl(), mw.connectedProtocol, fmt.Sprintf("%p", mw.statusPanel))
 		if key == mw.lastStatusBarKey {
 			return
 		}
@@ -1971,6 +1976,14 @@ func (mw *MainWindow) updateStatusBarUI(keyboardConnected, mouseConnected, rndis
 				mw.snapshotIcon.Hide()
 			}
 			mw.snapshotIcon.Refresh()
+		}
+		if mw.micIcon != nil {
+			if micActive {
+				mw.micIcon.Show()
+			} else {
+				mw.micIcon.Hide()
+			}
+			mw.micIcon.Refresh()
 		}
 
 		mw.syncStatusBarDividers()

@@ -199,8 +199,10 @@ type DiskWidget struct {
 	midiInputs   []platform.MIDIInputInfo
 	cameras      []platform.CameraInfo
 	micDevices   []platform.MicDeviceInfo // the microphone picker's list; nil where none is offered
-	activeUplink map[string]platform.UplinkCapture
-	micAsking    bool // the OS microphone prompt is up (micPermissionReady)
+	activeUplink       map[string]platform.UplinkCapture
+	micUplinkActive    atomic.Bool
+	onMicUplinkChanged func(bool)
+	micAsking          bool // the OS microphone prompt is up (micPermissionReady)
 	// uplinkRestore: the uplinks (microphone, MIDI, cameras) last switched
 	// on for this device, switched on again as their rows appear after a
 	// connect (savedUplinks); uplinkRestoreFor is the device they're for.

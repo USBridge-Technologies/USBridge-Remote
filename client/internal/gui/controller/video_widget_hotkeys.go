@@ -25,6 +25,7 @@ import (
 //	   mouse-mode hotkey letter) -- a no-op in any other mode, unlike M
 //	N  show/hide the host's mouse cursor (the "Show Mouse" setting)
 //	V  type the clipboard's text into the host
+//	I  toggle Microphone -> remote PC
 
 const (
 	hotkeyModsMask  = 1 | 2 | 4 // widget bitmask: Ctrl=1, Shift=2, Alt=4
@@ -40,6 +41,7 @@ const (
 	vkHotkeyMouseRelease int16 = 0x5A // Z
 	vkHotkeyCursor       int16 = 0x4E // N
 	vkHotkeyPaste        int16 = 0x56 // V
+	vkHotkeyMic          int16 = 0x49 // I
 )
 
 // HotkeyActions are the hotkeys that change main-window state.
@@ -53,6 +55,8 @@ type HotkeyActions struct {
 	// ToggleShowMouse flips the persisted Show Mouse setting and applies it
 	// through SetShowMouseCursor.
 	ToggleShowMouse func()
+	// ToggleMic flips Microphone -> remote PC on or off.
+	ToggleMic func()
 }
 
 // SetHotkeyActions wires the hotkeys that need the main window.
@@ -120,6 +124,10 @@ func (vw *VideoWidget) handleHotkeyVK(vk int16) bool {
 		return false
 	case vkHotkeyPaste:
 		vw.typeClipboardText()
+	case vkHotkeyMic:
+		if fn := vw.hotkeyActions.ToggleMic; fn != nil {
+			fyne.Do(fn)
+		}
 	default:
 		return false
 	}

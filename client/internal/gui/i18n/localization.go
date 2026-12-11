@@ -179,6 +179,9 @@ type LocalizedStrings struct {
 	HotkeyMouseRelease                string
 	HotkeyCursor                      string
 	HotkeyPaste                       string
+	HotkeyMic                         string
+	HotkeyMicToastOn                  string
+	HotkeyMicToastOff                 string
 	HotkeyDisplays                    string
 	HotkeysNote                       string
 	HotkeyLeaveFullscreen             string // hotkeys dialog row for F11 / Ctrl+Esc
@@ -1184,6 +1187,9 @@ func EN() *LocalizedStrings {
 		HotkeyMouseRelease:                "Release Capture mode back to absolute (only does anything while captured)",
 		HotkeyCursor:                      "Show / hide the host's mouse cursor",
 		HotkeyPaste:                       "Type the clipboard text into the host",
+		HotkeyMic:                         "Toggle microphone → remote PC",
+		HotkeyMicToastOn:                  "Microphone → remote PC: ON",
+		HotkeyMicToastOff:                 "Microphone → remote PC: OFF",
 		HotkeyDisplays:                    "Switch the host monitor (Sunshine)",
 		HotkeysNote:                       "Keys are matched by position, so they work in any keyboard layout.",
 		HotkeyLeaveFullscreen:             "Leave fullscreen (Esc alone goes to the host)",
@@ -2544,6 +2550,9 @@ func ES() *LocalizedStrings {
 	locale.HotkeyMouseRelease = "Liberar el modo Captura al modo absoluto (solo hace algo si está capturado)"
 	locale.HotkeyCursor = "Mostrar / ocultar el cursor del host"
 	locale.HotkeyPaste = "Escribir el texto del portapapeles en el host"
+	locale.HotkeyMic = "Activar / desactivar micrófono → PC remoto"
+	locale.HotkeyMicToastOn = "Micrófono → PC remoto: ACTIVADO"
+	locale.HotkeyMicToastOff = "Micrófono → PC remoto: DESACTIVADO"
 	locale.HotkeyDisplays = "Cambiar el monitor del host (Sunshine)"
 	locale.HotkeysNote = "Las teclas se reconocen por posición: funcionan con cualquier distribución."
 	locale.HotkeyLeaveFullscreen = "Salir de pantalla completa (Esc solo va al host)"
@@ -3150,6 +3159,9 @@ func UKProper() *LocalizedStrings {
 	locale.HotkeyMouseRelease = "Звільнити режим захоплення назад в абсолютний (діє лише під час захоплення)"
 	locale.HotkeyCursor = "Показати / сховати курсор хоста"
 	locale.HotkeyPaste = "Надрукувати текст із буфера на хості"
+	locale.HotkeyMic = "Увімкнути / вимкнути мікрофон → віддалений ПК"
+	locale.HotkeyMicToastOn = "Мікрофон → віддалений ПК: УВІМК."
+	locale.HotkeyMicToastOff = "Мікрофон → віддалений ПК: ВИМК."
 	locale.HotkeyDisplays = "Перемкнути монітор хоста (Sunshine)"
 	locale.HotkeysNote = "Клавіші розпізнаються за положенням, тож працюють у будь-якій розкладці."
 	locale.HotkeyLeaveFullscreen = "Вийти з повного екрана (сам Esc іде на хост)"

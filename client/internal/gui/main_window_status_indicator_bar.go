@@ -560,6 +560,7 @@ func (mw *MainWindow) buildDesktopControlFooterActions() fyne.CanvasObject {
 		controlFooterIconBox(mw.cdromIcon),
 		controlFooterIconBox(mw.gamepadIcon),
 		controlFooterIconBox(mw.snapshotIcon),
+		controlFooterIconBox(mw.micIcon),
 	)
 	storageW := mw.sdStorageProgress.MinSize().Width
 	if storageW < 36 {
