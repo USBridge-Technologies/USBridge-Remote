@@ -67,9 +67,6 @@ func (mw *MainWindow) runBenchmark(ctx context.Context, backends []string, monit
 	original := status.ActiveBackend
 	wasStreaming := vw.IsStreaming()
 
-	netGraphWas := service.NetGraphEnabled()
-	service.SetNetGraphEnabled(true)
-
 	controller.SetBenchmarkCodec(codec)
 	if codec != "" {
 		logrus.Infof("📈 [Benchmark] streaming with codec %s", codec)
@@ -91,9 +88,6 @@ func (mw *MainWindow) runBenchmark(ctx context.Context, backends []string, monit
 		controller.SetBenchmarkResolution(0, 0)
 		controller.SetBenchmarkFPS(0)
 		_ = client.BenchVideoStop()
-		if !netGraphWas {
-			service.SetNetGraphEnabled(false)
-		}
 		vw.BenchmarkStopStream()
 		// Putting the host back takes a streamer restart (~25 s for
 		// Sunshine) and the stream's own start; the results don't depend

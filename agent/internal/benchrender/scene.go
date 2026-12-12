@@ -313,10 +313,7 @@ func renderTopHUD(g glDraw, w, h int, hudH int32, sx, sy float64, targetFPS int,
 	if emaMs > 0 {
 		actualFPS = 1000.0 / emaMs
 	}
-	cutText := fmt.Sprintf("NEXT CUT: %.1fs", nextCutSec)
-	if cut != cutNone {
-		cutText = cut.label()
-	}
+	cutText := fmt.Sprintf("%s (%.1fs)", cut.label(), nextCutSec)
 	right := fmt.Sprintf("%dx%d @ %d FPS | ACTUAL: %.1f FPS | FRAME: %.1f ms | %s",
 		w, h, targetFPS, actualFPS, emaMs, cutText)
 	rx := w - pad - textWidth(right, scale)

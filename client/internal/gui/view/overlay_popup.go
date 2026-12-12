@@ -2,6 +2,7 @@ package view
 
 import (
 	"image/color"
+	"runtime"
 	"time"
 
 	"usbridge-client/internal/gui/design"
@@ -71,9 +72,14 @@ func (l *overlayPopupLayout) Layout(objects []fyne.CanvasObject, size fyne.Size)
 			keyboardH = 0
 		}
 	}
+	bottomInset := keyboardH
+	// Reserve space for Android's bottom system navigation bar on edge-to-edge windows.
+	if runtime.GOOS == "android" && bottomInset < 48 {
+		bottomInset = 48
+	}
 	effective := size
-	if keyboardH > 0 {
-		effective.Height -= keyboardH
+	if bottomInset > 0 {
+		effective.Height -= bottomInset
 		if effective.Height < 0 {
 			effective.Height = 0
 		}
@@ -157,7 +163,7 @@ func (l *overlayPopupLayout) Layout(objects []fyne.CanvasObject, size fyne.Size)
 		footer := objects[2]
 		footerMin := footer.MinSize()
 		panelBottom := panelPos.Y + panelSize.Height
-		spaceBelow := size.Height - panelBottom
+		spaceBelow := effective.Height - panelBottom
 		footerY := panelBottom + (spaceBelow-footerMin.Height)/2
 		if footerY < panelBottom+14 {
 			footerY = panelBottom + 14

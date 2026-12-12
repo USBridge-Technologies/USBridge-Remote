@@ -405,3 +405,26 @@ kernel void yuv2020_to_rgb(texture2d<float, access::sample> yTex  [[texture(0)]]
     float3 rgb = yuv2020VideoRangeToRGB(y, cbcr.r, cbcr.g);
     outTex.write(float4(rgb, 1.0), gid);
 }
+
+inline float3 yuv709VideoRangeToRGB(float yNorm, float cbNorm, float crNorm) {
+    float y = (yNorm - (16.0 / 255.0)) * (255.0 / 219.0);
+    float u = (cbNorm - 0.5) * (255.0 / 224.0);
+    float v = (crNorm - 0.5) * (255.0 / 224.0);
+    float r = y + 1.5748 * v;
+    float g = y - 0.187324 * u - 0.468124 * v;
+    float b = y + 1.8556 * u;
+    return saturate(float3(r, g, b));
+}
+
+kernel void yuv709_to_rgb(texture2d<float, access::sample> yTex  [[texture(0)]],
+                          texture2d<float, access::sample> cbcrTex [[texture(1)]],
+                          texture2d<float, access::write>  outTex  [[texture(2)]],
+                          uint2 gid [[thread_position_in_grid]]) {
+    if (gid.x >= outTex.get_width() || gid.y >= outTex.get_height()) return;
+    constexpr sampler s(coord::normalized, address::clamp_to_edge, filter::linear);
+    float2 uv = (float2(gid) + 0.5) / float2(outTex.get_width(), outTex.get_height());
+    float y = yTex.sample(s, uv).r;
+    float2 cbcr = cbcrTex.sample(s, uv).rg;
+    float3 rgb = yuv709VideoRangeToRGB(y, cbcr.r, cbcr.g);
+    outTex.write(float4(rgb, 1.0), gid);
+}

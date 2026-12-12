@@ -142,6 +142,7 @@ static id<MTLComputePipelineState> g_mtl_lanczos_pso  = nil;
 static id<MTLComputePipelineState> g_mtl_easu_pso     = nil;
 static id<MTLComputePipelineState> g_mtl_rcas_pso     = nil;
 static id<MTLComputePipelineState> g_mtl_yuv2rgb_pso  = nil;
+static id<MTLComputePipelineState> g_mtl_yuv709_pso   = nil;
 static CAMetalLayer               *g_metal_layer      = nil;
 
 // EASU's output (== RCAS's input) intermediate texture, sized to the current
@@ -195,6 +196,7 @@ static void apply_dynamic_range(CALayer *layer, BOOL hdr);
 static double mono_sec(void);
 // Phase lock: when the frame being drawn was ready, on the clock Metal's presentedTime uses.
 static double g_phaseReadyHost = 0.0;
+static int    g_last_colorspace_was_hdr = -1;
 
 // Display link — drives rendering at the display refresh rate, decoupled from VT decode timing.
 // CADisplayLink (macOS 14+) fires on the main thread directly; no extra dispatch needed.
@@ -217,7 +219,15 @@ void metal_video_set_upscale_mode(int mode) {
         // own doc comment for the ~636ms first-compile stall this avoids.
         // Harmless (and cheap: an early-return) if already warm, or if
         // called before any window/session exists yet.
-        if (g_upscale_mode != UPSCALE_MODE_BILINEAR) metal_fsr_ensure_pipeline();
+        if (g_upscale_mode != UPSCALE_MODE_BILINEAR) {
+            if (metal_fsr_ensure_pipeline()) {
+                if (g_metal_layer) g_metal_layer.hidden = NO;
+                if (g_layer) g_layer.hidden = YES;
+            }
+        } else {
+            if (g_metal_layer) g_metal_layer.hidden = YES;
+            if (g_layer) g_layer.hidden = NO;
+        }
     };
     if ([NSThread isMainThread]) blk(); else dispatch_async(dispatch_get_main_queue(), blk);
 }
@@ -236,7 +246,7 @@ void metal_video_set_upscale_mode(int mode) {
 // initialized), 0 on failure -- callers must fall back to the plain g_layer
 // path on failure, never show a stale/blank drawable.
 static int metal_fsr_ensure_pipeline(void) {
-    if (g_mtl_bilinear_pso && g_mtl_bicubic_pso && g_mtl_lanczos_pso && g_mtl_easu_pso && g_mtl_rcas_pso && g_mtl_yuv2rgb_pso) return 1;
+    if (g_mtl_bilinear_pso && g_mtl_bicubic_pso && g_mtl_lanczos_pso && g_mtl_easu_pso && g_mtl_rcas_pso && g_mtl_yuv2rgb_pso && g_mtl_yuv709_pso) return 1;
     if (!g_fsr_shader_source) { goMetalLog("metal fsr: no shader source set (metal_fsr_set_shader_source never called?)", 2); return 0; }
 
     if (!g_mtl_device) {
@@ -271,6 +281,7 @@ static int metal_fsr_ensure_pipeline(void) {
         {@"fsr_easu",          &g_mtl_easu_pso},
         {@"fsr_rcas",          &g_mtl_rcas_pso},
         {@"yuv2020_to_rgb",    &g_mtl_yuv2rgb_pso},
+        {@"yuv709_to_rgb",     &g_mtl_yuv709_pso},
     };
     for (size_t i = 0; i < sizeof(kernels)/sizeof(kernels[0]); i++) {
         id<MTLFunction> fn = [lib newFunctionWithName:kernels[i].name];
@@ -366,7 +377,7 @@ static uint32_t fsr_rcas_con(float sharpnessStops) {
 // documented for 1x-4x area scaling); when the output isn't larger than the
 // input, this silently runs the bilinear kernel instead regardless of the
 // requested mode.
-static int metal_spike_render(CVPixelBufferRef buf, CGRect container) {
+static int metal_spike_render_with_container(CVPixelBufferRef buf, CGRect container, CGFloat scale) {
     if (!metal_fsr_ensure_pipeline() || !g_metal_layer) return 0;
 
     size_t srcW = CVPixelBufferGetWidth(buf), srcH = CVPixelBufferGetHeight(buf);
@@ -374,15 +385,32 @@ static int metal_spike_render(CVPixelBufferRef buf, CGRect container) {
     BOOL isHDR = (CVPixelBufferGetPixelFormatType(buf) == kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange);
 
     CGRect fit = metal_spike_aspect_fit_rect(container, (CGFloat)srcW, (CGFloat)srcH);
-    CGFloat scale = NSScreen.mainScreen.backingScaleFactor;
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-    g_metal_layer.frame = fit;
-    g_metal_layer.contentsScale = scale;
-    [CATransaction commit];
+    if (scale <= 0.0) scale = 1.0;
     MTLSize drawableSize = MTLSizeMake((NSUInteger)(fit.size.width * scale), (NSUInteger)(fit.size.height * scale), 1);
     if (drawableSize.width == 0 || drawableSize.height == 0) return 0;
-    g_metal_layer.drawableSize = CGSizeMake(drawableSize.width, drawableSize.height);
+
+    static CGRect sLastFit = {{0, 0}, {0, 0}};
+    static CGFloat sLastScale = 0.0;
+    static CGSize sLastDrawableSize = {0, 0};
+    if (g_last_colorspace_was_hdr == -1) {
+        sLastFit = CGRectZero;
+        sLastScale = 0.0;
+        sLastDrawableSize = CGSizeZero;
+    }
+    if (!CGRectEqualToRect(fit, sLastFit) || scale != sLastScale) {
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        g_metal_layer.frame = fit;
+        g_metal_layer.contentsScale = scale;
+        [CATransaction commit];
+        sLastFit = fit;
+        sLastScale = scale;
+    }
+    CGSize targetDrawable = CGSizeMake(drawableSize.width, drawableSize.height);
+    if (!CGSizeEqualToSize(targetDrawable, sLastDrawableSize)) {
+        g_metal_layer.drawableSize = targetDrawable;
+        sLastDrawableSize = targetDrawable;
+    }
 
     // Tag the layer's colorspace to match what's being written into it this
     // frame -- kCGColorSpaceITUR_2100_PQ tells the OS compositor these RGB
@@ -399,8 +427,7 @@ static int metal_spike_render(CVPixelBufferRef buf, CGRect container) {
     // colorspace would then sit at its untagged default (nil) for the whole
     // session, which is exactly the washed-out/overexposed picture this was
     // meant to fix (see the sRGB branch's own comment below).
-    static int sLastColorspaceWasHDR = -1; // not thread-shared: always called from the main thread (see displayLinkFired)
-    if ((int)isHDR != sLastColorspaceWasHDR) {
+    if ((int)isHDR != g_last_colorspace_was_hdr) {
         if (isHDR) {
             CGColorSpaceRef cs = CGColorSpaceCreateWithName(kCGColorSpaceITUR_2100_PQ);
             g_metal_layer.colorspace = cs;
@@ -424,7 +451,7 @@ static int metal_spike_render(CVPixelBufferRef buf, CGRect container) {
             if (cs) CGColorSpaceRelease(cs);
         }
         apply_dynamic_range(g_metal_layer, isHDR);
-        sLastColorspaceWasHDR = (int)isHDR;
+        g_last_colorspace_was_hdr = (int)isHDR;
     }
 
     BOOL isUpscale = (drawableSize.width > srcW && drawableSize.height > srcH);
@@ -436,14 +463,20 @@ static int metal_spike_render(CVPixelBufferRef buf, CGRect container) {
     id<MTLTexture> inTex = nil;
     CVMetalTextureRef cvTexA = NULL, cvTexB = NULL; // release both at the end, regardless of path
 
-    if (isHDR) {
+    OSType pixFmt = CVPixelBufferGetPixelFormatType(buf);
+    BOOL isNV12 = (pixFmt == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange ||
+                   pixFmt == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange);
+
+    if (isHDR || isNV12) {
         size_t chromaW = (srcW + 1) / 2, chromaH = (srcH + 1) / 2;
+        MTLPixelFormat yFmt = isHDR ? MTLPixelFormatR16Unorm : MTLPixelFormatR8Unorm;
+        MTLPixelFormat cFmt = isHDR ? MTLPixelFormatRG16Unorm : MTLPixelFormatRG8Unorm;
         CVReturn cvrY = CVMetalTextureCacheCreateTextureFromImage(
             kCFAllocatorDefault, g_mtl_tex_cache, buf, NULL,
-            MTLPixelFormatR16Unorm, srcW, srcH, 0, &cvTexA);
+            yFmt, srcW, srcH, 0, &cvTexA);
         CVReturn cvrC = CVMetalTextureCacheCreateTextureFromImage(
             kCFAllocatorDefault, g_mtl_tex_cache, buf, NULL,
-            MTLPixelFormatRG16Unorm, chromaW, chromaH, 1, &cvTexB);
+            cFmt, chromaW, chromaH, 1, &cvTexB);
         if (cvrY != kCVReturnSuccess || !cvTexA || cvrC != kCVReturnSuccess || !cvTexB) {
             if (cvTexA) CFRelease(cvTexA);
             if (cvTexB) CFRelease(cvTexB);
@@ -466,7 +499,7 @@ static int metal_spike_render(CVPixelBufferRef buf, CGRect container) {
 
         id<MTLCommandBuffer> yuvCmd = [g_mtl_queue commandBuffer];
         id<MTLComputeCommandEncoder> yuvEnc = [yuvCmd computeCommandEncoder];
-        [yuvEnc setComputePipelineState:g_mtl_yuv2rgb_pso];
+        [yuvEnc setComputePipelineState:(isHDR ? g_mtl_yuv2rgb_pso : g_mtl_yuv709_pso)];
         [yuvEnc setTexture:yTex atIndex:0];
         [yuvEnc setTexture:cbcrTex atIndex:1];
         [yuvEnc setTexture:g_mtl_yuv_rgb_tex atIndex:2];
@@ -587,6 +620,10 @@ static int metal_spike_render(CVPixelBufferRef buf, CGRect container) {
     return 1;
 }
 
+static int metal_spike_render(CVPixelBufferRef buf, CGRect container) {
+    return metal_spike_render_with_container(buf, container, NSScreen.mainScreen.backingScaleFactor);
+}
+
 // g_hud_pending_* hold the most recently pushed-but-not-yet-applied HUD
 // image; g_hud_dirty marks that g_hud_pending_* has something newer than
 // what's currently on g_hud_layer.
@@ -664,10 +701,10 @@ static CVPixelBufferRef g_pendingBuf = NULL;
 static double g_pendingBufSubmitTime = 0.0;
 
 static int64_t g_submitCount = 0;
-static int64_t g_renderCount = 0;
-static int64_t g_fpsFrames      = 0;
-static double  g_fpsStart       = 0.0;
-static double  g_lastKnownFps   = 0.0; // last computed value, returned during reset gap
+static _Atomic int64_t g_renderCount = 0;
+static _Atomic int64_t g_fpsFrames   = 0;
+static _Atomic double  g_fpsStart    = 0.0;
+static _Atomic double  g_lastKnownFps = 0.0; // last computed value, returned during reset gap
 
 // Decode/render-latency rolling window -- same shape as the fps window
 // above (accumulate, snapshot+reset every 2s, cache last value during the
@@ -675,9 +712,17 @@ static double  g_lastKnownFps   = 0.0; // last computed value, returned during r
 // frame count. Fed by metal_render_main_with_buf's latencyMs argument.
 static double  g_decodeMsSum    = 0.0;
 static int64_t g_decodeSamples  = 0;
-static double  g_lastKnownDecodeMs = 0.0;
+static _Atomic double g_lastKnownDecodeMs = 0.0;
 static int     g_lastW = 0, g_lastH = 0;
 static int     g_fullWindow  = 0; // 1 when overlay covers the full contentView (fullscreen mode)
+
+// Direct background CAMetalLayer presentation queue (displaySyncEnabled = NO),
+// bypassing CADisplayLink/main-thread wait so 120fps frames present immediately.
+static dispatch_queue_t g_render_queue = nil;
+static atomic_int       g_render_scheduled = 0;
+static atomic_int       g_metal_direct_ready = 0;
+static CGRect           g_view_bounds = {{0, 0}, {0, 0}};
+static CGFloat          g_backing_scale = 2.0;
 
 // Last rendered pixel buffer — retained for pause snapshot (read by metal_video_get_last_frame_rgba).
 static CVPixelBufferRef g_lastRenderedBuf = NULL;
@@ -700,8 +745,78 @@ static double mono_sec(void) {
     return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
 }
 
+// Forward declaration for direct background render.
+static void metal_render_direct_buf(CVPixelBufferRef buf, double latencyMs);
+
+static void metal_record_presented_frame(CVPixelBufferRef buf, int w, int h, int isIOSurface, double latencyMs, double renderCallStart) {
+    // Save a retained copy for the pause snapshot (cheap retain; releases old).
+    CVPixelBufferRetain(buf);
+    pthread_mutex_lock(&g_mu);
+    CVPixelBufferRef old_last = g_lastRenderedBuf;
+    g_lastRenderedBuf = buf;
+    pthread_mutex_unlock(&g_mu);
+    if (old_last) CVPixelBufferRelease(old_last);
+
+    double renderCallMs = (mono_sec() - renderCallStart) * 1000.0;
+    if (renderCallMs > 20.0) {
+        char msg[128];
+        snprintf(msg, sizeof(msg),
+                 "⚠️ [Profiler] Metal render call itself took %.1f ms (render stall)",
+                 renderCallMs);
+        goMetalLog(msg, 2); // warn
+    }
+
+    int64_t n = atomic_fetch_add(&g_renderCount, 1) + 1;
+    if (n == 1) {
+        g_lastW = w; g_lastH = h;
+        atomic_store(&g_fpsStart, mono_sec());
+        atomic_store(&g_fpsFrames, 0);
+        char msg[128];
+        snprintf(msg, sizeof(msg),
+                 "first frame rendered — %dx%d  iosurface=%s  direct=%d",
+                 w, h, isIOSurface ? "yes" : "no (fallback)", atomic_load(&g_metal_direct_ready));
+        goMetalLog(msg, 0);
+    }
+
+    g_lastW = w; g_lastH = h;
+    int64_t frames = atomic_fetch_add(&g_fpsFrames, 1) + 1;
+    if (latencyMs >= 0.0) {
+        g_decodeMsSum += latencyMs;
+        g_decodeSamples++;
+    }
+    double now     = mono_sec();
+    double start   = atomic_load(&g_fpsStart);
+    double elapsed = now - start;
+    if (n == 30 && start > 0.0) {
+        char msg[192];
+        snprintf(msg, sizeof(msg),
+                 "first 30 frames: fps=%.1f  submitted=%lld  size=%dx%d",
+                 (double)frames / elapsed,
+                 (long long)g_submitCount, g_lastW, g_lastH);
+        goMetalLog(msg, 0);
+    }
+    if (elapsed >= 2.0 && frames > 0) {
+        double fps = (double)frames / elapsed;
+        atomic_store(&g_lastKnownFps, fps);
+        if (g_decodeSamples > 0) {
+            atomic_store(&g_lastKnownDecodeMs, g_decodeMsSum / (double)g_decodeSamples);
+        }
+        char msg[192];
+        snprintf(msg, sizeof(msg),
+                 "fps=%.1f  rendered=%lld  submitted=%lld  size=%dx%d  decodeMs=%.1f",
+                 fps,
+                 (long long)n, (long long)g_submitCount,
+                 g_lastW, g_lastH, atomic_load(&g_lastKnownDecodeMs));
+        goMetalLog(msg, 0);
+        atomic_store(&g_fpsStart, now);
+        atomic_store(&g_fpsFrames, 0);
+        g_decodeMsSum   = 0.0;
+        g_decodeSamples = 0;
+    }
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
-// Render — called on main thread; OWNS buf and always releases it.
+// Render — called on main thread (fallback); OWNS buf and always releases it.
 // ─────────────────────────────────────────────────────────────────────────────
 static void metal_render_main_with_buf(CVPixelBufferRef buf, double latencyMs) {
     g_phaseReadyHost = CACurrentMediaTime() - latencyMs / 1000.0;
@@ -710,18 +825,6 @@ static void metal_render_main_with_buf(CVPixelBufferRef buf, double latencyMs) {
         return;
     }
 
-    // Stutter Profiler: how long THIS call itself takes on the main thread.
-    // Pinning CADisplayLink's preferredFrameRateRange didn't recover the
-    // fire rate in the field (still ~23-29Hz with the pin in place), which
-    // means the OS isn't throttling the link's own scheduling -- something
-    // in this call (IOSurface import, metal_spike_render, or the
-    // CATransaction commit below) is itself slow enough to push the next
-    // tick out, which a fixed preferredFrameRateRange can't fix because it
-    // only picks a target cadence, it can't make a slow handler return
-    // faster. This brackets the same window the "AppKit/DisplayLink
-    // stalled" check measures, so the two can be directly compared in the
-    // log to tell "render call is slow" apart from "something else on the
-    // main thread between calls is slow".
     double renderCallStart = mono_sec();
 
     int w = (int)CVPixelBufferGetWidth(buf);
@@ -730,14 +833,6 @@ static void metal_render_main_with_buf(CVPixelBufferRef buf, double latencyMs) {
     // IOSurface path: CALayer compositor reads GPU memory directly — zero CPU copy.
     IOSurfaceRef surf = CVPixelBufferGetIOSurface(buf);
 
-    // Only engages when a non-bilinear UpscaleMode is selected AND the frame
-    // is one of the two formats metal_spike_render actually handles (SDR
-    // BGRA, or HDR 10-bit 4:2:0 biplanar -- see moonlight_cgo_apple.go's
-    // platform_set_video_format, the only two formats VideoToolbox ever
-    // decodes to here). Any failure at any step (pipeline init, texture
-    // import, no drawable) falls straight through to the untouched g_layer
-    // path below, exactly as if the mode were still bilinear -- a failure
-    // here must never blank the screen.
     OSType fmt = surf ? CVPixelBufferGetPixelFormatType(buf) : 0;
     int spikeRendered = 0;
     if (metal_upscale_mode() != UPSCALE_MODE_BILINEAR && surf &&
@@ -747,11 +842,6 @@ static void metal_render_main_with_buf(CVPixelBufferRef buf, double latencyMs) {
         spikeRendered = metal_spike_render(buf, container);
     }
 
-    // A decoded CVPixelBuffer means this session's frames don't go through
-    // g_avsbdl (PyroWave, decoded by pyrowave_decode_darwin.m). That layer
-    // is opaque black and sits above g_layer/g_metal_layer, so left visible
-    // it hides every frame shown here. metal_video_create makes a fresh,
-    // visible one each session, so H.264/H.265 sessions are unaffected.
     if (g_avsbdl && !g_avsbdl.hidden) g_avsbdl.hidden = YES;
 
     if (spikeRendered) {
@@ -768,81 +858,81 @@ static void metal_render_main_with_buf(CVPixelBufferRef buf, double latencyMs) {
         }
     }
 
-    // Save a retained copy for the pause snapshot (cheap retain; releases old).
-    // Guarded by g_mu: metal_video_get_last_frame_rgba() reads g_lastRenderedBuf
-    // from an arbitrary background goroutine (VideoWidget.clearVideo, via
-    // getMetalLastFrame) with no thread-hopping of its own, concurrently with
-    // this main-thread (CADisplayLink) write -- an unguarded read-then-retain
-    // racing this reassign+release could retain/read a buffer mid-free
-    // (use-after-free) the moment a stream stop/restart lands while frames
-    // are still actively rendering, e.g. switching virtual monitor or codec
-    // mid-stream.
-    CVPixelBufferRetain(buf);
-    pthread_mutex_lock(&g_mu);
-    CVPixelBufferRef old_last = g_lastRenderedBuf;
-    g_lastRenderedBuf = buf;
-    pthread_mutex_unlock(&g_mu);
-    if (old_last) CVPixelBufferRelease(old_last);
-
+    metal_record_presented_frame(buf, w, h, surf != NULL, latencyMs, renderCallStart);
     // Release the caller's ref (g_lastRenderedBuf holds its own).
     CVPixelBufferRelease(buf);
+}
 
-    double renderCallMs = (mono_sec() - renderCallStart) * 1000.0;
-    if (renderCallMs > 20.0) {
-        char msg[128];
-        snprintf(msg, sizeof(msg),
-                 "⚠️ [Profiler] Metal render call itself took %.1f ms (main-thread render stall)",
-                 renderCallMs);
-        goMetalLog(msg, 2); // warn
-    }
-
-    // ── Logging ──────────────────────────────────────────────────────────────
-    int64_t n = ++g_renderCount;
-    if (n == 1) {
-        g_lastW = w; g_lastH = h;
-        g_fpsStart  = mono_sec();
-        g_fpsFrames = 0;
-        char msg[128];
-        snprintf(msg, sizeof(msg),
-                 "first frame rendered — %dx%d  iosurface=%s",
-                 w, h, surf ? "yes" : "no (fallback)");
-        goMetalLog(msg, 0);
+// Direct render on dedicated g_render_queue (zero CADisplayLink/main-thread wait).
+// Default (UPSCALE_MODE_BILINEAR): zero-shader CALayer IOSurface commit straight
+// to WindowServer. Non-bilinear modes: CAMetalLayer compute shader path.
+// OWNS buf and always releases it.
+static void metal_render_direct_buf(CVPixelBufferRef buf, double latencyMs) {
+    g_phaseReadyHost = CACurrentMediaTime() - latencyMs / 1000.0;
+    if (!atomic_load(&g_active) || !g_layer) {
+        CVPixelBufferRelease(buf);
+        return;
     }
 
-    g_lastW = w; g_lastH = h;
-    g_fpsFrames++;
-    if (latencyMs >= 0.0) {
-        g_decodeMsSum += latencyMs;
-        g_decodeSamples++;
-    }
-    double now     = mono_sec();
-    double elapsed = now - g_fpsStart;
-    // Early snapshot after 30 frames to catch FPS issues quickly.
-    if (n == 30 && g_fpsStart > 0.0) {
-        char msg[192];
-        snprintf(msg, sizeof(msg),
-                 "first 30 frames: fps=%.1f  submitted=%lld  size=%dx%d",
-                 (double)g_fpsFrames / elapsed,
-                 (long long)g_submitCount, g_lastW, g_lastH);
-        goMetalLog(msg, 0);
-    }
-    if (elapsed >= 2.0 && g_fpsFrames > 0) {
-        g_lastKnownFps = (double)g_fpsFrames / elapsed;
-        if (g_decodeSamples > 0) {
-            g_lastKnownDecodeMs = g_decodeMsSum / (double)g_decodeSamples;
+    double renderCallStart = mono_sec();
+    int w = (int)CVPixelBufferGetWidth(buf);
+    int h = (int)CVPixelBufferGetHeight(buf);
+    IOSurfaceRef surf = CVPixelBufferGetIOSurface(buf);
+
+    if (metal_upscale_mode() == UPSCALE_MODE_BILINEAR) {
+        if (surf) {
+            [CATransaction begin];
+            [CATransaction setDisableActions:YES];
+            g_layer.contents = (__bridge id)surf;
+            [CATransaction commit];
         }
-        char msg[192];
-        snprintf(msg, sizeof(msg),
-                 "fps=%.1f  rendered=%lld  submitted=%lld  size=%dx%d  decodeMs=%.1f",
-                 g_lastKnownFps,
-                 (long long)g_renderCount, (long long)g_submitCount,
-                 g_lastW, g_lastH, g_lastKnownDecodeMs);
-        goMetalLog(msg, 0);
-        g_fpsStart      = now;
-        g_fpsFrames     = 0;
-        g_decodeMsSum   = 0.0;
-        g_decodeSamples = 0;
+        if (phase_report_enabled() && g_phaseReadyHost > 0 && g_display_link) {
+            double period = g_display_link.duration;
+            if (period > 0) {
+                phase_report_presented((int64_t)(g_phaseReadyHost * 1e6), (int64_t)(CACurrentMediaTime() * 1e6), (int64_t)(period * 1e6), 5000);
+            }
+        }
+        metal_record_presented_frame(buf, w, h, surf != NULL, latencyMs, renderCallStart);
+        CVPixelBufferRelease(buf);
+        return;
     }
+
+    if (!g_metal_layer) {
+        CVPixelBufferRelease(buf);
+        return;
+    }
+    OSType fmt = surf ? CVPixelBufferGetPixelFormatType(buf) : 0;
+
+    CGRect container;
+    CGFloat scale;
+    pthread_mutex_lock(&g_mu);
+    container = g_view_bounds;
+    scale = g_backing_scale;
+    pthread_mutex_unlock(&g_mu);
+
+    BOOL supportedFmt = (fmt == kCVPixelFormatType_32BGRA ||
+                         fmt == kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange ||
+                         fmt == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange ||
+                         fmt == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange);
+    if (surf && supportedFmt && container.size.width > 0 && container.size.height > 0) {
+        int ok = metal_spike_render_with_container(buf, container, scale);
+        if (ok) {
+            metal_record_presented_frame(buf, w, h, 1, latencyMs, renderCallStart);
+            CVPixelBufferRelease(buf);
+            return;
+        }
+    }
+
+    // If format is unsupported by compute shaders or pipeline isn't ready,
+    // fall back to main-thread CALayer presentation so we never black-screen.
+    if (!supportedFmt || !metal_fsr_ensure_pipeline()) {
+        atomic_store(&g_metal_direct_ready, 0);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            metal_render_main_with_buf(buf, latencyMs);
+        });
+        return;
+    }
+    CVPixelBufferRelease(buf);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -955,6 +1045,7 @@ static double g_dl_diag_start = 0.0;
         g_gap_bucket_ok = 0; g_gap_bucket_1 = 0; g_gap_bucket_2 = 0;
     }
 
+    if (atomic_load(&g_metal_direct_ready)) return;
     pthread_mutex_lock(&g_mu);
     CVPixelBufferRef buf = g_pendingBuf;
     double submitTime = g_pendingBufSubmitTime;
@@ -1035,31 +1126,20 @@ double metal_video_last_fps(void) {
         }
         return (double)frames / elapsed;
     }
-    if (g_fpsStart == 0.0) return 0.0; // no frames at all yet
-    double elapsed = mono_sec() - g_fpsStart;
-    if (g_fpsFrames == 0 || elapsed < 0.5) {
+    double fpsStart = atomic_load(&g_fpsStart);
+    if (fpsStart == 0.0) return 0.0; // no frames at all yet
+    double elapsed = mono_sec() - fpsStart;
+    int64_t fpsFrames = atomic_load(&g_fpsFrames);
+    if (fpsFrames == 0 || elapsed < 0.5) {
         // Just reset the window — return last known value to avoid a gap.
-        return g_lastKnownFps;
+        return atomic_load(&g_lastKnownFps);
     }
-    return (double)g_fpsFrames / elapsed;
+    return (double)fpsFrames / elapsed;
 }
 
-// Returns the rolling-average submit-to-display latency (ms) from the
-// current measurement window (same window as metal_video_last_fps, see
-// g_decodeMsSum's doc comment) -- a stand-in for true per-frame decode
-// latency, cheap to compute since it needs no extra plumbing through the VT
-// decode callback. Falls back to the last known value during the brief
-// reset gap, same as metal_video_last_fps. 0 if no sample has ever landed
-// (e.g. overlay inactive, or every submit happened before any pendingBuf
-// timestamp was set).
-//
-// Meaningless on the AVSBDL path (see metal_video_decode_ms_available's doc
-// comment for why there's no equivalent measurement there yet) -- callers
-// MUST check that first, since this still returns g_lastKnownDecodeMs's
-// frozen initial 0.0 in that case, not a real number.
 double metal_video_last_decode_ms(void) {
     if (!atomic_load(&g_active)) return 0.0;
-    return g_lastKnownDecodeMs;
+    return atomic_load(&g_lastKnownDecodeMs);
 }
 
 // metal_video_decode_ms_available reports whether metal_video_last_decode_ms
@@ -1260,7 +1340,35 @@ int metal_video_try_submit(CVImageBufferRef img) {
     pthread_mutex_unlock(&g_mu);
 
     if (old) CVPixelBufferRelease(old);
-    // CVDisplayLink drains g_pendingBuf at the display refresh rate — no dispatch here.
+    if (atomic_load(&g_metal_direct_ready) && g_render_queue) {
+        if (atomic_exchange(&g_render_scheduled, 1) == 0) {
+            dispatch_async(g_render_queue, ^{
+                for (;;) {
+                    atomic_store(&g_render_scheduled, 0);
+                    if (!atomic_load(&g_active)) break;
+                    pthread_mutex_lock(&g_mu);
+                    CVPixelBufferRef buf = g_pendingBuf;
+                    double submitTime = g_pendingBufSubmitTime;
+                    g_pendingBuf = NULL;
+                    pthread_mutex_unlock(&g_mu);
+                    if (!buf) {
+                        if (atomic_load(&g_render_scheduled)) continue;
+                        break;
+                    }
+                    double latencyMs = submitTime > 0.0 ? (mono_sec() - submitTime) * 1000.0 : -1.0;
+                    metal_render_direct_buf(buf, latencyMs);
+                    if (!atomic_load(&g_render_scheduled)) {
+                        pthread_mutex_lock(&g_mu);
+                        BOOL more = (g_pendingBuf != NULL);
+                        pthread_mutex_unlock(&g_mu);
+                        if (!more) break;
+                    }
+                }
+            });
+        }
+        return 1;
+    }
+    // Fallback: CVDisplayLink drains g_pendingBuf at the display refresh rate.
     return 1;
 }
 
@@ -1609,6 +1717,11 @@ static void video_apply_compositor_mask(CALayer *layer, CGRect b) {
     if (self == g_view) {
         if (g_hole_count > 0) metal_apply_holes();
         CGRect b = self.bounds;
+        CGFloat sc = self.window ? self.window.backingScaleFactor : NSScreen.mainScreen.backingScaleFactor;
+        pthread_mutex_lock(&g_mu);
+        g_view_bounds = b;
+        if (sc > 0.0) g_backing_scale = sc;
+        pthread_mutex_unlock(&g_mu);
         if (g_avsbdl) video_apply_compositor_mask(g_avsbdl, b);
         if (g_layer)  video_apply_compositor_mask(g_layer, b);
     }
@@ -1769,11 +1882,12 @@ int metal_video_create(uintptr_t nsWinPtr, float x, float y, float w, float h) {
         // is set per-frame in metal_spike_render based on the source
         // format, not fixed here.
         CAMetalLayer *ml = [CAMetalLayer layer];
-        ml.hidden = YES;
+        ml.hidden = NO;
         ml.device = MTLCreateSystemDefaultDevice();
         ml.pixelFormat = MTLPixelFormatRGBA16Float;
         ml.framebufferOnly = NO; // compute kernel writes the drawable's texture directly
         ml.backgroundColor = CGColorGetConstantColor(kCGColorBlack);
+        ml.displaySyncEnabled = NO; // present immediately without waiting for 60Hz vsync
         [ov.layer addSublayer:ml];
 
         // AVSampleBufferDisplayLayer -- the actual video presentation path
@@ -1829,10 +1943,21 @@ int metal_video_create(uintptr_t nsWinPtr, float x, float y, float w, float h) {
         atomic_store(&g_avsbdl_fps_frames, 0);
         atomic_store(&g_lastKnownAvsbdlFps, 0.0);
 
-        g_submitCount = 0; g_renderCount = 0;
-        g_fpsFrames = 0;   g_fpsStart = 0;   g_lastKnownFps = 0.0;
-        g_decodeMsSum = 0.0; g_decodeSamples = 0; g_lastKnownDecodeMs = 0.0;
+        g_submitCount = 0; atomic_store(&g_renderCount, 0);
+        atomic_store(&g_fpsFrames, 0); atomic_store(&g_fpsStart, 0.0); atomic_store(&g_lastKnownFps, 0.0);
+        g_decodeMsSum = 0.0; g_decodeSamples = 0; atomic_store(&g_lastKnownDecodeMs, 0.0);
         g_pendingBufSubmitTime = 0.0;
+        g_last_colorspace_was_hdr = -1;
+        atomic_store(&g_render_scheduled, 0);
+        if (!g_render_queue) {
+            dispatch_queue_attr_t attr = dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0);
+            g_render_queue = dispatch_queue_create("usbridge.metal.render", attr);
+        }
+        pthread_mutex_lock(&g_mu);
+        g_view_bounds = ov.bounds;
+        g_backing_scale = NSScreen.mainScreen.backingScaleFactor;
+        if (g_backing_scale <= 0.0) g_backing_scale = 1.0;
+        pthread_mutex_unlock(&g_mu);
         g_last_dl_time = 0; g_dl_diag_start = 0.0;
         g_dl_fire_count = 0; g_dl_hit_count = 0;
         atomic_store(&g_hud_dirty, 0);
@@ -1848,14 +1973,15 @@ int metal_video_create(uintptr_t nsWinPtr, float x, float y, float w, float h) {
         pthread_mutex_unlock(&g_mu);
         if (old) CVPixelBufferRelease(old);
 
-        // Warm up the Metal upscale pipeline's shader compile HERE (main
-        // thread, before any frame exists) rather than lazily on the first
-        // frame that needs it -- see metal_fsr_ensure_pipeline's own doc
-        // comment for the measured ~636ms stall this avoids. Also done from
-        // metal_video_set_upscale_mode itself (covers the case where that's
-        // called AFTER this one, e.g. the mode changes mid-session). No-op
-        // (and cheap to call) when the mode is still the bilinear default.
-        if (metal_upscale_mode() != UPSCALE_MODE_BILINEAR) metal_fsr_ensure_pipeline();
+        int useMetalShader = (metal_upscale_mode() != UPSCALE_MODE_BILINEAR && ml.device != nil && metal_fsr_ensure_pipeline());
+        atomic_store(&g_metal_direct_ready, 1);
+        if (useMetalShader) {
+            vl.hidden = YES;
+            ml.hidden = NO;
+        } else {
+            ml.hidden = YES;
+            vl.hidden = NO;
+        }
 
         atomic_store(&g_active, 1);
 
@@ -2142,6 +2268,13 @@ void metal_video_destroy(void) {
     if (!atomic_load(&g_active)) return;
     atomic_store(&g_active, 0);
     g_fullWindow = 0;
+
+    // Drain any in-flight direct Metal render block before tearing down layers.
+    atomic_store(&g_metal_direct_ready, 0);
+    if (g_render_queue) {
+        dispatch_sync(g_render_queue, ^{});
+    }
+    g_last_colorspace_was_hdr = -1;
 
     // Invalidate the display link before teardown so no more callbacks fire.
     // -invalidate is safe from any thread and is idempotent.

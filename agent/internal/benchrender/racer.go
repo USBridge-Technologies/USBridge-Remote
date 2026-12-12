@@ -714,8 +714,8 @@ func (s *racerSim) render(g glDraw, assets *racerAssets, w int, sceneTop, sceneB
 	dx := -(baseSeg.curve * basePct)
 	camH := racerCameraHeight
 	camDepth := s.cameraDepth
-	isDay := curBiome == 2
-	isSnow := curBiome == 1
+	isDay := curBiome == 2 || (prevBiome == 2 && blend < 0.5)
+	isSnow := curBiome == 1 || (prevBiome == 1 && blend < 0.5)
 	fogCol := bc.fog
 	tint := bc.tint
 
