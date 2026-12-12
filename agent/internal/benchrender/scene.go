@@ -199,6 +199,7 @@ type sceneState struct {
 	emaMs     float64
 	ftHistory [ftHistLen]float64
 	ftHead    int
+	dropCount int64
 	plate     string
 	racer     *racerSim
 	assets    *racerAssets
@@ -224,6 +225,9 @@ func (s *sceneState) render(g glDraw, w, h, targetFPS int, now time.Time) {
 		s.emaMs = s.emaMs*0.92 + ms*0.08
 		s.ftHistory[s.ftHead%ftHistLen] = ms
 		s.ftHead++
+		if targetFPS > 0 && s.frameIdx > 10 && ms > (1000.0/float64(targetFPS))*1.5 {
+			s.dropCount++
+		}
 	}
 	s.frameIdx++
 	t := now.Sub(s.start).Seconds()
@@ -246,10 +250,10 @@ func (s *sceneState) render(g glDraw, w, h, targetFPS int, now time.Time) {
 	s.racer.render(g, s.assets, w, sceneTop, sceneBot, cut, t, s.plate)
 
 	// 2. Top HUD strip (solid dark bar + crisp monospace telemetry).
-	renderTopHUD(g, w, h, hudH, sx, sy, targetFPS, s.emaMs, cut, nextCutSec)
+	renderTopHUD(g, w, h, hudH, sx, sy, targetFPS, s.emaMs, s.plate)
 
 	// 3. Bottom metadata strip + live frametime graph + strictly binary full-width barcode.
-	s.renderBottomPanel(g, w, h, metaY, sx, sy, targetFPS, now, cut)
+	s.renderBottomPanel(g, w, h, metaY, sx, sy, targetFPS, now)
 }
 
 func fillRect(g glDraw, x0, y0, x1, y1 int32, c rgba) {
@@ -299,7 +303,7 @@ func fillQuad(g glDraw, x0, y0, x1, y1, x2, y2, x3, y3 float64, c rgba) {
 	g.End()
 }
 
-func renderTopHUD(g glDraw, w, h int, hudH int32, sx, sy float64, targetFPS int, emaMs float64, cut cutMode, nextCutSec float64) {
+func renderTopHUD(g glDraw, w, h int, hudH int32, sx, sy float64, targetFPS int, emaMs float64, plate string) {
 	fillRect(g, 0, 0, int32(w), hudH, rgba{8, 8, 16, 255})
 	fillRect(g, 0, hudH-2, int32(w), hudH, rgba{0, 210, 255, 190})
 
@@ -313,16 +317,19 @@ func renderTopHUD(g glDraw, w, h int, hudH int32, sx, sy float64, targetFPS int,
 	if emaMs > 0 {
 		actualFPS = 1000.0 / emaMs
 	}
-	cutText := fmt.Sprintf("%s (%.1fs)", cut.label(), nextCutSec)
+	tag := "STRESS: 48 CARS"
+	if plate != "" {
+		tag = "STREAMER: " + plate
+	}
 	right := fmt.Sprintf("%dx%d @ %d FPS | ACTUAL: %.1f FPS | FRAME: %.1f ms | %s",
-		w, h, targetFPS, actualFPS, emaMs, cutText)
+		w, h, targetFPS, actualFPS, emaMs, tag)
 	rx := w - pad - textWidth(right, scale)
 	if rx > pad {
 		drawText(g, right, rx, textY, scale, 0, 230, 255, 255)
 	}
 }
 
-func (s *sceneState) renderBottomPanel(g glDraw, w, h int, metaY int32, sx, sy float64, targetFPS int, now time.Time, cut cutMode) {
+func (s *sceneState) renderBottomPanel(g glDraw, w, h int, metaY int32, sx, sy float64, targetFPS int, now time.Time) {
 	// Solid black background from metaY to bottom of window — strictly isolated from scene effects.
 	fillRect(g, 0, metaY, int32(w), int32(h), rgba{0, 0, 0, 255})
 
@@ -345,8 +352,9 @@ func (s *sceneState) renderBottomPanel(g glDraw, w, h int, metaY int32, sx, sy f
 
 	line1Y := int(metaY) + int(math.Round(10*sy))
 	line2Y := line1Y + 7*scale + int(math.Round(10*sy))
-	meta1 := fmt.Sprintf("FRAME: %08d | TIMESTAMP: %s | CUT SYNC: %s",
-		s.frameIdx, now.Format("15:04:05.000"), cut.label())
+	jitterMs := maxFt - minFt
+	meta1 := fmt.Sprintf("FRAME: %08d | TIMESTAMP: %s | HOST JITTER: %4.1f ms | DROPS: %d",
+		s.frameIdx, now.Format("15:04:05.000"), jitterMs, s.dropCount)
 	meta2 := fmt.Sprintf("FT: %4.1f ms | MIN/MAX: %4.1f / %4.1f ms | FPS: %5.1f",
 		s.emaMs, minFt, maxFt, 1000.0/math.Max(0.1, s.emaMs))
 	drawText(g, meta1, metaPad, line1Y, scale, 215, 230, 242, 255)

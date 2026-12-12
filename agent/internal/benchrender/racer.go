@@ -829,8 +829,6 @@ func (s *racerSim) render(g glDraw, assets *racerAssets, w int, sceneTop, sceneB
 				if isVeg {
 					if (seg.index+int(math.Abs(sp.offset*10)))%17 == 0 {
 						drawSnowman(g, width, seg.p1.screenScale, spX, spY, offX, seg.clip)
-					} else if seg.index%5 == 0 {
-						drawClippedSprite(g, assets.objects, sprDeadTree1, width, seg.p1.screenScale, spX, spY, offX, -1.0, seg.clip, rgba{215, 232, 248, 255})
 					} else {
 						drawSnowPine(g, width, seg.p1.screenScale, spX, spY, offX, seg.clip)
 					}
