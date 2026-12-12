@@ -75,7 +75,7 @@ function addCrossOriginIsolationHeaders(response) {
   // Once indexed, web.usbridge.io outranked it in Google, so every response
   // (lite.html, index.html, app.wasm, ...) tells search engines to drop it.
   // Also set as <meta name="robots"> in each page for self-hosted copies.
-  headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+  headers.set("X-Robots-Tag", "noindex, follow, noarchive");
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
