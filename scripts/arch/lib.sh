@@ -54,7 +54,7 @@ set -eu
 server=$ARCH_REPO_URL
 if [ \$# -gt 0 ]; then
     case "\$1" in
-        release-v[0-9]*|test-[0-9]*) ;;
+        release-v[0-9]*|test-v[0-9]*|test-[0-9]*|v[0-9]*) ;;
         *) echo "unexpected release tag" >&2; exit 2 ;;
     esac
     case "\$1" in

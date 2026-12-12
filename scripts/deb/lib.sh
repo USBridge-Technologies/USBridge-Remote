@@ -37,7 +37,7 @@ export DEBIAN_FRONTEND=noninteractive
 list=$DEB_LIST
 if [ \$# -gt 0 ]; then
     case "\$1" in
-        release-v[0-9]*|test-[0-9]*) ;;
+        release-v[0-9]*|test-v[0-9]*|test-[0-9]*|v[0-9]*) ;;
         *) echo "unexpected release tag" >&2; exit 2 ;;
     esac
     case "\$1" in
@@ -50,7 +50,9 @@ fi
 apt-get update -o Dir::Etc::sourcelist="\$list" -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0
 if [ \$# -gt 0 ]; then
     ver="\${1#release-v}"
+    ver="\${ver#test-v}"
     ver="\${ver#test-}"
+    ver="\${ver#v}"
     pkgs=""
     for p in $DEB_PACKAGES; do
         if dpkg-query -W -f='\${Status}' "\$p" 2>/dev/null | grep -q 'ok installed'; then
