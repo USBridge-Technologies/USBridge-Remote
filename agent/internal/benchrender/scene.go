@@ -244,7 +244,7 @@ func (s *sceneState) render(g glDraw, w, h, targetFPS int, now time.Time) {
 	sceneTop := hudH
 	sceneBot := metaY
 
-	cut, nextCutSec := activeCut(t)
+	cut, _ := activeCut(t)
 
 	// 1. Main js-racer-turbo Scene (clipped between sceneTop and sceneBot).
 	s.racer.render(g, s.assets, w, sceneTop, sceneBot, cut, t, s.plate)
