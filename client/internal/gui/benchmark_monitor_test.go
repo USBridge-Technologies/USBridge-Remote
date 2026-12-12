@@ -217,13 +217,13 @@ func TestBenchVirtualDisplayIsItsOwnChoice(t *testing.T) {
 	if !ok {
 		t.Fatal("virtual display entry not found")
 	}
-	if got := benchVirtualSpec(v, 1920, 1080); got != "virtual:1920x1080@120" {
+	if got := benchVirtualSpec(v, 1920, 1080, 0); got != "virtual:1920x1080@120" {
 		t.Errorf("picked resolution: %s", got)
 	}
-	if got := benchVirtualSpec(v, 0, 0); got != "virtual:2560x1440@120" {
+	if got := benchVirtualSpec(v, 0, 0, 0); got != "virtual:2560x1440@120" {
 		t.Errorf("saved resolution: %s", got)
 	}
-	if got := benchVirtualSpec(api.BenchMonitor{}, 0, 0); got != "virtual:1920x1080@120" {
+	if got := benchVirtualSpec(api.BenchMonitor{}, 0, 0, 0); got != "virtual:1920x1080@120" {
 		t.Errorf("no size: %s", got)
 	}
 }

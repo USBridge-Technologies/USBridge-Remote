@@ -52,7 +52,7 @@ type benchmarkProgress func(text string, fraction float64)
 // codec ("" for the saved one) is the codec every run streams with. width/
 // height (0, 0 for the saved resolution) is the resolution every run
 // streams at.
-func (mw *MainWindow) runBenchmark(ctx context.Context, backends []string, monitor, codec string, width, height int, window time.Duration, progress benchmarkProgress) (*benchmarkResult, error) {
+func (mw *MainWindow) runBenchmark(ctx context.Context, backends []string, monitor, codec string, width, height, fps int, window time.Duration, progress benchmarkProgress) (*benchmarkResult, error) {
 	client := mw.usbClient
 	vw := mw.videoWidget
 	if client == nil || vw == nil {
@@ -78,6 +78,10 @@ func (mw *MainWindow) runBenchmark(ctx context.Context, backends []string, monit
 	if width > 0 && height > 0 {
 		logrus.Infof("📈 [Benchmark] streaming at %dx%d", width, height)
 	}
+	controller.SetBenchmarkFPS(fps)
+	if fps > 0 {
+		logrus.Infof("📈 [Benchmark] streaming at %d fps", fps)
+	}
 
 	var recorder service.BenchRecorder
 	defer func() {
@@ -85,6 +89,7 @@ func (mw *MainWindow) runBenchmark(ctx context.Context, backends []string, monit
 		// Before the restore below restarts the user's own stream.
 		controller.SetBenchmarkCodec("")
 		controller.SetBenchmarkResolution(0, 0)
+		controller.SetBenchmarkFPS(0)
 		_ = client.BenchVideoStop()
 		if !netGraphWas {
 			service.SetNetGraphEnabled(false)
@@ -120,7 +125,7 @@ func (mw *MainWindow) runBenchmark(ctx context.Context, backends []string, monit
 		logrus.Warnf("📈 [Benchmark] test video unavailable (%s); the host falls back to a generated pattern", note)
 	}
 
-	fps, width, height := vw.BenchmarkStreamConfig()
+	streamFPS, streamWidth, streamHeight := vw.BenchmarkStreamConfig()
 	result := &benchmarkResult{CreatedAt: time.Now(), Duration: window.Seconds()}
 	steps := float64(len(backends))
 	for i, kind := range backends {
@@ -129,7 +134,7 @@ func (mw *MainWindow) runBenchmark(ctx context.Context, backends []string, monit
 		}
 		label := service.BenchBackendLabel(kind)
 		base := float64(i) / steps
-		run := &service.BenchRun{Backend: kind, ExpectedFPS: fps, Width: width, Height: height}
+		run := &service.BenchRun{Backend: kind, ExpectedFPS: streamFPS, Width: streamWidth, Height: streamHeight}
 		result.Runs = append(result.Runs, run)
 		err := mw.benchmarkOne(ctx, run, &recorder, window, func(text string, f float64) {
 			progress(fmt.Sprintf(text, label), base+f/steps)

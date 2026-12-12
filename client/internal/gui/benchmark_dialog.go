@@ -112,14 +112,17 @@ func benchVirtualMonitor(mons []api.BenchMonitor) (api.BenchMonitor, bool) {
 // benchVirtualSpec is the "virtual:WxH@FPS" the benchmark pins every
 // streamer to: the picked resolution, else the size the agent reports for
 // its virtual display, else 1080p.
-func benchVirtualSpec(v api.BenchMonitor, width, height int) string {
+func benchVirtualSpec(v api.BenchMonitor, width, height, fps int) string {
 	if width <= 0 || height <= 0 {
 		width, height = v.Width, v.Height
 	}
 	if width <= 0 || height <= 0 {
 		width, height = 1920, 1080
 	}
-	return fmt.Sprintf("virtual:%dx%d@%d", width, height, benchVirtualFPS)
+	if fps <= 0 {
+		fps = benchVirtualFPS
+	}
+	return fmt.Sprintf("virtual:%dx%d@%d", width, height, fps)
 }
 
 // benchMonitorChoices labels the host's real monitors for the setup
@@ -185,7 +188,7 @@ func (mw *MainWindow) showBenchmarkSetup(listed, available []string, mons []api.
 	for _, w := range benchmarkWindows {
 		durLabels = append(durLabels, w.label)
 	}
-	durSel := view.NewDialogPicker(durLabels, benchmarkWindows[1].label, nil)
+	durSel := view.NewDialogPicker(durLabels, benchmarkWindows[0].label, nil)
 
 	// Both streamers capture, and the test video plays on, the one monitor
 	// picked here -- otherwise each streamer used its own saved monitor and
@@ -223,10 +226,13 @@ func (mw *MainWindow) showBenchmarkSetup(listed, available []string, mons []api.
 		monField = view.NewDialogField(i18n.Current.BenchMonitor, monSel)
 		fields = append(fields, monField)
 	}
-	codecSel := view.NewDialogPicker(benchCodecLabels(), benchCodecs[0].label(), nil)
-	fields = append(fields, view.NewDialogField(i18n.Current.BenchCodec, codecSel))
-	resSel := view.NewDialogPicker(benchResolutionLabels(), benchResolutions[0].label(), nil)
+	defRes := benchDefaultResolution(mons, hasVirtual)
+	resSel := view.NewDialogPicker(benchResolutionLabels(), defRes.label(), nil)
 	fields = append(fields, view.NewDialogField(i18n.Current.BenchResolution, resSel))
+	fpsSel := view.NewDialogPicker(benchFrameRateLabels(), benchDefaultFrameRate().label(), nil)
+	fields = append(fields, view.NewDialogField(i18n.Current.BenchFPS, fpsSel))
+	codecSel := view.NewDialogPicker(benchCodecLabels(), benchDefaultCodec().label(), nil)
+	fields = append(fields, view.NewDialogField(i18n.Current.BenchCodec, codecSel))
 	fields = append(fields, view.NewDialogField(i18n.Current.BenchDuration, durSel))
 
 	bodyKids := []fyne.CanvasObject{
@@ -261,7 +267,7 @@ func (mw *MainWindow) showBenchmarkSetup(listed, available []string, mons []api.
 				view.ShowInfoDialog(i18n.Current.BenchTitle, i18n.Current.BenchNeedOne, mw.window)
 				return
 			}
-			window := benchmarkWindows[1].d
+			window := benchmarkWindows[0].d
 			for _, w := range benchmarkWindows {
 				if w.label == durSel.Selected {
 					window = w.d
@@ -287,14 +293,20 @@ func (mw *MainWindow) showBenchmarkSetup(listed, available []string, mons []api.
 					resWidth, resHeight = r.width, r.height
 				}
 			}
+			resFPS := 0
+			for _, f := range benchFrameRates {
+				if f.label() == fpsSel.Selected {
+					resFPS = f.fps
+				}
+			}
 			if displaySel != nil && displaySel.Selected == i18n.Current.BenchDisplayVirtual {
-				monitor = benchVirtualSpec(virtualMon, resWidth, resHeight)
+				monitor = benchVirtualSpec(virtualMon, resWidth, resHeight, resFPS)
 				if resWidth == 0 || resHeight == 0 {
 					// The stream at the virtual display's own size.
 					fmt.Sscanf(monitor, "virtual:%dx%d@", &resWidth, &resHeight)
 				}
 			}
-			mw.startBenchmark(picked, monitor, codec, resWidth, resHeight, window)
+			mw.startBenchmark(picked, monitor, codec, resWidth, resHeight, resFPS, window)
 		},
 	})
 }
@@ -350,6 +362,54 @@ func benchResolutionLabels() []string {
 		out = append(out, r.label())
 	}
 	return out
+}
+
+// benchDefaultResolution picks 4K (3840x2160) when the virtual display or any
+// host monitor supports it, and falls back to 1080p (1920x1080) otherwise.
+func benchDefaultResolution(mons []api.BenchMonitor, hasVirtual bool) benchResolution {
+	if hasVirtual {
+		return benchResolution{3840, 2160}
+	}
+	for _, m := range mons {
+		if m.Width >= 3840 && m.Height >= 2160 {
+			return benchResolution{3840, 2160}
+		}
+	}
+	return benchResolution{1920, 1080}
+}
+
+func benchDefaultCodec() benchCodec {
+	for _, c := range benchCodecs {
+		if c.mode == models.VideoModeH265 {
+			return c
+		}
+	}
+	return benchCodecs[0]
+}
+
+type benchFrameRate struct {
+	fps int
+}
+
+func (f benchFrameRate) label() string {
+	if f.fps <= 0 {
+		return i18n.Current.BenchFPSSaved
+	}
+	return fmt.Sprintf("%d fps", f.fps)
+}
+
+var benchFrameRates = []benchFrameRate{{0}, {30}, {60}, {90}, {120}, {144}}
+
+func benchFrameRateLabels() []string {
+	var out []string
+	for _, f := range benchFrameRates {
+		out = append(out, f.label())
+	}
+	return out
+}
+
+func benchDefaultFrameRate() benchFrameRate {
+	return benchFrameRate{120}
 }
 
 // showBenchStyledDialog shows body in the Add Connection / Video chrome
@@ -434,7 +494,7 @@ func (mw *MainWindow) setBenchmarkFooterBusy(on bool, hint string) {
 	}
 }
 
-func (mw *MainWindow) startBenchmark(backends []string, monitor, codec string, width, height int, window time.Duration) {
+func (mw *MainWindow) startBenchmark(backends []string, monitor, codec string, width, height, fps int, window time.Duration) {
 	// No progress popup: the setup dialog closes on Start and nothing else
 	// opens until the results. Any Fyne overlay over the stream hides the
 	// native video (black picture on Windows, see
@@ -448,7 +508,7 @@ func (mw *MainWindow) startBenchmark(backends []string, monitor, codec string, w
 	benchmarkGoroutines.Add(1)
 	go func() {
 		defer benchmarkGoroutines.Done()
-		res, err := benchmarkRunFn(mw, ctx, backends, monitor, codec, width, height, window, func(text string, f float64) {
+		res, err := benchmarkRunFn(mw, ctx, backends, monitor, codec, width, height, fps, window, func(text string, f float64) {
 			service.SetNetGraphBanner(fmt.Sprintf("%s  %.0f%%", text, math.Min(math.Max(f, 0), 1)*100))
 			hint := strings.TrimSpace(text)
 			if hint == "" {

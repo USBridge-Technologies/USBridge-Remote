@@ -1152,7 +1152,9 @@ static void avsbdl_enqueue(AVSampleBufferDisplayLayer *l, CMSampleBufferRef samp
 #pragma clang diagnostic pop
 
 int metal_video_submit_compressed_sample(CMSampleBufferRef sample) {
-    if (!atomic_load(&g_active) || !g_avsbdl) return 0;
+    if (!atomic_load(&g_active)) return 0;
+    AVSampleBufferDisplayLayer *layer = g_avsbdl;
+    if (!layer) return 0;
 
     // Once AVSampleBufferDisplayLayer hits AVQueuedSampleBufferRenderingStatusFailed
     // (2), it silently ignores every further enqueueSampleBuffer: call -- no
@@ -1164,13 +1166,13 @@ int metal_video_submit_compressed_sample(CMSampleBufferRef sample) {
     // later frame, including real IDRs, kept getting silently dropped here.
     // Confirmed live: exactly this (a report of "black screen for up to a
     // minute") with zero evidence in the log before this check existed.
-    if (avsbdl_status(g_avsbdl) == AVQueuedSampleBufferRenderingStatusFailed) {
-        NSError *err = avsbdl_error(g_avsbdl);
+    if (avsbdl_status(layer) == AVQueuedSampleBufferRenderingStatusFailed) {
+        NSError *err = avsbdl_error(layer);
         char msg[160];
         snprintf(msg, sizeof(msg), "AVSBDL: status=Failed, flushing to recover (%s)",
                  err ? err.localizedDescription.UTF8String : "no error info");
         goMetalLog(msg, 1); // warn
-        avsbdl_flush(g_avsbdl);
+        avsbdl_flush(layer);
         // Don't also enqueue this sample: it's almost certainly not an IDR
         // (those are rare/periodic), so it'll just fail again immediately
         // post-flush. Tell the caller to request a fresh IDR instead of
@@ -1180,7 +1182,7 @@ int metal_video_submit_compressed_sample(CMSampleBufferRef sample) {
         return 2;
     }
 
-    avsbdl_enqueue(g_avsbdl, sample);
+    avsbdl_enqueue(layer, sample);
 
     // Phase lock: time from this frame being ready to the display's next latch.
     if (phase_report_enabled() && g_display_link) {
@@ -1195,7 +1197,7 @@ int metal_video_submit_compressed_sample(CMSampleBufferRef sample) {
 
     if (atomic_fetch_add(&g_avsbdl_submit_count, 1) == 0) {
         char msg[96];
-        snprintf(msg, sizeof(msg), "AVSBDL: first sample enqueued (status=%ld)", (long)avsbdl_status(g_avsbdl));
+        snprintf(msg, sizeof(msg), "AVSBDL: first sample enqueued (status=%ld)", (long)avsbdl_status(layer));
         goMetalLog(msg, 0);
     }
     double now = mono_sec();
@@ -1210,7 +1212,7 @@ int metal_video_submit_compressed_sample(CMSampleBufferRef sample) {
         atomic_store(&g_lastKnownAvsbdlFps, fps);
         char msg[128];
         snprintf(msg, sizeof(msg), "AVSBDL: submit fps=%.1f (frames=%llu window=%.1fs) status=%ld",
-                 fps, (unsigned long long)frames, elapsed, (long)avsbdl_status(g_avsbdl));
+                 fps, (unsigned long long)frames, elapsed, (long)avsbdl_status(layer));
         goMetalLog(msg, 0);
     }
     return 1;
@@ -1790,6 +1792,7 @@ int metal_video_create(uintptr_t nsWinPtr, float x, float y, float w, float h) {
         // moves.
         apply_dynamic_range(sl, atomic_load(&g_hdr_enabled) != 0);
         video_apply_compositor_mask(sl, ov.bounds);
+        sl.hidden = YES;
         [ov.layer addSublayer:sl];
 
         CALayer *ol = [CALayer layer];
@@ -1830,6 +1833,8 @@ int metal_video_create(uintptr_t nsWinPtr, float x, float y, float w, float h) {
         g_fpsFrames = 0;   g_fpsStart = 0;   g_lastKnownFps = 0.0;
         g_decodeMsSum = 0.0; g_decodeSamples = 0; g_lastKnownDecodeMs = 0.0;
         g_pendingBufSubmitTime = 0.0;
+        g_last_dl_time = 0; g_dl_diag_start = 0.0;
+        g_dl_fire_count = 0; g_dl_hit_count = 0;
         atomic_store(&g_hud_dirty, 0);
         g_hud_last_apply_time = 0.0;
         pthread_mutex_lock(&g_hud_pending_mu);
@@ -2145,6 +2150,7 @@ void metal_video_destroy(void) {
         g_display_link = nil;
         atomic_fetch_add(&g_display_link_invalidated_count, 1);
     }
+    g_last_dl_time = 0;
 
     dispatch_block_t blk = ^{
         if (g_view) {

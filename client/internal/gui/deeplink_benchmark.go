@@ -89,6 +89,6 @@ func (mw *MainWindow) runDeepLinkBenchmark(opts deepLinkBenchmark) {
 			monitor = choices[def].id
 		}
 		logrus.Infof("📈 [Benchmark] deep link: starting %v on %q for %s", backends, monitor, opts.window)
-		mw.startBenchmark(backends, monitor, opts.codec, 0, 0, opts.window)
+		mw.startBenchmark(backends, monitor, opts.codec, 0, 0, 0, opts.window)
 	}()
 }

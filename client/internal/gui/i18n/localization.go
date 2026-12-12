@@ -195,6 +195,8 @@ type LocalizedStrings struct {
 	BenchMonitor                      string // label of the benchmark's host monitor pick
 	BenchCodec                        string // label of the benchmark's codec pick
 	BenchCodecSaved                   string // codec pick entry: keep the saved codec
+	BenchFPS                          string // label of the benchmark's frame rate pick
+	BenchFPSSaved                     string // frame rate pick entry: keep the saved fps
 	BenchResolution                   string // label of the benchmark's resolution pick
 	BenchResolutionSaved              string // resolution pick entry: keep the saved resolution
 	BenchMonitorPrimary               string // suffix marking the host's primary monitor
@@ -1203,6 +1205,8 @@ func EN() *LocalizedStrings {
 		BenchMonitor:                      "Host monitor (capture + test video)",
 		BenchCodec:                        "Codec",
 		BenchCodecSaved:                   "As in video settings",
+		BenchFPS:                          "Frame rate",
+		BenchFPSSaved:                     "As in video settings",
 		BenchResolution:                   "Resolution",
 		BenchResolutionSaved:              "As in video settings",
 		BenchMonitorPrimary:               "primary",
@@ -2515,6 +2519,8 @@ func ES() *LocalizedStrings {
 	locale.BenchMonitor = "Monitor del host (captura + vídeo de prueba)"
 	locale.BenchCodec = "Códec"
 	locale.BenchCodecSaved = "Como en los ajustes de vídeo"
+	locale.BenchFPS = "Frecuencia de fotogramas"
+	locale.BenchFPSSaved = "Como en los ajustes de vídeo"
 	locale.BenchResolution = "Resolución"
 	locale.BenchResolutionSaved = "Como en los ajustes de vídeo"
 	locale.BenchMonitorPrimary = "principal"
@@ -3124,6 +3130,8 @@ func UKProper() *LocalizedStrings {
 	locale.BenchMonitor = "Монітор хоста (захоплення + тестове відео)"
 	locale.BenchCodec = "Кодек"
 	locale.BenchCodecSaved = "Як у налаштуваннях відео"
+	locale.BenchFPS = "Частота кадрів"
+	locale.BenchFPSSaved = "Як у налаштуваннях відео"
 	locale.BenchResolution = "Роздільна здатність"
 	locale.BenchResolutionSaved = "Як у налаштуваннях відео"
 	locale.BenchMonitorPrimary = "основний"

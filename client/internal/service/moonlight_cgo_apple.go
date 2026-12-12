@@ -471,7 +471,66 @@ static double   g_vt_fps_start  = 0.0;
 static uint8_t *g_vt_rgba_buf      = NULL;
 static size_t   g_vt_rgba_buf_size = 0;
 
+static int vt_create_fmt_desc(void);
+static int vt_create_session_for_desc(CMVideoFormatDescriptionRef fmt_desc);
+
+#if TARGET_OS_MAC && !TARGET_OS_IPHONE
+static int g_vt_bench_live = 0;      // the session has had its IDR and decodes along
+static int g_vt_bench_idr_asked = 0; // an IDR was requested for it
+
+#define VT_SHADOW_QUEUE_CAP 16
+typedef struct {
+    CMSampleBufferRef sample;
+    int is_idr;
+} vt_shadow_item_t;
+
+static pthread_mutex_t g_vt_shadow_mu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t  g_vt_shadow_cond = PTHREAD_COND_INITIALIZER;
+static vt_shadow_item_t g_vt_shadow_q[VT_SHADOW_QUEUE_CAP];
+static int g_vt_shadow_head = 0;
+static int g_vt_shadow_tail = 0;
+static int g_vt_shadow_count = 0;
+static int g_vt_shadow_running = 0;
+static int g_vt_shadow_stop = 0;
+static int g_vt_shadow_need_reset = 0;
+static pthread_t g_vt_shadow_thread;
+static CMVideoFormatDescriptionRef g_vt_shadow_fmt_desc = NULL;
+
+static void vt_shadow_drain_locked(void) {
+    while (g_vt_shadow_count > 0) {
+        CMSampleBufferRef s = g_vt_shadow_q[g_vt_shadow_head].sample;
+        g_vt_shadow_head = (g_vt_shadow_head + 1) % VT_SHADOW_QUEUE_CAP;
+        g_vt_shadow_count--;
+        if (s) CFRelease(s);
+    }
+}
+#endif
+
 static void vt_invalidate(void) {
+#if TARGET_OS_MAC && !TARGET_OS_IPHONE
+    int join_shadow = 0;
+    pthread_t shadow_thr;
+    pthread_mutex_lock(&g_vt_shadow_mu);
+    if (g_vt_shadow_running) {
+        g_vt_shadow_stop = 1;
+        join_shadow = 1;
+        shadow_thr = g_vt_shadow_thread;
+        pthread_cond_broadcast(&g_vt_shadow_cond);
+    }
+    vt_shadow_drain_locked();
+    if (g_vt_shadow_fmt_desc) {
+        CFRelease(g_vt_shadow_fmt_desc);
+        g_vt_shadow_fmt_desc = NULL;
+    }
+    pthread_mutex_unlock(&g_vt_shadow_mu);
+    if (join_shadow) {
+        pthread_join(shadow_thr, NULL);
+        pthread_mutex_lock(&g_vt_shadow_mu);
+        g_vt_shadow_running = 0;
+        g_vt_shadow_stop = 0;
+        pthread_mutex_unlock(&g_vt_shadow_mu);
+    }
+#endif
     if (g_vt_session) {
         VTDecompressionSessionWaitForAsynchronousFrames(g_vt_session);
         VTDecompressionSessionInvalidate(g_vt_session);
@@ -555,12 +614,8 @@ static int vt_copy_rgba(CVImageBufferRef img, int w, int h) {
 // inside AVFoundation and never hands the picture back, so the benchmark's
 // time barcode can't be read from it. While the benchmark records, every
 // frame also goes to this file's VTDecompressionSession (vt_bench_shadow) --
-// a second hardware decode, from an IDR on -- and vt_callback only reads the
-// barcode from its output. Off the rest of the time.
-#if TARGET_OS_MAC && !TARGET_OS_IPHONE
-static int g_vt_bench_live = 0;      // the session has had its IDR and decodes along
-static int g_vt_bench_idr_asked = 0; // an IDR was requested for it
-#endif
+// a second hardware decode, from an IDR on, on a dedicated background thread --
+// and vt_callback only reads the barcode from its output. Off the rest of the time.
 
 static void vt_callback(
     void *ctx, void *frameRefCon,
@@ -623,11 +678,9 @@ static void vt_callback(
         }
         CVPixelBufferUnlockBaseAddress(img, kCVPixelBufferLock_ReadOnly);
     }
-#if TARGET_OS_MAC && !TARGET_OS_IPHONE
-    // The benchmark's shadow decode (see g_vt_bench_live): the picture is on
-    // screen through AVSampleBufferDisplayLayer already.
-    return;
-#endif
+    // The decoded CVPixelBuffer goes straight to Metal (zero-copy IOSurface) on
+    // both macOS and iOS, and bench_latency_note reads the barcode from this
+    // same frame when recording -- no second shadow decoder needed.
 
     // ── Metal fast path (zero CPU copy via IOSurface, macOS and iOS) ─────────
     if (metal_video_try_submit(img)) {
@@ -700,12 +753,7 @@ static void vt_callback(
     }
 }
 
-static int vt_create_session(void) {
-    if (g_vt_session) {
-        VTDecompressionSessionWaitForAsynchronousFrames(g_vt_session);
-        VTDecompressionSessionInvalidate(g_vt_session);
-        CFRelease(g_vt_session); g_vt_session = NULL;
-    }
+static int vt_create_fmt_desc(void) {
     if (g_vt_fmt_desc) { CFRelease(g_vt_fmt_desc); g_vt_fmt_desc = NULL; }
 
     OSStatus s;
@@ -769,6 +817,16 @@ static int vt_create_session(void) {
         
         return -1;
     }
+    return 0;
+}
+
+static int vt_create_session_for_desc(CMVideoFormatDescriptionRef fmt_desc) {
+    if (g_vt_session) {
+        VTDecompressionSessionWaitForAsynchronousFrames(g_vt_session);
+        VTDecompressionSessionInvalidate(g_vt_session);
+        CFRelease(g_vt_session); g_vt_session = NULL;
+    }
+    if (!fmt_desc) return -1;
 
     // 10-bit HDR sessions decode straight to the 10-bit 4:2:0 YCbCr format
     // (matches rust-shine's own HDR capture/encode pixel format, see
@@ -787,15 +845,13 @@ static int vt_create_session(void) {
     // frame at 3840x2160. The compositor takes the biplanar IOSurface as
     // layer contents directly, the same way the 10-bit HDR format already
     // does.
-#if TARGET_OS_IPHONE
+    // Decode SDR to native 8-bit 4:2:0 biplanar YCbCr on both iOS and macOS:
+    // asking for BGRA on macOS forces VT to run a full-frame YCbCr->BGRA pass
+    // after every hardware decode (~33 MB/frame at 3840x2160), while the
+    // benchmark barcode reader only needs the luma plane.
     int32_t fmt = ((g_video_format & VT_FORMAT_MASK_10BIT) != 0)
         ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
         : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange;
-#else
-    int32_t fmt = ((g_video_format & VT_FORMAT_MASK_10BIT) != 0)
-        ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
-        : kCVPixelFormatType_32BGRA;
-#endif
     CFNumberRef cfFmt = CFNumberCreate(NULL, kCFNumberSInt32Type, &fmt);
     
     int32_t min_buf_cnt = 24;
@@ -831,18 +887,26 @@ static int vt_create_session(void) {
         1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
 
     VTDecompressionOutputCallbackRecord cb = { vt_callback, NULL };
-    s = VTDecompressionSessionCreate(kCFAllocatorDefault, g_vt_fmt_desc, decoderSpec, attrs, &cb, &g_vt_session);
+    OSStatus s = VTDecompressionSessionCreate(kCFAllocatorDefault, fmt_desc, decoderSpec, attrs, &cb, &g_vt_session);
     CFRelease(attrs);
     CFRelease(decoderSpec);
     if (s != noErr) {
         char errBuf[128];
         snprintf(errBuf, sizeof(errBuf), "VT: VTDecompressionSessionCreate FAILED (status=%d)", (int)s);
         goVTLog(errBuf);
-        CFRelease(g_vt_fmt_desc); g_vt_fmt_desc = NULL;
         return -1;
     }
     VTSessionSetProperty(g_vt_session, kVTDecompressionPropertyKey_RealTime, kCFBooleanTrue);
     goVTLog((char*)"VT: VTDecompressionSession created OK");
+    return 0;
+}
+
+static int vt_create_session(void) {
+    if (vt_create_fmt_desc() != 0) return -1;
+    if (vt_create_session_for_desc(g_vt_fmt_desc) != 0) {
+        if (g_vt_fmt_desc) { CFRelease(g_vt_fmt_desc); g_vt_fmt_desc = NULL; }
+        return -1;
+    }
     return 0;
 }
 
@@ -1009,59 +1073,138 @@ void platform_post_stop(void) {
 }
 
 #if TARGET_OS_MAC && !TARGET_OS_IPHONE
-// vt_bench_shadow decodes sample in the VT session too while the benchmark
-// records, for its time barcode (see g_vt_bench_live). It starts on an IDR,
-// asking the host for one, as a delta frame has nothing to refer to.
+// vt_shadow_worker decodes queued CMSampleBuffers in g_vt_session on a
+// dedicated background thread so platform_dr_submit (the UDP video receive
+// thread) never blocks on VideoToolbox backpressure.
+static void *vt_shadow_worker(void *arg) {
+    (void)arg;
+    CMVideoFormatDescriptionRef active_fmt_desc = NULL;
+    for (;;) {
+        pthread_mutex_lock(&g_vt_shadow_mu);
+        while (g_vt_shadow_count == 0 && !g_vt_shadow_stop) {
+            pthread_cond_wait(&g_vt_shadow_cond, &g_vt_shadow_mu);
+        }
+        if (g_vt_shadow_stop) {
+            pthread_mutex_unlock(&g_vt_shadow_mu);
+            break;
+        }
+        vt_shadow_item_t item = g_vt_shadow_q[g_vt_shadow_head];
+        g_vt_shadow_head = (g_vt_shadow_head + 1) % VT_SHADOW_QUEUE_CAP;
+        g_vt_shadow_count--;
+        int need_reset = g_vt_shadow_need_reset;
+        g_vt_shadow_need_reset = 0;
+        CMVideoFormatDescriptionRef target_fmt = g_vt_shadow_fmt_desc;
+        if (target_fmt != active_fmt_desc) {
+            if (target_fmt) CFRetain(target_fmt);
+        }
+        pthread_mutex_unlock(&g_vt_shadow_mu);
+
+        if (need_reset) {
+            g_vt_bench_live = 0;
+            g_vt_bench_idr_asked = 0;
+        }
+        if (target_fmt != active_fmt_desc) {
+            if (active_fmt_desc) CFRelease(active_fmt_desc);
+            active_fmt_desc = target_fmt;
+            if (active_fmt_desc) {
+                vt_create_session_for_desc(active_fmt_desc);
+            }
+            g_vt_bench_live = 0;
+            g_vt_bench_idr_asked = 0;
+        }
+
+        if (!item.sample) continue;
+        if (!g_vt_bench_live) {
+            if (!item.is_idr) {
+                if (!g_vt_bench_idr_asked) {
+                    g_vt_bench_idr_asked = 1;
+                    LiRequestIdrFrame();
+                }
+                CFRelease(item.sample);
+                continue;
+            }
+            g_vt_bench_live = 1;
+        }
+        if (g_vt_session) {
+            VTDecodeInfoFlags info = 0;
+            OSStatus s = VTDecompressionSessionDecodeFrame(g_vt_session, item.sample,
+                kVTDecodeFrame_EnableAsynchronousDecompression, NULL, &info);
+            if (s != noErr) {
+                char msg[96];
+                snprintf(msg, sizeof(msg), "VT: benchmark decode failed: %d (waiting for an IDR)", (int)s);
+                goVTLog(msg);
+                g_vt_bench_live = 0;
+                g_vt_bench_idr_asked = 0;
+            }
+        }
+        CFRelease(item.sample);
+    }
+    if (g_vt_session) {
+        VTDecompressionSessionWaitForAsynchronousFrames(g_vt_session);
+        VTDecompressionSessionInvalidate(g_vt_session);
+        CFRelease(g_vt_session);
+        g_vt_session = NULL;
+    }
+    if (active_fmt_desc) {
+        CFRelease(active_fmt_desc);
+    }
+    return NULL;
+}
+
+// vt_bench_shadow enqueues sample for the background VT shadow decoder while
+// the benchmark records, returning immediately without blocking the UDP thread.
 static void vt_bench_shadow(CMSampleBufferRef sample, int idr) {
     if (!bench_recording()) {
-        g_vt_bench_live = 0;
-        g_vt_bench_idr_asked = 0;
+        pthread_mutex_lock(&g_vt_shadow_mu);
+        if (g_vt_shadow_count > 0 || !g_vt_shadow_need_reset) {
+            vt_shadow_drain_locked();
+            g_vt_shadow_need_reset = 1;
+        }
+        pthread_mutex_unlock(&g_vt_shadow_mu);
         return;
     }
-    if (!g_vt_bench_live) {
-        if (!idr) {
-            if (!g_vt_bench_idr_asked) {
-                g_vt_bench_idr_asked = 1;
-                LiRequestIdrFrame();
-            }
+    pthread_mutex_lock(&g_vt_shadow_mu);
+    if (g_vt_shadow_stop) {
+        pthread_mutex_unlock(&g_vt_shadow_mu);
+        return;
+    }
+    if (!g_vt_shadow_running) {
+        g_vt_shadow_stop = 0;
+        if (pthread_create(&g_vt_shadow_thread, NULL, vt_shadow_worker, NULL) == 0) {
+            g_vt_shadow_running = 1;
+        } else {
+            pthread_mutex_unlock(&g_vt_shadow_mu);
             return;
         }
-        g_vt_bench_live = 1;
     }
-    if (!g_vt_session) return;
-    VTDecodeInfoFlags info = 0;
-    OSStatus s = VTDecompressionSessionDecodeFrame(g_vt_session, sample,
-        kVTDecodeFrame_EnableAsynchronousDecompression, NULL, &info);
-    if (s != noErr) {
-        char msg[96];
-        snprintf(msg, sizeof(msg), "VT: benchmark decode failed: %d (waiting for an IDR)", (int)s);
-        goVTLog(msg);
-        g_vt_bench_live = 0;
-        g_vt_bench_idr_asked = 0;
+    if (g_vt_fmt_desc != g_vt_shadow_fmt_desc) {
+        if (g_vt_shadow_fmt_desc) CFRelease(g_vt_shadow_fmt_desc);
+        g_vt_shadow_fmt_desc = g_vt_fmt_desc;
+        if (g_vt_shadow_fmt_desc) CFRetain(g_vt_shadow_fmt_desc);
     }
+    if (g_vt_shadow_count >= VT_SHADOW_QUEUE_CAP) {
+        // Shadow decoder fell behind: drop backlog and wait for next IDR
+        // instead of ever stalling the UDP video receive thread.
+        vt_shadow_drain_locked();
+        g_vt_shadow_need_reset = 1;
+        if (!idr) {
+            pthread_mutex_unlock(&g_vt_shadow_mu);
+            return;
+        }
+    }
+    CFRetain(sample);
+    g_vt_shadow_q[g_vt_shadow_tail].sample = sample;
+    g_vt_shadow_q[g_vt_shadow_tail].is_idr = idr;
+    g_vt_shadow_tail = (g_vt_shadow_tail + 1) % VT_SHADOW_QUEUE_CAP;
+    g_vt_shadow_count++;
+    pthread_cond_signal(&g_vt_shadow_cond);
+    pthread_mutex_unlock(&g_vt_shadow_mu);
 }
 #endif
 
 int platform_dr_submit(PDECODE_UNIT du) {
 #if TARGET_OS_MAC && !TARGET_OS_IPHONE
     if (g_video_format & VIDEO_FORMAT_MASK_PYROWAVE) return pyrowave_submit(du);
-
-    // See metal_video_impl_darwin.m's g_avsbdl_needs_idr doc comment: a
-    // freshly-(re)created AVSampleBufferDisplayLayer needs an actual IDR as
-    // its first sample, but by the time it exists (reactively, off the
-    // frameNum==1 bootstrap) the stream's real opening IDR is long gone --
-    // every frame in between was silently dropped with g_avsbdl still nil.
-    // Skip straight to requesting one instead of feeding it an ordinary
-    // delta frame it has no reference state for, which otherwise left it
-    // waiting on whatever periodic refresh the host happened to be running
-    // -- confirmed live as "took several minutes to show a picture".
-    if (metal_video_avsbdl_needs_fresh_idr()) {
-        if (du->frameType == FRAME_TYPE_IDR) {
-            metal_video_avsbdl_clear_needs_idr(); // this one's good -- fall through and feed it below
-        } else {
-            return DR_NEED_IDR;
-        }
-    }
 #endif
 
     int total = 0;
@@ -1137,52 +1280,6 @@ int platform_dr_submit(PDECODE_UNIT du) {
         OSStatus s = CMSampleBufferCreate(kCFAllocatorDefault, frameBuffer, TRUE, NULL, NULL,
             g_vt_fmt_desc, 1, 1, &timing, 1, &frameLen, &sample);
         if (s == noErr) {
-#if TARGET_OS_MAC && !TARGET_OS_IPHONE
-            // Without this, AVSampleBufferDisplayLayer (metal_video_submit_compressed_sample
-            // below) does NOT just show samples the instant they're decoded despite no
-            // controlTimebase being attached (see g_avsbdl's own doc comment) -- it still paces
-            // display against each sample's presentationTimeStamp using its own internally
-            // created timebase, the same as a normal video player. That PTS is the host's real
-            // RTP encode timestamp (see this function's own comment above), which inherits
-            // network/encode jitter frame to frame; pacing display to it reproduces that jitter
-            // on screen as judder even while decode/submit itself holds a rock-steady average
-            // fps -- exactly the "steady 60fps but micro-stutters vs. official Moonlight"
-            // symptom this was added to fix. kCMSampleAttachmentKey_DisplayImmediately tells the
-            // layer to show each sample as soon as it's ready instead, which is what official
-            // Moonlight's own AVSampleBufferDisplayLayer path (moonlight-ios's
-            // VideoDecoderRenderer.m) actually relies on for this -- not merely omitting a
-            // controlTimebase, which alone isn't enough.
-            CFArrayRef attachments = CMSampleBufferGetSampleAttachmentsArray(sample, true);
-            if (attachments != NULL && CFArrayGetCount(attachments) > 0) {
-                CFMutableDictionaryRef attachment = (CFMutableDictionaryRef)CFArrayGetValueAtIndex(attachments, 0);
-                CFDictionarySetValue(attachment, kCMSampleAttachmentKey_DisplayImmediately, kCFBooleanTrue);
-            }
-            // video_widget_ui.go's frameNum==1 bootstrap (which creates the
-            // Metal/AVSBDL overlay in the first place -- see
-            // metal_video_create) fires off *this* callback, the same one
-            // metal_video_try_submit's own zero-copy IOSurface branch always
-            // calls on decode success, REGARDLESS of whether an overlay
-            // happens to exist yet -- that's what lets the very first frame
-            // bootstrap the overlay into existence at all. Gating this on
-            // metal_video_submit_compressed_sample's own return value was
-            // exactly backwards: that call can only succeed *after* the
-            // overlay exists, so frameNum got stuck at 0 forever, no
-            // overlay ever got created, g_avsbdl stayed NULL, and the
-            // no-frames-ever watchdog just reconnected in a loop -- confirmed
-            // live (zero "overlay created" log lines across three straight
-            // reconnects before this fix).
-            CMVideoDimensions dim = CMVideoFormatDescriptionGetDimensions(g_vt_fmt_desc);
-            goVTFrame(NULL, (int)dim.width, (int)dim.height, 0);
-            int sr = metal_video_submit_compressed_sample(sample);
-            if (sr == 2) {
-                ret = DR_NEED_IDR; // layer had failed; flushed, needs a fresh IDR to resume
-            } else if (sr == 0) {
-                ret = DR_OK; // overlay inactive/torn down -- dropped, not a decode failure
-            }
-            vt_bench_shadow(sample, du->frameType == FRAME_TYPE_IDR);
-#else
-            // iOS keeps the VTDecompressionSession path -- no AVSampleBufferDisplayLayer
-            // wiring there (see metal_video_submit_compressed_sample's own macOS-only guard).
             VTDecodeFrameFlags df = kVTDecodeFrame_EnableAsynchronousDecompression;
             VTDecodeInfoFlags  info = 0;
             s = VTDecompressionSessionDecodeFrame(g_vt_session, sample, df, NULL, &info);
@@ -1192,7 +1289,6 @@ int platform_dr_submit(PDECODE_UNIT du) {
                 goVTLog(msg);
                 ret = DR_NEED_IDR;
             }
-#endif
             CFRelease(sample);
         } else {
             char msg[96];

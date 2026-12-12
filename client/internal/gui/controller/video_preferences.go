@@ -126,6 +126,14 @@ func SetBenchmarkResolution(width, height int) {
 	benchmarkResolution.Store([2]int{width, height})
 }
 
+// benchmarkFPS, when positive, replaces the saved frame rate for every stream
+// started while the benchmark runs (SetBenchmarkFPS).
+var benchmarkFPS atomic.Int32
+
+// SetBenchmarkFPS forces the streams the benchmark starts to one frame rate,
+// or 0 goes back to the saved one. Nothing is saved.
+func SetBenchmarkFPS(fps int) { benchmarkFPS.Store(int32(fps)) }
+
 func loadSavedVideoDeviceConfig(devicePath, deviceName string) models.VideoDeviceConfig {
 	cfg := loadSavedVideoDeviceConfigRaw(devicePath, deviceName)
 	if codec, _ := benchmarkCodec.Load().(string); codec != "" {
@@ -134,6 +142,9 @@ func loadSavedVideoDeviceConfig(devicePath, deviceName string) models.VideoDevic
 	if wh, ok := benchmarkResolution.Load().([2]int); ok && wh[0] > 0 && wh[1] > 0 {
 		cfg.VideoWidth = wh[0]
 		cfg.VideoHeight = wh[1]
+	}
+	if fps := int(benchmarkFPS.Load()); fps > 0 {
+		cfg.VideoFPS = fps
 	}
 	return cfg
 }
