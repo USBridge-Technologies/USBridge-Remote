@@ -40,6 +40,17 @@ const r2Routes = {
   },
 };
 
+// Crawling stays allowed on purpose: a Disallow would stop Google from ever
+// fetching the pages and seeing X-Robots-Tag: noindex, so the URLs already
+// in its index would stay there (shown without a snippet). noindex is what
+// removes them.
+const ROBOTS_TXT = `# USBridge web client (an app, not a website).
+# The USBridge website is https://www.usbridge.io/
+# Every page here is served with X-Robots-Tag: noindex.
+User-agent: *
+Allow: /
+`;
+
 // addCrossOriginIsolationHeaders is required for onnxruntime-web's WASM
 // backend to work at all in this dependency version (see web/vendor/ort/
 // README.md) -- every wasm-simd binary it ships is thread-based, and
@@ -60,12 +71,22 @@ function addCrossOriginIsolationHeaders(response) {
   const headers = new Headers(response.headers);
   headers.set("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
   headers.set("Cross-Origin-Embedder-Policy", "credentialless");
+  // The web client is an app, not a site -- the site is www.usbridge.io.
+  // Once indexed, web.usbridge.io outranked it in Google, so every response
+  // (lite.html, index.html, app.wasm, ...) tells search engines to drop it.
+  // Also set as <meta name="robots"> in each page for self-hosted copies.
+  headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === "/robots.txt") {
+      return addCrossOriginIsolationHeaders(new Response(ROBOTS_TXT, {
+        headers: { "Content-Type": "text/plain; charset=utf-8" },
+      }));
+    }
     const route = r2Routes[url.pathname];
     if (route) {
       const obj = await env.WASM_BUCKET.get(route.key);
