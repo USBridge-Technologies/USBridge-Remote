@@ -15,9 +15,58 @@ import (
 // GLFW wants its calls on the main thread (macOS insists).
 func init() { runtime.LockOSThread() }
 
-func glColor(rgb uint32) (r, g, b float32) {
-	return float32(rgb>>16&0xff) / 255, float32(rgb>>8&0xff) / 255, float32(rgb&0xff) / 255
+type otherGL struct{}
+
+func (otherGL) BeginFrame(w, h int) {
+	gl.Viewport(0, 0, int32(w), int32(h))
+	gl.Disable(gl.SCISSOR_TEST)
+	gl.Disable(gl.DEPTH_TEST)
+	gl.MatrixMode(gl.PROJECTION)
+	gl.LoadIdentity()
+	gl.Ortho(0, float64(w), float64(h), 0, -1, 1)
+	gl.MatrixMode(gl.MODELVIEW)
+	gl.LoadIdentity()
 }
+
+func (otherGL) SetBlend(enable bool) {
+	if enable {
+		gl.Enable(gl.BLEND)
+		gl.BlendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+	} else {
+		gl.Disable(gl.BLEND)
+	}
+}
+
+func (otherGL) LoadTextureRGBA(w, h int, pix []byte) uint32 {
+	var tex uint32
+	gl.GenTextures(1, &tex)
+	gl.BindTexture(gl.TEXTURE_2D, tex)
+	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+	gl.TexImage2D(gl.TEXTURE_2D, 0, gl.RGBA, int32(w), int32(h), 0, gl.RGBA, gl.UNSIGNED_BYTE, gl.Ptr(pix))
+	gl.BindTexture(gl.TEXTURE_2D, 0)
+	return tex
+}
+
+func (otherGL) BindTexture(tex uint32) {
+	if tex == 0 {
+		gl.Disable(gl.TEXTURE_2D)
+		gl.BindTexture(gl.TEXTURE_2D, 0)
+	} else {
+		gl.Enable(gl.TEXTURE_2D)
+		gl.BindTexture(gl.TEXTURE_2D, tex)
+	}
+}
+
+func (otherGL) BeginQuads()             { gl.Begin(gl.QUADS) }
+func (otherGL) BeginTriangles()         { gl.Begin(gl.TRIANGLES) }
+func (otherGL) BeginLines()             { gl.Begin(gl.LINES) }
+func (otherGL) End()                    { gl.End() }
+func (otherGL) Color4(r, g, b, a uint8) { gl.Color4ub(r, g, b, a) }
+func (otherGL) TexCoord2(u, v float32)  { gl.TexCoord2f(u, v) }
+func (otherGL) Vertex2(x, y int32)      { gl.Vertex2i(x, y) }
 
 // pickMonitor returns the monitor at r's origin, the primary one if none is
 // there (or r is nil).
@@ -83,36 +132,13 @@ func run(o options) error {
 		}
 	})
 
-	bgR, bgG, bgB := glColor(colorBackground)
-	aR, aG, aB := glColor(colorBoxA)
-	bR, bG, bB := glColor(colorBoxB)
+	var g otherGL
+	scene := newSceneState()
 	period := time.Second / time.Duration(o.fps)
-	start := time.Now()
-	next := start
+	next := time.Now()
 	for !win.ShouldClose() {
 		fw, fh := win.GetFramebufferSize()
-		gl.Viewport(0, 0, int32(fw), int32(fh))
-		gl.Disable(gl.SCISSOR_TEST)
-		gl.ClearColor(bgR, bgG, bgB, 1)
-		gl.Clear(gl.COLOR_BUFFER_BIT)
-		gl.Enable(gl.SCISSOR_TEST)
-		bx := boxes(time.Since(start).Seconds(), fw, fh)
-		for i, c := range [2][3]float32{{aR, aG, aB}, {bR, bG, bB}} {
-			b := bx[i]
-			gl.Scissor(int32(b.x), int32(fh-b.y-b.h), int32(b.w), int32(b.h)) // GL's origin is bottom-left
-			gl.ClearColor(c[0], c[1], c[2], 1)
-			gl.Clear(gl.COLOR_BUFFER_BIT)
-		}
-		for i, white := range barcodeBits(stampNow()) {
-			b := barcodeBox(i, fw, fh)
-			v := float32(0)
-			if white {
-				v = 1
-			}
-			gl.Scissor(int32(b.x), int32(fh-b.y-b.h), int32(b.w), int32(b.h))
-			gl.ClearColor(v, v, v, 1)
-			gl.Clear(gl.COLOR_BUFFER_BIT)
-		}
+		scene.render(g, fw, fh, o.fps, stampNow())
 		win.SwapBuffers()
 		glfw.PollEvents()
 

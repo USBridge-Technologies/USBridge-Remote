@@ -28,24 +28,28 @@ func TestArgsRoundTrip(t *testing.T) {
 	}
 }
 
-// Both boxes move every frame at 240fps, stay on screen and never overlap.
-func TestBoxesMoveEveryFrame(t *testing.T) {
-	const w, h, fps = 3840, 2160, 240
-	prev := boxes(0, w, h)
-	for i := 1; i < 5*fps; i++ {
-		cur := boxes(float64(i)/fps, w, h)
-		for j, b := range cur {
-			if b.x < 0 || b.y < 0 || b.x+b.w > w || b.y+b.h > h {
-				t.Fatalf("frame %d box %d off screen: %+v", i, j, b)
-			}
-			if b == prev[j] {
-				t.Fatalf("frame %d box %d didn't move", i, j)
-			}
+func TestTrafficAndPlayerMoveDeterministically(t *testing.T) {
+	r0 := newRacerSim()
+	r0.advanceTo(0.5)
+	r1 := newRacerSim()
+	r1.advanceTo(0.5)
+	if r0.position != r1.position || r0.playerX != r1.playerX || len(r0.cars) == 0 {
+		t.Fatalf("racerSim is not deterministic")
+	}
+	r2 := newRacerSim()
+	r2.advanceTo(2.5)
+	if r2.position == r0.position {
+		t.Fatalf("racer did not advance between t=0.5 and t=2.5")
+	}
+}
+
+func TestPlayerOvertakesWithoutCollisions(t *testing.T) {
+	r := newRacerSim()
+	for step := 0; step < 30*120; step++ {
+		r.step(racerSimDt)
+		if r.playerX < -0.9 || r.playerX > 0.9 {
+			t.Fatalf("step %d: playerX out of road bounds: %.2f", step, r.playerX)
 		}
-		if a, b := cur[0], cur[1]; a.y+a.h > b.y {
-			t.Fatalf("frame %d: boxes overlap", i)
-		}
-		prev = cur
 	}
 }
 
@@ -67,15 +71,59 @@ func TestBarcodeCarriesTheClock(t *testing.T) {
 	}
 }
 
-func TestBarcodeStaysBetweenTheBoxes(t *testing.T) {
-	first, last := barcodeBox(0, 1920, 1080), barcodeBox(barcodeCells-1, 1920, 1080)
-	if first.x < 0 || last.x+last.w > 1920 {
-		t.Fatalf("row runs off the window: %+v .. %+v", first, last)
+func TestBarcodeAtBottomSampleRow(t *testing.T) {
+	for _, res := range [][2]int{{1280, 720}, {1920, 1080}, {2560, 1440}, {3840, 2160}} {
+		w, h := res[0], res[1]
+		first, last := barcodeBox(0, w, h), barcodeBox(barcodeCells-1, w, h)
+		if first.x < 0 || last.x+last.w > w {
+			t.Fatalf("%dx%d: row runs off the window: %+v .. %+v", w, h, first, last)
+		}
+		if first.y < 0 || first.y+first.h > h {
+			t.Fatalf("%dx%d: row runs off vertically: %+v", w, h, first)
+		}
+		// Must match client/internal/service/bench_frames.c bench_barcode_sample_y(h).
+		sampleY := (h * 956) / 1000
+		if sampleY < first.y || sampleY >= first.y+first.h {
+			t.Fatalf("%dx%d: sampleY %d misses barcode [%d, %d)", w, h, sampleY, first.y, first.y+first.h)
+		}
 	}
-	if first.y < 420 || first.y+first.h > 660 {
-		t.Fatalf("row overlaps a box: %+v", first)
+}
+
+func TestSceneCutsTriggerAtExpectedIntervals(t *testing.T) {
+	if c, _ := activeCut(1.0); c != cutNone {
+		t.Fatalf("t=1.0: got %v, want cutNone", c)
 	}
-	if first.y > 540 || first.y+first.h < 540 {
-		t.Fatalf("row misses the picture's middle line: %+v", first)
+	if c, _ := activeCut(11.0); c != cutSnowWinter {
+		t.Fatalf("t=11.0: got %v, want cutSnowWinter", c)
+	}
+	if c, _ := activeCut(21.0); c != cutDayAerial {
+		t.Fatalf("t=21.0: got %v, want cutDayAerial", c)
+	}
+}
+
+type mockGL struct {
+	quads, tris, lines, verts int
+}
+
+func (m *mockGL) BeginFrame(w, h int)                 {}
+func (m *mockGL) SetBlend(enable bool)                {}
+func (m *mockGL) LoadTextureRGBA(w, h int, b []byte) uint32 { return 1 }
+func (m *mockGL) BindTexture(tex uint32)              {}
+func (m *mockGL) BeginQuads()                         { m.quads++ }
+func (m *mockGL) BeginTriangles()                     { m.tris++ }
+func (m *mockGL) BeginLines()                         { m.lines++ }
+func (m *mockGL) End()                                {}
+func (m *mockGL) Color4(r, g, b, a uint8)             {}
+func (m *mockGL) TexCoord2(u, v float32)              {}
+func (m *mockGL) Vertex2(x, y int32)                  { m.verts++ }
+
+func TestSceneRendersWithoutPanic(t *testing.T) {
+	s := newSceneState()
+	g := &mockGL{}
+	for _, dt := range []float64{0.2, 4.1, 8.1, 12.1, 16.1} {
+		s.render(g, 1920, 1080, 120, s.start.Add(time.Duration(dt*float64(time.Second))))
+	}
+	if g.verts == 0 || g.quads == 0 {
+		t.Fatalf("expected geometry to be emitted, got %+v", g)
 	}
 }

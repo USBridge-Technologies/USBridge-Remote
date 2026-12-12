@@ -1,17 +1,16 @@
 // Package benchrender is the streamer benchmark's built-in test content: a
-// borderless, topmost window covering one monitor in which two boxes cross
-// a flat background, drawn by the agent executable itself (started as
-// "usbridge_agent bench-render ..."). A clean host needs no video player
-// for the benchmark any more (ffplay, mpv and VLC were the only options,
-// and a fresh Windows has none of them).
+// borderless, topmost window covering one monitor displaying a deterministic
+// Retrowave / Outrun 3D/2.5D scene (to stress motion vectors, bitrate, and
+// scene-cut I-frame detection) with a top telemetry strip and a full-width
+// binary time barcode at the bottom, drawn by the agent executable itself
+// (started as "usbridge_agent bench-render ..."). A clean host needs no video
+// player for the benchmark any more.
 //
-// It is built to cost the host next to nothing, so the benchmark measures
-// the streamer rather than its test content: no decode, no filter chain,
-// and every frame is still a new picture (both boxes move every frame), so
-// a capture path that only wakes on real damage (DXGI Desktop Duplication)
-// gets a full frame rate. On Windows each frame only repaints the boxes'
-// old and new rectangles with GDI; elsewhere it is a handful of scissored
-// OpenGL clears. A row of small rectangles carries the time each frame was drawn.
+// It is built to cost the host next to nothing on the GPU via lightweight
+// fixed-function OpenGL (on Windows via opengl32.dll, elsewhere via go-gl/glfw),
+// so the benchmark measures the streamer rather than its test content. A row of
+// strictly binary black/white cells at the bottom carries the time each frame
+// was drawn.
 package benchrender
 
 import (
@@ -108,26 +107,30 @@ func Run(args []string) int {
 	return 0
 }
 
-// Scene colors (0xRRGGBB).
-const (
-	colorBackground = 0x202830
-	colorBoxA       = 0xffffff
-	colorBoxB       = 0x61f0d3
-)
-
-// box is one box's rectangle in window pixels (origin top-left).
+// box is a rectangle in window pixels (origin top-left).
 type box struct{ x, y, w, h int }
 
-// The time barcode: a row of black and white cells between the boxes' rows, with
-// the time this frame was drawn, so the client can tell how old the picture it
-// decoded is (service.AnalyzeBenchRun). Guard cells 1010, 32 bits of the wall clock
-// in 100 us units (most significant first), guard cell 1: the client finds the row by
-// its first and last white pixel, so it reads through any scaling or letterboxing.
+// Layout on the 1920x1080 reference canvas:
+//   - Top HUD strip:     y = 0..42
+//   - Retrowave scene:   y = 42..964
+//   - Barcode metadata:  y = 964..990
+//   - Binary barcode:    y = 990..1076 (center y = 1033 -> 95.6% height)
+//
+// The time barcode: a full-width row of strictly binary (#000000 / #FFFFFF)
+// cells at the bottom carrying the time this frame was drawn, so the client
+// can tell how old the picture it decoded is (service.AnalyzeBenchRun).
+// Guard cells 1010, 32 bits of the wall clock in 100 us units (most significant
+// first), guard cell 1: the client finds the row by its first and last white
+// pixel, so it reads through any scaling or letterboxing.
 const (
+	topHudHeight     = 42.0
+	metaBarY         = 964.0
+	metaBarHeight    = 26.0
 	barcodeCells     = 37
-	barcodeCellWidth = 40.0 // on the 1920x1080 canvas
-	barcodeY         = 500.0
-	barcodeHeight    = 80.0
+	barcodeMargin    = 20.0
+	barcodeCellWidth = (1920.0 - 2*barcodeMargin) / barcodeCells
+	barcodeY         = 990.0
+	barcodeHeight    = 86.0
 )
 
 // barcodeBits gives each cell of the barcode for the clock reading t, white = true.
@@ -141,27 +144,12 @@ func barcodeBits(t time.Time) (bits [barcodeCells]bool) {
 }
 
 // barcodeBox is cell i's rectangle in a w x h window. Cell edges are computed from
-// the canvas, not from a rounded width, so the row stays exactly as wide as it should.
+// the canvas, not from a rounded width, so the row stays flush across the width.
 func barcodeBox(i, w, h int) box {
 	sx, sy := float64(w)/1920, float64(h)/1080
-	left := (1920 - barcodeCells*barcodeCellWidth) / 2
-	x0 := int(math.Round((left + float64(i)*barcodeCellWidth) * sx))
-	x1 := int(math.Round((left + float64(i+1)*barcodeCellWidth) * sx))
-	return box{x0, int(math.Round(barcodeY * sy)), x1 - x0, int(math.Round(barcodeHeight * sy))}
-}
-
-// boxes places both boxes t seconds in, in a w x h window. Laid out on a
-// 1920x1080 canvas and scaled: 120px boxes crossing at 1500 and 1000 px/s,
-// in opposite directions on separate rows, so each moves every frame even
-// at several hundred fps and they never overlap.
-func boxes(t float64, w, h int) [2]box {
-	sx, sy := float64(w)/1920, float64(h)/1080
-	size := func(v, s float64) int { return int(math.Round(v * s)) }
-	travel := 1920.0 - 120
-	ax := math.Mod(t*1500, travel)
-	bx := travel - math.Mod(t*1000, travel)
-	return [2]box{
-		{size(ax, sx), size(300, sy), size(120, sx), size(120, sy)},
-		{size(bx, sx), size(660, sy), size(120, sx), size(120, sy)},
-	}
+	x0 := int(math.Round((barcodeMargin + float64(i)*barcodeCellWidth) * sx))
+	x1 := int(math.Round((barcodeMargin + float64(i+1)*barcodeCellWidth) * sx))
+	y0 := int(math.Round(barcodeY * sy))
+	y1 := int(math.Round((barcodeY + barcodeHeight) * sy))
+	return box{x0, y0, x1 - x0, y1 - y0}
 }

@@ -151,7 +151,16 @@ int bench_barcode_decode_row(const uint8_t *row, int width, int bytes_per_sample
     return 1;
 }
 
-// bench_latency_note_row reads the barcode from the frame's middle row (row) and
+// bench_barcode_sample_y returns the Y row of the bottom barcode strip
+// (centered at 95.6% of frame height, matching agent/internal/benchrender).
+int bench_barcode_sample_y(int height) {
+    if (height <= 1) return 0;
+    int y = (height * 956) / 1000;
+    if (y >= height) y = height - 1;
+    return y;
+}
+
+// bench_latency_note_row reads the barcode from the frame's barcode row (row) and
 // queues the reading; width x height is the frame's size, for the run's record.
 static void bench_latency_note_row(const uint8_t *row, int width, int height, int bytes_per_sample, int64_t wall_us) {
     __atomic_store_n(&g_latency_size, (uint64_t)width << 32 | (uint32_t)height, __ATOMIC_RELAXED);
@@ -166,17 +175,17 @@ static void bench_latency_note_row(const uint8_t *row, int width, int height, in
 
 void bench_latency_note(const uint8_t *luma, int stride, int width, int height, int bytes_per_sample, int64_t wall_us) {
     if (!luma || width <= 0 || height <= 0) return;
-    bench_latency_note_row(luma + (size_t)(height / 2) * stride, width, height, bytes_per_sample, wall_us);
+    bench_latency_note_row(luma + (size_t)bench_barcode_sample_y(height) * stride, width, height, bytes_per_sample, wall_us);
 }
 
 // bench_latency_note_bgra is bench_latency_note for a 32-bit BGRA frame (macOS
-// VideoToolbox's SDR output): the middle row's luma is computed first (BT.709 weights,
+// VideoToolbox's SDR output): the barcode row's luma is computed first (BT.709 weights,
 // full range -- the barcode is black and white, so the exact matrix doesn't matter).
 void bench_latency_note_bgra(const uint8_t *bgra, int stride, int width, int height, int64_t wall_us) {
     enum { MAX_W = 8192 };
     uint8_t row[MAX_W];
     if (!bgra || width <= 0 || height <= 0 || width > MAX_W) return;
-    const uint8_t *src = bgra + (size_t)(height / 2) * stride;
+    const uint8_t *src = bgra + (size_t)bench_barcode_sample_y(height) * stride;
     for (int x = 0; x < width; x++) {
         const uint8_t *p = src + 4 * x;
         row[x] = (uint8_t)((18 * p[0] + 183 * p[1] + 54 * p[2] + 128) >> 8);

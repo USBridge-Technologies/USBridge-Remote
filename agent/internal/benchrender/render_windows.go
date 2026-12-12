@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
+	"syscall"
 	"time"
 	"unsafe"
 
@@ -13,8 +14,9 @@ import (
 )
 
 var (
-	user32 = windows.NewLazySystemDLL("user32.dll")
-	gdi32  = windows.NewLazySystemDLL("gdi32.dll")
+	user32   = windows.NewLazySystemDLL("user32.dll")
+	gdi32    = windows.NewLazySystemDLL("gdi32.dll")
+	opengl32 = windows.NewLazySystemDLL("opengl32.dll")
 
 	procRegisterClassExW              = user32.NewProc("RegisterClassExW")
 	procCreateWindowExW               = user32.NewProc("CreateWindowExW")
@@ -28,13 +30,36 @@ var (
 	procReleaseDC                     = user32.NewProc("ReleaseDC")
 	procBeginPaint                    = user32.NewProc("BeginPaint")
 	procEndPaint                      = user32.NewProc("EndPaint")
-	procFillRect                      = user32.NewProc("FillRect")
 	procGetClientRect                 = user32.NewProc("GetClientRect")
 	procGetSystemMetrics              = user32.NewProc("GetSystemMetrics")
 	procSetCursor                     = user32.NewProc("SetCursor")
 	procSetProcessDpiAwarenessContext = user32.NewProc("SetProcessDpiAwarenessContext")
-	procCreateSolidBrush              = gdi32.NewProc("CreateSolidBrush")
-	procGdiFlush                      = gdi32.NewProc("GdiFlush")
+
+	procChoosePixelFormat = gdi32.NewProc("ChoosePixelFormat")
+	procSetPixelFormat    = gdi32.NewProc("SetPixelFormat")
+	procSwapBuffers       = gdi32.NewProc("SwapBuffers")
+
+	procWglCreateContext  = opengl32.NewProc("wglCreateContext")
+	procWglDeleteContext  = opengl32.NewProc("wglDeleteContext")
+	procWglMakeCurrent    = opengl32.NewProc("wglMakeCurrent")
+	procWglGetProcAddress = opengl32.NewProc("wglGetProcAddress")
+
+	procGlViewport     = opengl32.NewProc("glViewport")
+	procGlMatrixMode   = opengl32.NewProc("glMatrixMode")
+	procGlLoadIdentity = opengl32.NewProc("glLoadIdentity")
+	procGlLoadMatrixf  = opengl32.NewProc("glLoadMatrixf")
+	procGlEnable       = opengl32.NewProc("glEnable")
+	procGlDisable      = opengl32.NewProc("glDisable")
+	procGlBlendFunc    = opengl32.NewProc("glBlendFunc")
+	procGlBegin        = opengl32.NewProc("glBegin")
+	procGlEnd          = opengl32.NewProc("glEnd")
+	procGlColor4ub     = opengl32.NewProc("glColor4ub")
+	procGlVertex2i     = opengl32.NewProc("glVertex2i")
+	procGlGenTextures  = opengl32.NewProc("glGenTextures")
+	procGlBindTexture  = opengl32.NewProc("glBindTexture")
+	procGlTexParameteri = opengl32.NewProc("glTexParameteri")
+	procGlTexImage2D   = opengl32.NewProc("glTexImage2D")
+	procGlTexCoord2fv  = opengl32.NewProc("glTexCoord2fv")
 )
 
 const (
@@ -54,6 +79,31 @@ const (
 	wmQuit       = 0x0012
 	vkEscape     = 0x1B
 	htClient     = 1
+
+	pfdDrawToWindow = 0x00000004
+	pfdSupportGL    = 0x00000020
+	pfdDoubleBuffer = 0x00000001
+	pfdTypeRGBA     = 0
+
+	glLines            = 0x0001
+	glTriangles        = 0x0004
+	glQuads            = 0x0007
+	glDepthTest        = 0x0B71
+	glBlend            = 0x0BE2
+	glScissorTest      = 0x0C11
+	glSrcAlpha         = 0x0302
+	glOneMinusSrcAlpha = 0x0303
+	glModelview        = 0x1700
+	glProjection       = 0x1701
+	glTexture2D        = 0x0DE1
+	glTextureMagFilter = 0x2800
+	glTextureMinFilter = 0x2801
+	glTextureWrapS     = 0x2802
+	glTextureWrapT     = 0x2803
+	glLinear           = 0x2601
+	glClampToEdge      = 0x812F
+	glRGBA             = 0x1908
+	glUnsignedByte     = 0x1401
 
 	// DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2: window coordinates are
 	// physical pixels, the same ones internal/monitors reports.
@@ -96,59 +146,103 @@ type paintStruct struct {
 	RgbReserved [32]byte
 }
 
-// colorref turns 0xRRGGBB into GDI's 0x00BBGGRR.
-func colorref(rgb uint32) uintptr {
-	return uintptr((rgb>>16)&0xff | (rgb & 0xff00) | (rgb&0xff)<<16)
+type pixelFormatDescriptor struct {
+	Size           uint16
+	Version        uint16
+	Flags          uint32
+	PixelType      byte
+	ColorBits      byte
+	RedBits        byte
+	RedShift       byte
+	GreenBits      byte
+	GreenShift     byte
+	BlueBits       byte
+	BlueShift      byte
+	AlphaBits      byte
+	AlphaShift     byte
+	AccumBits      byte
+	AccumRedBits   byte
+	AccumGreenBits byte
+	AccumBlueBits  byte
+	AccumAlphaBits byte
+	DepthBits      byte
+	StencilBits    byte
+	AuxBuffers     byte
+	LayerType      byte
+	Reserved       byte
+	LayerMask      uint32
+	VisibleMask    uint32
+	DamageMask     uint32
 }
 
-func toRect(b box) winRect {
-	return winRect{int32(b.x), int32(b.y), int32(b.x + b.w), int32(b.y + b.h)}
-}
+type winGL struct{}
 
-// renderer is the window's state; the window procedure reads it (on the
-// same, locked thread).
-type renderer struct {
-	hwnd     windows.HWND
-	bg, a, b uintptr // brushes
-	white    uintptr
-	black    uintptr
-	cur      [2]box
-	// The barcode cells on screen, repainted only where they change.
-	bar      [barcodeCells]bool
-	barDrawn bool
-	w, h     int
-}
-
-// paintBarcode draws the barcode for the clock reading now.
-func (r *renderer) paintBarcode(hdc uintptr, now time.Time) {
-	bits := barcodeBits(now)
-	for i, white := range bits {
-		if r.barDrawn && white == r.bar[i] {
-			continue
-		}
-		brush := r.black
-		if white {
-			brush = r.white
-		}
-		r.fill(hdc, barcodeBox(i, r.w, r.h), brush)
+func (winGL) BeginFrame(w, h int) {
+	procGlViewport.Call(0, 0, uintptr(w), uintptr(h))
+	procGlDisable.Call(glScissorTest)
+	procGlDisable.Call(glDepthTest)
+	procGlMatrixMode.Call(glProjection)
+	// Column-major 2D orthographic projection for (0, w, h, 0, -1, 1).
+	mat := [16]float32{
+		2 / float32(w), 0, 0, 0,
+		0, -2 / float32(h), 0, 0,
+		0, 0, -1, 0,
+		-1, 1, 0, 1,
 	}
-	r.bar, r.barDrawn = bits, true
+	procGlLoadMatrixf.Call(uintptr(unsafe.Pointer(&mat[0])))
+	procGlMatrixMode.Call(glModelview)
+	procGlLoadIdentity.Call()
 }
 
-func (r *renderer) fill(hdc uintptr, b box, brush uintptr) {
-	rc := toRect(b)
-	procFillRect.Call(hdc, uintptr(unsafe.Pointer(&rc)), brush)
+func (winGL) SetBlend(enable bool) {
+	if enable {
+		procGlEnable.Call(glBlend)
+		procGlBlendFunc.Call(glSrcAlpha, glOneMinusSrcAlpha)
+	} else {
+		procGlDisable.Call(glBlend)
+	}
 }
 
-func (r *renderer) paintAll(hdc uintptr) {
-	var rc winRect
-	procGetClientRect.Call(uintptr(r.hwnd), uintptr(unsafe.Pointer(&rc)))
-	procFillRect.Call(hdc, uintptr(unsafe.Pointer(&rc)), r.bg)
-	r.fill(hdc, r.cur[0], r.a)
-	r.fill(hdc, r.cur[1], r.b)
-	r.w, r.h = int(rc.Right-rc.Left), int(rc.Bottom-rc.Top)
-	r.barDrawn = false
-	r.paintBarcode(hdc, stampNow())
+func (winGL) LoadTextureRGBA(w, h int, pix []byte) uint32 {
+	var tex uint32
+	procGlGenTextures.Call(1, uintptr(unsafe.Pointer(&tex)))
+	procGlBindTexture.Call(glTexture2D, uintptr(tex))
+	procGlTexParameteri.Call(glTexture2D, glTextureMinFilter, glLinear)
+	procGlTexParameteri.Call(glTexture2D, glTextureMagFilter, glLinear)
+	procGlTexParameteri.Call(glTexture2D, glTextureWrapS, glClampToEdge)
+	procGlTexParameteri.Call(glTexture2D, glTextureWrapT, glClampToEdge)
+	procGlTexImage2D.Call(glTexture2D, 0, glRGBA, uintptr(w), uintptr(h), 0, glRGBA, glUnsignedByte, uintptr(unsafe.Pointer(&pix[0])))
+	procGlBindTexture.Call(glTexture2D, 0)
+	return tex
+}
+
+func (winGL) BindTexture(tex uint32) {
+	if tex == 0 {
+		procGlDisable.Call(glTexture2D)
+		procGlBindTexture.Call(glTexture2D, 0)
+	} else {
+		procGlEnable.Call(glTexture2D)
+		procGlBindTexture.Call(glTexture2D, uintptr(tex))
+	}
+}
+
+func (winGL) BeginQuads()             { procGlBegin.Call(glQuads) }
+func (winGL) BeginTriangles()         { procGlBegin.Call(glTriangles) }
+func (winGL) BeginLines()             { procGlBegin.Call(glLines) }
+func (winGL) End()                    { procGlEnd.Call() }
+func (winGL) Color4(r, g, b, a uint8) { procGlColor4ub.Call(uintptr(r), uintptr(g), uintptr(b), uintptr(a)) }
+func (winGL) TexCoord2(u, v float32) {
+	uv := [2]float32{u, v}
+	procGlTexCoord2fv.Call(uintptr(unsafe.Pointer(&uv[0])))
+}
+func (winGL) Vertex2(x, y int32)      { procGlVertex2i.Call(uintptr(x), uintptr(y)) }
+
+func disableVSync() {
+	name, _ := windows.BytePtrFromString("wglSwapIntervalEXT")
+	addr, _, _ := procWglGetProcAddress.Call(uintptr(unsafe.Pointer(name)))
+	if addr != 0 {
+		syscall.SyscallN(addr, 0)
+	}
 }
 
 func run(o options) error {
@@ -165,14 +259,6 @@ func run(o options) error {
 		area = &Rect{0, 0, int(w), int(h)}
 	}
 
-	r := &renderer{}
-	r.bg, _, _ = procCreateSolidBrush.Call(colorref(colorBackground))
-	r.a, _, _ = procCreateSolidBrush.Call(colorref(colorBoxA))
-	r.b, _, _ = procCreateSolidBrush.Call(colorref(colorBoxB))
-	r.white, _, _ = procCreateSolidBrush.Call(colorref(0xffffff))
-	r.black, _, _ = procCreateSolidBrush.Call(colorref(0x000000))
-	r.cur = boxes(0, area.W, area.H)
-
 	quit := false
 	wndProc := windows.NewCallback(func(hwnd windows.HWND, msg uint32, wp, lp uintptr) uintptr {
 		switch msg {
@@ -180,8 +266,7 @@ func run(o options) error {
 			return 1
 		case wmPaint:
 			var ps paintStruct
-			hdc, _, _ := procBeginPaint.Call(uintptr(hwnd), uintptr(unsafe.Pointer(&ps)))
-			r.paintAll(hdc)
+			procBeginPaint.Call(uintptr(hwnd), uintptr(unsafe.Pointer(&ps)))
 			procEndPaint.Call(uintptr(hwnd), uintptr(unsafe.Pointer(&ps)))
 			return 0
 		case wmSetCursor:
@@ -230,17 +315,41 @@ func run(o options) error {
 	if hwnd == 0 {
 		return fmt.Errorf("CreateWindowEx: %v", err)
 	}
-	r.hwnd = windows.HWND(hwnd)
-	// CS_OWNDC: the window keeps this DC for its lifetime.
 	hdc, _, _ := procGetDC.Call(hwnd)
 	if hdc == 0 {
 		return errors.New("GetDC failed")
 	}
 	defer procReleaseDC.Call(hwnd, hdc)
 
+	pfd := pixelFormatDescriptor{
+		Size:      uint16(unsafe.Sizeof(pixelFormatDescriptor{})),
+		Version:   1,
+		Flags:     pfdDrawToWindow | pfdSupportGL | pfdDoubleBuffer,
+		PixelType: pfdTypeRGBA,
+		ColorBits: 32,
+	}
+	pf, _, err := procChoosePixelFormat.Call(hdc, uintptr(unsafe.Pointer(&pfd)))
+	if pf == 0 {
+		return fmt.Errorf("ChoosePixelFormat: %v", err)
+	}
+	if ok, _, err := procSetPixelFormat.Call(hdc, pf, uintptr(unsafe.Pointer(&pfd))); ok == 0 {
+		return fmt.Errorf("SetPixelFormat: %v", err)
+	}
+	hglrc, _, err := procWglCreateContext.Call(hdc)
+	if hglrc == 0 {
+		return fmt.Errorf("wglCreateContext: %v", err)
+	}
+	defer procWglDeleteContext.Call(hglrc)
+	if ok, _, err := procWglMakeCurrent.Call(hdc, hglrc); ok == 0 {
+		return fmt.Errorf("wglMakeCurrent: %v", err)
+	}
+	defer procWglMakeCurrent.Call(0, 0)
+	disableVSync()
+
+	var g winGL
+	scene := newSceneState()
 	period := time.Second / time.Duration(o.fps)
-	start := time.Now()
-	next := start
+	next := time.Now()
 	var msg winMsg
 	for {
 		for {
@@ -260,23 +369,14 @@ func run(o options) error {
 
 		var rc winRect
 		procGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&rc)))
-		nb := boxes(time.Since(start).Seconds(), int(rc.Right-rc.Left), int(rc.Bottom-rc.Top))
-		// Only the two boxes' old and new rectangles change: erase the old
-		// ones, draw the new ones.
-		r.fill(hdc, r.cur[0], r.bg)
-		r.fill(hdc, r.cur[1], r.bg)
-		r.cur = nb
-		r.fill(hdc, r.cur[0], r.a)
-		r.fill(hdc, r.cur[1], r.b)
-		r.w, r.h = int(rc.Right-rc.Left), int(rc.Bottom-rc.Top)
-		r.paintBarcode(hdc, stampNow())
-		procGdiFlush.Call()
+		scene.render(g, int(rc.Right-rc.Left), int(rc.Bottom-rc.Top), o.fps, stampNow())
+		procSwapBuffers.Call(hdc)
 
 		next = next.Add(period)
 		if d := time.Until(next); d > 0 {
 			time.Sleep(d)
 		} else if d < -4*period {
-			next = time.Now() // fell far behind (window moved, machine busy): don't race to catch up
+			next = time.Now()
 		}
 	}
 }

@@ -995,7 +995,7 @@ static void amc_present_output(int64_t pts) {
 }
 
 // amc_bench_sample reads the benchmark's time barcode off a decoder image: its
-// middle row, read back through GL before the image goes to Vulkan (which may hand
+// bottom barcode row, read back through GL before the image goes to Vulkan (which may hand
 // the buffer back to the decoder while a later read would still be running).
 static void amc_bench_sample(AImage *img, int64_t wall_us) {
     enum { MAX_W = 8192 };
@@ -1008,7 +1008,7 @@ static void amc_bench_sample(AImage *img, int64_t wall_us) {
     }
     int w = c.right - c.left, h = c.bottom - c.top;
     if (w > MAX_W) return;
-    if (android_gl_bench_row_from_ahb(ahb, c.left, c.top + h / 2, w, row))
+    if (android_gl_bench_row_from_ahb(ahb, c.left, c.top + bench_barcode_sample_y(h), w, row))
         bench_latency_note_rgba_row(row, w, h, wall_us);
 }
 
