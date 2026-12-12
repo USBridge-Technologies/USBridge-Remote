@@ -11,6 +11,9 @@ func TestNewestReleaseTag(t *testing.T) {
 	if got, _ := newestReleaseTag([]string{"release-v3.2.9", "test-3.2.10-abc"}); got != "test-3.2.10-abc" {
 		t.Fatalf("got %q", got)
 	}
+	if got, _ := newestReleaseTag([]string{"v3.2.101", "release-v3.2.100", "test-2026.12.06"}); got != "v3.2.101" {
+		t.Fatalf("date tag hijacked semver: got %q", got)
+	}
 	if got, _ := newestReleaseTag([]string{"nightly", "other"}); got != "nightly" {
 		t.Fatalf("no-version fallback: %q", got)
 	}

@@ -111,14 +111,29 @@ func latestTestTag(ctx context.Context, client *http.Client) (string, error) {
 	return newestReleaseTag(tags)
 }
 
+func isDateVersion(v string) bool {
+	head, _, _ := strings.Cut(v, ".")
+	if len(head) == 4 && head[0] == '2' && head[1] == '0' {
+		return true
+	}
+	return false
+}
+
 // newestReleaseTag picks the tag with the highest version (release-v3.2.21,
-// test-3.2.21-...). Tags without one count only when no tag has one: then
-// the API's first.
+// test-3.2.21-...). Legacy date-stamped tags (e.g. test-2026.12.06) are only
+// considered when no semver tag is present, so they never outrank 3.x.y.
 func newestReleaseTag(tags []string) (string, error) {
+	hasSemver := false
+	for _, t := range tags {
+		if v := tagVersion(t); v != "" && !isDateVersion(v) {
+			hasSemver = true
+			break
+		}
+	}
 	best, bestVer := "", ""
 	for _, t := range tags {
 		v := tagVersion(t)
-		if v == "" {
+		if v == "" || (hasSemver && isDateVersion(v)) {
 			continue
 		}
 		if best == "" || isNewerVersion(v, bestVer) {
