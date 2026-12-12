@@ -373,9 +373,24 @@ func (m *MoonlightService) ConnectToMoonlight() error {
 	}
 
 	t2 := time.Now()
+	launchParams := m.stockHostLaunchParams()
+	vrr := DisplaySupportsVRR()
+	setVrrRequested(vrr)
+	if vrr {
+		if launchParams == nil {
+			launchParams = map[string]string{}
+		}
+		launchParams["vrr"] = "1"
+		if fn := phaseSyncApplyFn; fn != nil {
+			fn(false)
+		}
+		logrus.Info("🎞️ [Moonlight] hardware VRR supported; requesting vrr=1 (phase lock disabled)")
+	} else if fn := phaseSyncApplyFn; fn != nil {
+		fn(!CurrentVideoRendererPrefs().PhaseSyncOff)
+	}
 	logrus.Infof("🎯 [CODEC-TRACE] ConnectToMoonlight: about to call client.Launch(appId=%d, videoMode=%q, %dx%d@%d, bitrate=%d) -- videoMode here is what m.SetVideoMode last set",
 		appId, m.videoMode, m.width, m.height, fps, bitrate)
-	sessionUrl, rikey, err := m.client.Launch(appId, m.videoMode, m.width, m.height, fps, bitrate, m.stockHostLaunchParams())
+	sessionUrl, rikey, err := m.client.Launch(appId, m.videoMode, m.width, m.height, fps, bitrate, launchParams)
 	logrus.Infof("⏱️ [Moonlight] launch/resume HTTP: %.0fms (total %.0fms)", float64(time.Since(t2).Milliseconds()), float64(time.Since(tConnect).Milliseconds()))
 	if err != nil {
 		m.isRunning = false

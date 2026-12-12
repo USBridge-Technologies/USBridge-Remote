@@ -45,6 +45,8 @@ func BenchBackendColor(backend string) color.RGBA {
 		return color.RGBA{0xc8, 0x5a, 0xff, 0xff}
 	case "vibepollo":
 		return color.RGBA{0x5a, 0x8c, 0xff, 0xff}
+	case "rubylight":
+		return color.RGBA{0xe0, 0x35, 0x5c, 0xff}
 	}
 	return color.RGBA{0xa0, 0xa0, 0xa0, 0xff}
 }
@@ -60,6 +62,8 @@ func BenchBackendLabel(backend string) string {
 		return "Punktfunk"
 	case "vibepollo":
 		return "Vibepollo"
+	case "rubylight":
+		return "Rubylight"
 	}
 	return backend
 }

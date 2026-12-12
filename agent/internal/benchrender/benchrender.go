@@ -65,6 +65,8 @@ func FormatPlate(streamer string) string {
 		return "PUNKTFNK"
 	case strings.Contains(s, "vibe"):
 		return "VIBEPOLLO"
+	case strings.Contains(s, "ruby") || strings.Contains(s, "butter"):
+		return "RUBYLIGHT"
 	case strings.Contains(s, "sunsh"):
 		return "SUNSHINE"
 	case strings.Contains(s, "apollo"):

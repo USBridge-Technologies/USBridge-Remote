@@ -926,6 +926,8 @@ func plateStyle(plate string) (bg, border, fg rgba) {
 		return rgba{36, 20, 4, 255}, rgba{255, 165, 10, 255}, rgba{255, 215, 45, 255}
 	case "VIBEPOLLO":
 		return rgba{6, 32, 24, 255}, rgba{30, 255, 155, 255}, rgba{70, 255, 185, 255}
+	case "RUBYLIGHT":
+		return rgba{36, 6, 16, 255}, rgba{220, 30, 75, 255}, rgba{255, 80, 120, 255}
 	case "APOLLO":
 		return rgba{34, 8, 20, 255}, rgba{255, 65, 65, 255}, rgba{255, 115, 95, 255}
 	default: // USBRIDGE

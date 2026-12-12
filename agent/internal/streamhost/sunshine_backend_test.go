@@ -594,3 +594,23 @@ func TestMigrateLegacyData_NoopWhenAlreadyMigrated(t *testing.T) {
 		t.Errorf("already-migrated sunshine.conf must not be overwritten: content=%q err=%v", got, err)
 	}
 }
+
+func TestRubylightConfigArgsAndIdentity(t *testing.T) {
+	stateDir := t.TempDir()
+	b := NewRubylight("", stateDir, "").(*sunshineBackend)
+	if !b.IsRubylight() {
+		t.Fatal("expected IsRubylight() == true")
+	}
+	args := b.sunshineConfigArgs()
+	wantDir := filepath.Join(stateDir, "sunshine")
+	if len(args) != 3 || args[0] != "--config-dir" || args[1] != wantDir || args[2] != "--no-tray" {
+		t.Fatalf("unexpected rubylight args: %v", args)
+	}
+	if err := b.ensureSunshineStateFile(); err != nil {
+		t.Fatalf("ensureSunshineStateFile: %v", err)
+	}
+	ReconcileSharedAuth(stateDir)
+	if _, err := os.Stat(b.credentialsFilePath()); err != nil {
+		t.Fatalf("expected sunshine_state.json for rubylight: %v", err)
+	}
+}

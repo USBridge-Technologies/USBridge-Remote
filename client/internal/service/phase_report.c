@@ -2,6 +2,7 @@
 
 // See phase_report.h.
 
+#include <stdbool.h>
 #include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
@@ -9,6 +10,7 @@
 #include "phase_report.h"
 
 extern int LiSendPhaseReport(const uint8_t *data, uint16_t length);
+extern bool LiHostSupportsPhaseLock(void);
 
 enum { WINDOW = 256, WINDOW_US = 500000, MIN_FRAMES = 10 };
 
@@ -60,7 +62,7 @@ static int64_t circular_mean_us(const int64_t *samples, int n, int64_t period_us
 }
 
 static void note_slack(int64_t slack_us, int64_t period_us, int64_t now_us) {
-    if (!atomic_load(&g_enabled) || period_us <= 0) return;
+    if (!atomic_load(&g_enabled) || period_us <= 0 || !LiHostSupportsPhaseLock()) return;
     if (atomic_flag_test_and_set(&g_busy)) return;
     if (g_count < WINDOW) g_slack[g_count++] = rem_euclid_i64(slack_us, period_us);
     if (!g_window_start_us) g_window_start_us = now_us;

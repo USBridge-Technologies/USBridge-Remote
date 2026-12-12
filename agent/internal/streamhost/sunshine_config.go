@@ -122,6 +122,9 @@ func (b *sunshineBackend) sunshineConfigArgs() []string {
 	if dir == "" {
 		return nil
 	}
+	if b.rubylight {
+		return []string{"--config-dir", dir, "--no-tray"}
+	}
 	args := []string{
 		b.ConfigPath(),
 		// file_state is where Sunshine keeps root.uniqueid and

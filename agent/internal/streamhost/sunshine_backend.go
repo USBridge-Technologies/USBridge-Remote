@@ -208,6 +208,9 @@ type sunshineBackend struct {
 	// is a Sunshine fork, and the two are never running at once -- so everything but the
 	// binary and the name is shared.
 	vibepollo bool
+	// rubylight: this instance runs Rubylight (RamazanKara/Rubylight, from Streamers-Forks,
+	// Windows x64). Uses --config-dir/--no-tray/--web-bind and MttVDD + USB broker.
+	rubylight bool
 
 	mu          sync.Mutex
 	exeDir      string
@@ -364,6 +367,42 @@ func VibepolloAvailable() bool {
 	return err == nil && !info.IsDir()
 }
 
+var rubylightStageBinary atomic.Value // string
+
+// SetRubylightStageBinary registers a downloaded Rubylight binary (butterpollo.exe) for NewRubylight.
+func SetRubylightStageBinary(path string) { rubylightStageBinary.Store(path) }
+
+// RubylightAvailable reports whether a downloaded Rubylight binary is on disk.
+func RubylightAvailable() bool {
+	if runtime.GOOS != "windows" {
+		return false
+	}
+	p, _ := rubylightStageBinary.Load().(string)
+	if p == "" {
+		return false
+	}
+	info, err := os.Stat(p)
+	return err == nil && !info.IsDir()
+}
+
+// NewRubylight constructs the Rubylight-backed Backend (Windows x64).
+func NewRubylight(exeDir, stateDir, logPath string) Backend {
+	b := &sunshineBackend{
+		exeDir:    exeDir,
+		stateDir:  stateDir,
+		logPath:   logPath,
+		rubylight: true,
+	}
+	b.launchPath = b.runtimeBinaryPath()
+	if runtime.GOOS == "windows" && b.launchPath != "" {
+		b.windowsDir = filepath.Dir(b.launchPath)
+	}
+	return b
+}
+
+// IsRubylight reports whether this is the Rubylight flavour of the backend.
+func (b *sunshineBackend) IsRubylight() bool { return b.rubylight }
+
 // NewVibepollo constructs the Vibepollo-backed Backend: the Sunshine backend run on the
 // agent's downloaded Vibepollo. Its USB devices go through the USBridge USB broker when the
 // build carries the patch (`--usbridge-bridge` probe), like the Sunshine fork.
@@ -389,6 +428,14 @@ func (b *sunshineBackend) IsVibepollo() bool { return b.vibepollo }
 func (b *sunshineBackend) binaryPath() string {
 	if b.vibepollo {
 		if p, _ := vibepolloStageBinary.Load().(string); p != "" {
+			if info, err := os.Stat(p); err == nil && !info.IsDir() {
+				return p
+			}
+		}
+		return ""
+	}
+	if b.rubylight {
+		if p, _ := rubylightStageBinary.Load().(string); p != "" {
 			if info, err := os.Stat(p); err == nil && !info.IsDir() {
 				return p
 			}
@@ -451,7 +498,7 @@ func (b *sunshineBackend) runtimeBinaryPath() string {
 	if runtime.GOOS != "linux" || src == "" || b.stateDir == "" {
 		return src
 	}
-	if b.vibepollo {
+	if b.vibepollo || b.rubylight {
 		return src
 	}
 	if staged, _ := sunshineStageBinary.Load().(string); staged != "" && src == staged {
@@ -749,6 +796,32 @@ func (b *sunshineBackend) Start(adminPort int) error {
 			if err := b.setConfigKey("capture", "ddx"); err != nil {
 				log.Printf("[vibepollo] warning: could not set capture: %v", err)
 			}
+		}
+	}
+	if b.rubylight {
+		if err := b.setConfigKey("virtual_display_mode", "disabled"); err != nil {
+			log.Printf("[rubylight] warning: could not set virtual_display_mode: %v", err)
+		}
+		if err := b.setConfigKey("dd_configuration_option", "disabled"); err != nil {
+			log.Printf("[rubylight] warning: could not set dd_configuration_option: %v", err)
+		}
+		if err := b.setConfigKey("gamepad", "none"); err != nil {
+			log.Printf("[rubylight] warning: could not set gamepad: %v", err)
+		}
+		if err := b.setConfigKey("file_state", b.credentialsFilePath()); err != nil {
+			log.Printf("[rubylight] warning: could not set file_state: %v", err)
+		}
+		if err := b.setConfigKey("credentials_file", b.credentialsFilePath()); err != nil {
+			log.Printf("[rubylight] warning: could not set credentials_file: %v", err)
+		}
+		if err := b.setConfigKey("file_apps", b.appsFilePath()); err != nil {
+			log.Printf("[rubylight] warning: could not set file_apps: %v", err)
+		}
+		if err := b.setConfigKey("cert", b.certPath()); err != nil {
+			log.Printf("[rubylight] warning: could not set cert: %v", err)
+		}
+		if err := b.setConfigKey("pkey", b.pkeyPath()); err != nil {
+			log.Printf("[rubylight] warning: could not set pkey: %v", err)
 		}
 	}
 	// The agent's own virtual monitor, when it is the selected output (Windows).
