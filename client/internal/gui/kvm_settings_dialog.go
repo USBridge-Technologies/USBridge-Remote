@@ -330,9 +330,26 @@ func (mw *MainWindow) showKVMSettingsDialog() {
 		show(sections[0])
 	}
 	go func() {
-		menu, err := client.GetSettingsMenu()
+		// A failed call (a busy KVM, the polling limit, the network) must
+		// not cost the sections the built-in list lacks: try again first.
+		var menu []models.MenuSection
+		var err error
+		for try := 0; try < 3; try++ {
+			if menu, err = client.GetSettingsMenu(); err == nil && len(menu) > 0 {
+				break
+			}
+			select {
+			case <-done:
+				return
+			case <-time.After(time.Second):
+			}
+		}
 		if err != nil || len(menu) == 0 {
 			menu = builtin() // an older KVM has no menu call
+			// Info is a "rows" page every KVM with the section call has.
+			if _, err := client.GetSettingsRows("info"); err == nil {
+				menu = append([]models.MenuSection{{ID: "info", Kind: "rows"}}, menu...)
+			}
 		}
 		fyne.Do(func() {
 			select {
