@@ -663,7 +663,7 @@ func lerpBiomeColors(a, b biomeColors, u float64) biomeColors {
 	}
 }
 
-func (s *racerSim) render(g glDraw, assets *racerAssets, w int, sceneTop, sceneBot int32, cut cutMode, t float64) {
+func (s *racerSim) render(g glDraw, assets *racerAssets, w int, sceneTop, sceneBot int32, cut cutMode, t float64, plate string) {
 	assets.ensureLoaded(g)
 	width := float64(w)
 	height := float64(sceneBot - sceneTop)
@@ -856,33 +856,83 @@ func (s *racerSim) render(g glDraw, assets *racerAssets, w int, sceneTop, sceneB
 		}
 	}
 
-	// 4. Player Lamborghini sprite
+	// 4. Player Lamborghini sprite + custom streamer license plate
 	{
 		updown := playerSeg.p2.worldY - playerSeg.p1.worldY
 		pSpr := sprPlayerStraight
+		pu0, pu1, pv0, pv1 := 0.411, 0.598, 0.707, 0.770
 		if s.steer < 0 {
 			if updown > 0 {
 				pSpr = sprPlayerUphillLeft
+				pu0, pu1, pv0, pv1 = 0.423, 0.611, 0.696, 0.763
 			} else {
 				pSpr = sprPlayerLeft
+				pu0, pu1, pv0, pv1 = 0.419, 0.609, 0.711, 0.774
 			}
 		} else if s.steer > 0 {
 			if updown > 0 {
 				pSpr = sprPlayerUphillRight
+				pu0, pu1, pv0, pv1 = 0.419, 0.606, 0.700, 0.767
 			} else {
 				pSpr = sprPlayerRight
+				pu0, pu1, pv0, pv1 = 0.421, 0.609, 0.722, 0.785
 			}
 		} else if updown > 0 {
 			pSpr = sprPlayerUphillStraight
+			pu0, pu1, pv0, pv1 = 0.413, 0.600, 0.689, 0.752
 		}
 		bounce := 1.5 * math.Sin(t*42.0) * (height / 540.0)
 		pScale := camDepth / s.playerZ
 		pY := top + height - (height * 0.03) + bounce
 		drawClippedSprite(g, assets.player, pSpr, width, pScale, width/2, pY, -0.5, -1.0, top+height, tint)
+
+		// Draw streamer tag on the car's rear license plate with signature brand colors
+		if plate != "" {
+			destW := (pSpr.w * pScale * width / 2) * (racerPlayerScale * racerRoadWidth)
+			destH := (pSpr.h * pScale * width / 2) * (racerPlayerScale * racerRoadWidth)
+			sprX := width/2 - destW*0.5
+			sprY := pY - destH
+			// Slightly widen plate horizontally (+1.5% each side) so 8-9 char bold names fit cleanly
+			px0 := sprX + destW*(pu0-0.015)
+			px1 := sprX + destW*(pu1+0.015)
+			py0 := sprY + destH*(pv0-0.004)
+			py1 := sprY + destH*(pv1+0.004)
+
+			bg, border, fg := plateStyle(plate)
+			fillRect(g, int32(px0), int32(py0), int32(px1), int32(py1), bg)
+			// 2px crisp brand border
+			fillRect(g, int32(px0), int32(py0), int32(px1), int32(py0+2), border)
+			fillRect(g, int32(px0), int32(py1-2), int32(px1), int32(py1), border)
+			fillRect(g, int32(px0), int32(py0), int32(px0+2), int32(py1), border)
+			fillRect(g, int32(px1-2), int32(py0), int32(px1), int32(py1), border)
+
+			pw := px1 - px0
+			ph := py1 - py0
+			textScale := int(math.Max(1, math.Floor(math.Min((pw*0.90)/float64(len(plate)*7), (ph*0.72)/7.0))))
+			tw := textWidthBold(plate, textScale)
+			tx := int(math.Round((px0+px1)*0.5)) - tw/2
+			ty := int(math.Round((py0+py1)*0.5)) - (7*textScale)/2
+			drawTextBold(g, plate, tx, ty, textScale, fg.r, fg.g, fg.b, 255)
+		}
 	}
 
 	// 5. Weather (Rain / Snow) & Turbo speed streaks
 	renderWeatherAndTurbo(g, w, sceneTop, sceneBot, curBiome, prevBiome, blend, t)
+}
+
+func plateStyle(plate string) (bg, border, fg rgba) {
+	switch plate {
+	case "PUNKTFNK":
+		return rgba{24, 8, 40, 255}, rgba{255, 40, 175, 255}, rgba{255, 85, 205, 255}
+	case "SUNSHINE":
+		return rgba{36, 20, 4, 255}, rgba{255, 165, 10, 255}, rgba{255, 215, 45, 255}
+	case "VIBEPOLLO":
+		return rgba{6, 32, 24, 255}, rgba{30, 255, 155, 255}, rgba{70, 255, 185, 255}
+	case "APOLLO":
+		return rgba{34, 8, 20, 255}, rgba{255, 65, 65, 255}, rgba{255, 115, 95, 255}
+	default: // USBRIDGE
+		return rgba{10, 20, 38, 255}, rgba{0, 225, 255, 255}, rgba{0, 245, 255, 255}
+	}
 }
 
 func renderWeatherAndTurbo(g glDraw, w int, sceneTop, sceneBot int32, curBiome, prevBiome int, blend, t float64) {

@@ -152,10 +152,10 @@ int bench_barcode_decode_row(const uint8_t *row, int width, int bytes_per_sample
 }
 
 // bench_barcode_sample_y returns the Y row of the bottom barcode strip
-// (centered at 95.6% of frame height, matching agent/internal/benchrender).
+// (centered at 97.6% of frame height, matching agent/internal/benchrender).
 int bench_barcode_sample_y(int height) {
     if (height <= 1) return 0;
-    int y = (height * 956) / 1000;
+    int y = (height * 976) / 1000;
     if (y >= height) y = height - 1;
     return y;
 }

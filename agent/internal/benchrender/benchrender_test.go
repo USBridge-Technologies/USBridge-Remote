@@ -82,7 +82,7 @@ func TestBarcodeAtBottomSampleRow(t *testing.T) {
 			t.Fatalf("%dx%d: row runs off vertically: %+v", w, h, first)
 		}
 		// Must match client/internal/service/bench_frames.c bench_barcode_sample_y(h).
-		sampleY := (h * 956) / 1000
+		sampleY := (h * 976) / 1000
 		if sampleY < first.y || sampleY >= first.y+first.h {
 			t.Fatalf("%dx%d: sampleY %d misses barcode [%d, %d)", w, h, sampleY, first.y, first.y+first.h)
 		}

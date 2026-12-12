@@ -348,6 +348,7 @@ func run(o options) error {
 
 	var g winGL
 	scene := newSceneState()
+	scene.plate = o.plate
 	period := time.Second / time.Duration(o.fps)
 	next := time.Now()
 	var msg winMsg

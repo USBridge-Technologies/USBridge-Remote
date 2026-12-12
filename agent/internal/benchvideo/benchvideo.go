@@ -99,6 +99,7 @@ type Player struct {
 	stopTime *time.Timer
 	dlMu     sync.Mutex
 	fps      int
+	streamer string
 }
 
 // SetFPS tells the next Start the frame rate the streamers are asked for. The clip is
@@ -109,6 +110,13 @@ type Player struct {
 func (p *Player) SetFPS(fps int) {
 	p.mu.Lock()
 	p.fps = fps
+	p.mu.Unlock()
+}
+
+// SetStreamer sets the active streamer name shown on the benchmark car's license plate.
+func (p *Player) SetStreamer(name string) {
+	p.mu.Lock()
+	p.streamer = name
 	p.mu.Unlock()
 }
 
@@ -262,7 +270,10 @@ func (p *Player) startBuiltin(target *monitors.Monitor, output string, fps int) 
 	if target != nil {
 		rect = &benchrender.Rect{X: target.X, Y: target.Y, W: target.Width, H: target.Height}
 	}
-	proc, err := launch(exe, benchrender.Args(rate, rect))
+	p.mu.Lock()
+	streamer := p.streamer
+	p.mu.Unlock()
+	proc, err := launch(exe, benchrender.ArgsWithPlate(rate, rect, benchrender.FormatPlate(streamer)))
 	if err != nil {
 		return Info{}, err
 	}

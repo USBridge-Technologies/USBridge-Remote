@@ -57,15 +57,30 @@ var font5x7 = map[byte][7]uint8{
 	'x': {0x00, 0x00, 0x11, 0x0A, 0x04, 0x0A, 0x11},
 }
 
-// drawText draws s in pixel coordinates (x, y) with pixel scale sPx.
+// drawText draws s in pixel coordinates (x, y) with pixel scale.
 func drawText(g glDraw, s string, x, y, scale int, r, gr, b, a uint8) {
+	drawTextStyled(g, s, x, y, scale, 0, r, gr, b, a)
+}
+
+// drawTextBold draws s with extra horizontal pixel weight for high-contrast labels.
+func drawTextBold(g glDraw, s string, x, y, scale int, r, gr, b, a uint8) {
+	extra := 1
+	if scale >= 3 {
+		extra = 2
+	}
+	drawTextStyled(g, s, x, y, scale, extra, r, gr, b, a)
+}
+
+func drawTextStyled(g glDraw, s string, x, y, scale, boldExtra int, r, gr, b, a uint8) {
 	if scale < 1 {
 		scale = 1
 	}
 	g.Color4(r, gr, b, a)
 	g.BeginQuads()
 	cx := x
-	step := 6 * scale
+	step := 6*scale + boldExtra
+	pw := int32(scale + boldExtra)
+	ph := int32(scale)
 	for i := 0; i < len(s); i++ {
 		ch := s[i]
 		glyph, ok := font5x7[ch]
@@ -80,9 +95,9 @@ func drawText(g glDraw, s string, x, y, scale int, r, gr, b, a uint8) {
 						px := int32(cx + col*scale)
 						py := int32(y + row*scale)
 						g.Vertex2(px, py)
-						g.Vertex2(px+int32(scale), py)
-						g.Vertex2(px+int32(scale), py+int32(scale))
-						g.Vertex2(px, py+int32(scale))
+						g.Vertex2(px+pw, py)
+						g.Vertex2(px+pw, py+ph)
+						g.Vertex2(px, py+ph)
 					}
 				}
 			}
@@ -90,6 +105,20 @@ func drawText(g glDraw, s string, x, y, scale int, r, gr, b, a uint8) {
 		cx += step
 	}
 	g.End()
+}
+
+func textWidthBold(s string, scale int) int {
+	if len(s) == 0 {
+		return 0
+	}
+	if scale < 1 {
+		scale = 1
+	}
+	extra := 1
+	if scale >= 3 {
+		extra = 2
+	}
+	return len(s)*(6*scale+extra) - scale
 }
 
 func textWidth(s string, scale int) int {

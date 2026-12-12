@@ -134,6 +134,7 @@ func run(o options) error {
 
 	var g otherGL
 	scene := newSceneState()
+	scene.plate = o.plate
 	period := time.Second / time.Duration(o.fps)
 	next := time.Now()
 	for !win.ShouldClose() {

@@ -41,17 +41,52 @@ type Rect struct{ X, Y, W, H int }
 // Args builds the command line (after the executable) that starts the
 // renderer at fps on r (nil: the primary monitor).
 func Args(fps int, r *Rect) []string {
+	return ArgsWithPlate(fps, r, "")
+}
+
+// ArgsWithPlate builds the command line including an optional license-plate
+// label (e.g. the active streamer name).
+func ArgsWithPlate(fps int, r *Rect, plate string) []string {
 	args := []string{HelperArg, "-fps", strconv.Itoa(fps)}
 	if r != nil {
 		args = append(args, "-rect", fmt.Sprintf("%d,%d,%d,%d", r.X, r.Y, r.W, r.H))
 	}
+	if plate != "" {
+		args = append(args, "-plate", plate)
+	}
 	return args
 }
 
+// FormatPlate maps a streamer backend name to an uppercase license-plate tag.
+func FormatPlate(streamer string) string {
+	s := strings.ToLower(strings.TrimSpace(streamer))
+	switch {
+	case strings.Contains(s, "punkt"):
+		return "PUNKTFNK"
+	case strings.Contains(s, "vibe"):
+		return "VIBEPOLLO"
+	case strings.Contains(s, "sunsh"):
+		return "SUNSHINE"
+	case strings.Contains(s, "apollo"):
+		return "APOLLO"
+	case strings.Contains(s, "rust") || strings.Contains(s, "usbrid"):
+		return "USBRIDGE"
+	case s != "":
+		up := strings.ToUpper(s)
+		if len(up) > 9 {
+			up = up[:9]
+		}
+		return up
+	default:
+		return "USBRIDGE"
+	}
+}
+
 type options struct {
-	fps  int
-	rect *Rect
-	sync string
+	fps   int
+	rect  *Rect
+	sync  string
+	plate string
 }
 
 func parse(args []string) (options, error) {
@@ -60,10 +95,11 @@ func parse(args []string) (options, error) {
 	fps := fs.Int("fps", DefaultFPS, "frames per second")
 	rect := fs.String("rect", "", "x,y,w,h of the monitor to cover (default: the primary one)")
 	syncURL := fs.String("sync", "", "draw the barcode in this host's clock: a KVM's http://ADDR/api/bench/time")
+	plate := fs.String("plate", "USBRIDGE", "streamer tag drawn on the car's license plate")
 	if err := fs.Parse(args); err != nil {
 		return options{}, err
 	}
-	o := options{fps: *fps, sync: *syncURL}
+	o := options{fps: *fps, sync: *syncURL, plate: FormatPlate(*plate)}
 	if o.fps <= 0 || o.fps > 1000 {
 		return options{}, fmt.Errorf("fps %d out of range", o.fps)
 	}
@@ -113,8 +149,8 @@ type box struct{ x, y, w, h int }
 // Layout on the 1920x1080 reference canvas:
 //   - Top HUD strip:     y = 0..42
 //   - Retrowave scene:   y = 42..964
-//   - Barcode metadata:  y = 964..990
-//   - Binary barcode:    y = 990..1076 (center y = 1033 -> 95.6% height)
+//   - Telemetry + graph: y = 964..1032
+//   - Binary barcode:    y = 1032..1076 (center y = 1054 -> 97.6% height)
 //
 // The time barcode: a full-width row of strictly binary (#000000 / #FFFFFF)
 // cells at the bottom carrying the time this frame was drawn, so the client
@@ -125,12 +161,12 @@ type box struct{ x, y, w, h int }
 const (
 	topHudHeight     = 42.0
 	metaBarY         = 964.0
-	metaBarHeight    = 26.0
+	metaBarHeight    = 68.0
 	barcodeCells     = 37
 	barcodeMargin    = 20.0
 	barcodeCellWidth = (1920.0 - 2*barcodeMargin) / barcodeCells
-	barcodeY         = 990.0
-	barcodeHeight    = 86.0
+	barcodeY         = 1032.0
+	barcodeHeight    = 44.0
 )
 
 // barcodeBits gives each cell of the barcode for the clock reading t, white = true.

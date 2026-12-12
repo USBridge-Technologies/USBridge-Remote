@@ -204,6 +204,9 @@ func (s *Server) benchVideoStart(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	b.BenchPlayer().SetFPS(req.FPS)
+	if active, _ := b.BenchStreamBackends(); active != "" {
+		b.BenchPlayer().SetStreamer(active)
+	}
 	var target *monitors.Monitor
 	if id := b.BenchMonitor(); id == benchVirtualMonitorID {
 		// The streamed virtual monitor is wherever it came up (DISPLAYn).

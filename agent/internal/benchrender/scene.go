@@ -189,19 +189,28 @@ func lerpColor(a, b rgba, t float64) rgba {
 	return rgba{lerpU8(a.r, b.r, t), lerpU8(a.g, b.g, t), lerpU8(a.b, b.b, t), lerpU8(a.a, b.a, t)}
 }
 
+const ftHistLen = 180
+
 // sceneState holds frame timing, simulation state, and FPS telemetry across frames.
 type sceneState struct {
 	start     time.Time
 	lastFrame time.Time
 	frameIdx  uint64
 	emaMs     float64
+	ftHistory [ftHistLen]float64
+	ftHead    int
+	plate     string
 	racer     *racerSim
 	assets    *racerAssets
 }
 
 func newSceneState() *sceneState {
 	now := time.Now()
-	return &sceneState{start: now, lastFrame: now, emaMs: 8.3, racer: newRacerSim(), assets: &racerAssets{}}
+	s := &sceneState{start: now, lastFrame: now, emaMs: 8.3, plate: "USBRIDGE", racer: newRacerSim(), assets: &racerAssets{}}
+	for i := range s.ftHistory {
+		s.ftHistory[i] = 8.3
+	}
+	return s
 }
 
 func (s *sceneState) render(g glDraw, w, h, targetFPS int, now time.Time) {
@@ -213,6 +222,8 @@ func (s *sceneState) render(g glDraw, w, h, targetFPS int, now time.Time) {
 	if dt > 0 && dt < 0.5 {
 		ms := dt * 1000.0
 		s.emaMs = s.emaMs*0.92 + ms*0.08
+		s.ftHistory[s.ftHead%ftHistLen] = ms
+		s.ftHead++
 	}
 	s.frameIdx++
 	t := now.Sub(s.start).Seconds()
@@ -232,13 +243,13 @@ func (s *sceneState) render(g glDraw, w, h, targetFPS int, now time.Time) {
 	cut, nextCutSec := activeCut(t)
 
 	// 1. Main js-racer-turbo Scene (clipped between sceneTop and sceneBot).
-	s.racer.render(g, s.assets, w, sceneTop, sceneBot, cut, t)
+	s.racer.render(g, s.assets, w, sceneTop, sceneBot, cut, t, s.plate)
 
 	// 2. Top HUD strip (solid dark bar + crisp monospace telemetry).
 	renderTopHUD(g, w, h, hudH, sx, sy, targetFPS, s.emaMs, cut, nextCutSec)
 
-	// 3. Bottom metadata strip + strictly binary full-width barcode.
-	renderBottomPanel(g, w, h, metaY, sx, sy, s.frameIdx, now, cut)
+	// 3. Bottom metadata strip + live frametime graph + strictly binary full-width barcode.
+	s.renderBottomPanel(g, w, h, metaY, sx, sy, targetFPS, now, cut)
 }
 
 func fillRect(g glDraw, x0, y0, x1, y1 int32, c rgba) {
@@ -314,22 +325,103 @@ func renderTopHUD(g glDraw, w, h int, hudH int32, sx, sy float64, targetFPS int,
 	}
 }
 
-func renderBottomPanel(g glDraw, w, h int, metaY int32, sx, sy float64, frameIdx uint64, now time.Time, cut cutMode) {
+func (s *sceneState) renderBottomPanel(g glDraw, w, h int, metaY int32, sx, sy float64, targetFPS int, now time.Time, cut cutMode) {
 	// Solid black background from metaY to bottom of window — strictly isolated from scene effects.
 	fillRect(g, 0, metaY, int32(w), int32(h), rgba{0, 0, 0, 255})
 
 	scale := int(math.Max(1, math.Round(2.0*sy)))
 	metaPad := int(math.Round(20 * sx))
-	metaH := int(math.Round(metaBarHeight * sy))
-	textY := int(metaY) + (metaH-7*scale)/2
+	metaH := int32(math.Round(metaBarHeight * sy))
+	barTop := metaY + int32(math.Round(4*sy))
+	barBot := metaY + metaH - int32(math.Round(4*sy))
 
-	cutStr := "ON"
-	if cut != cutNone {
-		cutStr = cut.label()
+	// Compute min/max frametime across history
+	minFt, maxFt := s.ftHistory[0], s.ftHistory[0]
+	for _, v := range s.ftHistory {
+		if v < minFt {
+			minFt = v
+		}
+		if v > maxFt {
+			maxFt = v
+		}
 	}
-	meta := fmt.Sprintf("FRAME: %08d | TIMESTAMP: %s | CUT SYNC: %s",
-		frameIdx, now.Format("15:04:05.000"), cutStr)
-	drawText(g, meta, metaPad, textY, scale, 210, 225, 235, 255)
+
+	line1Y := int(metaY) + int(math.Round(10*sy))
+	line2Y := line1Y + 7*scale + int(math.Round(10*sy))
+	meta1 := fmt.Sprintf("FRAME: %08d | TIMESTAMP: %s | CUT SYNC: %s",
+		s.frameIdx, now.Format("15:04:05.000"), cut.label())
+	meta2 := fmt.Sprintf("FT: %4.1f ms | MIN/MAX: %4.1f / %4.1f ms | FPS: %5.1f",
+		s.emaMs, minFt, maxFt, 1000.0/math.Max(0.1, s.emaMs))
+	drawText(g, meta1, metaPad, line1Y, scale, 215, 230, 242, 255)
+	drawText(g, meta2, metaPad, line2Y, scale, 0, 225, 255, 255)
+
+	// Live Frametime Graph on the right half of the metadata strip
+	gx0 := int32(float64(w) * 0.52)
+	gx1 := int32(w - metaPad)
+	gw := gx1 - gx0
+	gh := barBot - barTop
+	if gw > 40 && gh > 12 {
+		// Dark graph box + subtle border
+		fillRect(g, gx0, barTop, gx1, barBot, rgba{10, 14, 24, 255})
+		g.BeginLines()
+		g.Color4(0, 180, 220, 120)
+		g.Vertex2(gx0, barTop)
+		g.Vertex2(gx1, barTop)
+		g.Vertex2(gx1, barBot)
+		g.Vertex2(gx0, barBot)
+		g.Vertex2(gx0, barTop)
+		g.Vertex2(gx0, barBot)
+		g.Vertex2(gx1, barTop)
+		g.Vertex2(gx1, barBot)
+		g.End()
+
+		targetMs := 1000.0 / float64(targetFPS)
+		maxScaleMs := math.Max(targetMs*2.2, 20.0)
+		if maxFt > maxScaleMs {
+			maxScaleMs = math.Min(maxFt*1.15, 60.0)
+		}
+
+		// Target frametime horizontal reference line
+		refY := barBot - int32(math.Round((targetMs/maxScaleMs)*float64(gh)))
+		if refY > barTop && refY < barBot {
+			g.BeginLines()
+			g.Color4(80, 255, 160, 110)
+			g.Vertex2(gx0+1, refY)
+			g.Vertex2(gx1-1, refY)
+			g.End()
+		}
+
+		// Frametime bars + sparkline
+		barW := float64(gw-4) / ftHistLen
+		g.BeginQuads()
+		for i := 0; i < ftHistLen; i++ {
+			idx := (s.ftHead + i) % ftHistLen
+			ms := s.ftHistory[idx]
+			frac := ms / maxScaleMs
+			if frac > 1.0 {
+				frac = 1.0
+			}
+			bh := int32(math.Max(1, math.Round(frac*float64(gh-2))))
+			bx0 := gx0 + 2 + int32(float64(i)*barW)
+			bx1 := gx0 + 2 + int32(float64(i+1)*barW)
+			if bx1 <= bx0 {
+				bx1 = bx0 + 1
+			}
+			if ms > targetMs*1.6 {
+				g.Color4(255, 65, 110, 220) // spike
+			} else {
+				g.Color4(0, 220, 255, 195)
+			}
+			g.Vertex2(bx0, barBot-bh)
+			g.Vertex2(bx1, barBot-bh)
+			g.Vertex2(bx1, barBot-1)
+			g.Vertex2(bx0, barBot-1)
+		}
+		g.End()
+
+		gLabel := fmt.Sprintf("FRAMETIME (0-%.0fms)", maxScaleMs)
+		drawText(g, gLabel, int(gx0)+int(6*sx), int(barTop)+int(4*sy), int(math.Max(1, float64(scale-1))), 160, 200, 220, 200)
+	}
 
 	// Strictly binary (#000000 / #FFFFFF) full-width time barcode
 	g.SetBlend(false)
