@@ -35,6 +35,9 @@ func (a *App) BenchStreamBackends() (active string, available []string) {
 	if forkrelease.VibepolloStaged(a.cfg.StateDir) {
 		available = append(available, "vibepollo")
 	}
+	if forkrelease.RubylightStaged(a.cfg.StateDir) {
+		available = append(available, "rubylight")
+	}
 	return a.currentStreamKind(), available
 }
 
@@ -142,6 +145,8 @@ func (a *App) benchBackend(kind string) streamhost.Backend {
 		return streamhost.NewPunktfunk(a.exeDir, a.cfg.StateDir, a.logPath)
 	case "vibepollo":
 		return streamhost.NewVibepollo(a.exeDir, a.cfg.StateDir, a.logPath)
+	case "rubylight":
+		return streamhost.NewRubylight(a.exeDir, a.cfg.StateDir, a.logPath)
 	default:
 		return streamhost.NewSunshine(a.exeDir, a.cfg.StateDir, a.logPath)
 	}

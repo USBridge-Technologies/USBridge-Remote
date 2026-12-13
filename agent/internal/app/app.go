@@ -191,7 +191,7 @@ type App struct {
 	streamerExitMu     sync.Mutex
 	streamerLastExit   time.Time
 	streamerExitStreak int
-	streamKind         string // "sunshine" | "rustshine" | "punktfunk" | "vibepollo" -- bookkeeping only, mirrors which concrete type a.stream currently is
+	streamKind         string // "sunshine" | "rustshine" | "punktfunk" | "vibepollo" | "rubylight" -- bookkeeping only, mirrors which concrete type a.stream currently is
 	// streamKindView mirrors streamKind for readers that must not wait on
 	// streamMu: SetStreamBackend holds it through the new backend's whole
 	// startup (~25-40 s for Sunshine), and currentStreamKind used to take
@@ -211,6 +211,7 @@ type App struct {
 	lastSunshineCheck     time.Time          // checkSunshineUpdate's, the same (entMu)
 	lastSunshineFetch     time.Time          // fetchSunshineInBackground's last first-run attempt (entMu)
 	lastVibepolloCheck    time.Time          // checkVibepolloUpdate's last look at Streamers-Forks (entMu)
+	lastRubylightCheck    time.Time          // checkRubylightUpdate's last look at Streamers-Forks (entMu)
 
 	// rustshineFetchFailed: the first entitlement check or RustShine download
 	// of this run failed, so startSunshineNow stops holding Sunshine back
@@ -690,6 +691,13 @@ func New() (*App, error) {
 	if cfg.PreferredBackend == "vibepollo" && forkrelease.VibepolloStaged(cfg.StateDir) {
 		instance.setStreamKind("vibepollo")
 	}
+	// Rubylight: downloaded when picked (rubylight_update.go), Windows x64 only.
+	if forkrelease.RubylightAssetName() != "" {
+		streamhost.SetRubylightStageBinary(forkrelease.RubylightBinary(cfg.StateDir))
+	}
+	if cfg.PreferredBackend == "rubylight" && forkrelease.RubylightStaged(cfg.StateDir) {
+		instance.setStreamKind("rubylight")
+	}
 	if instance.streamKind == "rustshine" {
 		instance.stream = streamhost.NewRustshine(instance.exeDir, cfg.StateDir, instance.logPath)
 		applyStreamSharedSecret(instance.stream, masterKeyBytes)
@@ -699,6 +707,8 @@ func New() (*App, error) {
 		instance.stream = streamhost.NewPunktfunk(instance.exeDir, cfg.StateDir, instance.logPath)
 	} else if instance.streamKind == "vibepollo" {
 		instance.stream = streamhost.NewVibepollo(instance.exeDir, cfg.StateDir, instance.logPath)
+	} else if instance.streamKind == "rubylight" {
+		instance.stream = streamhost.NewRubylight(instance.exeDir, cfg.StateDir, instance.logPath)
 	} else {
 		instance.stream = streamhost.NewDefault(instance.exeDir, cfg.StateDir, instance.logPath)
 	}
@@ -1181,6 +1191,10 @@ func (a *App) startSunshineNow() {
 	if a.streamKind == "vibepollo" && !forkrelease.VibepolloStaged(a.cfg.StateDir) {
 		// Vibepollo was uninstalled since it was picked: nothing to start.
 		log.Printf("[app] vibepollo is not downloaded; not starting it")
+		return
+	}
+	if a.streamKind == "rubylight" && !forkrelease.RubylightStaged(a.cfg.StateDir) {
+		log.Printf("[app] rubylight is not downloaded; not starting it")
 		return
 	}
 	if a.streamKind == "sunshine" && a.sunshineMissing() && a.cfg.WantsRustShine() && !a.rustshineFetchFailed.Load() {
@@ -1854,8 +1868,17 @@ func (a *App) RestartSunshineStartOnly() error {
 // (see New()'s local, offline re-derivation of the initial backend) without
 // needing to ask the entitlement backend again just to boot.
 func (a *App) SetStreamBackend(kind string) error {
-	if kind != "sunshine" && kind != "rustshine" && kind != "punktfunk" && kind != "vibepollo" {
+	if kind != "sunshine" && kind != "rustshine" && kind != "punktfunk" && kind != "vibepollo" && kind != "rubylight" {
 		return fmt.Errorf("unknown stream backend %q", kind)
+	}
+	// Rubylight is downloaded when picked (DownloadRubylight), Windows x64 only.
+	if kind == "rubylight" && !forkrelease.RubylightStaged(a.cfg.StateDir) {
+		if forkrelease.RubylightAssetName() == "" {
+			return fmt.Errorf("rubylight is not available on this platform")
+		}
+		if err := a.DownloadRubylight(nil); err != nil {
+			return err
+		}
 	}
 	// Vibepollo is downloaded when picked (DownloadVibepollo), like Punktfunk.
 	if kind == "vibepollo" && !forkrelease.VibepolloStaged(a.cfg.StateDir) {
@@ -1951,6 +1974,8 @@ func (a *App) SetStreamBackend(kind string) error {
 		next = streamhost.NewPunktfunk(a.exeDir, a.cfg.StateDir, a.logPath)
 	case "vibepollo":
 		next = streamhost.NewVibepollo(a.exeDir, a.cfg.StateDir, a.logPath)
+	case "rubylight":
+		next = streamhost.NewRubylight(a.exeDir, a.cfg.StateDir, a.logPath)
 	default:
 		next = streamhost.NewSunshine(a.exeDir, a.cfg.StateDir, a.logPath)
 	}
@@ -2179,6 +2204,9 @@ func (a *App) EntitlementStatus() entitlement.Status {
 	st.VibepolloAvailable = forkrelease.VibepolloAssetName() != ""
 	st.VibepolloStaged = forkrelease.VibepolloStaged(a.cfg.StateDir)
 	st.VibepolloVersion = forkrelease.VibepolloStagedVersion(a.cfg.StateDir)
+	st.RubylightAvailable = forkrelease.RubylightAssetName() != ""
+	st.RubylightStaged = forkrelease.RubylightStaged(a.cfg.StateDir)
+	st.RubylightVersion = forkrelease.RubylightStagedVersion(a.cfg.StateDir)
 	st.SunshineUpdatable = sunshineDownloadable()
 	st.SunshineVersion = forkrelease.SunshineStagedVersion(a.cfg.StateDir)
 	st.RustShineVersion = entitlement.StagedVersion(a.cfg.StateDir)
@@ -3061,6 +3089,7 @@ func (a *App) tickStreamerUpdate(ctx context.Context) {
 	a.checkPunktfunkUpdate(ctx)
 	a.checkSunshineUpdate(ctx)
 	a.checkVibepolloUpdate(ctx)
+	a.checkRubylightUpdate(ctx)
 	token := a.cfg.EntitlementToken
 	if strings.TrimSpace(token) == "" {
 		return

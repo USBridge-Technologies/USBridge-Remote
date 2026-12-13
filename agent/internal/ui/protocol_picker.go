@@ -31,6 +31,8 @@ const (
 	// protocolVibepollo is a picker key only, like protocolPunktfunk: the client treats a
 	// Vibepollo agent as an open-source (Sunshine-family) one.
 	protocolVibepollo = "vibepollo"
+	// protocolRubylight is a picker key only: Windows x64 Rubylight host.
+	protocolRubylight = "rubylight"
 )
 
 type protocolOption struct {
@@ -98,6 +100,8 @@ func protocolCaptureKind(key string) string {
 		return "sunshine"
 	case protocolVibepollo:
 		return "vibepollo"
+	case protocolRubylight:
+		return "rubylight"
 	}
 	return ""
 }
@@ -167,12 +171,19 @@ var protocolPunktfunkOption = protocolOption{protocolPunktfunk, "Punktfunk", "Op
 // platform (entitlement.Status.VibepolloAvailable); picking it downloads it.
 var protocolVibepolloOption = protocolOption{protocolVibepollo, "Vibepollo", "Open Source", design.ColorWhite, design.ColorWhite, nil}
 
+// protocolRubylightOption is the tile for Rubylight (Windows x64, with the USBridge
+// USB broker bridge and VRR/phase sync): offered on Windows x64; picking it downloads it.
+var protocolRubylightOption = protocolOption{protocolRubylight, "Rubylight", "Open Source", design.ColorWhite, design.ColorWhite, nil}
+
 func protocolKeyFromStatus(st entitlement.Status) string {
 	if st.ActiveBackend == "punktfunk" {
 		return protocolPunktfunk
 	}
 	if st.ActiveBackend == "vibepollo" {
 		return protocolVibepollo
+	}
+	if st.ActiveBackend == "rubylight" {
+		return protocolRubylight
 	}
 	return st.Protocol()
 }
@@ -347,6 +358,9 @@ func (w *Window) newProtocolPanel(parent fyne.Window) fyne.CanvasObject {
 	if st.VibepolloAvailable || st.ActiveBackend == "vibepollo" {
 		options = append(append([]protocolOption{}, options...), protocolVibepolloOption)
 	}
+	if st.RubylightAvailable || st.ActiveBackend == "rubylight" {
+		options = append(append([]protocolOption{}, options...), protocolRubylightOption)
+	}
 	w.protocolRows = make([]*protocolPickRow, 0, len(options))
 	tiles := make([]fyne.CanvasObject, 0, len(options))
 	w.protocolCaptureDDs = make([]fyne.CanvasObject, 0, len(options))
@@ -440,6 +454,8 @@ func protocolStreamerKind(key string) string {
 		return "punktfunk"
 	case protocolVibepollo:
 		return "vibepollo"
+	case protocolRubylight:
+		return "rubylight"
 	}
 	return ""
 }
@@ -585,6 +601,9 @@ func (w *Window) syncProtocolRowUpdate(row *protocolPickRow, st entitlement.Stat
 	case protocolVibepollo:
 		row.SetUpdate(st.VibepolloAvailable, st.VibepolloUpdateInProgress || w.vibepolloUpdateChecking, w.beginVibepolloUpdateCheck)
 		row.SetVersion(shortStreamerVersion(st.VibepolloVersion))
+	case protocolRubylight:
+		row.SetUpdate(st.RubylightAvailable, st.RubylightUpdateInProgress || w.rubylightUpdateChecking, w.beginRubylightUpdateCheck)
+		row.SetVersion(shortStreamerVersion(st.RubylightVersion))
 	case protocolOpensource:
 		row.SetUpdate(st.SunshineUpdatable, st.SunshineUpdateInProgress || w.sunshineUpdateChecking, w.beginSunshineUpdateCheck)
 		row.SetVersion(shortStreamerVersion(st.SunshineVersion))
@@ -646,7 +665,7 @@ func (w *Window) applySelectedProtocol(parent fyne.Window) {
 		return
 	}
 
-	if key != protocolOpensource && key != protocolPunktfunk && key != protocolVibepollo && !st.RustShineStaged && parent != nil {
+	if key != protocolOpensource && key != protocolPunktfunk && key != protocolVibepollo && key != protocolRubylight && !st.RustShineStaged && parent != nil {
 		w.startProtocolBusy()
 		w.showStreamerConsentDialog(parent, func(confirmed bool) {
 			if !confirmed {
@@ -682,6 +701,11 @@ func (w *Window) proceedProtocolSwitch(parent fyne.Window, key string, st entitl
 	case protocolVibepollo:
 		go func() {
 			_ = w.token.SetStreamBackend("vibepollo")
+			fyne.Do(done)
+		}()
+	case protocolRubylight:
+		go func() {
+			_ = w.token.SetStreamBackend("rubylight")
 			fyne.Do(done)
 		}()
 	case protocolFree:

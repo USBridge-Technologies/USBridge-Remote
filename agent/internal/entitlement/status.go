@@ -42,6 +42,12 @@ type Status struct {
 	VibepolloVersion          string `json:"vibepollo_version,omitempty"`
 	VibepolloUpdateInProgress bool   `json:"vibepollo_update_in_progress"`
 
+	// Rubylight (RamazanKara/Rubylight, from Streamers-Forks): Windows x64 only.
+	RubylightAvailable        bool   `json:"rubylight_available"`
+	RubylightStaged           bool   `json:"rubylight_staged"`
+	RubylightVersion          string `json:"rubylight_version,omitempty"`
+	RubylightUpdateInProgress bool   `json:"rubylight_update_in_progress"`
+
 	// ActiveBackend is "sunshine", "rustshine", "punktfunk" or "vibepollo" -- which one
 	// is actually running right now, independent of Linked (a linked
 	// supporter can still choose Sunshine).

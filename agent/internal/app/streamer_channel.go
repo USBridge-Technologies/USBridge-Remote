@@ -13,7 +13,7 @@ import (
 // backend (channel=test on its download endpoints), Sunshine/Vibepollo/Punktfunk from
 // the Streamers-Forks releases.
 
-var streamerKinds = []string{"rustshine", "sunshine", "vibepollo", "punktfunk"}
+var streamerKinds = []string{"rustshine", "sunshine", "vibepollo", "punktfunk", "rubylight"}
 
 // StreamerChannel is "release" or "test" for one streamer.
 func (a *App) StreamerChannel(kind string) string {
@@ -73,6 +73,8 @@ func (a *App) SetStreamerChannel(kind, channel string) error {
 			err = a.CheckPunktfunkUpdateNow()
 		case "vibepollo":
 			err = a.CheckVibepolloUpdateNow()
+		case "rubylight":
+			err = a.CheckRubylightUpdateNow()
 		}
 		if err != nil {
 			log.Printf("[app] %s update check after the channel change: %v", kind, err)

@@ -331,11 +331,14 @@ func activeVirtualMonitor() (monitors.Monitor, bool) {
 }
 
 // listedBenchBackends is every streamer that exists for this OS: Punktfunk
-// and Vibepollo on Linux and Windows.
+// and Vibepollo on Linux and Windows, plus Rubylight on Windows.
 func listedBenchBackends() []string {
 	l := []string{"sunshine", "rustshine"}
 	if runtime.GOOS == "linux" || runtime.GOOS == "windows" {
 		l = append(l, "punktfunk", "vibepollo")
+	}
+	if runtime.GOOS == "windows" {
+		l = append(l, "rubylight")
 	}
 	return l
 }

@@ -473,6 +473,10 @@ func (c *Client) CheckVibepolloUpdateNow() error {
 	return c.do(http.MethodPost, "/token/check-vibepollo-update", nil, nil)
 }
 
+func (c *Client) CheckRubylightUpdateNow() error {
+	return c.do(http.MethodPost, "/token/check-rubylight-update", nil, nil)
+}
+
 func (c *Client) SetStreamBackend(kind string) error {
 	return c.do(http.MethodPost, "/token/set-stream-backend", map[string]string{"kind": kind}, nil)
 }

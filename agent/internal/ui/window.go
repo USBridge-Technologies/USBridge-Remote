@@ -143,6 +143,7 @@ type TokenProvider interface {
 	CheckRustShineUpdateNow() error
 	CheckPunktfunkUpdateNow() error
 	CheckVibepolloUpdateNow() error
+	CheckRubylightUpdateNow() error
 	CheckSunshineUpdateNow() error
 	SetStreamBackend(kind string) error
 	// One streamer's release channel ("release" or "test"); kind is rustshine, sunshine,
@@ -488,6 +489,8 @@ type Window struct {
 	punktfunkUpdateChecking bool
 	// vibepolloUpdateChecking: the same for the Vibepollo card's glyph.
 	vibepolloUpdateChecking bool
+	// rubylightUpdateChecking: the same for the Rubylight card's glyph.
+	rubylightUpdateChecking bool
 	// sunshineUpdateChecking: the same for the Sunshine card's glyph.
 	sunshineUpdateChecking bool
 	// streamerBgUpdateWatching is true while a background auto-update is in
@@ -906,6 +909,16 @@ func (w *Window) beginVibepolloUpdateCheck() {
 	}
 	w.beginForkUpdateCheck("vibepollo", &w.vibepolloUpdateChecking, w.token.CheckVibepolloUpdateNow,
 		func(st entitlement.Status) (bool, string) { return st.VibepolloUpdateInProgress, st.VibepolloVersion })
+}
+
+// beginRubylightUpdateCheck is the Rubylight card's "check for updates": the latest
+// Streamers-Forks release, signature-verified (CheckRubylightUpdateNow).
+func (w *Window) beginRubylightUpdateCheck() {
+	if w.token == nil {
+		return
+	}
+	w.beginForkUpdateCheck("rubylight", &w.rubylightUpdateChecking, w.token.CheckRubylightUpdateNow,
+		func(st entitlement.Status) (bool, string) { return st.RubylightUpdateInProgress, st.RubylightVersion })
 }
 
 // beginSunshineUpdateCheck is the Sunshine card's: the same, for the Sunshine

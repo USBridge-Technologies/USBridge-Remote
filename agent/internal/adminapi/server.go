@@ -104,6 +104,7 @@ type TokenBackend interface {
 	CheckPunktfunkUpdateNow() error
 	CheckSunshineUpdateNow() error
 	CheckVibepolloUpdateNow() error
+	CheckRubylightUpdateNow() error
 	SetStreamBackend(kind string) error
 	// Streamer release channel: "release" or "test" (config.StreamerChannel).
 	StreamerChannel(kind string) string
@@ -311,6 +312,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /token/check-punktfunk-update", s.handleCheckPunktfunkUpdateNow)
 	mux.HandleFunc("POST /token/check-sunshine-update", s.handleCheckSunshineUpdateNow)
 	mux.HandleFunc("POST /token/check-vibepollo-update", s.handleCheckVibepolloUpdateNow)
+	mux.HandleFunc("POST /token/check-rubylight-update", s.handleCheckRubylightUpdateNow)
 	mux.HandleFunc("POST /token/set-stream-backend", s.handleSetStreamBackend)
 	mux.HandleFunc("GET /token/streamer-channel", s.handleStreamerChannel)
 	mux.HandleFunc("POST /token/set-streamer-channel", s.handleSetStreamerChannel)
@@ -864,6 +866,17 @@ func (s *Server) handleCheckVibepolloUpdateNow(w http.ResponseWriter, r *http.Re
 	go func() {
 		if err := s.token.CheckVibepolloUpdateNow(); err != nil {
 			logrus.WithError(err).Warn("vibepollo update check failed")
+		}
+	}()
+	writeJSON(w, http.StatusOK, struct{}{})
+}
+
+// handleCheckRubylightUpdateNow: the same for the Rubylight card
+// (RubylightUpdateInProgress/RubylightVersion/LastError).
+func (s *Server) handleCheckRubylightUpdateNow(w http.ResponseWriter, r *http.Request) {
+	go func() {
+		if err := s.token.CheckRubylightUpdateNow(); err != nil {
+			logrus.WithError(err).Warn("rubylight update check failed")
 		}
 	}()
 	writeJSON(w, http.StatusOK, struct{}{})
