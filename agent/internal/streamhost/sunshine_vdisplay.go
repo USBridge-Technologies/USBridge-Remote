@@ -163,6 +163,7 @@ func (b *sunshineBackend) applyVirtualDisplayLocked() {
 	b.releaseVirtualDisplayLocked()
 	v := b.loadVirtualDisplay()
 	if v.Spec == "" {
+		b.adaptOutputNameLocked()
 		return
 	}
 	if !virtualDriverInstalled() {
@@ -176,9 +177,19 @@ func (b *sunshineBackend) applyVirtualDisplayLocked() {
 	}
 	// The friendly name, which both forks map to the display (Vibepollo upstream,
 	// Sunshine through the Streamers-Forks patch in display_device.cpp); it is up by
-	// the time a session asks for it.
-	log.Printf("[sunshine] virtual display %s is %q (up for sessions only)", v.Spec, res.State.FriendlyName)
-	if err := b.setConfigKey("output_name", res.State.FriendlyName); err != nil {
+	// the time a session asks for it. Rubylight matches no friendly name, only its
+	// own device id, the device path ('#' starts a comment in sunshine.conf) or the
+	// GDI name, so it gets the GDI name the monitor will come up under.
+	name := res.State.FriendlyName
+	if b.rubylight {
+		if res.State.GDIName == "" {
+			log.Printf("[rubylight] virtual display %s: no GDI name for it -- streaming the configured monitor", v.Spec)
+			return
+		}
+		name = res.State.GDIName
+	}
+	log.Printf("[sunshine] virtual display %s is %q (up for sessions only)", v.Spec, name)
+	if err := b.setConfigKey("output_name", name); err != nil {
 		log.Printf("[sunshine] could not point output_name at the virtual display: %v", err)
 	}
 }

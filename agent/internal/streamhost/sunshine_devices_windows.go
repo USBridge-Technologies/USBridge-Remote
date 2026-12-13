@@ -105,6 +105,9 @@ func jsonArrayEnd(s string, start int) int {
 // devices directly by device_id (via OutputName), not by connector-name
 // correlation.
 func (b *sunshineBackend) ListCaptureDevices() []CaptureDevice {
+	if b.rubylight {
+		return rubylightCaptureDevices()
+	}
 	devices := b.windowsDisplayDevices()
 	if len(devices) == 0 {
 		return nil

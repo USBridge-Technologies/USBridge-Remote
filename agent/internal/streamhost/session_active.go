@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 )
@@ -173,6 +174,11 @@ func (t *sessionActiveTracker) update(logFile string) bool {
 func (b *sunshineBackend) SessionActive() bool {
 	b.mu.Lock()
 	adminPort, logFile := b.adminPort, b.logPath
+	// Rubylight logs to its own file, not to the stdout the agent captures; it has
+	// no /api/session-status either, and writes the same connect markers there.
+	if dir := b.sunshineDataDir(); b.rubylight && dir != "" {
+		logFile = filepath.Join(dir, "logs", "butterpollo.log")
+	}
 	b.mu.Unlock()
 	if adminPort > 0 {
 		if active, ok := fetchSunshineSessionStatus(adminPort, b.AdminUser(), b.adminPass()); ok {
