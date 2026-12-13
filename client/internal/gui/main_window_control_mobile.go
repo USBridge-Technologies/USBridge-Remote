@@ -488,10 +488,15 @@ func (mw *MainWindow) buildControlFooterStrip(landscape bool) fyne.CanvasObject 
 		leading = container.NewCenter(left)
 	}
 	row := container.NewBorder(nil, nil, leading, trailing, center)
-	// The Control icons are 32dp: a 52dp row (the Tabs row, which stacks icon
-	// and label) leaves them floating in a strip twice their height.
+	// iOS has no version row underneath so it uses a compact 36dp strip;
+	// Android portrait keeps the 52dp row (matching Tabs) so the Control
+	// buttons stay comfortably centered above the version row and system nav bar.
 	minH := float32(36)
 	padT, padB := float32(4), float32(6)
+	if !landscape && runtime.GOOS != "ios" {
+		minH = 52
+		padT, padB = 6, 10
+	}
 	if landscape {
 		minH = 36
 		padT, padB = 4, 4

@@ -2,6 +2,7 @@ package view
 
 import (
 	"image/color"
+	"runtime"
 	"strings"
 
 	"usbridge-client/internal/gui/design"
@@ -19,9 +20,14 @@ import (
 // appears or disappears.
 const AppFooterRowHeight = float32(14)
 
-// Compact mobile pad under version/chips (Control and other tabs). Android
-// reports bottom inset=0 so this sits near the screen edge.
-const appFooterMobileBottomPad = float32(2)
+// Compact mobile pad under version/chips on iOS (which already applies
+// safe-area bottom insets). Android sets bottom safe-inset=0 so it needs
+// extra bottom padding to keep the footer and Control buttons above the
+// system navigation bar.
+const (
+	appFooterMobileBottomPad  = float32(2)
+	appFooterAndroidBottomPad = float32(4)
+)
 
 // Connections keeps a taller footer on mobile so the version clears the
 // gesture/nav buttons without enabling Fyne's system bottom safe-inset
@@ -32,7 +38,11 @@ func appFooterVPads() (top, bottom float32) {
 	top = 4
 	bottom = 6
 	if IsMobile() {
-		bottom = appFooterMobileBottomPad
+		if runtime.GOOS == "android" {
+			bottom = appFooterAndroidBottomPad
+		} else {
+			bottom = appFooterMobileBottomPad
+		}
 	}
 	return
 }

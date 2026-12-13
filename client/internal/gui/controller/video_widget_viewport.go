@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"runtime"
 	"sync/atomic"
 	"time"
 
@@ -9,13 +10,22 @@ import (
 	"fyne.io/fyne/v2"
 )
 
-// Portrait Control chrome under the video: 36dp row + 4/6 pads + 1dp TopLine
-// (buildControlFooterStrip).
+// Portrait Control chrome under the video:
+//   - iOS: 36dp row + 4/6 pads + 1dp TopLine
+//   - Android: 52dp row + 6/10 pads + 1dp TopLine (matches buildControlFooterStrip)
 // Landscape uses the compact strip only (version sits in that row).
 const (
-	mobileControlPortraitStrip  = float32(36 + 4 + 6 + 1)
-	mobileControlLandscapeStrip = float32(36 + 4 + 4 + 1)
+	mobileControlPortraitStripCompact = float32(36 + 4 + 6 + 1)
+	mobileControlPortraitStripTall    = float32(52 + 6 + 10 + 1)
+	mobileControlLandscapeStrip       = float32(36 + 4 + 4 + 1)
 )
+
+func mobileControlPortraitStrip() float32 {
+	if runtime.GOOS == "ios" {
+		return mobileControlPortraitStripCompact
+	}
+	return mobileControlPortraitStripTall
+}
 
 // controlChromeHiddenForKeyboard is set while the Control footer (tabs /
 // version strip) is hidden for the keyboard stack — videoChromeBelow must
@@ -52,9 +62,9 @@ func videoChromeBelow() float32 {
 		return mobileControlLandscapeStrip
 	}
 	if controlVersionFooterHidden.Load() {
-		return mobileControlPortraitStrip
+		return mobileControlPortraitStrip()
 	}
-	return mobileControlPortraitStrip + view.AppFooterOuterHeight()
+	return mobileControlPortraitStrip() + view.AppFooterOuterHeight()
 }
 
 // videoTopOffsetFromCanvas is the native overlay Y when AbsolutePosition is

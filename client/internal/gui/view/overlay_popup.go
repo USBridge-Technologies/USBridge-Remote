@@ -74,8 +74,8 @@ func (l *overlayPopupLayout) Layout(objects []fyne.CanvasObject, size fyne.Size)
 	}
 	bottomInset := keyboardH
 	// Reserve space for Android's bottom system navigation bar on edge-to-edge windows.
-	if runtime.GOOS == "android" && bottomInset < 48 {
-		bottomInset = 48
+	if runtime.GOOS == "android" && bottomInset < 52 {
+		bottomInset = 52
 	}
 	effective := size
 	if bottomInset > 0 {
@@ -212,7 +212,7 @@ func NewOverlayPopup(parent fyne.Window, spec OverlayPopupSpec) *widget.PopUp {
 	}, contentObjs...)
 	popup := widget.NewPopUp(content, parent.Canvas())
 	popup.Move(fyne.NewPos(0, 0))
-	popup.Resize(parent.Canvas().Size())
+	popup.Resize(overlayCanvasSize(parent.Canvas()))
 	watchOverlayPopupHooks(parent, popup, true)
 	return popup
 }
@@ -236,7 +236,7 @@ func ShowDimOverlay(parent fyne.Window, dimColor color.Color) *widget.PopUp {
 	dim := canvas.NewRectangle(dimColor)
 	popup := widget.NewPopUp(dim, parent.Canvas())
 	popup.Move(fyne.NewPos(0, 0))
-	popup.Resize(parent.Canvas().Size())
+	popup.Resize(overlayCanvasSize(parent.Canvas()))
 	watchOverlayPopup(parent, popup)
 	popup.Show()
 	return popup
@@ -257,7 +257,7 @@ func watchOverlayPopupHooks(parent fyne.Window, popup *widget.PopUp, fireHooks b
 		syncDone := make(chan struct{})
 		fyne.Do(func() {
 			if parent.Canvas() != nil {
-				lastSize = parent.Canvas().Size()
+				lastSize = overlayCanvasSize(parent.Canvas())
 			}
 			close(syncDone)
 		})
@@ -277,7 +277,7 @@ func watchOverlayPopupHooks(parent fyne.Window, popup *widget.PopUp, fireHooks b
 					currentVisible = popup.Visible()
 				}
 				if parent != nil && parent.Canvas() != nil {
-					currentSize = parent.Canvas().Size()
+					currentSize = overlayCanvasSize(parent.Canvas())
 					hasCanvas = true
 				}
 				close(syncDone)
@@ -334,6 +334,19 @@ func watchOverlayPopupHooks(parent fyne.Window, popup *widget.PopUp, fireHooks b
 			time.Sleep(120 * time.Millisecond)
 		}
 	}()
+}
+
+// overlayCanvasSize returns the overlay container's interactive area size
+// (excluding OS safe-area insets such as Android's status bar) so resizing a
+// PopUp does not push its bottom past the screen edge.
+func overlayCanvasSize(c fyne.Canvas) fyne.Size {
+	if c == nil {
+		return fyne.Size{}
+	}
+	if _, safeSize := c.InteractiveArea(); !safeSize.IsZero() {
+		return safeSize
+	}
+	return c.Size()
 }
 
 func defaultOverlayPanelSize(canvasSize fyne.Size, panel fyne.CanvasObject) fyne.Size {
