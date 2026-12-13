@@ -74,18 +74,52 @@ func base(ctx context.Context, name string) (string, error) {
 		return "", fmt.Errorf("list releases: HTTP %d", resp.StatusCode)
 	}
 	var releases []struct {
-		Tag   string `json:"tag_name"`
-		Draft bool   `json:"draft"`
+		Tag    string `json:"tag_name"`
+		Draft  bool   `json:"draft"`
+		Assets []struct {
+			Name string `json:"name"`
+		} `json:"assets"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(nil, resp.Body, 4<<20)).Decode(&releases); err != nil {
 		return "", fmt.Errorf("list releases: %w", err)
 	}
+	expected := assetForStreamer(name)
 	for _, r := range releases {
 		if r.Draft || r.Tag == "" {
 			continue
+		}
+		if len(r.Assets) > 0 {
+			has := func(n string) bool {
+				for _, a := range r.Assets {
+					if a.Name == n {
+						return true
+					}
+				}
+				return false
+			}
+			if !has(manifestName) || !has(manifestName+".sig") {
+				continue
+			}
+			if expected != "" && !has(expected) {
+				continue
+			}
 		}
 		baseCached[name], baseAt[name] = releaseDownloadPrefix+r.Tag+"/", time.Now()
 		return baseCached[name], nil
 	}
 	return "", fmt.Errorf("list releases: no published release")
+}
+
+func assetForStreamer(name string) string {
+	switch name {
+	case "sunshine":
+		return SunshineAssetName()
+	case "punktfunk":
+		return PunktfunkAssetName()
+	case "vibepollo":
+		return VibepolloAssetName()
+	case "rubylight":
+		return RubylightAssetName()
+	}
+	return ""
 }
