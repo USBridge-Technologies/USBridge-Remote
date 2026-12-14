@@ -24,7 +24,7 @@ import (
 
 // cameraBitrate: plenty for a 720p30 webcam picture, little next to the
 // stream itself.
-const cameraBitrate = 2_500_000
+const cameraBitrate = 6_000_000
 
 // ownCameraName is the virtual camera a USBridge agent on this same machine
 // would add for a stream's camera: sending it back would be a loop.

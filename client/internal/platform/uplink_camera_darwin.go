@@ -20,7 +20,7 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
-const cameraBitrate = 1_500_000
+const cameraBitrate = 6_000_000
 const ownCameraName = "USBridge Camera"
 
 //export usbridgeCamPermissionResult

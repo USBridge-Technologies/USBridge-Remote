@@ -113,7 +113,7 @@ import (
 	"unsafe"
 )
 
-const cameraBitrate = 2_500_000
+const cameraBitrate = 6_000_000
 
 var (
 	camSinksMu   sync.Mutex

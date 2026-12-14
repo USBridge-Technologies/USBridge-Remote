@@ -29,8 +29,8 @@
 #include <libswscale/swscale.h>
 
 #define CAM_BUFFERS 2
-#define CAM_MAX_W 1280
-#define CAM_MAX_H 720
+#define CAM_MAX_W 1920
+#define CAM_MAX_H 1080
 #define CAM_FPS 30
 
 struct cam {

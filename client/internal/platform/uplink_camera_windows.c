@@ -270,14 +270,18 @@ struct wincam *wincam_open(const char *id, int bitrate, char *err, int errlen) {
         return NULL;
     }
 
-    // Negotiate NV12 at <= 1280x720.
+    // Negotiate NV12 at 1920x1080 (fallback 1280x720, then native).
     IMFMediaType *rtype = NULL;
     hr = MFCreateMediaType(&rtype);
     if (SUCCEEDED(hr)) {
         IMFMediaType_SetGUID(rtype, &MF_MT_MAJOR_TYPE, &MFMediaType_Video);
         IMFMediaType_SetGUID(rtype, &MF_MT_SUBTYPE, &MFVideoFormat_NV12);
-        MFSetAttributeSize(rtype, &MF_MT_FRAME_SIZE, 1280, 720);
+        MFSetAttributeSize(rtype, &MF_MT_FRAME_SIZE, 1920, 1080);
         hr = IMFSourceReader_SetCurrentMediaType(c->reader, (DWORD)MF_SOURCE_READER_FIRST_VIDEO_STREAM, NULL, rtype);
+        if (FAILED(hr)) {
+            MFSetAttributeSize(rtype, &MF_MT_FRAME_SIZE, 1280, 720);
+            hr = IMFSourceReader_SetCurrentMediaType(c->reader, (DWORD)MF_SOURCE_READER_FIRST_VIDEO_STREAM, NULL, rtype);
+        }
         IMFMediaType_Release(rtype);
     }
     if (FAILED(hr)) {

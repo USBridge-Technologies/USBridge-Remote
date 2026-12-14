@@ -19,7 +19,7 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
-const cameraBitrate = 2_500_000
+const cameraBitrate = 6_000_000
 const ownCameraName = "USBridge Camera"
 
 // CameraSupported reports whether StartCameraCapture can work in this build.

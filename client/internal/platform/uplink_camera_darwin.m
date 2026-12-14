@@ -246,7 +246,7 @@ didOutputSampleBuffer:(CMSampleBufferRef)sampleBuffer
         }
         VTSessionSetProperty(c->vt, kVTCompressionPropertyKey_RealTime, kCFBooleanTrue);
         VTSessionSetProperty(c->vt, kVTCompressionPropertyKey_AllowFrameReordering, kCFBooleanFalse);
-        VTSessionSetProperty(c->vt, kVTCompressionPropertyKey_ProfileLevel, kVTProfileLevel_H264_ConstrainedBaseline_AutoLevel);
+        VTSessionSetProperty(c->vt, kVTCompressionPropertyKey_ProfileLevel, kVTProfileLevel_H264_High_AutoLevel);
         int maxDelay = 0;
         CFNumberRef maxDelayNum = CFNumberCreate(NULL, kCFNumberIntType, &maxDelay);
         VTSessionSetProperty(c->vt, kVTCompressionPropertyKey_MaxFrameDelayCount, maxDelayNum);
@@ -255,9 +255,8 @@ didOutputSampleBuffer:(CMSampleBufferRef)sampleBuffer
         CFNumberRef brNum = CFNumberCreate(NULL, kCFNumberIntType, &br);
         VTSessionSetProperty(c->vt, kVTCompressionPropertyKey_AverageBitRate, brNum);
         CFRelease(brNum);
-        // Cap peak burst rate so IDR keyframes stay well under the ENet
-        // camera queue limit (120 packets including 20% Reed-Solomon FEC).
-        double bytesPerSec = (double)br / 8.0 * 1.5;
+        // Dedicated UDP + RS FEC transport supports full webcam bitrate bursts.
+        double bytesPerSec = (double)br / 8.0 * 2.0;
         double oneSec = 1.0;
         CFNumberRef limitBytes = CFNumberCreate(NULL, kCFNumberDoubleType, &bytesPerSec);
         CFNumberRef limitDur = CFNumberCreate(NULL, kCFNumberDoubleType, &oneSec);
@@ -337,15 +336,19 @@ struct avcam *avcam_open(const char *id, int bitrate, char *err, int errlen) {
             return NULL;
         }
         c->bitrate = bitrate;
-        c->width = 1280;
-        c->height = 720;
+        c->width = 1920;
+        c->height = 1080;
         c->hw_accel = -1;
         pthread_mutex_init(&c->mu, NULL);
         pthread_cond_init(&c->cv, NULL);
 
         AVCaptureSession *session = [[AVCaptureSession alloc] init];
-        if ([session canSetSessionPreset:AVCaptureSessionPreset1280x720]) {
+        if ([session canSetSessionPreset:AVCaptureSessionPreset1920x1080]) {
+            session.sessionPreset = AVCaptureSessionPreset1920x1080;
+        } else if ([session canSetSessionPreset:AVCaptureSessionPreset1280x720]) {
             session.sessionPreset = AVCaptureSessionPreset1280x720;
+            c->width = 1280;
+            c->height = 720;
         } else if ([session canSetSessionPreset:AVCaptureSessionPreset640x480]) {
             session.sessionPreset = AVCaptureSessionPreset640x480;
             c->width = 640;
