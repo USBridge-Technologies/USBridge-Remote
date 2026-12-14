@@ -1,6 +1,8 @@
 package gui
 
 import (
+	"image/color"
+
 	"usbridge-client/internal/gui/assets"
 	"usbridge-client/internal/gui/controller"
 	"usbridge-client/internal/gui/design"
@@ -13,25 +15,44 @@ import (
 	"fyne.io/fyne/v2/dialog"
 )
 
-// newMobileGameOverlayButton is the Control footer's gamepad button: the
-// game controls overlay (on/off, layout, editor, share codes). Nil where
-// the platform has no native overlay layer.
-func (mw *MainWindow) newMobileGameOverlayButton(btnSize float32) fyne.CanvasObject {
+func (mw *MainWindow) initGameOverlayToggle(iconSize float32, hoverColor color.Color, hoverRadius float32) *headerStatusBadgeButton {
 	if !controller.TouchOverlaySupported() {
 		return nil
 	}
 	b := newHeaderStatusBadgeButton(assets.GamepadIcon, func() {
 		mw.showGameOverlayMenu()
 	})
-	b.SetIconSize(fyne.NewSize(16, 16))
+	b.SetIconSize(fyne.NewSize(iconSize, iconSize))
 	b.SetBadgeText("")
-	b.SetHoverStyle(design.ColorAlphaWhite07, btnSize/2)
+	b.SetHoverStyle(hoverColor, hoverRadius)
 	b.SetSelectedStyle(design.ColorAlphaWhite12, assets.GamepadIconActive)
 	mw.mobileGameOverlayToggle = b
 	// Long press on the overlay's own corner button: the same menu, centred
 	// (the footer may be off screen in fullscreen).
 	controller.OnTouchOverlayMenu = func() { mw.showGameOverlayMenuAt(nil) }
+	return b
+}
+
+// newMobileGameOverlayButton is the Control footer's gamepad button: the
+// game controls overlay (on/off, layout, editor, share codes). Nil where
+// the platform has no native overlay layer.
+func (mw *MainWindow) newMobileGameOverlayButton(btnSize float32) fyne.CanvasObject {
+	b := mw.initGameOverlayToggle(16, design.ColorAlphaWhite07, btnSize/2)
+	if b == nil {
+		return nil
+	}
 	return container.NewGridWrap(fyne.NewSize(btnSize, btnSize), b)
+}
+
+// newDesktopGameOverlayButton builds the same game-overlay button styled for
+// the wide Control footer used by tablets (iPad / Android tablets). Returns nil
+// on desktop platforms where TouchOverlaySupported() is false.
+func (mw *MainWindow) newDesktopGameOverlayButton() fyne.CanvasObject {
+	b := mw.initGameOverlayToggle(statusBarPeripheralIconSize, design.ColorStatusBarIconChip, statusBarIconHoverRadius)
+	if b == nil {
+		return nil
+	}
+	return controlFooterIconBox(b)
 }
 
 func (mw *MainWindow) syncGameOverlayToggleLook() {

@@ -542,6 +542,11 @@ func (mw *MainWindow) buildDesktopControlFooterActions() fyne.CanvasObject {
 		controlFooterIconBox(mw.keyboardIcon),
 		controlFooterIconBox(mw.inputModeIcon),
 		controlFooterIconBox(mw.mouseIcon),
+	)
+	if gameOverlayBtn := mw.newDesktopGameOverlayButton(); gameOverlayBtn != nil {
+		videoParts = append(videoParts, gameOverlayBtn)
+	}
+	videoParts = append(videoParts,
 		controlFooterIconBox(mw.clipboardIcon),
 		controlFooterIconBox(mw.keepAwakeIcon),
 		controlFooterIconBox(mw.screenshotToolIcon),

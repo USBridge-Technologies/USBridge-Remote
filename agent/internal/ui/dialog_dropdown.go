@@ -214,15 +214,40 @@ type dialogDropdownRenderer struct {
 	objects  []fyne.CanvasObject
 }
 
+func ellipsizeLabelToWidth(text string, textSize float32, style fyne.TextStyle, maxWidth float32) string {
+	if text == "" || maxWidth <= 0 {
+		return ""
+	}
+	if fyne.MeasureText(text, textSize, style).Width <= maxWidth {
+		return text
+	}
+	const ellipsis = "…"
+	if fyne.MeasureText(ellipsis, textSize, style).Width > maxWidth {
+		return ""
+	}
+	runes := []rune(text)
+	lo, hi := 0, len(runes)
+	for lo < hi {
+		mid := (lo + hi + 1) / 2
+		if fyne.MeasureText(string(runes[:mid])+ellipsis, textSize, style).Width <= maxWidth {
+			lo = mid
+		} else {
+			hi = mid - 1
+		}
+	}
+	return string(runes[:lo]) + ellipsis
+}
+
 func (r *dialogDropdownRenderer) Layout(size fyne.Size) {
 	d := r.dropdown
 	d.bg.Resize(size)
 	d.border.Resize(size)
-	labelMin := d.label.MinSize()
 	labelW := size.Width - 32
-	if labelW < 24 {
-		labelW = 24
+	if labelW < 0 {
+		labelW = 0
 	}
+	d.label.Text = ellipsizeLabelToWidth(d.Selected, d.label.TextSize, d.label.TextStyle, labelW)
+	labelMin := d.label.MinSize()
 	d.label.Move(fyne.NewPos(8, (size.Height-labelMin.Height)/2))
 	d.label.Resize(fyne.NewSize(labelW, labelMin.Height))
 	iconSize := fyne.NewSize(16, 16)

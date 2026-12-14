@@ -1179,6 +1179,7 @@ func (r *protocolPickRowRenderer) Layout(size fyne.Size) {
 		blockH += 2 + verSize.Height
 	}
 	textY := (size.Height - blockH) / 2
+	r.title.Text = ellipsizeLabelToWidth(r.row.label, r.title.TextSize, r.title.TextStyle, textW)
 	r.title.Move(fyne.NewPos(textX, textY))
 	r.title.Resize(fyne.NewSize(textW, titleH))
 	chipPadX := float32(6)
@@ -1193,9 +1194,11 @@ func (r *protocolPickRowRenderer) Layout(size fyne.Size) {
 	r.badgeBg.Resize(fyne.NewSize(chipW, chipH))
 	r.sub.Move(fyne.NewPos(textX+chipPadX, textY+titleH+4+chipPadY-0.5))
 	r.sub.Resize(subSize)
-	if r.ver.Text == "" {
+	if r.row.version == "" {
+		r.ver.Text = ""
 		r.ver.Hide()
 	} else {
+		r.ver.Text = ellipsizeLabelToWidth(r.row.version, r.ver.TextSize, r.ver.TextStyle, textW)
 		r.ver.Move(fyne.NewPos(textX, textY+titleH+4+chipH+2))
 		r.ver.Resize(fyne.NewSize(textW, verSize.Height))
 		r.ver.Show()
