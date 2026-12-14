@@ -343,17 +343,6 @@ struct avcam *avcam_open(const char *id, int bitrate, char *err, int errlen) {
         pthread_cond_init(&c->cv, NULL);
 
         AVCaptureSession *session = [[AVCaptureSession alloc] init];
-        if ([session canSetSessionPreset:AVCaptureSessionPreset1920x1080]) {
-            session.sessionPreset = AVCaptureSessionPreset1920x1080;
-        } else if ([session canSetSessionPreset:AVCaptureSessionPreset1280x720]) {
-            session.sessionPreset = AVCaptureSessionPreset1280x720;
-            c->width = 1280;
-            c->height = 720;
-        } else if ([session canSetSessionPreset:AVCaptureSessionPreset640x480]) {
-            session.sessionPreset = AVCaptureSessionPreset640x480;
-            c->width = 640;
-            c->height = 480;
-        }
         if (![session canAddInput:input]) {
             seterr(err, errlen, "cannot add camera input to session");
             pthread_cond_destroy(&c->cv);
@@ -362,6 +351,29 @@ struct avcam *avcam_open(const char *id, int bitrate, char *err, int errlen) {
             return NULL;
         }
         [session addInput:input];
+
+        if ([session canSetSessionPreset:AVCaptureSessionPreset1920x1080] &&
+            [dev supportsAVCaptureSessionPreset:AVCaptureSessionPreset1920x1080]) {
+            session.sessionPreset = AVCaptureSessionPreset1920x1080;
+            c->width = 1920;
+            c->height = 1080;
+        } else if ([session canSetSessionPreset:AVCaptureSessionPreset1280x720] &&
+                   [dev supportsAVCaptureSessionPreset:AVCaptureSessionPreset1280x720]) {
+            session.sessionPreset = AVCaptureSessionPreset1280x720;
+            c->width = 1280;
+            c->height = 720;
+        } else if ([session canSetSessionPreset:AVCaptureSessionPreset640x480] &&
+                   [dev supportsAVCaptureSessionPreset:AVCaptureSessionPreset640x480]) {
+            session.sessionPreset = AVCaptureSessionPreset640x480;
+            c->width = 640;
+            c->height = 480;
+        } else {
+            CMVideoDimensions dims = CMVideoFormatDescriptionGetDimensions(dev.activeFormat.formatDescription);
+            if (dims.width > 0 && dims.height > 0) {
+                c->width = dims.width;
+                c->height = dims.height;
+            }
+        }
 
         AVCaptureVideoDataOutput *output = [[AVCaptureVideoDataOutput alloc] init];
         output.alwaysDiscardsLateVideoFrames = YES;
