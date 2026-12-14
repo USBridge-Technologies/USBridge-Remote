@@ -208,10 +208,10 @@ func (dw *DiskWidget) syncUplinkCaptures() {
 	dw.updateMicUplinkActive()
 }
 
-// restoreSavedUplinksNow starts saved uplinks (e.g. Mic -> remote PC) right
+// restoreSavedUplinksNow starts saved uplinks (Mic, MIDI, cameras) right
 // after connecting, without waiting for the user to open the Devices tab:
 // scheduleCombine() defers combineDrives() while on the Control tab, which
-// otherwise left Mic -> remote PC unstarted until Devices was visited or the
+// otherwise left saved uplinks unstarted until Devices was visited or the
 // toggle was cycled OFF/ON. UI goroutine only.
 func (dw *DiskWidget) restoreSavedUplinksNow() {
 	if len(dw.uplinkRestore) == 0 {
@@ -220,24 +220,88 @@ func (dw *DiskWidget) restoreSavedUplinksNow() {
 	if dw.activeUplink == nil {
 		dw.activeUplink = make(map[string]platform.UplinkCapture)
 	}
-	if dw.uplinkRestore[uplinkMicKey] && service.MicUplinkSupported() {
-		micItem := DriveItem{IsUplink: true, UplinkKey: uplinkMicKey}
-		if dw.profileAllowsDrive(micItem) {
-			if _, ok := dw.activeUplink[uplinkMicKey]; !ok && dw.micPermissionReady() {
-				c, err := dw.startUplinkCapture(uplinkMicKey)
-				if err != nil {
-					delete(dw.uplinkRestore, uplinkMicKey)
-					dw.uplinkStartFailed(uplinkMicKey, err)
-				} else {
-					delete(dw.uplinkRestore, uplinkMicKey)
-					logrus.Infof("🎤 [UPLINK] started %s on connect (restored)", uplinkMicKey)
-					dw.activeUplink[uplinkMicKey] = c
-					for i := range dw.allDrives {
-						if dw.allDrives[i].IsUplink && dw.allDrives[i].UplinkKey == uplinkMicKey {
-							dw.allDrives[i].IsMounted = true
-						}
-					}
+	var cams []platform.CameraInfo
+	var midis []platform.MIDIInputInfo
+	camsLoaded, midisLoaded := false, false
+
+	keys := make([]string, 0, len(dw.uplinkRestore))
+	for k := range dw.uplinkRestore {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+
+	for _, key := range keys {
+		if !dw.uplinkRestore[key] {
+			continue
+		}
+		if _, ok := dw.activeUplink[key]; ok {
+			delete(dw.uplinkRestore, key)
+			continue
+		}
+		if !dw.profileAllowsDrive(DriveItem{IsUplink: true, UplinkKey: key}) {
+			continue
+		}
+		switch {
+		case key == uplinkMicKey:
+			if !service.MicUplinkSupported() || !dw.micPermissionReady() {
+				continue
+			}
+		case strings.HasPrefix(key, uplinkCameraPrefix):
+			if !platform.CameraSupported() {
+				continue
+			}
+			if !camsLoaded {
+				cams = dw.cameras
+				if len(cams) == 0 {
+					cams = platform.ListCameras()
 				}
+				camsLoaded = true
+			}
+			camID := strings.TrimPrefix(key, uplinkCameraPrefix)
+			present := false
+			for _, cam := range cams {
+				if cam.ID == camID {
+					present = true
+					break
+				}
+			}
+			if !present || !dw.camPermissionReady(key) {
+				continue
+			}
+		case strings.HasPrefix(key, "midi:"):
+			if !midisLoaded {
+				midis = dw.midiInputs
+				if len(midis) == 0 {
+					midis = platform.ListMIDIInputs()
+				}
+				midisLoaded = true
+			}
+			midiID := strings.TrimPrefix(key, "midi:")
+			present := false
+			for _, in := range midis {
+				if in.ID == midiID {
+					present = true
+					break
+				}
+			}
+			if !present {
+				continue
+			}
+		default:
+			continue
+		}
+
+		c, err := dw.startUplinkCapture(key)
+		delete(dw.uplinkRestore, key)
+		if err != nil {
+			dw.uplinkStartFailed(key, err)
+			continue
+		}
+		logrus.Infof("🎤 [UPLINK] started %s on connect (restored)", key)
+		dw.activeUplink[key] = c
+		for i := range dw.allDrives {
+			if dw.allDrives[i].IsUplink && dw.allDrives[i].UplinkKey == key {
+				dw.allDrives[i].IsMounted = true
 			}
 		}
 	}
@@ -281,6 +345,7 @@ func (dw *DiskWidget) micPermissionReady() bool {
 				dw.uplinkStartFailed(uplinkMicKey, platform.ErrMicAccessDenied)
 				return
 			}
+			dw.restoreSavedUplinksNow()
 			dw.syncUplinkCaptures()
 			dw.requestDevicesRefresh()
 		})
@@ -308,6 +373,7 @@ func (dw *DiskWidget) camPermissionReady(key string) bool {
 				dw.uplinkStartFailed(key, fmt.Errorf("camera access is off in the system privacy settings"))
 				return
 			}
+			dw.restoreSavedUplinksNow()
 			dw.syncUplinkCaptures()
 			dw.requestDevicesRefresh()
 		})
@@ -368,8 +434,10 @@ func (dw *DiskWidget) startCameraUplink(id string) (platform.UplinkCapture, erro
 		frame++
 		if !s.SendMoonlightCamera(frame, keyframe, au) {
 			if cameraDropLog.Add(1)%300 == 1 {
-				logrus.Warnf("📷 [UPLINK] camera picture skipped: the network is behind")
+				logrus.Warnf("📷 [UPLINK] camera picture skipped: the network is behind (au=%d bytes, key=%v)", len(au), keyframe)
 			}
+			// Give ENet packetQueue time to drain before requesting another keyframe.
+			time.Sleep(100 * time.Millisecond)
 			return false
 		}
 		return true

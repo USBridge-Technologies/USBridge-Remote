@@ -20,7 +20,7 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
-const cameraBitrate = 2_500_000
+const cameraBitrate = 1_500_000
 const ownCameraName = "USBridge Camera"
 
 //export usbridgeCamPermissionResult
@@ -109,6 +109,7 @@ func StartCameraCapture(id string, onFrame func(au []byte, keyframe bool) bool) 
 		defer close(c.done)
 		defer C.avcam_close(cam)
 		forceKey := true
+		hwLogged := false
 		for !c.stop.Load() {
 			var out *C.uint8_t
 			var key C.int
@@ -123,6 +124,16 @@ func StartCameraCapture(id string, onFrame func(au []byte, keyframe bool) bool) 
 			}
 			if n == 0 {
 				continue
+			}
+			if !hwLogged {
+				if hw := C.avcam_hw_accel(cam); hw >= 0 {
+					hwLogged = true
+					mode := "software"
+					if hw == 1 {
+						mode = "hardware"
+					}
+					logrus.Infof("📷 [UPLINK] camera %s encoder: VideoToolbox H.264 (%s)", id, mode)
+				}
 			}
 			au := C.GoBytes(unsafe.Pointer(out), n)
 			forceKey = false

@@ -14,6 +14,8 @@ char *avcam_list(void);
 
 struct avcam *avcam_open(const char *id, int bitrate, char *err, int errlen);
 void avcam_size(struct avcam *c, int *w, int *h);
+// Returns 1 if VideoToolbox is using hardware acceleration, 0 if software, -1 if not yet initialized.
+int avcam_hw_accel(struct avcam *c);
 
 // Waits up to 200ms for an encoded H.264 Annex-B access unit.
 // Returns >0 on frame (*out valid until next call, *key set on keyframe),

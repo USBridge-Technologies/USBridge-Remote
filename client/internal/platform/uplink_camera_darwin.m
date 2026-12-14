@@ -82,6 +82,7 @@ struct avcam {
     int bitrate;
     int force_next_key;
     int closed;
+    int hw_accel;
     int64_t pts_idx;
 
     pthread_mutex_t mu;
@@ -225,10 +226,20 @@ didOutputSampleBuffer:(CMSampleBufferRef)sampleBuffer
         }
         c->width = w;
         c->height = h;
+        CFDictionaryRef encoderSpec = NULL;
+#if !TARGET_OS_IPHONE
+        {
+            const void *specKeys[] = {kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder};
+            const void *specVals[] = {kCFBooleanTrue};
+            encoderSpec = CFDictionaryCreate(NULL, specKeys, specVals, 1,
+                                             &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+        }
+#endif
         OSStatus st = VTCompressionSessionCreate(
             NULL, w, h, kCMVideoCodecType_H264,
-            NULL, NULL, NULL,
+            encoderSpec, NULL, NULL,
             vt_output_cb, c, &c->vt);
+        if (encoderSpec) CFRelease(encoderSpec);
         if (st != noErr || !c->vt) {
             c->vt = NULL;
             return;
@@ -236,10 +247,26 @@ didOutputSampleBuffer:(CMSampleBufferRef)sampleBuffer
         VTSessionSetProperty(c->vt, kVTCompressionPropertyKey_RealTime, kCFBooleanTrue);
         VTSessionSetProperty(c->vt, kVTCompressionPropertyKey_AllowFrameReordering, kCFBooleanFalse);
         VTSessionSetProperty(c->vt, kVTCompressionPropertyKey_ProfileLevel, kVTProfileLevel_H264_ConstrainedBaseline_AutoLevel);
+        int maxDelay = 0;
+        CFNumberRef maxDelayNum = CFNumberCreate(NULL, kCFNumberIntType, &maxDelay);
+        VTSessionSetProperty(c->vt, kVTCompressionPropertyKey_MaxFrameDelayCount, maxDelayNum);
+        CFRelease(maxDelayNum);
         int br = c->bitrate;
         CFNumberRef brNum = CFNumberCreate(NULL, kCFNumberIntType, &br);
         VTSessionSetProperty(c->vt, kVTCompressionPropertyKey_AverageBitRate, brNum);
         CFRelease(brNum);
+        // Cap peak burst rate so IDR keyframes stay well under the ENet
+        // camera queue limit (120 packets including 20% Reed-Solomon FEC).
+        double bytesPerSec = (double)br / 8.0 * 1.5;
+        double oneSec = 1.0;
+        CFNumberRef limitBytes = CFNumberCreate(NULL, kCFNumberDoubleType, &bytesPerSec);
+        CFNumberRef limitDur = CFNumberCreate(NULL, kCFNumberDoubleType, &oneSec);
+        const void *limitVals[] = {limitBytes, limitDur};
+        CFArrayRef limits = CFArrayCreate(NULL, limitVals, 2, &kCFTypeArrayCallBacks);
+        VTSessionSetProperty(c->vt, kVTCompressionPropertyKey_DataRateLimits, limits);
+        CFRelease(limits);
+        CFRelease(limitDur);
+        CFRelease(limitBytes);
         int fps = 30;
         CFNumberRef fpsNum = CFNumberCreate(NULL, kCFNumberIntType, &fps);
         VTSessionSetProperty(c->vt, kVTCompressionPropertyKey_ExpectedFrameRate, fpsNum);
@@ -249,6 +276,19 @@ didOutputSampleBuffer:(CMSampleBufferRef)sampleBuffer
         VTSessionSetProperty(c->vt, kVTCompressionPropertyKey_MaxKeyFrameInterval, gopNum);
         CFRelease(gopNum);
         VTCompressionSessionPrepareToEncodeFrames(c->vt);
+
+        int hw = -1;
+        CFTypeRef hwProp = NULL;
+        if (VTSessionCopyProperty(c->vt, kVTCompressionPropertyKey_UsingHardwareAcceleratedVideoEncoder,
+                                  kCFAllocatorDefault, &hwProp) == noErr && hwProp) {
+            if (CFGetTypeID(hwProp) == CFBooleanGetTypeID()) {
+                hw = CFBooleanGetValue((CFBooleanRef)hwProp) ? 1 : 0;
+            }
+            CFRelease(hwProp);
+        }
+        pthread_mutex_lock(&c->mu);
+        c->hw_accel = hw;
+        pthread_mutex_unlock(&c->mu);
     }
 
     CFDictionaryRef frameProps = NULL;
@@ -299,6 +339,7 @@ struct avcam *avcam_open(const char *id, int bitrate, char *err, int errlen) {
         c->bitrate = bitrate;
         c->width = 1280;
         c->height = 720;
+        c->hw_accel = -1;
         pthread_mutex_init(&c->mu, NULL);
         pthread_cond_init(&c->cv, NULL);
 
@@ -350,6 +391,14 @@ struct avcam *avcam_open(const char *id, int bitrate, char *err, int errlen) {
 void avcam_size(struct avcam *c, int *w, int *h) {
     *w = c->width;
     *h = c->height;
+}
+
+int avcam_hw_accel(struct avcam *c) {
+    if (!c) return -1;
+    pthread_mutex_lock(&c->mu);
+    int hw = c->hw_accel;
+    pthread_mutex_unlock(&c->mu);
+    return hw;
 }
 
 int avcam_read_encode(struct avcam *c, int force_key, uint8_t **out, int *key) {
