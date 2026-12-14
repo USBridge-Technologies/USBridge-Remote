@@ -32,7 +32,7 @@ func EndpointKindColor(kind string) color.Color {
 		return DeviceDashboardAccentTeal
 	case "rndis", "setup_net":
 		return DeviceDashboardAccentLime
-	case "usbaudio", "midi", "microphone":
+	case "usbaudio", "midi", "microphone", "uvc":
 		return color.NRGBA{R: 0xb3, G: 0x9d, B: 0xff, A: 0xff} // violet
 	case "drive", "mtp":
 		return color.NRGBA{R: 0x6c, G: 0xb6, B: 0xff, A: 0xff} // blue

@@ -108,13 +108,15 @@ func (dw *DiskWidget) endpointCostKey(drive DriveItem) string {
 		}
 		return "usbaudio_uac1"
 	case drive.IsUplink:
-		// The client's microphone and MIDI inputs become gadget functions
-		// on a USBridge KVM (mic_port / midi_port); cameras don't.
+		// The client's microphone, MIDI inputs and cameras become gadget
+		// functions on a USBridge KVM (mic_port / midi_port / uvc_port).
 		switch {
 		case drive.UplinkKey == uplinkMicKey:
 			return "microphone"
 		case strings.HasPrefix(drive.UplinkKey, "midi:"):
 			return "midi"
+		case strings.HasPrefix(drive.UplinkKey, uplinkCameraPrefix):
+			return "uvc"
 		}
 		return ""
 	case drive.IsVideo, drive.IsAudio, drive.IsPenTablet, drive.IsUSBPassthrough:
@@ -142,6 +144,12 @@ func (dw *DiskWidget) endpointCost(drive DriveItem) (cost models.USBEndpointCoun
 	case "midi":
 		for _, f := range info.Functions {
 			if f.Kind == "midi" {
+				return cost, true, true
+			}
+		}
+	case "uvc":
+		for _, f := range info.Functions {
+			if f.Kind == "uvc" {
 				return cost, true, true
 			}
 		}

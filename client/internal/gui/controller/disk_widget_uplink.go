@@ -194,6 +194,9 @@ func (dw *DiskWidget) syncUplinkCaptures() {
 		if key == uplinkMicKey && !dw.micPermissionReady() {
 			continue
 		}
+		if strings.HasPrefix(key, uplinkCameraPrefix) && !dw.camPermissionReady(key) {
+			continue
+		}
 		c, err := dw.startUplinkCapture(key)
 		if err != nil {
 			dw.uplinkStartFailed(key, err)
@@ -276,6 +279,33 @@ func (dw *DiskWidget) micPermissionReady() bool {
 			dw.micAsking = false
 			if !granted {
 				dw.uplinkStartFailed(uplinkMicKey, platform.ErrMicAccessDenied)
+				return
+			}
+			dw.syncUplinkCaptures()
+			dw.requestDevicesRefresh()
+		})
+	})
+	return false
+}
+
+func (dw *DiskWidget) camPermissionReady(key string) bool {
+	switch platform.CameraPermission() {
+	case platform.MicAuthGranted:
+		return true
+	case platform.MicAuthDenied:
+		dw.uplinkStartFailed(key, fmt.Errorf("camera access is off in the system privacy settings"))
+		return false
+	}
+	if dw.camAsking {
+		return false
+	}
+	dw.camAsking = true
+	logrus.Infof("📷 [UPLINK] asking for the camera permission")
+	platform.RequestCameraPermission(func(granted bool) {
+		dw.updateUIAsync(func() {
+			dw.camAsking = false
+			if !granted {
+				dw.uplinkStartFailed(key, fmt.Errorf("camera access is off in the system privacy settings"))
 				return
 			}
 			dw.syncUplinkCaptures()

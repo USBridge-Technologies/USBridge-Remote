@@ -203,6 +203,7 @@ type DiskWidget struct {
 	micUplinkActive    atomic.Bool
 	onMicUplinkChanged func(bool)
 	micAsking          bool // the OS microphone prompt is up (micPermissionReady)
+	camAsking          bool // the OS camera prompt is up (camPermissionReady)
 	// uplinkRestore: the uplinks (microphone, MIDI, cameras) last switched
 	// on for this device, switched on again as their rows appear after a
 	// connect (savedUplinks); uplinkRestoreFor is the device they're for.

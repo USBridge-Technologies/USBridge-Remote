@@ -70,3 +70,28 @@ func micPermAnswered(granted bool) {
 		fn(granted)
 	}
 }
+
+var camPermWaiters struct {
+	sync.Mutex
+	fns []func(granted bool)
+}
+
+func camPermRequest(done func(granted bool), ask func()) {
+	camPermWaiters.Lock()
+	camPermWaiters.fns = append(camPermWaiters.fns, done)
+	first := len(camPermWaiters.fns) == 1
+	camPermWaiters.Unlock()
+	if first {
+		ask()
+	}
+}
+
+func camPermAnswered(granted bool) {
+	camPermWaiters.Lock()
+	fns := camPermWaiters.fns
+	camPermWaiters.fns = nil
+	camPermWaiters.Unlock()
+	for _, fn := range fns {
+		fn(granted)
+	}
+}

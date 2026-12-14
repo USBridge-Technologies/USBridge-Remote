@@ -1951,7 +1951,7 @@ func EN() *LocalizedStrings {
 			"keyboard": "Keyboard", "mouse_relative": "Mouse", "mouse_absolute": "Mouse",
 			"gamepad": "Gamepad", "rndis": "Network Card", "setup_net": "Network Card (setup)",
 			"drive": "Drive", "mtp": "Backups (MTP)", "usbaudio": "USB sound", "midi": "MIDI",
-			"microphone": "Microphone", "serial": "Serial console", "clone": "Cloned device", "other": "Other",
+			"microphone": "Microphone", "uvc": "Camera", "serial": "Serial console", "clone": "Cloned device", "other": "Other",
 		},
 		DevicesUSBEndpointsChipTip:    "Takes %s of the KVM's USB endpoints. The KVM has %d IN + %d OUT in all; free now: %s.",
 		DevicesUSBEndpointsChipNoRoom: "Needs %s, but only %s is free on the KVM's USB port. Turn one of these off first: %s.",
@@ -2381,7 +2381,7 @@ func ES() *LocalizedStrings {
 		"keyboard": "Teclado", "mouse_relative": "Raton", "mouse_absolute": "Raton",
 		"gamepad": "Mando", "rndis": "Tarjeta de red", "setup_net": "Tarjeta de red (configuracion)",
 		"drive": "Disco", "mtp": "Copias (MTP)", "usbaudio": "Sonido USB", "midi": "MIDI",
-		"microphone": "Microfono", "serial": "Consola serie", "clone": "Dispositivo clonado", "other": "Otro",
+		"microphone": "Microfono", "uvc": "Cámara", "serial": "Consola serie", "clone": "Dispositivo clonado", "other": "Otro",
 	}
 	locale.DevicesUSBEndpointsChipTip = "Ocupa %s de los endpoints USB del KVM. El KVM tiene %d IN + %d OUT en total; libres ahora: %s."
 	locale.DevicesUSBEndpointsChipNoRoom = "Necesita %s, pero en el puerto USB del KVM solo quedan %s. Apaga antes uno de estos: %s."
@@ -2992,7 +2992,7 @@ func UKProper() *LocalizedStrings {
 		"keyboard": "Клавіатура", "mouse_relative": "Миша", "mouse_absolute": "Миша",
 		"gamepad": "Геймпад", "rndis": "Мережева карта", "setup_net": "Мережева карта (налаштування)",
 		"drive": "Диск", "mtp": "Резервні копії (MTP)", "usbaudio": "USB-звук", "midi": "MIDI",
-		"microphone": "Мікрофон", "serial": "Послідовна консоль", "clone": "Клонований пристрій", "other": "Інше",
+		"microphone": "Мікрофон", "uvc": "Камера", "serial": "Послідовна консоль", "clone": "Клонований пристрій", "other": "Інше",
 	}
 	locale.DevicesUSBEndpointsChipTip = "Займає %s USB-ендпоінтів KVM. Усього в KVM %d IN + %d OUT; зараз вільно: %s."
 	locale.DevicesUSBEndpointsChipNoRoom = "Потребує %s, а на USB-порту KVM вільно лише %s. Спершу вимкніть щось із цього: %s."

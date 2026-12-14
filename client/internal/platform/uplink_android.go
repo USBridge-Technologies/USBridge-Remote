@@ -137,9 +137,9 @@ void uplinkKeepJNISymbols(void) {
     (void)Java_io_usbridge_client_UplinkBridge_nativeMicPermissionResult;
 }
 
-// uplink_bridge loads UplinkBridge through the activity's class loader (a
-// Go thread's FindClass only sees system classes).
-static jclass uplink_bridge(JNIEnv *env, jobject ctx) {
+// usbridge_uplink_bridge_class loads UplinkBridge through the activity's class
+// loader (a Go thread's FindClass only sees system classes).
+jclass usbridge_uplink_bridge_class(JNIEnv *env, jobject ctx) {
     jclass ctxCls = (*env)->GetObjectClass(env, ctx);
     jmethodID getCL = (*env)->GetMethodID(env, ctxCls, "getClassLoader", "()Ljava/lang/ClassLoader;");
     jobject cl = (*env)->CallObjectMethod(env, ctx, getCL);
@@ -158,7 +158,7 @@ static jclass uplink_bridge(JNIEnv *env, jobject ctx) {
 static int jni_mic_permission(uintptr_t envp, uintptr_t ctxp, int request) {
     JNIEnv *env = (JNIEnv *)envp;
     jobject ctx = (jobject)ctxp;
-    jclass cls = uplink_bridge(env, ctx);
+    jclass cls = usbridge_uplink_bridge_class(env, ctx);
     if (!cls) return 0;
     jmethodID mid = (*env)->GetStaticMethodID(env, cls, "micPermission", "(Landroid/app/Activity;Z)Z");
     jboolean ok = mid ? (*env)->CallStaticBooleanMethod(env, cls, mid, ctx, (jboolean)(request != 0)) : JNI_FALSE;
@@ -170,7 +170,7 @@ static int jni_mic_permission(uintptr_t envp, uintptr_t ctxp, int request) {
 static void jni_open_app_settings(uintptr_t envp, uintptr_t ctxp) {
     JNIEnv *env = (JNIEnv *)envp;
     jobject ctx = (jobject)ctxp;
-    jclass cls = uplink_bridge(env, ctx);
+    jclass cls = usbridge_uplink_bridge_class(env, ctx);
     if (!cls) return;
     jmethodID mid = (*env)->GetStaticMethodID(env, cls, "openAppSettings", "(Landroid/app/Activity;)V");
     if (mid) (*env)->CallStaticVoidMethod(env, cls, mid, ctx);
@@ -183,7 +183,7 @@ static void jni_open_app_settings(uintptr_t envp, uintptr_t ctxp) {
 static char *jni_list(uintptr_t envp, uintptr_t ctxp, const char *method) {
     JNIEnv *env = (JNIEnv *)envp;
     jobject ctx = (jobject)ctxp;
-    jclass cls = uplink_bridge(env, ctx);
+    jclass cls = usbridge_uplink_bridge_class(env, ctx);
     if (!cls) return NULL;
     char *out = NULL;
     jmethodID mid = (*env)->GetStaticMethodID(env, cls, method, "(Landroid/content/Context;)Ljava/lang/String;");
@@ -201,7 +201,7 @@ static char *jni_list(uintptr_t envp, uintptr_t ctxp, const char *method) {
 static int jni_midi_open(uintptr_t envp, uintptr_t ctxp, const char *id, int handle) {
     JNIEnv *env = (JNIEnv *)envp;
     jobject ctx = (jobject)ctxp;
-    jclass cls = uplink_bridge(env, ctx);
+    jclass cls = usbridge_uplink_bridge_class(env, ctx);
     if (!cls) return 0;
     jmethodID mid = (*env)->GetStaticMethodID(env, cls, "openMidiInput", "(Landroid/content/Context;Ljava/lang/String;I)Z");
     jstring jid = (*env)->NewStringUTF(env, id);
@@ -215,7 +215,7 @@ static int jni_midi_open(uintptr_t envp, uintptr_t ctxp, const char *id, int han
 static void jni_midi_close(uintptr_t envp, uintptr_t ctxp, int handle) {
     JNIEnv *env = (JNIEnv *)envp;
     jobject ctx = (jobject)ctxp;
-    jclass cls = uplink_bridge(env, ctx);
+    jclass cls = usbridge_uplink_bridge_class(env, ctx);
     if (!cls) return;
     jmethodID mid = (*env)->GetStaticMethodID(env, cls, "closeMidiInput", "(I)V");
     if (mid) (*env)->CallStaticVoidMethod(env, cls, mid, (jint)handle);

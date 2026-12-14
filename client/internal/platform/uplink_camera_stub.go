@@ -1,10 +1,10 @@
-//go:build !linux || android || !cgo
+//go:build !cgo || (!linux && !windows && !darwin && !android)
 
 package platform
 
 import "fmt"
 
-// CameraSupported: camera capture is only implemented on Linux so far.
+// CameraSupported reports whether StartCameraCapture can work in this build.
 func CameraSupported() bool { return false }
 
 // ListCameras: see CameraSupported.
