@@ -166,12 +166,7 @@ func (s *TailscaleService) Status(ctx context.Context) (status *TailscaleStatus,
 		return &TailscaleStatus{Running: false}, nil
 	}
 
-	out := &TailscaleStatus{
-		Running:   strings.TrimSpace(state.BackendState) == "Running",
-		LoggedIn:  state.BackendState != "" && state.BackendState != "NeedsLogin" && state.BackendState != "NoState",
-		Backend:   strings.TrimSpace(state.BackendState),
-		Userspace: !state.TUN,
-	}
+	out := tailscaleStatusFromIPN(state)
 
 	s.mu.Lock()
 	if s.lastBackendState != out.Backend {
@@ -193,6 +188,28 @@ func (s *TailscaleService) Status(ctx context.Context) (status *TailscaleStatus,
 	}
 
 	return out, nil
+}
+
+func tailscaleStatusFromIPN(state *ipnstate.Status) *TailscaleStatus {
+	if state == nil {
+		return &TailscaleStatus{Running: false}
+	}
+	backend := strings.TrimSpace(state.BackendState)
+	hasAuthURL := strings.TrimSpace(state.AuthURL) != ""
+	// A node resumed from a cached netmap (nm=true) can report Running even
+	// after control rejects it with machineAuthorized=false and issues an
+	// AuthURL. An active AuthURL always means re-authentication is required.
+	loggedIn := backend != "" && backend != "NeedsLogin" && backend != "NoState" && !hasAuthURL
+	running := backend == "Running" && !hasAuthURL
+	if hasAuthURL && backend == "Running" {
+		backend = "NeedsLogin"
+	}
+	return &TailscaleStatus{
+		Running:   running,
+		LoggedIn:  loggedIn,
+		Backend:   backend,
+		Userspace: !state.TUN,
+	}
 }
 
 func (s *TailscaleService) convertPeer(st *ipnstate.Status, p *ipnstate.PeerStatus) TailscalePeer {
@@ -310,7 +327,7 @@ func (s *TailscaleService) StartLogin(ctx context.Context) (string, error) {
 				s.setLatestAuthURL(url)
 				return url, nil
 			}
-			if strings.TrimSpace(status.BackendState) == "Running" {
+			if strings.TrimSpace(status.BackendState) == "Running" && strings.TrimSpace(status.AuthURL) == "" {
 				return "", nil
 			}
 		}

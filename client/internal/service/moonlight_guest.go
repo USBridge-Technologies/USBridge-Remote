@@ -25,6 +25,20 @@ func (m *MoonlightService) SetGuestSession(s *guestclient.Session) {
 	m.guest = s
 }
 
+// needsEmbeddedTailnet reports whether requests to host must go through
+// m.tailscaleSvc. Guest sessions live on an ephemeral Headscale tailnet that
+// the OS's own Tailscale daemon cannot reach, so they always use the embedded
+// tsnet node even when SystemTailscaleUp() is true.
+func (m *MoonlightService) needsEmbeddedTailnet(host string) bool {
+	if m.tailscaleSvc == nil || !isLikelyTailnetHost(host) {
+		return false
+	}
+	if m.guest != nil {
+		return true
+	}
+	return !SystemTailscaleUp()
+}
+
 // guestAPI is an agent client that authenticates as the guest.
 func (m *MoonlightService) guestAPI() *usbapi.USBClient {
 	host := m.serverHost
@@ -36,7 +50,7 @@ func (m *MoonlightService) guestAPI() *usbapi.USBClient {
 		port = 8080
 	}
 	c := usbapi.NewUSBClientWithScheme("http", host, port, 10, nil)
-	if m.tailscaleSvc != nil && needsEmbeddedTailnet(host) {
+	if m.needsEmbeddedTailnet(host) {
 		if hc, err := m.tailscaleSvc.HTTPClient(); err == nil {
 			c = usbapi.NewUSBClientWithHTTPClient(host, port, 10, hc)
 		}
