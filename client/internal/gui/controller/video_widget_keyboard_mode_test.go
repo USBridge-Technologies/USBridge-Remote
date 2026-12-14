@@ -42,6 +42,8 @@ func (r *recordingInput) SendMoonlightScroll(clicks int8)                   {}
 func (r *recordingInput) SendMoonlightHScroll(clicks int8)                  {}
 func (r *recordingInput) SendMoonlightControllerEvent(uint16, uint16, uint32, uint8, uint8, int16, int16, int16, int16) {
 }
+func (r *recordingInput) SendMoonlightControllerArrival(uint16, uint16, uint8, uint32, uint16) {
+}
 func (r *recordingInput) SendMoonlightPenEvent(uint8, uint8, uint8, float32, float32, float32, uint16, uint8) {
 }
 

@@ -937,6 +937,21 @@ func (vw *VideoWidget) syncLocalCursorVisibility() {
 	}
 }
 
+// syncDisplayCursorParam records the /launch & /resume usbridgeDisplayCursor
+// parameter for the current (agentOS, showMouseCursor) pair:
+//   - Hardware KVM: always true (HDMI video always carries the cursor; the
+//     client toggles local cursor visibility instead).
+//   - Software agent: matches showMouseCursor so the host draws or hides it.
+func (vw *VideoWidget) syncDisplayCursorParam() {
+	if isUSBridgeAgentOS(vw.agentOS) {
+		moonlight.SetDisplayCursor(true)
+	} else {
+		// Always recorded, even unchanged: the default must still reach
+		// /launch explicitly, or the host keeps its own default.
+		moonlight.SetDisplayCursor(vw.showMouseCursor)
+	}
+}
+
 // SetShowMouseCursor sets the flag for showing the cursor.
 //   - Software agent (Windows/macOS/Linux): shows/hides the remote cursor in
 //     the captured video stream.
@@ -944,15 +959,9 @@ func (vw *VideoWidget) syncLocalCursorVisibility() {
 //     this shows/hides the LOCAL OS cursor over the video viewport instead.
 func (vw *VideoWidget) SetShowMouseCursor(show bool) {
 	isKVM := isUSBridgeAgentOS(vw.agentOS)
-	if isKVM {
-		moonlight.SetDisplayCursor(true)
-	} else {
-		// Always recorded, even unchanged: the default must still reach
-		// /launch explicitly, or the host keeps its own default.
-		moonlight.SetDisplayCursor(show)
-	}
 	changed := vw.showMouseCursor != show
 	vw.showMouseCursor = show
+	vw.syncDisplayCursorParam()
 	vw.syncLocalCursorVisibility()
 	if !changed {
 		return
@@ -964,6 +973,7 @@ func (vw *VideoWidget) SetShowMouseCursor(show bool) {
 }
 
 func (vw *VideoWidget) SetAgentEnvironment(agentOS, agentDisplay string) {
+	wasKVM := isUSBridgeAgentOS(vw.agentOS)
 	if os := strings.TrimSpace(agentOS); os != vw.agentOS {
 		// Another agent: the last one's desktop size would map this one's
 		// pointer (a capture card's 1920x1080 kept for a 2560x1600 Windows
@@ -979,7 +989,15 @@ func (vw *VideoWidget) SetAgentEnvironment(agentOS, agentDisplay string) {
 		vw.setSourceDisplayAspect(0)
 	}
 	vw.agentDisplay = strings.TrimSpace(agentDisplay)
+	vw.syncDisplayCursorParam()
 	vw.syncLocalCursorVisibility()
+	// If the stream started while agentOS was still unknown (treated as KVM,
+	// so /launch sent usbridgeDisplayCursor=1) and Show Mouse is off, tell the
+	// software host to hide its cursor now.
+	if wasKVM && !isUSBridgeAgentOS(vw.agentOS) && vw.isStreaming && !vw.showMouseCursor {
+		vw.hostCursorShown = true
+		vw.syncHostCursor()
+	}
 	fyne.Do(func() {
 		vw.refreshCursorOverlay()
 	})
