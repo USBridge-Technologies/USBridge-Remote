@@ -17,6 +17,20 @@
 
 #include "uplink_camera_windows.h"
 
+static inline HRESULT mf_set_u64_pair(IMFMediaType *mt, const GUID *key, UINT32 hi, UINT32 lo) {
+    return IMFMediaType_SetUINT64(mt, key, ((UINT64)hi << 32) | (UINT64)lo);
+}
+
+static inline HRESULT mf_get_u64_pair(IMFMediaType *mt, const GUID *key, UINT32 *hi, UINT32 *lo) {
+    UINT64 v = 0;
+    HRESULT hr = IMFMediaType_GetUINT64(mt, key, &v);
+    if (SUCCEEDED(hr)) {
+        *hi = (UINT32)(v >> 32);
+        *lo = (UINT32)(v & 0xffffffffu);
+    }
+    return hr;
+}
+
 // Local GUIDs so we don't depend on which CodecAPI/MFT GUIDs libuuid exports.
 static const GUID kCLSID_CMSH264EncoderMFT = {0x6CA50344, 0x051A, 0x4DED, {0x97, 0x79, 0xA4, 0x33, 0x05, 0x16, 0x5E, 0x35}};
 static const GUID kIID_ICodecAPI = {0x901DB4C7, 0x31CE, 0x41A2, {0x85, 0xDC, 0x8F, 0xA0, 0xBF, 0x41, 0xB8, 0xDA}};
@@ -276,10 +290,10 @@ struct wincam *wincam_open(const char *id, int bitrate, char *err, int errlen) {
     if (SUCCEEDED(hr)) {
         IMFMediaType_SetGUID(rtype, &MF_MT_MAJOR_TYPE, &MFMediaType_Video);
         IMFMediaType_SetGUID(rtype, &MF_MT_SUBTYPE, &MFVideoFormat_NV12);
-        MFSetAttributeSize(rtype, &MF_MT_FRAME_SIZE, 1920, 1080);
+        mf_set_u64_pair(rtype, &MF_MT_FRAME_SIZE, 1920, 1080);
         hr = IMFSourceReader_SetCurrentMediaType(c->reader, (DWORD)MF_SOURCE_READER_FIRST_VIDEO_STREAM, NULL, rtype);
         if (FAILED(hr)) {
-            MFSetAttributeSize(rtype, &MF_MT_FRAME_SIZE, 1280, 720);
+            mf_set_u64_pair(rtype, &MF_MT_FRAME_SIZE, 1280, 720);
             hr = IMFSourceReader_SetCurrentMediaType(c->reader, (DWORD)MF_SOURCE_READER_FIRST_VIDEO_STREAM, NULL, rtype);
         }
         IMFMediaType_Release(rtype);
@@ -308,7 +322,7 @@ struct wincam *wincam_open(const char *id, int bitrate, char *err, int errlen) {
         return NULL;
     }
     UINT32 uw = 0, uh = 0;
-    MFGetAttributeSize(actual, &MF_MT_FRAME_SIZE, &uw, &uh);
+    mf_get_u64_pair(actual, &MF_MT_FRAME_SIZE, &uw, &uh);
     IMFMediaType_Release(actual);
     if (uw == 0 || uh == 0) {
         uw = 1280;
@@ -339,9 +353,9 @@ struct wincam *wincam_open(const char *id, int bitrate, char *err, int errlen) {
         IMFMediaType_SetUINT32(out_type, &MF_MT_AVG_BITRATE, (UINT32)bitrate);
         IMFMediaType_SetUINT32(out_type, &MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive);
         IMFMediaType_SetUINT32(out_type, &MF_MT_MPEG2_PROFILE, eAVEncH264VProfile_Main);
-        MFSetAttributeSize(out_type, &MF_MT_FRAME_SIZE, (UINT32)c->width, (UINT32)c->height);
-        MFSetAttributeRatio(out_type, &MF_MT_FRAME_RATE, 30, 1);
-        MFSetAttributeRatio(out_type, &MF_MT_PIXEL_ASPECT_RATIO, 1, 1);
+        mf_set_u64_pair(out_type, &MF_MT_FRAME_SIZE, (UINT32)c->width, (UINT32)c->height);
+        mf_set_u64_pair(out_type, &MF_MT_FRAME_RATE, 30, 1);
+        mf_set_u64_pair(out_type, &MF_MT_PIXEL_ASPECT_RATIO, 1, 1);
         hr = IMFTransform_SetOutputType(c->enc, 0, out_type, 0);
         IMFMediaType_Release(out_type);
     }
@@ -357,9 +371,9 @@ struct wincam *wincam_open(const char *id, int bitrate, char *err, int errlen) {
         IMFMediaType_SetGUID(in_type, &MF_MT_MAJOR_TYPE, &MFMediaType_Video);
         IMFMediaType_SetGUID(in_type, &MF_MT_SUBTYPE, &MFVideoFormat_NV12);
         IMFMediaType_SetUINT32(in_type, &MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive);
-        MFSetAttributeSize(in_type, &MF_MT_FRAME_SIZE, (UINT32)c->width, (UINT32)c->height);
-        MFSetAttributeRatio(in_type, &MF_MT_FRAME_RATE, 30, 1);
-        MFSetAttributeRatio(in_type, &MF_MT_PIXEL_ASPECT_RATIO, 1, 1);
+        mf_set_u64_pair(in_type, &MF_MT_FRAME_SIZE, (UINT32)c->width, (UINT32)c->height);
+        mf_set_u64_pair(in_type, &MF_MT_FRAME_RATE, 30, 1);
+        mf_set_u64_pair(in_type, &MF_MT_PIXEL_ASPECT_RATIO, 1, 1);
         hr = IMFTransform_SetInputType(c->enc, 0, in_type, 0);
         IMFMediaType_Release(in_type);
     }

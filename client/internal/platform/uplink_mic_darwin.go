@@ -47,7 +47,7 @@ static id ios_mic_port(id session, const char *uid) {
     unsigned long n = ((unsigned long (*)(id, SEL))objc_msgSend)(inputs, sel_registerName("count"));
     for (unsigned long i = 0; i < n; i++) {
         id port = ((id (*)(id, SEL, unsigned long))objc_msgSend)(inputs, sel_registerName("objectAtIndex:"), i);
-        char *p = apple_cfstr((CFStringRef)((id (*)(id, SEL))objc_msgSend)(port, sel_registerName("UID")));
+        char *p = apple_cfstr((__bridge CFStringRef)((id (*)(id, SEL))objc_msgSend)(port, sel_registerName("UID")));
         int match = p && strcmp(p, uid) == 0;
         free(p);
         if (match) return port;
@@ -67,8 +67,8 @@ static char *apple_mic_list(void) {
     size_t len = 0;
     for (unsigned long i = 0; i < n && out; i++) {
         id port = ((id (*)(id, SEL, unsigned long))objc_msgSend)(inputs, sel_registerName("objectAtIndex:"), i);
-        char *uid8 = apple_cfstr((CFStringRef)((id (*)(id, SEL))objc_msgSend)(port, sel_registerName("UID")));
-        char *name8 = apple_cfstr((CFStringRef)((id (*)(id, SEL))objc_msgSend)(port, sel_registerName("portName")));
+        char *uid8 = apple_cfstr((__bridge CFStringRef)((id (*)(id, SEL))objc_msgSend)(port, sel_registerName("UID")));
+        char *name8 = apple_cfstr((__bridge CFStringRef)((id (*)(id, SEL))objc_msgSend)(port, sel_registerName("portName")));
         if (uid8 && name8 && uid8[0]) {
             size_t add = strlen(uid8) + strlen(name8) + 2;
             char *grown = (char *)realloc(out, len + add + 1);
