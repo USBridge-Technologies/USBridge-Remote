@@ -55,7 +55,7 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route("/api/clipboard/blob/{id}", get(clipboard::get).put(clipboard::put).layer(DefaultBodyLimit::disable()))
         .route("/api/auth/tailscale/status", any(tailnet::status))
         .route("/api/auth/tailscale/register", post(tailnet::register))
-        .route("/api/guests", get(guests::list))
+        .route("/api/guests", get(guests::list).post(guests::invite))
         .route("/api/guests/{id}", delete(guests::revoke))
         .route("/api/guests/{id}/decide", post(guests::decide))
         .route("/api/guests/{id}/end", post(guests::end))

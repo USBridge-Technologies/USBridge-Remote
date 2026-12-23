@@ -7,7 +7,7 @@ use sha2::{Digest, Sha256};
 use tokio::{sync::Notify, time::{Instant, sleep, timeout}};
 use url::Url;
 use usbridge_agent_admin::types::{Peer as Shown, Tailscale};
-use usbridge_tailnet::{Inbound, Me, Node, NodeConfig, NodeError, NodeState, adopt};
+use usbridge_tailnet::{Host, Inbound, Me, Node, NodeConfig, NodeError, NodeState, adopt};
 
 use crate::{Engine, api, config::Config, engine::{EngineError, lock}, serve::{self, Peer}};
 
@@ -58,20 +58,25 @@ struct Identity {
 }
 
 #[derive(PartialEq)]
-struct Ports {
-    http: u16,
-    https: Option<u16>,
+pub struct Ports {
+    pub http: u16,
+    pub https: Option<u16>,
     /// The first one of the streamer.
-    stream: u16,
+    pub stream: u16,
 }
 
 impl Ports {
-    fn of(config: &Config) -> Self {
+    pub fn of(config: &Config) -> Self {
         Self { http: config.http_port, https: config.https().then_some(config.tls_port), stream: config.sunshine_port.saturating_sub(1) }
     }
 }
 
 impl Tailnet {
+    #[cfg(test)]
+    pub fn be_ready_for_tests(&self) {
+        self.set(State::Ready(Me { name: "pc.tail1.ts.net".into(), host: "pc".into(), address: Ipv4Addr::new(100, 64, 0, 9) }));
+    }
+
     /// The settings have changed.
     pub fn look_again(&self) {
         self.wake.notify_one();
@@ -276,7 +281,7 @@ impl Engine {
                     if open.as_ref().is_none_or(|(now, _)| *now != ports) {
                         // The old ones have to be free first.
                         drop(open.take());
-                        let inbound = self.let_tailnet_in(&node, &ports).await;
+                        let inbound = self.let_in(node.clone(), &ports).await;
                         open = Some((ports, inbound));
                     }
                     self.tailnet.set(State::Ready(node.me().await?));
@@ -290,8 +295,9 @@ impl Engine {
         }
     }
 
-    async fn let_tailnet_in(self: &Arc<Self>, node: &Node, ports: &Ports) -> Inbound<Node> {
-        let inbound = Inbound::new(node.clone());
+    /// Opens the API and the streamer to those `host` admits.
+    pub(crate) async fn let_in<H: Host>(self: &Arc<Self>, host: H, ports: &Ports) -> Inbound<H> {
+        let inbound = Inbound::new(host);
         let router = api::router(self.clone());
         let api = async |port, tls: Option<tokio_rustls::TlsAcceptor>| {
             let router = router.clone();
@@ -354,7 +360,7 @@ mod tests {
         engine.tailnet.set(State::SignIn("https://login.tailscale.com/a/1".into()));
         assert_eq!(engine.sign_in_to_tailnet().await.unwrap(), "https://login.tailscale.com/a/1");
 
-        engine.tailnet.set(State::Ready(Me { name: "pc.tail1.ts.net".into(), host: "pc".into(), address: Ipv4Addr::new(100, 64, 0, 9) }));
+        engine.tailnet.be_ready_for_tests();
         assert_eq!(engine.sign_in_to_tailnet().await.unwrap(), "");
         assert_eq!(engine.tailnet.shown().me.ip4, "100.64.0.9");
         if crate::net::lan_address().is_some() {

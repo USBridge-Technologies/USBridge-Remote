@@ -33,6 +33,10 @@ fn random<const N: usize>() -> [u8; N] {
     bytes
 }
 
+fn new_id() -> String {
+    URL_SAFE_NO_PAD.encode(random::<16>())
+}
+
 fn check_name(name: &str) -> Result<&str, AccessError> {
     let name = name.trim();
     if name.is_empty() || name.len() > 120 { Err(AccessError::BadShare("a name of up to 120 letters is needed")) } else { Ok(name) }
@@ -75,8 +79,8 @@ impl Shares {
         if expires_at != 0 && expires_at <= now {
             return Err(AccessError::BadShare("the end is in the past"));
         }
-        let share = Share {
-            id: URL_SAFE_NO_PAD.encode(random::<16>()),
+        self.add(Share {
+            id: new_id(),
             label: check_name(name)?.to_owned(),
             role: "custom".into(),
             policy: Some(policy),
@@ -86,7 +90,23 @@ impl Shares {
             expires_at,
             created_at: now,
             ..Default::default()
-        };
+        })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn invite(&mut self, email: &str, role: &str, policy: Option<Policy>, expires_at: i64, require_consent: bool, network: &str, now: i64) -> Result<Share, AccessError> {
+        let email = email.trim().to_lowercase();
+        if !email.contains('@') || email.len() > 254 {
+            return Err(AccessError::BadShare("that is no e-mail address"));
+        }
+        let role = if policy.is_some() { "custom" } else { role };
+        if policy.is_none() && !matches!(role, "viewer" | "operator" | "technician") {
+            return Err(AccessError::BadShare("there is no such role"));
+        }
+        self.add(Share { id: new_id(), email, role: role.into(), policy, require_consent, expires_at, created_at: now, network: network.into(), ..Default::default() })
+    }
+
+    fn add(&mut self, share: Share) -> Result<Share, AccessError> {
         self.by_id.insert(share.id.clone(), share.clone());
         if let Err(error) = self.save() {
             self.by_id.remove(&share.id);

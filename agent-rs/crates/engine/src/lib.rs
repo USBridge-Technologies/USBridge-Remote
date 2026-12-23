@@ -13,6 +13,7 @@ pub mod engine;
 pub mod files;
 mod https;
 pub mod hwid;
+mod invite;
 pub mod lock;
 pub mod net;
 pub mod pin;

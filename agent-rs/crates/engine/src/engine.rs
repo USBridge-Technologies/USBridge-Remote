@@ -9,7 +9,7 @@ use usbridge_agent_host::{input::{Input, Notes}, screens::{self, ScreenError, Sc
 use usbridge_tailnet::NodeError;
 use usbridge_clipboard::{Clipboard, Memory};
 
-use crate::{access::{Access, AccessError, Session, verify::Verifier}, account::Account, admin, api::{clipboard::Shared, device::{Device, Meters}}, cloud::{Claims, Cloud, CloudError, Sources}, config::{Config, ConfigError}, display::Display, download, https::Certificates, hwid, lock::{self, EngineLock}, net, pin, serve::{self, Door}, streamer::{Streamer, StreamerError, kind::Places}, supply::{Supply, SupplyError}, tailnet::Tailnet, virtual_monitor::Session as Looking};
+use crate::{access::{Access, AccessError, Session, verify::Verifier}, account::Account, admin, api::{clipboard::Shared, device::{Device, Meters}}, cloud::{Claims, Cloud, CloudError, Sources}, config::{Config, ConfigError}, display::Display, download, https::Certificates, hwid, invite::Invitations, lock::{self, EngineLock}, net, pin, serve::{self, Door}, streamer::{Streamer, StreamerError, kind::Places}, supply::{Supply, SupplyError}, tailnet::Tailnet, virtual_monitor::Session as Looking};
 
 const SWEEP: Duration = Duration::from_secs(15);
 
@@ -77,6 +77,7 @@ pub struct Engine {
     pub(crate) secure_door: Door,
     pub(crate) certificates: Arc<Certificates>,
     pub(crate) tailnet: Tailnet,
+    pub(crate) invitations: Invitations,
     stop: Notify,
     started: Instant,
     pub access: Access,
@@ -149,6 +150,7 @@ impl Engine {
             secure_door: Door::new(config.secure_address()),
             certificates: Arc::new(Certificates::new(config.state_dir.join("web-tls"))),
             tailnet: Tailnet::default(),
+            invitations: Invitations::default(),
             config: Mutex::new(config),
             stop: Notify::new(),
             started: Instant::now(),
@@ -177,6 +179,7 @@ impl Engine {
             () = self.look_after_guests() => {}
             () = self.look_after_certificate() => {}
             () = self.clone().look_after_tailnet() => {}
+            () = self.clone().look_after_invitations() => {}
             () = self.streamer.look_after(|| self.config()) => {}
             () = self.look_after_choices() => {}
             () = self.look_after_virtual_monitor() => {}
@@ -189,6 +192,7 @@ impl Engine {
         self.streamer.stop().await;
         self.leave_no_virtual_monitor().await;
         self.leave_tailnet().await;
+        self.leave_guest_network().await;
         Ok(())
     }
 
@@ -339,12 +343,26 @@ impl Engine {
 
     pub fn revoke_share(&self, pin: &str, id: &str) -> Result<()> {
         self.check_pin(pin)?;
-        Ok(self.access.revoke(id)?)
+        Ok(self.revoke(id)?)
+    }
+
+    /// Without the PIN: a client with the main token may do that.
+    pub(crate) fn revoke(&self, id: &str) -> Result<(), AccessError> {
+        self.ending(id, |access| access.revoke(id))
+    }
+
+    fn ending(&self, id: &str, end: impl FnOnce(&Access) -> Result<(), AccessError>) -> Result<(), AccessError> {
+        let invited = self.access.get(id).is_some_and(|share| !share.local);
+        end(&self.access)?;
+        if invited {
+            self.tell_ended(id);
+        }
+        Ok(())
     }
 
     pub fn delete_share(&self, pin: &str, id: &str) -> Result<()> {
         self.check_pin(pin)?;
-        Ok(self.access.delete(id)?)
+        Ok(self.ending(id, |access| access.delete(id))?)
     }
 
     pub fn kick(&self, pin: &str, id: &str) -> Result<()> {

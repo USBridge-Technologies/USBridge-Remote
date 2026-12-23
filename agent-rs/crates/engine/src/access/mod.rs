@@ -12,6 +12,7 @@ use chrono::Utc;
 use serde::Serialize;
 use usbridge_agent_admin::types::{Budget, Caps, Policy, Share, UsbPolicy};
 
+pub use audit::Event;
 pub use sessions::{Session, State};
 use verify::{Signed, Verifier};
 
@@ -128,6 +129,29 @@ impl Access {
         let share = lock(&self.shares).create(name, policy, expires_at, require_consent, now)?;
         self.note("local_created", &share.id, &share.label);
         Ok(share)
+    }
+
+    /// Somebody the server is to invite.
+    #[allow(clippy::too_many_arguments)]
+    pub fn invite(&self, email: &str, role: &str, policy: Option<Policy>, lasts: i64, require_consent: bool, network: &str, paid: bool) -> Result<Share, AccessError> {
+        self.has_room(paid)?;
+        let now = now();
+        let expires_at = if lasts > 0 { now.saturating_add(lasts) } else { 0 };
+        lock(&self.shares).invite(email, role, policy, expires_at, require_consent, network, now)
+    }
+
+    /// As if it had never been.
+    pub fn forget(&self, id: &str) -> Result<(), AccessError> {
+        lock(&self.shares).remove(id)
+    }
+
+    /// What the server has not been told of who came.
+    pub fn unsent(&self) -> Vec<Event> {
+        self.audit.unsent()
+    }
+
+    pub fn not_sent(&self, events: Vec<Event>) {
+        self.audit.not_sent(events);
     }
 
     pub fn update(&self, id: &str, name: &str, policy: Policy, require_consent: bool, expires_at: i64, paid: bool) -> Result<Share, AccessError> {

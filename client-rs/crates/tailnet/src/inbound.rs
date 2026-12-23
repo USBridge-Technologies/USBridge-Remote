@@ -21,6 +21,10 @@ pub trait Host: Clone + Send + Sync + 'static {
 
     fn listen(&self, port: u16) -> impl Future<Output = io::Result<Self::Door>> + Send;
     fn bind(&self, port: u16) -> impl Future<Output = io::Result<Self::Udp>> + Send;
+    /// Asked for every connection and every datagram.
+    fn admits(&self, _from: SocketAddr) -> impl Future<Output = bool> + Send {
+        async { true }
+    }
 }
 
 pub trait Door: Send + Sync + 'static {
@@ -120,6 +124,7 @@ impl<H: Host> Inbound<H> {
         F: Future<Output = io::Result<()>> + Send + 'static,
     {
         let door = self.host.listen(port).await?;
+        let host = self.host.clone();
         lock(&self.tasks).running.spawn(async move {
             let mut connections = JoinSet::new();
             loop {
@@ -129,7 +134,11 @@ impl<H: Host> Inbound<H> {
                 };
                 while connections.try_join_next().is_some() {}
                 let handled = handle(stream, from);
+                let host = host.clone();
                 connections.spawn(async move {
+                    if !host.admits(from).await {
+                        return;
+                    }
                     if let Err(error) = handled.await {
                         tracing::debug!(target: "tailnet", port, %error, "a connection from the tailnet ended");
                     }
@@ -156,7 +165,7 @@ async fn open<H: Host>(host: &H, tasks: &Mutex<Tasks>, port: u16) -> io::Result<
     }
     match host.bind(port).await {
         Ok(far) => {
-            lock(tasks).running.spawn(letters(Arc::new(far), port));
+            lock(tasks).running.spawn(letters(host.clone(), Arc::new(far), port));
             Ok(())
         }
         Err(error) => {
@@ -168,7 +177,7 @@ async fn open<H: Host>(host: &H, tasks: &Mutex<Tasks>, port: u16) -> io::Result<
 
 /// Everybody has a socket of their own here: the server tells them apart by
 /// it.
-async fn letters<U: Letters>(far: Arc<U>, port: u16) {
+async fn letters<H: Host>(host: H, far: Arc<H::Udp>, port: u16) {
     let mut near: HashMap<SocketAddr, Arc<UdpSocket>> = HashMap::new();
     let mut answers = JoinSet::new();
     let mut buffer = vec![0; MAX_DATAGRAM];
@@ -182,6 +191,9 @@ async fn letters<U: Letters>(far: Arc<U>, port: u16) {
             sleep(RETRY).await;
             continue;
         };
+        if !host.admits(from).await {
+            continue;
+        }
         let socket = match near.get(&from) {
             Some(socket) => socket.clone(),
             None => {
@@ -271,6 +283,9 @@ mod tests {
             async fn bind(&self, port: u16) -> io::Result<UdpSocket> {
                 UdpSocket::bind((OUTSIDE, port)).await
             }
+            async fn admits(&self, from: SocketAddr) -> bool {
+                from.ip() != OUTSIDE
+            }
         }
         impl Door for TcpListener {
             type Stream = TcpStream;
@@ -334,6 +349,10 @@ mod tests {
             seen.push(answer.split(' ').next().unwrap().to_owned());
         }
         assert_ne!(seen[0], seen[1]);
+
+        let stranger = UdpSocket::bind((OUTSIDE, 0)).await.unwrap();
+        stranger.send_to(b"hey", (OUTSIDE, video_port)).await.unwrap();
+        assert!(timeout(RETRY, stranger.recv_from(&mut [0; 64])).await.is_err());
 
         drop(inbound);
         sleep(Duration::from_millis(50)).await;

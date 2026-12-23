@@ -15,7 +15,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 pub use forward::Forward;
 pub use inbound::{Door, Host, Inbound, Letters};
 #[cfg(any(windows, target_os = "linux", target_os = "macos", target_os = "android", target_os = "ios"))]
-pub use node::{Me, Node, NodeConfig, NodeError, NodeState, adopt};
+pub use node::{Me, Node, NodeConfig, NodeError, NodeState, Peer, adopt};
 
 /// Where forwarded traffic goes.
 pub trait Network: Clone + Send + Sync + 'static {

@@ -108,6 +108,11 @@ impl Node {
         Ok(self.device.peer_by_name(host).await?.map(|peer| peer.tailnet_address.ipv4.addr().into()))
     }
 
+    /// Who has this address.
+    pub async fn peer(&self, address: IpAddr) -> Result<Option<Peer>, NodeError> {
+        Ok(self.device.peer_by_tailnet_ip(address).await?.map(|node| Peer { host: node.hostname, tags: node.tags }))
+    }
+
     /// Known once it is signed in.
     pub async fn me(&self) -> Result<Me, NodeError> {
         let node = tokio::time::timeout(ANSWER_TIMEOUT, self.device.self_node()).await.map_err(|_| NodeError::Silent)??;
@@ -133,6 +138,12 @@ pub struct Me {
     pub name: String,
     pub host: String,
     pub address: Ipv4Addr,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Peer {
+    pub host: String,
+    pub tags: Vec<String>,
 }
 
 /// Goes on as the machine that Tailscale's Go library has been, from the
