@@ -1,7 +1,7 @@
 //! What a dialog about the machine asks, and what happens when it is
 //! confirmed. One dialog draws them all.
 
-use std::{net::Ipv4Addr, time::Duration};
+use std::net::Ipv4Addr;
 
 use usbridge_core::api::{AgentClient, types::*};
 
@@ -14,20 +14,16 @@ pub enum Act {
     DeleteImage(String),
     Profile(Profile),
     Edid(String),
-    Address(Interface),
-    Join(String),
-    TailscaleIn,
+    DeleteScript(String),
+    Address(Interface, IpConfig),
     TailscaleOut,
-    Timing,
     Format,
     Reboot,
-    Press(PanelButton, Duration),
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Input {
     Text,
-    Password,
     /// The value is the index.
     Choice(Vec<String>),
     /// The value is "1" when on.
@@ -60,7 +56,6 @@ fn field(name: &str, hint: &str, input: Input, value: impl Into<String>) -> Fiel
 
 const SIZES: [(u32, u32); 3] = [(1920, 1080), (2560, 1440), (3840, 2160)];
 const OWN_SIZE: &str = "3";
-const FIXED: &str = "1";
 
 impl Form {
     fn new(act: Act, title: impl Into<String>, note: impl Into<String>, confirm: &'static str) -> Self {
@@ -108,39 +103,18 @@ impl Form {
                 let title = facts.edid.presets.iter().find(|p| p.id == *id).map_or_else(|| "Change the monitor?".into(), |p| format!("Appear as {}?", view::preset_name(p)));
                 Self::new(act, title, note, "Write").fields(faster.map(|name| field(name, "", Input::Switch, "1")).into_iter().collect())
             }
-            Act::Address(interface) => {
-                let (title, config) = match interface {
-                    Interface::Ethernet => ("Ethernet address", &facts.network.ethernet.config),
-                    Interface::Wifi => ("Wi-Fi address", &facts.network.wifi.config),
-                };
-                let fixed = |name, hint, value: &str| Field { when: Some((0, FIXED)), ..field(name, hint, Input::Text, value) };
-                let fields = vec![
-                    field("Address", "", Input::Choice(vec!["Automatic (DHCP)".into(), "Fixed".into()]), if config.mode == "static" { FIXED } else { "0" }),
-                    fixed("IP address", "192.168.1.20", &config.ip),
-                    fixed("Network mask", "255.255.255.0", &config.netmask),
-                    fixed("Gateway", "192.168.1.1", &config.gateway),
-                    fixed("DNS server", "192.168.1.1", &config.dns),
-                ];
-                Self::new(act, title, "A wrong address can cut this connection off. The KVM's own screen, or its USB cable, can set it right.", "Apply").fields(fields)
+            Act::DeleteScript(path) => {
+                let title = format!("Delete {}?", path.rsplit('/').next().unwrap_or(path));
+                Self::new(act, title, "The script is deleted from the KVM.", "Delete").dangerous()
             }
-            Act::Join(ssid) => {
-                let title = format!("Connect to {ssid}");
-                Self::new(act, title, "If the KVM is reached over Wi-Fi now, this session ends.", "Connect").fields(vec![field("Password", "", Input::Password, "")])
+            Act::Address(interface, config) => {
+                let name = if *interface == Interface::Wifi { "Wi-Fi" } else { "Ethernet" };
+                let title = if config.mode == "static" { format!("Give {name} the address {}?", config.ip) } else { format!("Give {name} an automatic address?") };
+                Self::new(act, title, "A wrong address can cut this connection off. The KVM's own screen, or its USB cable, can set it right.", "Apply")
             }
-            Act::TailscaleIn => Self::new(act, "Sign the KVM in to Tailscale", "Without a key, a page opens where you sign in.", "Sign in").fields(vec![field("Auth key (optional)", "tskey-auth-…", Input::Password, "")]),
             Act::TailscaleOut => Self::new(act, "Log the KVM out of Tailscale?", "It can then only be reached on its own network. If this session runs over Tailscale, it ends.", "Log out").dangerous(),
-            Act::Timing => {
-                let timing = &facts.card.snapshots;
-                Self::new(act, "When snapshots are taken", "", "Save").fields(vec![
-                    field("Seconds without changes", "", Input::Text, timing.quiet_period_sec.to_string()),
-                    field("Minutes between snapshots while files keep changing", "", Input::Text, (timing.max_snapshot_interval_sec / 60).to_string()),
-                ])
-            }
             Act::Format => Self::new(act, "Format the SD card?", "Everything on it is lost.", "Format").dangerous(),
             Act::Reboot => Self::new(act, "Restart the KVM?", "The session ends. The KVM is back in about a minute.", "Restart").dangerous(),
-            Act::Press(PanelButton::Reset, _) => Self::new(act, "Reset the machine?", "It restarts at once, and unsaved work is lost.", "Reset").dangerous(),
-            Act::Press(PanelButton::Power, hold) if hold.is_zero() => Self::new(act, "Press the power button?", "", "Press").dangerous(),
-            Act::Press(PanelButton::Power, _) => Self::new(act, "Cut the power?", "The machine turns off at once, and unsaved work is lost.", "Turn off").dangerous(),
         }
     }
 
@@ -166,44 +140,32 @@ impl Form {
         Ok(VirtualDisplay { width, height, fps: self.number(3)?, primary: self.value(4) == "1", exclusive: false })
     }
 
-    fn address(&self) -> Result<IpConfig, String> {
-        if self.value(0) != FIXED {
-            return Ok(IpConfig { mode: "dhcp".into(), ..Default::default() });
-        }
-        for (index, required) in [(1, true), (2, true), (3, false), (4, false)] {
-            let value = self.value(index);
-            if (required || !value.is_empty()) && value.parse::<Ipv4Addr>().is_err() {
-                return Err(format!("{}: enter an address like {}.", self.fields[index].name, self.fields[index].hint));
-            }
-        }
-        let text = |index| self.value(index).to_owned();
-        Ok(IpConfig { mode: "static".into(), ip: text(1), netmask: text(2), gateway: text(3), dns: text(4) })
-    }
-
-    /// Does it. May answer with a page for the user to open.
-    pub async fn submit(self, agent: &AgentClient, facts: &Facts) -> Result<Option<String>, String> {
+    pub async fn submit(self, agent: &AgentClient, facts: &Facts) -> Result<(), String> {
         let done = match &self.act {
             Act::AddDisplay => agent.add_virtual_display(&self.display()?).await,
             Act::RemoveDisplay(id) => agent.remove_virtual_display(id).await,
             Act::DeleteImage(name) => agent.delete_image(name).await,
-            Act::Profile(profile) => return change_profile(agent, facts, *profile).await.map(|()| None),
+            Act::Profile(profile) => return change_profile(agent, facts, *profile).await,
             Act::Edid(id) => agent.set_edid(id, self.value(0) == "1").await,
-            Act::Address(interface) => agent.set_ip(*interface, &self.address()?).await,
-            Act::Join(ssid) => agent.join_wifi(ssid, &self.fields[0].value).await,
-            Act::TailscaleIn => {
-                let status = agent.tailscale_sign_in(self.value(0)).await.map_err(|e| e.to_string())?;
-                return Ok(Some(status.auth_url).filter(|url| !status.logged_in && !url.is_empty()));
-            }
+            Act::DeleteScript(path) => agent.delete_script(path).await,
+            Act::Address(interface, config) => agent.set_ip(*interface, config).await,
             Act::TailscaleOut => agent.tailscale_sign_out().await,
-            Act::Timing => {
-                let timing = SnapshotTiming { quiet_period_sec: self.number(0)?, max_snapshot_interval_sec: self.number(1)?.saturating_mul(60), ..facts.card.snapshots.clone() };
-                agent.set_snapshot_timing(&timing).await
-            }
             Act::Format => agent.format_sd_card().await,
             Act::Reboot => agent.reboot().await,
-            Act::Press(button, hold) => agent.press(*button, *hold).await,
         };
-        done.map(|()| None).map_err(|e| e.to_string())
+        done.map_err(|e| e.to_string())
+    }
+}
+
+/// Whether the KVM would understand it.
+pub fn check_address(config: &IpConfig) -> Result<(), String> {
+    if config.mode != "static" {
+        return Ok(());
+    }
+    let parts = [("IP address", &config.ip, true), ("Network mask", &config.netmask, true), ("Gateway", &config.gateway, false), ("DNS server", &config.dns, false)];
+    match parts.into_iter().find(|(_, value, required)| (*required || !value.is_empty()) && value.parse::<Ipv4Addr>().is_err()) {
+        Some((name, ..)) => Err(format!("{name}: enter an address like 192.168.1.20.")),
+        None => Ok(()),
     }
 }
 
@@ -231,17 +193,15 @@ mod tests {
     }
 
     #[test]
-    fn a_fixed_address_is_checked_and_asked_for_only_when_wanted() {
-        let mut facts = Facts::default();
-        facts.network.ethernet.config = IpConfig { mode: "dhcp".into(), ..Default::default() };
-        let mut form = Form::of(Act::Address(Interface::Ethernet), &facts, false);
-        assert_eq!(form.asked().count(), 1);
-        assert_eq!(form.address().unwrap().mode, "dhcp");
-        set(&mut form, &[(0, "1"), (1, "10.0.0.300"), (2, "255.255.255.0")]);
-        assert_eq!(form.asked().count(), 5);
-        assert!(form.address().unwrap_err().starts_with("IP address"));
-        set(&mut form, &[(1, " 10.0.0.30 ")]);
-        assert_eq!(form.address().unwrap(), IpConfig { mode: "static".into(), ip: "10.0.0.30".into(), netmask: "255.255.255.0".into(), ..Default::default() });
+    fn a_fixed_address_is_checked() {
+        let automatic = IpConfig { mode: "dhcp".into(), ..Default::default() };
+        assert!(check_address(&automatic).is_ok());
+        let mut fixed = IpConfig { mode: "static".into(), ip: "10.0.0.300".into(), netmask: "255.255.255.0".into(), ..Default::default() };
+        assert!(check_address(&fixed).unwrap_err().starts_with("IP address"));
+        fixed.ip = "10.0.0.30".into();
+        assert!(check_address(&fixed).is_ok());
+        fixed.dns = "router".into();
+        assert!(check_address(&fixed).unwrap_err().starts_with("DNS server"));
     }
 
     #[test]

@@ -8,6 +8,8 @@ pub mod platform;
 mod session;
 mod tailnet;
 
+pub use pages::host::fill as fill_host;
+
 pub mod ui {
     slint::include_modules!();
 }

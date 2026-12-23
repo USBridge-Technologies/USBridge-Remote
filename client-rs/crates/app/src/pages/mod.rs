@@ -4,7 +4,7 @@
 mod account;
 mod activity;
 mod fleet;
-mod host;
+pub mod host;
 mod log;
 mod machines;
 mod preferences;
@@ -12,9 +12,9 @@ mod session;
 
 use std::{sync::Arc, time::Duration};
 
-use slint::ComponentHandle;
+use slint::{ComponentHandle, platform::{Key, WindowEvent}};
 
-use crate::{app::App, platform, ui::{AppWindow, Charts, Dialog, Shell}};
+use crate::{app::App, platform, ui::{AppWindow, Charts, Dialog, Shell, Viewport}};
 
 const SYNC_INTERVAL: Duration = Duration::from_secs(30);
 const LOG_INTERVAL: Duration = Duration::from_millis(500);
@@ -32,6 +32,18 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
             if let Some(window) = window.upgrade() {
                 window.global::<Shell>().set_notice(Default::default());
             }
+        }
+    });
+    window.global::<Viewport>().on_close_menu({
+        let window = window.as_weak();
+        move || {
+            let window = window.clone();
+            // Not while the menu itself is still handling the key.
+            slint::Timer::single_shot(Duration::ZERO, move || {
+                if let Some(window) = window.upgrade() {
+                    window.window().dispatch_event(WindowEvent::KeyPressed { text: Key::Escape.into() });
+                }
+            });
         }
     });
     let charts = window.global::<Charts>();

@@ -54,6 +54,21 @@ export component Icon inherits Image {
     image-fit: contain;
 }
 
+// The heading of a group of rows.
+export component Overline inherits Text {
+    in property <string> name;
+    // The name of one value, not of a group.
+    in property <bool> minor;
+    text: root.name.to-uppercase();
+    font-family: Type.sans;
+    font-size: root.minor ? Type.caption : Type.small;
+    font-weight: 600;
+    letter-spacing: 0.6px;
+    color: Palette.text-secondary;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
 export component Divider inherits Rectangle {
     height: 1px;
     background: Palette.divider;
@@ -69,13 +84,14 @@ export component Dot inherits Rectangle {
 
 export component Badge inherits Rectangle {
     in property <string> text;
-    in property <color> tint: Palette.text-secondary;
+    in property <bool> strong;
+    in property <color> tint: self.strong ? Palette.text : Palette.text-secondary;
     height: 24px;
     min-width: layout.min-width;
     horizontal-stretch: 0;
     vertical-stretch: 0;
     border-radius: 12px;
-    background: Palette.control;
+    background: root.strong ? Palette.accent : Palette.control;
     layout := HorizontalLayout {
         padding-left: 10px;
         padding-right: 10px;
@@ -84,6 +100,44 @@ export component Badge inherits Rectangle {
             color: root.tint;
             font-weight: 500;
         }
+    }
+}
+
+// A short fact beside a name, such as what a device takes of the USB port.
+export component Tag inherits Rectangle {
+    in property <string> text;
+    in property <bool> lit;
+    in property <bool> alarming;
+    height: 18px;
+    min-width: layout.min-width;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: 5px;
+    background: root.alarming ? Palette.warning.with-alpha(0.14) : root.lit ? Palette.accent : Palette.control;
+    layout := HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 6px;
+        Mono {
+            text: root.text;
+            font-size: Type.tiny;
+            color: root.alarming ? Palette.warning : root.lit ? Palette.text : Palette.text-secondary;
+        }
+    }
+}
+
+// Something that is part of a set, or is not.
+export component Pill inherits Rectangle {
+    in property <string> text;
+    in property <bool> on;
+    height: 26px;
+    min-width: layout.min-width;
+    border-radius: Size.radius;
+    background: root.on ? Palette.accent : Palette.control;
+    opacity: root.on ? 1 : 0.5;
+    layout := HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        Small { text: root.text; font-weight: 500; color: root.on ? Palette.text : Palette.text-secondary; }
     }
 }
 

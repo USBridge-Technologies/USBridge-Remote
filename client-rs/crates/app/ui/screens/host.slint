@@ -1,17 +1,20 @@
-import { Palette, Space, Size, Icons, Icon, Title, Label, Small, Badge, Divider, Button, ButtonKind, IconButton, ToolValue, Toggle, RadioDot, Select, MenuItem, MenuPanel, NavRow, PageHeader, PageBody, Section, EmptyState, Viewport } from "../kit.slint";
-import { Session, SessionPhase, Host, HostPage, HostRow, Sign, Control } from "../state.slint";
+import { Palette, Type, Space, Size, Icons, Icon, Headline, Title, Label, Small, Mono, Badge, Tag, Pill, Overline, Meter, Divider, Button, ButtonKind, IconButton, Toggle, RadioDot, TextField, Select, Segmented, MenuItem, MenuPanel, NavRow, Card, PageBody, EmptyState, Viewport } from "../kit.slint";
+import { Session, Host, HostPage, HostSection, HostRow, HostAction, HostTag, Look, Sign, Control, Asked } from "../state.slint";
 
-global Pages {
-    out property <bool> about-kvm: Host.page == HostPage.network || Host.page == HostPage.system || Host.page == HostPage.sd-card || Host.page == HostPage.events || Host.page == HostPage.power;
+export global Pages {
+    out property <bool> about-kvm: Host.page == HostPage.network || Host.page == HostPage.system || Host.page == HostPage.sd-card || Host.page == HostPage.events;
+    out property <bool> about-devices: Host.page == HostPage.overview || Host.page == HostPage.usb || Host.page == HostPage.storage || Host.page == HostPage.profile;
     pure public function title(page: HostPage) -> string {
         page == HostPage.overview ? @tr("Overview")
+            : page == HostPage.usb ? @tr("USB-Passthrough")
             : page == HostPage.storage ? @tr("Storage & Backups")
             : page == HostPage.profile ? @tr("Device Profile")
             : page == HostPage.network ? @tr("Network")
             : page == HostPage.system ? @tr("System")
             : page == HostPage.sd-card ? @tr("Storage (SD Card)")
             : page == HostPage.events ? @tr("Event Log")
-            : page == HostPage.power ? @tr("Power") : @tr("Control")
+            : page == HostPage.scripts ? @tr("Scripts")
+            : page == HostPage.snapshots ? @tr("Snapshots") : @tr("Control")
     }
 }
 
@@ -26,31 +29,102 @@ component PageRow inherits NavRow {
 }
 
 component DeviceRows inherits VerticalLayout {
+    in property <bool> nested;
     spacing: Space.xs;
-    PageRow { page: HostPage.overview; icon: Icons.layout-grid; }
-    if Host.kvm: PageRow { page: HostPage.storage; icon: Icons.hard-drive; }
-    if Host.kvm: PageRow { page: HostPage.profile; icon: Icons.cpu; }
+    PageRow { nested: root.nested; page: HostPage.overview; icon: Icons.layout-grid; }
+    PageRow { nested: root.nested; page: HostPage.usb; icon: Icons.usb; }
+    if Host.kvm: PageRow { nested: root.nested; page: HostPage.storage; icon: Icons.hard-drive; }
+    if Host.kvm: PageRow { nested: root.nested; page: HostPage.profile; icon: Icons.cpu; }
 }
 
 component KvmRows inherits VerticalLayout {
+    in property <bool> nested;
     spacing: Space.xs;
-    PageRow { page: HostPage.network; icon: Icons.globe; }
-    PageRow { page: HostPage.system; icon: Icons.settings; }
-    PageRow { page: HostPage.sd-card; icon: Icons.hard-drive; }
-    PageRow { page: HostPage.events; icon: Icons.list; }
-    PageRow { page: HostPage.power; icon: Icons.zap; }
+    PageRow { nested: root.nested; page: HostPage.network; icon: Icons.globe; }
+    PageRow { nested: root.nested; page: HostPage.system; icon: Icons.cpu; }
+    PageRow { nested: root.nested; page: HostPage.sd-card; icon: Icons.file-text; }
+    PageRow { nested: root.nested; page: HostPage.events; icon: Icons.list; }
 }
 
-component Tab inherits Button {
-    in property <bool> current;
-    kind: root.current ? ButtonKind.secondary : ButtonKind.ghost;
+// How much of the KVM's USB port is taken: a square for every endpoint.
+component PortCount inherits HorizontalLayout {
+    in property <string> name;
+    in property <int> used;
+    in property <int> all;
+    spacing: 6px;
+    Mono { text: root.name; }
+    if !Viewport.compact: Rectangle { horizontal-stretch: 1; }
+    Mono { text: root.used + "/" + root.all; color: root.used > 0 ? Palette.text : Palette.text-secondary; }
+    for i in root.all: VerticalLayout {
+        alignment: center;
+        Rectangle {
+            width: 10px;
+            height: 10px;
+            border-radius: 2px;
+            background: i < root.used ? Palette.positive : Palette.hover;
+            border-width: i < root.used ? 0px : 1px;
+            border-color: Palette.outline;
+        }
+    }
 }
 
-export component HostTabs inherits HorizontalLayout {
-    spacing: Space.xs;
-    VerticalLayout { alignment: center; Tab { text: @tr("Control"); current: Host.page == HostPage.control; clicked => { Host.open(HostPage.control); } } }
-    VerticalLayout { alignment: center; Tab { text: @tr("Devices"); current: Host.page != HostPage.control && !Pages.about-kvm; clicked => { Host.open(HostPage.overview); } } }
-    if Host.kvm: VerticalLayout { alignment: center; Tab { text: @tr("KVM"); current: Pages.about-kvm; clicked => { Host.open(HostPage.network); } } }
+component PortMeter inherits Rectangle {
+    height: layout.preferred-height;
+    layout := VerticalLayout {
+        spacing: Space.sm;
+        if !Viewport.compact: HorizontalLayout {
+            Overline { name: @tr("USB Endpoints"); horizontal-stretch: 1; }
+            VerticalLayout { alignment: center; Icon { source: Icons.circle-question-mark; size: 14px; tint: Palette.text-muted; } }
+        }
+        Card {
+            HorizontalLayout {
+                padding: Space.md;
+                spacing: Viewport.compact ? 10px : Space.md;
+                if Viewport.compact: Mono { text: "USB"; color: Palette.text-muted; horizontal-stretch: 1; }
+                if Viewport.compact: PortCount { name: "IN"; used: Host.port.in-used; all: Host.port.in-all; }
+                if Viewport.compact: PortCount { name: "OUT"; used: Host.port.out-used; all: Host.port.out-all; }
+                if Viewport.compact: VerticalLayout { alignment: center; Icon { source: Icons.circle-question-mark; tint: Palette.text-muted; } }
+                if !Viewport.compact: VerticalLayout {
+                    spacing: Space.sm;
+                    PortCount { name: "IN"; used: Host.port.in-used; all: Host.port.in-all; }
+                    PortCount { name: "OUT"; used: Host.port.out-used; all: Host.port.out-all; }
+                }
+            }
+        }
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        accessible-role: button;
+        accessible-label: @tr("USB Endpoints");
+        accessible-action-default => { users.show(); }
+        clicked => { users.show(); }
+    }
+    users := PopupWindow {
+        x: 0;
+        y: -self.height - Space.sm;
+        width: max(root.width, 260px);
+        height: list.preferred-height;
+        MenuPanel {
+            list := VerticalLayout {
+                padding: Space.lg;
+                spacing: Space.md;
+                Small { text: @tr("A KVM's USB port has a fixed number of hardware endpoints. Every active device takes one to three. When none are left, turn another device off first."); wrap: word-wrap; }
+                if Host.port.users.length > 0: Overline { name: @tr("Active endpoints"); }
+                for user in Host.port.users: HorizontalLayout {
+                    Mono { text: user.name; color: Palette.text; horizontal-stretch: 1; overflow: elide; }
+                    Mono { text: user.share; color: Palette.positive; }
+                }
+            }
+        }
+    }
+}
+
+component RebootButton inherits Button {
+    kind: ButtonKind.danger;
+    icon: Icons.power;
+    text: @tr("Reboot KVM");
+    enabled: !Host.busy;
+    clicked => { Host.activate("reboot"); }
 }
 
 export component HostSide inherits Rectangle {
@@ -58,181 +132,448 @@ export component HostSide inherits Rectangle {
     background: Palette.sidebar;
     Rectangle { x: parent.width - 1px; width: 1px; background: Palette.divider; }
     VerticalLayout {
-        padding: Space.lg;
-        spacing: Space.lg;
-        alignment: start;
-        Title { text: Pages.about-kvm ? @tr("KVM Settings") : @tr("Devices"); }
-        if !Pages.about-kvm: DeviceRows { }
-        if Pages.about-kvm: KvmRows { }
+        VerticalLayout {
+            height: 57px;
+            padding-left: 20px;
+            Title { text: Pages.about-kvm ? @tr("KVM Settings") : @tr("Devices"); vertical-alignment: center; }
+        }
+        Divider { }
+        VerticalLayout {
+            padding: Space.lg;
+            vertical-stretch: 1;
+            alignment: start;
+            if Pages.about-devices: DeviceRows { }
+            if Pages.about-kvm: KvmRows { }
+        }
+        VerticalLayout {
+            padding: Space.lg;
+            spacing: Space.md;
+            if Pages.about-kvm || Host.port.known: Divider { }
+            if Pages.about-devices && Host.port.known: PortMeter { }
+            if Pages.about-kvm: RebootButton { }
+        }
     }
 }
 
-component Group inherits Small {
-    color: Palette.text-muted;
-    font-weight: 500;
+// Rows of an open group, with the line that ties them together.
+component Nested inherits Rectangle {
+    Rectangle { x: 24px; width: 1px; background: Palette.divider; }
+    VerticalLayout { @children }
 }
 
 // The session's menu on a phone.
 export component HostDrawer inherits Rectangle {
+    private property <bool> devices-open: !Pages.about-kvm;
+    private property <bool> kvm-open: Pages.about-kvm;
     background: Palette.dimming;
     TouchArea { clicked => { Host.drawer = false; } }
     Rectangle {
         x: 0;
-        width: min(parent.width, 400px);
+        width: min(parent.width, 420px);
         background: Palette.sidebar;
         TouchArea { }
         VerticalLayout {
             HorizontalLayout {
-                height: 64px;
-                padding-left: Space.xl;
+                height: 68px;
+                padding-left: Space.lg;
                 padding-right: Space.sm;
                 spacing: Space.md;
                 VerticalLayout {
                     alignment: center;
+                    spacing: 2px;
                     horizontal-stretch: 1;
-                    Label { text: Session.machine; overflow: elide; }
-                    Small { text: Session.route; color: Palette.text-muted; }
+                    Title { text: Session.machine; overflow: elide; }
+                    Mono { text: Session.route; color: Palette.text-muted; }
                 }
                 VerticalLayout { alignment: center; IconButton { icon: Icons.x; label: @tr("Close"); clicked => { Host.drawer = false; } } }
             }
             Divider { }
             Flickable {
                 vertical-stretch: 1;
+                content-width: self.width;
                 content-height: rows.preferred-height;
                 rows := VerticalLayout {
                     width: parent.width;
                     padding: Space.lg;
-                    spacing: Space.sm;
+                    spacing: Space.xs;
                     alignment: start;
-                    PageRow { page: HostPage.control; icon: Icons.monitor; }
-                    if Host.available: Group { text: @tr("Devices"); }
-                    if Host.available: DeviceRows { }
-                    if Host.available && Host.kvm: Group { text: @tr("KVM Settings"); }
-                    if Host.available && Host.kvm: KvmRows { }
+                    PageRow { page: HostPage.control; }
+                    if Host.available: NavRow { text: @tr("Devices"); group: true; open: root.devices-open; clicked => { root.devices-open = !root.devices-open; } }
+                    if Host.available && root.devices-open: Nested { DeviceRows { nested: true; } }
+                    if Host.available && Host.kvm: VerticalLayout { padding-top: Space.sm; padding-bottom: Space.md; Divider { } }
+                    if Host.available && Host.kvm: HorizontalLayout { padding-left: Space.lg; padding-bottom: Space.sm; Overline { name: @tr("More"); font-weight: 500; color: Palette.text-muted; } }
+                    if Host.available && Host.kvm: PageRow { page: HostPage.scripts; icon: Icons.square-terminal; tag: "KVM"; }
+                    if Host.available && Host.kvm: PageRow { page: HostPage.snapshots; icon: Icons.history; tag: "KVM"; }
+                    if Host.available && Host.kvm: NavRow { text: @tr("KVM Settings"); icon: Icons.settings; group: true; open: root.kvm-open; clicked => { root.kvm-open = !root.kvm-open; } }
+                    if Host.available && Host.kvm && root.kvm-open: Nested { KvmRows { nested: true; } }
+                    if Host.available && Host.kvm: NavRow { text: @tr("Power Reset"); icon: Icons.power; tag: "KVM"; clicked => { Host.drawer = false; Host.open-power(); } }
                     if !Host.available: Small { text: @tr("Devices and settings need the USBridge agent on the machine."); color: Palette.text-muted; wrap: word-wrap; }
                 }
             }
             Divider { }
             VerticalLayout {
                 padding: Space.lg;
-                NavRow { text: @tr("Disconnect"); icon: Icons.log-out; clicked => { Session.disconnect(); } }
+                Button { icon: Icons.log-out; text: @tr("Disconnect"); clicked => { Session.disconnect(); } }
             }
         }
     }
 }
 
-component Choice inherits Select {
-    in property <HostRow> item;
-    options: root.item.options;
-    index: root.item.choice;
-    enabled: !root.item.locked && !Host.busy;
-    selected(i) => { Host.choose(root.item.id, i); }
+component Actions inherits HorizontalLayout {
+    in property <[HostAction]> actions;
+    // Share the whole width.
+    in property <bool> wide;
+    horizontal-stretch: root.wide ? 1 : 0;
+    spacing: Space.sm;
+    for action in root.actions: VerticalLayout {
+        alignment: center;
+        Button {
+            horizontal-stretch: root.wide ? 1 : 0;
+            min-width: max(self.preferred-width, 96px);
+            kind: action.strong ? ButtonKind.primary : action.danger ? ButtonKind.danger : ButtonKind.secondary;
+            text: action.text;
+            enabled: !action.locked && !Host.busy;
+            clicked => { Host.activate(action.id); }
+        }
+    }
 }
 
-// A device or a setting: its sign, name and state, and what can be done.
-component EquipmentRow inherits Rectangle {
+component SignIcon inherits Icon {
+    in property <Sign> sign;
+    source: root.sign == Sign.keyboard ? Icons.keyboard
+        : root.sign == Sign.mouse ? Icons.mouse
+        : root.sign == Sign.monitor ? Icons.monitor
+        : root.sign == Sign.sound ? Icons.volume-2
+        : root.sign == Sign.network ? Icons.network
+        : root.sign == Sign.stick ? Icons.folder
+        : root.sign == Sign.disc ? Icons.disc
+        : root.sign == Sign.folder ? Icons.database
+        : root.sign == Sign.script ? Icons.square-terminal
+        : root.sign == Sign.history ? Icons.history : Icons.hard-drive;
+}
+
+component Tags inherits HorizontalLayout {
+    in property <[HostTag]> tags;
+    spacing: 6px;
+    alignment: start;
+    for tag in root.tags: VerticalLayout { alignment: center; Tag { text: tag.text; lit: tag.lit; } }
+}
+
+// The ⋯ of a row. A phone has the row's choices in it, too.
+component RowMenu inherits Rectangle {
     in property <HostRow> item;
-    in property <bool> first;
-    private property <bool> usable: !root.item.locked && !Host.busy;
-    if !root.first: Divider { y: 0; }
-    VerticalLayout {
-        padding: Space.lg;
-        spacing: Space.md;
-        HorizontalLayout {
-            spacing: Space.md;
-            if root.item.sign != Sign.none: VerticalLayout {
-                alignment: center;
-                Icon {
-                    source: root.item.sign == Sign.keyboard ? Icons.keyboard
-                        : root.item.sign == Sign.mouse ? Icons.mouse
-                        : root.item.sign == Sign.monitor ? Icons.monitor
-                        : root.item.sign == Sign.sound ? Icons.volume-2
-                        : root.item.sign == Sign.network ? Icons.network
-                        : root.item.sign == Sign.drive ? Icons.hard-drive
-                        : root.item.sign == Sign.chip ? Icons.cpu : Icons.power;
-                }
-            }
-            VerticalLayout {
-                alignment: center;
-                spacing: Space.xs;
-                horizontal-stretch: 1;
-                Label { text: root.item.title; wrap: word-wrap; }
-                if root.item.note != "": Small { text: root.item.note; wrap: word-wrap; }
-            }
-            if root.item.badge != "": VerticalLayout { alignment: center; Badge { text: root.item.badge; } }
-            if root.item.options.length > 0 && !Viewport.compact: VerticalLayout { alignment: center; Choice { item: root.item; } }
-            if root.item.menu.length > 0: VerticalLayout {
-                alignment: center;
-                IconButton { icon: Icons.ellipsis; label: @tr("More"); enabled: !Host.busy; clicked => { menu.show(); } }
-            }
-            if root.item.control == Control.switch: VerticalLayout {
-                alignment: center;
-                Toggle { label: root.item.title; checked: root.item.on; enabled: root.usable; toggled => { Host.activate(root.item.id); } }
-            }
-            if root.item.control == Control.radio: VerticalLayout {
-                alignment: center;
-                RadioDot { checked: root.item.on; opacity: root.usable || root.item.on ? 1 : 0.4; }
-            }
-            if root.item.control == Control.button || root.item.control == Control.danger: VerticalLayout {
-                alignment: center;
-                Button {
-                    kind: root.item.control == Control.danger ? ButtonKind.danger : ButtonKind.secondary;
-                    text: root.item.action;
-                    enabled: root.usable;
-                    clicked => { Host.activate(root.item.id); }
-                }
-            }
-        }
-        if root.item.options.length > 0 && Viewport.compact: Choice { item: root.item; }
-    }
-    // The whole row is easier to hit than the mark, but not over the rest.
-    if root.item.control == Control.radio: TouchArea {
-        x: root.width - 48px;
-        width: 48px;
-        height: min(root.height, 56px);
-        y: Viewport.compact && root.item.options.length > 0 ? 0 : (root.height - self.height) / 2;
-        enabled: root.usable && !root.item.on;
-        mouse-cursor: self.enabled ? pointer : default;
-        accessible-role: radio-button;
-        accessible-label: root.item.title;
-        accessible-checked: root.item.on;
-        accessible-action-default => { if self.enabled { Host.activate(root.item.id); } }
-        clicked => { Host.activate(root.item.id); }
-    }
-    menu := PopupWindow {
-        x: root.width - self.width - Space.lg;
-        y: root.height / 2 + 20px;
-        width: 224px;
-        height: root.item.menu.length * 32px + 10px;
+    private property <int> choices: Viewport.compact && !root.item.locked ? root.item.options.length : 0;
+    private property <bool> parted: root.choices > 0 && root.item.menu.length > 0;
+    width: Viewport.touch;
+    height: Viewport.touch;
+    IconButton { icon: Icons.ellipsis; label: @tr("More"); enabled: !Host.busy; clicked => { popup.show(); } }
+    popup := PopupWindow {
+        x: root.width - self.width;
+        y: root.height + Space.xs;
+        width: 240px;
+        height: (root.choices + root.item.menu.length) * Viewport.menu-row + (root.parted ? 1px : 0px) + 10px;
         MenuPanel {
+            for i in root.choices: MenuItem {
+                text: root.item.options[i];
+                selected: i == root.item.choice;
+                clicked => { Host.choose(root.item.id, i); }
+            }
+            if root.parted: Divider { }
             for entry[i] in root.item.menu: MenuItem { text: entry; clicked => { Host.pick(root.item.id, i); } }
         }
     }
 }
 
+component DeviceRow inherits Rectangle {
+    in property <HostRow> item;
+    private property <bool> usable: !root.item.locked && !Host.busy;
+    // On a phone several do not fit beside the name.
+    private property <bool> tags-below: Viewport.compact && root.item.tags.length > 1;
+    TouchArea {
+        enabled: root.usable && (root.item.control == Control.switch || (root.item.control == Control.radio && !root.item.on));
+        mouse-cursor: self.enabled ? pointer : default;
+        clicked => { Host.activate(root.item.id); }
+    }
+    HorizontalLayout {
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: Space.md;
+        if root.item.sign != Sign.none: VerticalLayout { alignment: center; SignIcon { sign: root.item.sign; } }
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            horizontal-stretch: 1;
+            HorizontalLayout {
+                spacing: Space.sm;
+                Label {
+                    text: root.item.title;
+                    font-size: Viewport.compact ? Type.title : Type.row-title;
+                    font-weight: 500;
+                    color: root.item.control == Control.radio && !root.item.on ? Palette.text-secondary : Palette.text;
+                    overflow: elide;
+                }
+                if !root.tags-below: Tags { tags: root.item.tags; horizontal-stretch: 1; }
+            }
+            if root.tags-below: Tags { tags: root.item.tags; }
+            if root.item.note != "": Mono { text: root.item.note; color: Palette.text-muted; overflow: elide; }
+            if root.item.detail != "": Small { text: root.item.detail; color: Palette.text-muted; wrap: word-wrap; }
+            if root.item.warning != "": Small { text: root.item.warning; wrap: word-wrap; }
+        }
+        if root.item.options.length > 0 && !Viewport.compact: VerticalLayout {
+            alignment: center;
+            Select { width: 168px; options: root.item.options; index: root.item.choice; enabled: root.usable; selected(i) => { Host.choose(root.item.id, i); } }
+        }
+        if root.item.actions.length > 0: Actions { actions: root.item.actions; }
+        if root.item.menu.length > 0 || (Viewport.compact && root.item.options.length > 0 && !root.item.locked): VerticalLayout { alignment: center; RowMenu { item: root.item; } }
+        if root.item.control == Control.switch: VerticalLayout {
+            alignment: center;
+            Toggle { label: root.item.title; checked: root.item.on; enabled: root.usable; toggled => { Host.activate(root.item.id); } }
+        }
+        if root.item.control == Control.radio: VerticalLayout {
+            alignment: center;
+            RadioDot {
+                checked: root.item.on;
+                opacity: root.usable || root.item.on ? 1 : 0.4;
+                accessible-role: radio-button;
+                accessible-label: root.item.title;
+                accessible-checked: root.item.on;
+                accessible-action-default => { if root.usable && !root.item.on { Host.activate(root.item.id); } }
+            }
+        }
+    }
+}
+
+component StatusRow inherits VerticalLayout {
+    in property <HostRow> item;
+    padding-top: Space.sm;
+    padding-bottom: Space.sm;
+    Card {
+        background: Palette.sidebar;
+        VerticalLayout {
+            padding: Space.lg;
+            spacing: Space.md;
+            HorizontalLayout {
+                spacing: Space.md;
+                if root.item.sign != Sign.none: VerticalLayout { alignment: start; SignIcon { sign: root.item.sign; } }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: Space.xs;
+                    horizontal-stretch: 1;
+                    Label { text: root.item.title; wrap: word-wrap; }
+                    if root.item.note != "" && !root.item.metered: Mono { text: root.item.note; color: Palette.text-muted; wrap: word-wrap; }
+                    if root.item.warning != "": Small { text: root.item.warning; wrap: word-wrap; }
+                }
+                if root.item.detail != "": VerticalLayout { alignment: start; Mono { text: root.item.detail; color: root.item.on ? Palette.positive : Palette.text-muted; } }
+                if root.item.actions.length > 0 && !Viewport.compact: Actions { actions: root.item.actions; }
+            }
+            if root.item.metered: Rectangle { height: 6px; Meter { width: parent.width; value: root.item.share; } }
+            if root.item.metered: Mono { text: root.item.note; color: Palette.text-muted; }
+            if root.item.actions.length > 0 && Viewport.compact: Actions { wide: true; actions: root.item.actions; }
+        }
+    }
+}
+
+component Entry inherits HorizontalLayout {
+    in property <HostRow> item;
+    spacing: Space.sm;
+    if root.item.asked == Asked.choice: Select {
+        horizontal-stretch: 1;
+        options: root.item.options;
+        index: root.item.choice;
+        enabled: !root.item.locked && !Host.busy;
+        selected(i) => { Host.choose(root.item.id, i); }
+    }
+    if root.item.asked == Asked.text || root.item.asked == Asked.password: TextField {
+        text: root.item.value;
+        placeholder: root.item.note;
+        label: root.item.title;
+        unit: root.item.unit;
+        mono: true;
+        password: root.item.asked == Asked.password;
+        edited(text) => { Host.type(root.item.id, text); }
+    }
+}
+
+// A name and its value. On a phone the value goes below, then the buttons.
+component ValueRow inherits VerticalLayout {
+    in property <HostRow> item;
+    // A list's own button and menu stay beside the name.
+    private property <bool> beside: root.item.menu.length > 0;
+    padding-top: 6px;
+    padding-bottom: 6px;
+    spacing: Space.sm;
+    HorizontalLayout {
+        spacing: Space.md;
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Overline { name: root.item.title; minor: true; }
+            if root.item.detail != "": Small { text: root.item.detail; color: Palette.text-muted; wrap: word-wrap; }
+        }
+        if !Viewport.compact && root.item.asked != Asked.none: Entry { width: root.item.unit != "" ? 176px : 236px; item: root.item; }
+        if root.item.actions.length > 0 && (!Viewport.compact || root.beside): Actions { actions: root.item.actions; }
+        if root.beside: VerticalLayout { alignment: center; RowMenu { item: root.item; } }
+    }
+    if Viewport.compact && root.item.asked != Asked.none: Entry { item: root.item; }
+    if Viewport.compact && !root.beside && root.item.actions.length > 0: Actions { wide: true; actions: root.item.actions; }
+}
+
+component CardRow inherits VerticalLayout {
+    in property <HostRow> item;
+    padding-top: 5px;
+    padding-bottom: 5px;
+    Card {
+        border-color: root.item.on ? Palette.outline : Palette.divider;
+        background: root.item.on ? Palette.control.with-alpha(0.5) : Palette.sidebar;
+        TouchArea {
+            enabled: !root.item.on && !Host.busy;
+            mouse-cursor: self.enabled ? pointer : default;
+            accessible-role: radio-button;
+            accessible-label: root.item.title;
+            accessible-checked: root.item.on;
+            accessible-action-default => { if self.enabled { Host.activate(root.item.id); } }
+            clicked => { Host.activate(root.item.id); }
+            HorizontalLayout {
+                padding: Space.lg;
+                spacing: 14px;
+                VerticalLayout { alignment: start; RadioDot { checked: root.item.on; } }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 6px;
+                    Label { text: root.item.title; font-size: Type.row-title; font-weight: 500; wrap: word-wrap; }
+                    Small { text: root.item.note; wrap: word-wrap; }
+                    Mono { text: root.item.detail; color: Palette.text-muted; wrap: word-wrap; }
+                }
+            }
+        }
+    }
+}
+
+component EventRow inherits VerticalLayout {
+    in property <HostRow> item;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    spacing: 3px;
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: start;
+        Mono { text: root.item.note; color: Palette.text-muted; }
+        Mono { text: root.item.detail; }
+    }
+    Small { text: root.item.title; color: Palette.text; font-size: Type.body; wrap: word-wrap; }
+}
+
+component AnyRow inherits VerticalLayout {
+    in property <HostRow> item;
+    in property <bool> first;
+    if root.item.look == Look.device: DeviceRow { item: root.item; }
+    if root.item.look == Look.status: StatusRow { item: root.item; }
+    if root.item.look == Look.setting: ValueRow { item: root.item; }
+    if root.item.look == Look.card: CardRow { item: root.item; }
+    if root.item.look == Look.event && !root.first: Divider { }
+    if root.item.look == Look.event: EventRow { item: root.item; }
+    if root.item.look == Look.more: HorizontalLayout {
+        alignment: start;
+        Button { kind: ButtonKind.ghost; opens: true; text: root.item.title; clicked => { Host.activate(root.item.id); } }
+    }
+    if root.item.look == Look.segments: HorizontalLayout {
+        padding-bottom: Space.sm;
+        alignment: Viewport.compact ? stretch : start;
+        Segmented { horizontal-stretch: 1; options: root.item.options; index: root.item.choice; tag: root.item.detail; tagged: root.item.options.length - 1; selected(i) => { Host.choose(root.item.id, i); } }
+    }
+    if root.item.look == Look.pills: FlexboxLayout {
+        padding-top: Space.sm;
+        spacing: 6px;
+        for tag in root.item.tags: Pill { text: tag.text; on: tag.lit; }
+    }
+    if root.item.look == Look.hint: HorizontalLayout {
+        padding-top: Space.sm;
+        spacing: 10px;
+        if root.item.on: VerticalLayout { alignment: start; Icon { source: Icons.info; } }
+        Small { text: root.item.note; wrap: word-wrap; horizontal-stretch: 1; }
+    }
+}
+
+// Rows under a heading, set apart from the ones above by a line.
+component Block inherits VerticalLayout {
+    in property <HostSection> section;
+    in property <bool> first;
+    private property <bool> open: !root.section.folds || !Viewport.compact;
+    private property <bool> headed: root.section.title != "" || root.section.count != "" || root.section.actions.length > 0;
+    max-width: Size.readable;
+    if !root.first: Divider { }
+    if !root.first: Rectangle { height: 20px; }
+    if root.headed: Rectangle {
+        // As high as a control only when it has one.
+        height: root.section.options.length > 0 || root.section.actions.length > 0 ? Size.control : 20px;
+        HorizontalLayout {
+            spacing: Space.md;
+            if root.section.title != "": Overline { name: root.section.title; min-width: 96px; }
+            if root.section.count != "": Mono { text: root.section.count; color: Palette.text-muted; }
+            Rectangle { horizontal-stretch: 1; }
+            if root.section.usage != "" && root.section.share >= 0: VerticalLayout { alignment: center; Meter { width: 96px; value: root.section.share; } }
+            if root.section.usage != "": Mono { text: root.section.usage; color: Palette.text-muted; }
+            if root.section.options.length > 0: Select {
+                width: Viewport.compact ? 196px : 224px;
+                menu-width: 260px;
+                options: root.section.options;
+                index: root.section.choice;
+                enabled: !root.section.locked && !Host.busy;
+                selected(i) => { Host.choose(root.section.picker, i); }
+            }
+            if root.section.actions.length > 0: Actions { actions: root.section.actions; }
+            if root.section.folds && Viewport.compact: VerticalLayout { alignment: center; Icon { source: root.open ? Icons.chevron-up : Icons.chevron-down; } }
+        }
+        if root.section.folds && Viewport.compact: TouchArea {
+            accessible-role: button;
+            accessible-label: root.section.title;
+            accessible-expanded: root.open;
+            accessible-action-default => { root.open = !root.open; }
+            clicked => { root.open = !root.open; }
+        }
+    }
+    if root.open && root.headed: Rectangle { height: Space.sm; }
+    if root.open: VerticalLayout { for row[i] in root.section.rows: AnyRow { item: row; first: i == 0; } }
+    Rectangle { height: 20px; }
+}
+
 export component HostContent inherits VerticalLayout {
-    PageHeader { title: Pages.title(Host.page); badge: Host.busy ? @tr("Working…") : Host.loading ? @tr("Loading…") : ""; }
     if Host.problem != "": HorizontalLayout {
-        padding-left: Viewport.margin;
-        padding-right: Viewport.margin;
-        padding-bottom: Space.lg;
+        padding: Viewport.margin;
+        padding-bottom: 0px;
         Small { text: Host.problem; color: Palette.danger; wrap: word-wrap; }
     }
-    PageBody {
+    // A new page starts at its top.
+    for page in [Host.page]: PageBody {
+        top: Viewport.compact ? 20px : 28px;
+        spacing: 0px;
+        VerticalLayout {
+            max-width: Size.readable;
+            spacing: Space.lg;
+            HorizontalLayout {
+                spacing: Space.md;
+                Headline { text: Pages.title(page); font-size: Type.headline-compact; font-weight: 600; }
+                if Host.busy || Host.loading: Mono { text: Host.busy ? @tr("Working…") : @tr("Loading…"); color: Palette.text-muted; }
+                Rectangle { horizontal-stretch: 1; }
+            }
+            Divider { }
+            Rectangle { height: Space.xs; }
+        }
         if Host.sections.length == 0 && !Host.loading && Host.problem == "": EmptyState {
             icon: Icons.info;
             title: @tr("Nothing here");
             note: @tr("This machine has nothing to show or set on this page.");
         }
-        for section in Host.sections: Section {
-            title: section.title;
-            note: section.note;
-            for row[i] in section.rows: EquipmentRow { item: row; first: i == 0; }
-        }
+        for section[i] in Host.sections: Block { section: section; first: i == 0; }
     }
-    if Viewport.compact: Rectangle {
-        height: Size.top-bar;
-        background: Palette.sidebar;
-        Button { height: 100%; width: 100%; kind: ButtonKind.ghost; icon: Icons.arrow-left; text: @tr("To Control"); clicked => { Host.open(HostPage.control); } }
+    if Viewport.compact: VerticalLayout {
+        padding-left: Space.lg;
+        padding-right: Space.lg;
+        padding-bottom: Space.md;
+        spacing: Space.xs;
+        Button { kind: ButtonKind.ghost; icon: Icons.arrow-left; text: @tr("To Control"); clicked => { Host.open(HostPage.control); } }
+        if Pages.about-devices && Host.port.known: PortMeter { }
+        if Host.page == HostPage.system: RebootButton { }
     }
 }

@@ -13,13 +13,15 @@ android {
         applicationId = "io.usbridge.client"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
+        // The numbering of the released app (major 7 digits, minor 5, patch),
+        // above every 3.x and below the final 4.0.0.
+        versionCode = 39_900_001
         versionName = "4.0.0-alpha.1"
     }
 
+    // ORG_GRADLE_PROJECT_idSuffix=.test installs beside the released app.
     buildTypes {
-        // Beside the released app, not in its place.
-        debug { applicationIdSuffix = ".rust" }
+        debug { applicationIdSuffix = providers.gradleProperty("idSuffix").orNull }
     }
 
     compileOptions {

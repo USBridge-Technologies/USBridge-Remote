@@ -19,6 +19,35 @@ fn every_page_is_a_press_away() {
     window.window().set_size(LogicalSize::new(360.0, 780.0));
     let _app = App::new(Storage::open(data.path()).unwrap(), LogBuffer::default(), runtime.handle().clone(), &window);
     i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(50));
+    // The phone's Back closes a menu, and does nothing else.
+    control(&window, "Add").unwrap().invoke_accessible_default_action();
+    assert!(control(&window, "Paste Link").is_some());
+    i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(50));
+    let back = slint::platform::WindowEvent::KeyPressed { text: slint::platform::Key::Back.into() };
+    let answer = window.window().dispatch_event_with_result(back).unwrap();
+    assert_eq!(answer, slint::platform::WindowEventDispatchResult::Accepted, "Android leaves the app otherwise");
+    i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(50));
+    assert!(control(&window, "Paste Link").is_none());
+
+    // A dialog opened from a menu gets the keys, too.
+    control(&window, "Add").unwrap().invoke_accessible_default_action();
+    let item = control(&window, "Paste Link").unwrap();
+    // A menu's own parts are placed from its corner, below the button.
+    let (at, size) = (item.absolute_position(), item.size());
+    let (add, below) = (control(&window, "Add").unwrap(), 6.0);
+    let corner = (add.absolute_position().x + add.size().width - 200.0, add.absolute_position().y + add.size().height + below);
+    let position = slint::LogicalPosition::new(corner.0 + at.x + size.width / 2.0, corner.1 + at.y + size.height / 2.0);
+    let button = slint::platform::PointerEventButton::Left;
+    window.window().dispatch_event(slint::platform::WindowEvent::PointerPressed { position, button });
+    window.window().dispatch_event(slint::platform::WindowEvent::PointerReleased { position, button });
+    i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(50));
+    assert!(window.global::<Shell>().get_dialog() == Dialog::PasteLink);
+    assert!(control(&window, "Paste Link").is_none(), "the menu is gone");
+    let back = slint::platform::WindowEvent::KeyPressed { text: slint::platform::Key::Back.into() };
+    let answer = window.window().dispatch_event_with_result(back).unwrap();
+    assert_eq!(answer, slint::platform::WindowEventDispatchResult::Accepted);
+    assert!(window.global::<Shell>().get_dialog() == Dialog::None);
+
     let (session, host) = (window.global::<Session>(), window.global::<Host>());
     session.set_phase(SessionPhase::Live);
     host.set_available(true);
@@ -30,11 +59,15 @@ fn every_page_is_a_press_away() {
     host.set_kvm(true);
     host.set_drawer(false);
     let pages = [
-        ("Overview", HostPage::Overview), ("Storage & Backups", HostPage::Storage), ("Device Profile", HostPage::Profile), ("Network", HostPage::Network),
-        ("System", HostPage::System), ("Storage (SD Card)", HostPage::SdCard), ("Event Log", HostPage::Events), ("Power", HostPage::Power),
+        ("Overview", HostPage::Overview), ("USB-Passthrough", HostPage::Usb), ("Storage & Backups", HostPage::Storage), ("Device Profile", HostPage::Profile),
+        ("Scripts", HostPage::Scripts), ("Snapshots", HostPage::Snapshots), ("Network", HostPage::Network), ("System", HostPage::System),
+        ("Storage (SD Card)", HostPage::SdCard), ("Event Log", HostPage::Events),
     ];
     for (name, page) in pages {
         press("Menu");
+        if control(&window, name).is_none() {
+            press("KVM Settings");
+        }
         press(name);
         assert!(host.get_page() == page && !host.get_drawer(), "{name}");
     }

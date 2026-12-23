@@ -1,4 +1,4 @@
-import { Palette, Type, Space, Size, Icons, Label, Body, Mono, Divider, MenuItem, MenuPanel, NavRow } from "../kit.slint";
+import { Palette, Type, Space, Size, Icons, Label, Body, Mono, Divider, MenuItem, MenuPanel, NavRow, Viewport } from "../kit.slint";
 import { Shell, Page, User } from "../state.slint";
 
 export component Sidebar inherits Rectangle {
@@ -43,44 +43,50 @@ export component Sidebar inherits Rectangle {
             }
             Divider { y: parent.height - 1px; }
         }
-        VerticalLayout {
-            padding: Space.lg;
-            spacing: Space.sm;
-            alignment: start;
-            NavRow { text: @tr("Connections"); icon: Icons.monitor; current: Shell.page == Page.connections; clicked => { root.go(Page.connections); } }
-            NavRow { text: @tr("Settings"); icon: Icons.settings; group: true; open: root.settings-open; clicked => { root.settings-open = !root.settings-open; } }
-            if root.settings-open: Rectangle {
-                Rectangle { x: 24px; width: 1px; background: Palette.divider; }
-                VerticalLayout {
-                    spacing: Space.xs;
-                    NavRow { nested: true; text: @tr("General"); current: Shell.page == Page.general; clicked => { root.go(Page.general); } }
-                    NavRow { nested: true; text: @tr("User Manager"); current: Shell.page == Page.user-manager; clicked => { root.go(Page.user-manager); } }
+        // Scrolls in a low window with every group open.
+        Flickable {
+            vertical-stretch: 1;
+            content-width: self.width;
+            content-height: rows.preferred-height;
+            rows := VerticalLayout {
+                width: root.width;
+                padding: Space.lg;
+                spacing: Space.sm;
+                alignment: start;
+                NavRow { text: @tr("Connections"); icon: Icons.monitor; current: Shell.page == Page.connections; clicked => { root.go(Page.connections); } }
+                NavRow { text: @tr("Settings"); icon: Icons.settings; group: true; open: root.settings-open; clicked => { root.settings-open = !root.settings-open; } }
+                if root.settings-open: Rectangle {
+                    Rectangle { x: 24px; width: 1px; background: Palette.divider; }
+                    VerticalLayout {
+                        spacing: Space.xs;
+                        NavRow { nested: true; text: @tr("General"); current: Shell.page == Page.general; clicked => { root.go(Page.general); } }
+                        NavRow { nested: true; text: @tr("User Manager"); current: Shell.page == Page.user-manager; clicked => { root.go(Page.user-manager); } }
+                    }
                 }
-            }
-            NavRow { text: @tr("Logs"); icon: Icons.file-text; group: true; open: root.logs-open; clicked => { root.logs-open = !root.logs-open; } }
-            if root.logs-open: Rectangle {
-                Rectangle { x: 24px; width: 1px; background: Palette.divider; }
-                VerticalLayout {
-                    spacing: Space.xs;
-                    NavRow { nested: true; text: @tr("Fleet Status"); current: Shell.page == Page.fleet; clicked => { root.go(Page.fleet); } }
-                    NavRow { nested: true; text: @tr("Activity"); current: Shell.page == Page.activity; clicked => { root.go(Page.activity); } }
-                    NavRow { nested: true; text: @tr("Application"); current: Shell.page == Page.application; clicked => { root.go(Page.application); } }
+                NavRow { text: @tr("Logs"); icon: Icons.file-text; group: true; open: root.logs-open; clicked => { root.logs-open = !root.logs-open; } }
+                if root.logs-open: Rectangle {
+                    Rectangle { x: 24px; width: 1px; background: Palette.divider; }
+                    VerticalLayout {
+                        spacing: Space.xs;
+                        NavRow { nested: true; text: @tr("Fleet Status"); current: Shell.page == Page.fleet; clicked => { root.go(Page.fleet); } }
+                        NavRow { nested: true; text: @tr("Activity"); current: Shell.page == Page.activity; clicked => { root.go(Page.activity); } }
+                        NavRow { nested: true; text: @tr("Application"); current: Shell.page == Page.application; clicked => { root.go(Page.application); } }
+                    }
                 }
+                VerticalLayout { padding-top: Space.sm; padding-bottom: Space.sm; Divider { } }
+                NavRow { text: @tr("Software Agent"); icon: Icons.download; current: Shell.page == Page.software-agent; clicked => { root.go(Page.software-agent); } }
+                NavRow { text: @tr("KVM"); icon: Icons.cpu; current: Shell.page == Page.kvm; clicked => { root.go(Page.kvm); } }
+                NavRow { text: @tr("Resource Hub"); icon: Icons.book; current: Shell.page == Page.resource-hub; clicked => { root.go(Page.resource-hub); } }
+                help := NavRow { text: @tr("Help"); icon: Icons.circle-question-mark; clicked => { help-menu.show(); } }
             }
-            VerticalLayout { padding-top: Space.sm; padding-bottom: Space.sm; Divider { } }
-            NavRow { text: @tr("Software Agent"); icon: Icons.download; current: Shell.page == Page.software-agent; clicked => { root.go(Page.software-agent); } }
-            NavRow { text: @tr("KVM"); icon: Icons.cpu; current: Shell.page == Page.kvm; clicked => { root.go(Page.kvm); } }
-            NavRow { text: @tr("Resource Hub"); icon: Icons.book; current: Shell.page == Page.resource-hub; clicked => { root.go(Page.resource-hub); } }
-            help := NavRow { text: @tr("Help"); icon: Icons.circle-question-mark; clicked => { help-menu.show(); } }
         }
-        Rectangle { vertical-stretch: 1; }
         Mono { height: 60px; text: "v" + Shell.version; horizontal-alignment: center; }
     }
     help-menu := PopupWindow {
         x: Space.lg;
-        y: help.absolute-position.y + help.height + Space.xs - root.absolute-position.y;
+        y: help.absolute-position.y - root.absolute-position.y - self.height - Space.xs;
         width: Size.sidebar - 2 * Space.lg;
-        height: 4 * 32px + 10px;
+        height: 4 * Viewport.menu-row + 10px;
         MenuPanel {
             MenuItem { text: "Discord"; icon: Icons.message-circle; clicked => { Shell.open-url("https://discord.gg/XwNpCrGfsB"); } }
             MenuItem { text: "Reddit"; icon: Icons.users; clicked => { Shell.open-url("https://www.reddit.com/r/USBridge/"); } }

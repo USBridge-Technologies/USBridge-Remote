@@ -1,4 +1,4 @@
-import { Space, Small, TextField, Select, SwitchLine, Viewport, Modal, Field, Divider, Button, ButtonKind } from "../kit.slint";
+import { Palette, Space, Icons, Label, Badge, Toggle, Card, Small, Mono, Overline, TextField, Select, Segmented, ChoiceGrid, Slider, SwitchLine, Viewport, Modal, Field, Divider, Button, ButtonKind } from "../kit.slint";
 import { Shell, Dialog, Machines, User, Session, Host, Asked } from "../state.slint";
 
 component AppModal inherits Modal {
@@ -9,26 +9,129 @@ component AppModal inherits Modal {
     dismissed => { Shell.dialog = Dialog.none; }
 }
 
+component Named inherits VerticalLayout {
+    in property <string> name;
+    spacing: Space.sm;
+    Overline { name: root.name; font-weight: 500; }
+    @children
+}
+
+component PictureFields inherits HorizontalLayout {
+    spacing: Space.md;
+    Named { name: @tr("Resolution"); horizontal-stretch: 1; Select { options: Session.sizes; index: Session.size; selected(i) => { Session.set-size(i); } } }
+    Named { name: @tr("Frame rate"); horizontal-stretch: 1; Select { options: Session.rates; index: Session.rate; selected(i) => { Session.set-rate(i); } } }
+}
+
+component VirtualFields inherits VerticalLayout {
+    spacing: Space.lg;
+    Named { name: @tr("Refresh"); Select { options: Session.refresh-rates; index: Session.refresh; selected(i) => { Session.refresh = i; } } }
+    if Session.can-be-main: SwitchLine {
+        text: @tr("Make it the main display");
+        note: @tr("The taskbar and new windows open on it.");
+        checked: Session.virtual-main;
+        toggled(on) => { Session.virtual-main = on; }
+    }
+    if Session.can-be-only: SwitchLine {
+        text: @tr("Turn the other monitors off");
+        note: @tr("They come back when the virtual display goes away.");
+        checked: Session.virtual-only;
+        toggled(on) => { Session.virtual-only = on; }
+    }
+}
+
+component BasicVideo inherits VerticalLayout {
+    spacing: Space.lg;
+    Named { name: @tr("Codec"); Segmented { strong: true; options: Session.codecs; index: Session.codec; selected(i) => { Session.set-codec(i); } } }
+    // A phone shows them all; a wide window has them in its bar, too.
+    if Viewport.compact: Named { name: @tr("Frame rate"); ChoiceGrid { columns: 3; options: Session.rates; index: Session.rate; selected(i) => { Session.set-rate(i); } } }
+    if Viewport.compact: Named { name: @tr("Resolution"); ChoiceGrid { options: Session.sizes; index: Session.size; selected(i) => { Session.set-size(i); } } }
+    if !Viewport.compact: PictureFields { }
+}
+
+component QualityVideo inherits VerticalLayout {
+    private property <[string]> buffers: [@tr("Off"), @tr("Low"), @tr("Medium"), @tr("High"), @tr("Highest")];
+    spacing: Space.lg;
+    Slider {
+        name: @tr("Bitrate");
+        value: Session.bitrate;
+        last: Session.bitrates.length - 1;
+        value-text: Session.bitrate < Session.bitrates.length ? Session.bitrates[Session.bitrate] : "";
+        low: Session.bitrates.length > 0 ? Session.bitrates[0] : "";
+        high: Session.bitrates.length > 0 ? Session.bitrates[Session.bitrates.length - 1] : "";
+        changed-to(i) => { Session.set-bitrate(i); }
+    }
+    Slider {
+        name: @tr("Jitter buffer");
+        value: Session.buffer;
+        last: root.buffers.length - 1;
+        value-text: root.buffers[Session.buffer];
+        low: @tr("Least delay");
+        high: @tr("Unsteady network");
+        changed-to(i) => { Session.set-buffer(i); }
+    }
+}
+
+component OtherVideo inherits VerticalLayout {
+    spacing: Space.md;
+    SwitchLine { text: @tr("4:4:4 color"); note: Session.full-color-available ? @tr("Full chroma resolution for sharper text.") : @tr("Not available with this machine and codec."); enabled: Session.full-color-available; checked: Session.full-color && Session.full-color-available; toggled(on) => { Session.set-full-color(on); } }
+    Divider { }
+    SwitchLine { text: @tr("HDR color"); note: Session.hdr-available ? "" : @tr("Not available with this machine and codec."); enabled: Session.hdr-available; checked: Session.hdr && Session.hdr-available; toggled(on) => { Session.set-hdr(on); } }
+    Divider { }
+    SwitchLine { text: @tr("Smooth over late frames"); note: @tr("Fills gaps an unsteady network leaves."); checked: Session.smooth-gaps; toggled(on) => { Session.set-smooth-gaps(on); } }
+}
+
+component NameField inherits Field {
+    name: @tr("Name");
+    optional: true;
+    TextField { text <=> Machines.form-name; label: @tr("Name"); placeholder: @tr("e.g. Studio Mac"); }
+}
+
+component RegisterCard inherits Card {
+    HorizontalLayout {
+        padding: Space.lg;
+        spacing: Space.lg;
+        VerticalLayout {
+            alignment: center;
+            spacing: 6px;
+            horizontal-stretch: 1;
+            HorizontalLayout {
+                alignment: start;
+                spacing: Space.sm;
+                Label { text: "Tailscale"; vertical-alignment: center; }
+                Badge { text: @tr("Auto-registration"); }
+            }
+            Small { text: @tr("Adds the machine to your tailnet after you connect."); wrap: word-wrap; }
+        }
+        VerticalLayout { alignment: center; Toggle { label: @tr("Auto-registration"); checked: Machines.form-register; toggled(on) => { Machines.form-register = on; } } }
+    }
+}
+
 export component Dialogs inherits Rectangle {
     if Shell.dialog == Dialog.machine: AppModal {
-        title: Machines.current < 0 ? @tr("Add connection") : @tr("Edit connection");
-        confirm: Machines.current < 0 ? @tr("Add") : @tr("Save");
+        private property <bool> new: Machines.current < 0;
+        title: self.new ? @tr("Manual Setup") : @tr("Edit Connection");
+        confirm-icon: Icons.save;
         confirm-enabled: (Machines.form-lan != "" || Machines.form-tailscale != "") && Machines.form-token != "";
         confirmed => { Machines.save(); }
-        Field { name: @tr("Name"); TextField { text <=> Machines.form-name; placeholder: @tr("Chosen for you if empty"); } }
-        Field { name: @tr("LAN address"); TextField { text <=> Machines.form-lan; mono: true; placeholder: "192.168.1.20"; } }
-        Field { name: @tr("Tailscale address"); TextField { text <=> Machines.form-tailscale; mono: true; placeholder: "100.64.0.1"; } }
-        Field { name: @tr("Access token"); hint: @tr("Shown in the agent, or on the KVM's screen."); TextField { text <=> Machines.form-token; mono: true; password: true; } }
+        other: self.new ? @tr("Connect") : "";
+        other-chosen => { Machines.try-out(); }
+        NameField { }
+        Field { name: "LAN"; TextField { text <=> Machines.form-lan; mono: true; pastes: true; label: "LAN"; placeholder: "192.168.1.100"; } }
+        Field { name: "TS"; TextField { text <=> Machines.form-tailscale; mono: true; pastes: true; label: "TS"; placeholder: "100.64.0.1"; } }
+        Field { name: @tr("Token"); hint: @tr("Shown in the agent, or on the KVM's screen."); TextField { text <=> Machines.form-token; mono: true; password: true; pastes: true; placeholder: @tr("Paste token…"); } }
         if User.sync-ready: SwitchLine { text: @tr("Sync to my account"); checked: Machines.form-sync; toggled(on) => { Machines.form-sync = on; } }
-        SwitchLine { text: @tr("Register the machine in my tailnet"); checked: Machines.form-register; toggled(on) => { Machines.form-register = on; } }
+        RegisterCard { }
     }
     if Shell.dialog == Dialog.paste-link: AppModal {
-        title: @tr("Paste link");
-        note: @tr("Use the connect link from the agent, or one shared with you.");
-        confirm: @tr("Add");
+        title: @tr("Paste Link");
+        confirm-icon: Icons.save;
         confirm-enabled: Machines.link != "";
         confirmed => { Machines.import-link(); }
-        TextField { text <=> Machines.link; mono: true; placeholder: "usbridge://connect?…"; accepted => { Machines.import-link(); } }
+        other: @tr("Connect");
+        other-chosen => { Machines.try-link(); }
+        NameField { }
+        Field { name: @tr("Link"); TextField { text <=> Machines.link; mono: true; tall: true; pastes: true; label: @tr("Link"); placeholder: "usbridge://connect?…"; } }
+        RegisterCard { }
     }
     if Shell.dialog == Dialog.delete-machine: AppModal {
         title: @tr("Delete {}?", Machines.form-name);
@@ -42,14 +145,6 @@ export component Dialogs inherits Rectangle {
         note: @tr("Anyone with this link has full control of the machine until its access token is changed.");
         confirm: @tr("Copy link");
         confirmed => { Machines.copy-link(); }
-    }
-    if Shell.dialog == Dialog.passphrase: AppModal {
-        title: @tr("Sync passphrase");
-        note: @tr("Use the same passphrase on every device. It cannot be recovered.");
-        confirm: @tr("Turn on sync");
-        confirm-enabled: User.passphrase != "";
-        confirmed => { User.save-passphrase(); }
-        TextField { text <=> User.passphrase; password: true; placeholder: @tr("Passphrase"); accepted => { User.save-passphrase(); } }
     }
     if Shell.dialog == Dialog.reset-passphrase: AppModal {
         title: @tr("Reset passphrase");
@@ -68,57 +163,122 @@ export component Dialogs inherits Rectangle {
         confirmed => { User.delete-account(); }
     }
     if Shell.dialog == Dialog.start-stream: AppModal {
+        private property <bool> two: Session.can-virtual && !Viewport.compact;
+        private property <bool> virtual: Session.can-virtual && Viewport.compact && part == 1;
+        private property <int> part;
         title: @tr("Start streaming");
-        note: Session.can-virtual ? @tr("Stream the machine's own screen, or make a virtual display for this session.") : @tr("Streams the machine's own screen.");
-        confirm: @tr("Stream as is");
-        confirmed => { Session.start(false); }
+        note: Session.can-virtual ? @tr("Streams the machine's screen as is. A virtual display can be made for the session instead.") : @tr("Streams the machine's screen as is.");
+        card-width: self.two ? 768px : 460px;
+        confirm: self.two ? "" : self.virtual ? @tr("Stream a virtual display") : @tr("Stream as is");
+        confirmed => { Session.start(self.virtual); }
         dismissed => { Session.disconnect(); }
-        HorizontalLayout {
-            spacing: Space.md;
-            Field { name: @tr("Resolution"); horizontal-stretch: 1; Select { options: Session.sizes; index: Session.size; selected(i) => { Session.set-size(i); } } }
-            Field { name: @tr("Frame rate"); horizontal-stretch: 1; Select { options: Session.rates; index: Session.rate; selected(i) => { Session.set-rate(i); } } }
+        if Session.can-virtual && Viewport.compact: Segmented { options: [@tr("Physical screen"), @tr("Virtual display")]; index: part; selected(i) => { part = i; } }
+        if !self.two: PictureFields { }
+        if self.virtual: VirtualFields { }
+        if self.two: HorizontalLayout {
+            spacing: Space.xl;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                preferred-width: 0px;
+                spacing: Space.lg;
+                Overline { name: @tr("Physical screen"); color: Palette.text-muted; }
+                PictureFields { }
+                Small { text: @tr("The USBridge streamer shows real monitors at full speed. A virtual display helps where a monitor holds the frame rate back, or when none is connected."); wrap: word-wrap; }
+                Rectangle { vertical-stretch: 1; }
+                HorizontalLayout { alignment: end; Button { kind: ButtonKind.primary; text: @tr("Stream as is"); clicked => { Session.start(false); } } }
+            }
+            Rectangle { width: 1px; background: Palette.divider; }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                preferred-width: 0px;
+                spacing: Space.lg;
+                Overline { name: @tr("Virtual display"); color: Palette.text-muted; }
+                VirtualFields { }
+                Rectangle { vertical-stretch: 1; }
+                HorizontalLayout { alignment: end; Button { text: @tr("Stream a virtual display"); clicked => { Session.start(true); } } }
+            }
         }
-        if Session.can-virtual: Divider { }
-        if Session.can-virtual: Field { name: @tr("Virtual display refresh rate"); Select { options: Session.refresh-rates; index: Session.refresh; selected(i) => { Session.refresh = i; } } }
-        if Session.can-virtual && Session.can-be-main: SwitchLine {
-            text: @tr("Make it the main display");
-            note: @tr("The taskbar and new windows open on it.");
-            checked: Session.virtual-main;
-            toggled(on) => { Session.virtual-main = on; }
-        }
-        if Session.can-virtual && Session.can-be-only: SwitchLine {
-            text: @tr("Turn the other monitors off");
-            note: @tr("They come back when the virtual display goes away.");
-            checked: Session.virtual-only;
-            toggled(on) => { Session.virtual-only = on; }
-        }
-        if Session.can-virtual: Button { kind: ButtonKind.secondary; text: @tr("Stream a virtual display"); clicked => { Session.start(true); } }
     }
     if Shell.dialog == Dialog.video-settings: AppModal {
-        title: @tr("Video settings");
-        note: @tr("Applying them restarts the stream.");
+        private property <int> part;
+        sheet: true;
+        title: @tr("Stream settings");
+        card-width: 768px;
         confirm: @tr("Apply");
         confirmed => { Session.apply(); }
         dismissed => { Session.forget-choices(); }
-        // Wide windows have them in the bar.
-        if Viewport.compact: HorizontalLayout {
-            spacing: Space.md;
-            Field { name: @tr("Resolution"); horizontal-stretch: 1; Select { options: Session.sizes; index: Session.size; selected(i) => { Session.set-size(i); } } }
-            Field { name: @tr("Frame rate"); horizontal-stretch: 1; Select { options: Session.rates; index: Session.rate; selected(i) => { Session.set-rate(i); } } }
+        if Viewport.compact: Segmented { options: [@tr("Basic"), @tr("Advanced")]; index: part; selected(i) => { part = i; } }
+        if Viewport.compact && part == 0: BasicVideo { }
+        if Viewport.compact && part == 1: QualityVideo { }
+        if Viewport.compact && part == 1: Divider { }
+        if Viewport.compact && part == 1: OtherVideo { }
+        if !Viewport.compact: HorizontalLayout {
+            spacing: Space.xl;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                preferred-width: 0px;
+                spacing: Space.lg;
+                BasicVideo { }
+                Divider { }
+                QualityVideo { }
+            }
+            Rectangle { width: 1px; background: Palette.divider; }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                preferred-width: 0px;
+                alignment: start;
+                spacing: Space.lg;
+                Overline { name: @tr("Other settings"); color: Palette.text-muted; }
+                OtherVideo { }
+            }
         }
-        HorizontalLayout {
-            spacing: Space.md;
-            Field { name: @tr("Codec"); horizontal-stretch: 1; Select { options: Session.codecs; index: Session.codec; selected(i) => { Session.set-codec(i); } } }
-            Field { name: @tr("Bitrate"); horizontal-stretch: 1; Select { options: Session.bitrates; index: Session.bitrate; selected(i) => { Session.set-bitrate(i); } } }
+    }
+    if Shell.dialog == Dialog.power: AppModal {
+        title: @tr("Power controls");
+        note: Host.power-light;
+        confirm: @tr("Hold to confirm");
+        hold: true;
+        confirmed => { Host.press-power(); }
+        Named {
+            name: @tr("Action");
+            Segmented { strong: true; options: [@tr("Power"), @tr("Reset")]; index: Host.power-reset ? 1 : 0; selected(i) => { Host.power-reset = i == 1; } }
         }
-        Field {
-            name: @tr("Buffer");
-            hint: @tr("Evens out an unsteady network and adds delay.");
-            Select { options: [@tr("Off"), @tr("Low"), @tr("Medium"), @tr("High"), @tr("Highest")]; index: Session.buffer; selected(i) => { Session.set-buffer(i); } }
+        Slider {
+            name: @tr("Duration");
+            value: Host.power-seconds;
+            last: 10;
+            value-text: Host.power-seconds == 0 ? @tr("Short") : Host.power-seconds + " s";
+            low: @tr("Short");
+            high: @tr("Long (10 s)");
+            changed-to(seconds) => { Host.power-seconds = seconds; }
         }
-        SwitchLine { text: @tr("HDR"); note: Session.hdr-available ? "" : @tr("Not available with this machine and codec."); enabled: Session.hdr-available; checked: Session.hdr && Session.hdr-available; toggled(on) => { Session.set-hdr(on); } }
-        SwitchLine { text: @tr("Full color (4:4:4)"); note: Session.full-color-available ? @tr("Sharper text, more data.") : @tr("Not available with this machine and codec."); enabled: Session.full-color-available; checked: Session.full-color && Session.full-color-available; toggled(on) => { Session.set-full-color(on); } }
-        SwitchLine { text: @tr("Smooth over late frames"); checked: Session.smooth-gaps; toggled(on) => { Session.set-smooth-gaps(on); } }
+        Small {
+            text: Host.power-reset ? @tr("Restarts the machine at once. Unsaved work is lost.")
+                : Host.power-seconds < 4 ? @tr("Turns the machine on, or asks its system to shut down.")
+                : @tr("Cuts the power. Unsaved work is lost.");
+            wrap: word-wrap;
+        }
+    }
+    if Shell.dialog == Dialog.hotkeys: AppModal {
+        title: @tr("Hotkeys");
+        note: @tr("They work while the picture has the keyboard.");
+        confirm: "";
+        VerticalLayout {
+            for entry in [
+                { keys: "Ctrl+Alt+Shift+Q", does: @tr("Disconnect") },
+                { keys: "Ctrl+Alt+Shift+X", does: @tr("Fullscreen") },
+                { keys: "F11", does: @tr("Leave fullscreen") },
+                { keys: "Ctrl+Alt+Shift+M", does: @tr("Capture the mouse") },
+                { keys: "Ctrl+Alt+Shift+Z", does: @tr("Release the mouse") },
+                { keys: "Ctrl+Alt+Shift+N", does: @tr("Show the machine's own pointer") },
+                { keys: "Ctrl+Alt+Shift+V", does: @tr("Type the clipboard's text") },
+            ]: HorizontalLayout {
+                height: 34px;
+                spacing: Space.md;
+                Small { text: entry.does; horizontal-stretch: 1; overflow: elide; }
+                Mono { text: entry.keys; color: Palette.text; }
+            }
+        }
     }
     if Shell.dialog == Dialog.host: AppModal {
         title: Host.form-title;

@@ -1,6 +1,6 @@
-import { Palette, Type, Space, Size, Motion } from "../tokens.slint";
+import { Palette, Type, Space, Size, Motion, Viewport } from "../tokens.slint";
 import { Icons } from "../icons.slint";
-import { Icon, Label, Small, Mono, Divider } from "basics.slint";
+import { Icon, Label, Small, Mono, Divider, Tag, Dot } from "basics.slint";
 
 export enum ButtonKind { primary, secondary, ghost, danger }
 
@@ -50,6 +50,8 @@ export component Button inherits Rectangle {
             color: root.ink;
             font-size: Type.small;
             horizontal-stretch: 1;
+            // A list shows what fits, a button all of its text.
+            overflow: root.opens ? elide : clip;
         }
         if root.opens: VerticalLayout {
             alignment: center;
@@ -84,12 +86,12 @@ export component IconButton inherits Rectangle {
     accessible-role: button;
     accessible-label: root.label;
     accessible-action-default => { if root.enabled { root.clicked(); } }
-    width: 32px;
-    height: 32px;
+    width: Viewport.touch;
+    height: Viewport.touch;
     border-radius: Size.radius-sm;
     opacity: root.enabled ? 1 : 0.4;
     background: root.active || (touch.has-hover && root.enabled) ? Palette.hover : transparent;
-    Icon { source: root.icon; tint: touch.has-hover || root.active ? Palette.text : root.tint; }
+    Icon { source: root.icon; size: min(Viewport.icon, root.width - 10px); tint: touch.has-hover || root.active ? Palette.text : root.tint; }
     touch := TouchArea {
         enabled: root.enabled;
         mouse-cursor: pointer;
@@ -108,9 +110,9 @@ export component Toggle inherits Rectangle {
     accessible-checkable: true;
     accessible-checked: root.checked;
     accessible-action-default => { if root.enabled { root.toggled(!root.checked); } }
-    width: 32px;
-    height: 18px;
-    border-radius: 9px;
+    width: 36px;
+    height: 20px;
+    border-radius: 10px;
     border-width: focus.has-focus ? 1px : 0;
     border-color: Palette.text-muted;
     opacity: root.enabled ? 1 : 0.4;
@@ -118,9 +120,9 @@ export component Toggle inherits Rectangle {
     animate background { duration: Motion.state; easing: ease-out; }
     Rectangle {
         x: root.checked ? parent.width - self.width - 2px : 2px;
-        width: 14px;
-        height: 14px;
-        border-radius: 7px;
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
         background: Palette.text;
         animate x { duration: Motion.state; easing: ease-out; }
     }
@@ -168,7 +170,7 @@ export component Radio inherits Rectangle {
     accessible-role: radio-button;
     accessible-label: root.text;
     accessible-checked: root.checked;
-    height: 24px;
+    height: Viewport.compact ? 34px : 24px;
     HorizontalLayout {
         spacing: Space.sm;
         VerticalLayout {
@@ -198,17 +200,23 @@ export component Radio inherits Rectangle {
 export component TextField inherits Rectangle {
     in-out property <string> text <=> input.text;
     in property <string> placeholder;
+    // Behind the text, such as "sec".
+    in property <string> unit;
     in property <image> icon;
     in property <bool> password;
     in property <bool> mono;
     in property <bool> read-only;
+    // Several lines of one long text.
+    in property <bool> tall;
+    // Has a button that puts the clipboard here.
+    in property <bool> pastes;
     in property <string> label;
     callback edited(string);
     callback accepted;
     private property <bool> revealed;
     public function take-focus() { input.focus(); }
 
-    height: Size.control;
+    height: root.tall ? 112px : Size.control;
     horizontal-stretch: 1;
     vertical-stretch: 0;
     border-radius: Size.radius;
@@ -217,28 +225,32 @@ export component TextField inherits Rectangle {
     background: Palette.sidebar;
     HorizontalLayout {
         padding-left: Space.md;
-        padding-right: root.password ? Space.xs : Space.md;
+        padding-right: root.password || root.pastes ? Space.xs : Space.md;
         spacing: 10px;
         if root.icon.width > 0: VerticalLayout {
             alignment: center;
             Icon { source: root.icon; tint: Palette.text-muted; }
         }
         Rectangle {
+            horizontal-stretch: 1;
             clip: true;
             if input.text == "": Small {
                 x: 0;
                 width: parent.width;
-                height: parent.height;
+                y: 0;
+                height: root.tall ? Size.control : parent.height;
                 text: root.placeholder;
                 color: Palette.text-muted;
                 overflow: elide;
             }
             input := TextInput {
                 width: parent.width;
-                height: parent.height;
-                single-line: true;
+                y: root.tall ? 10px : 0px;
+                height: parent.height - 2 * self.y;
+                single-line: !root.tall;
+                wrap: root.tall ? char-wrap : no-wrap;
                 read-only: root.read-only;
-                vertical-alignment: center;
+                vertical-alignment: root.tall ? top : center;
                 font-family: root.mono ? Type.mono : Type.sans;
                 font-size: Type.small;
                 color: Palette.text;
@@ -251,6 +263,7 @@ export component TextField inherits Rectangle {
                 accepted => { root.accepted(); }
             }
         }
+        if root.unit != "": Mono { text: root.unit; color: Palette.text-muted; horizontal-stretch: 0; }
         if root.password: VerticalLayout {
             alignment: center;
             IconButton {
@@ -261,12 +274,28 @@ export component TextField inherits Rectangle {
                 clicked => { root.revealed = !root.revealed; }
             }
         }
+        if root.pastes: VerticalLayout {
+            alignment: end;
+            padding-bottom: (Size.control - 26px) / 2;
+            IconButton {
+                width: 26px;
+                height: 26px;
+                label: @tr("Paste");
+                icon: Icons.clipboard;
+                clicked => {
+                    input.focus();
+                    input.select-all();
+                    input.paste();
+                }
+            }
+        }
     }
 }
 
 export component MenuItem inherits Rectangle {
     in property <string> text;
     in property <image> icon;
+    in property <string> tag;
     in property <bool> selected;
     in property <bool> danger;
     in property <bool> enabled: true;
@@ -277,7 +306,7 @@ export component MenuItem inherits Rectangle {
     accessible-role: button;
     accessible-label: root.text;
     accessible-action-default => { if root.enabled { root.clicked(); } }
-    height: 32px;
+    height: Viewport.menu-row;
     opacity: root.enabled ? 1 : 0.4;
     background: root.enabled && touch.has-hover ? Palette.hover : transparent;
     touch := TouchArea {
@@ -300,6 +329,7 @@ export component MenuItem inherits Rectangle {
             horizontal-stretch: 1;
             overflow: elide;
         }
+        if root.tag != "": Mono { text: root.tag; color: Palette.text-muted; }
         if root.selected: VerticalLayout {
             alignment: center;
             Icon { source: Icons.check; size: 14px; tint: Palette.text; }
@@ -317,6 +347,28 @@ export component MenuItem inherits Rectangle {
 
 // The panel every menu is drawn on.
 export component MenuPanel inherits Rectangle {
+    // Part of a screen, which closes it itself.
+    in property <bool> embedded;
+    // Escape closes a popup by itself; the phone's Back does not.
+    // It cannot have the keys before it is open.
+    Timer {
+        interval: 1ms;
+        running: !root.embedded;
+        triggered => {
+            self.running = false;
+            keys.focus();
+        }
+    }
+    keys := FocusScope {
+        enabled: !root.embedded;
+        width: 0px;
+        height: 0px;
+        key-pressed(event) => {
+            if event.text != Key.Back { return reject; }
+            Viewport.close-menu();
+            accept
+        }
+    }
     border-radius: Size.radius;
     border-width: 1px;
     border-color: Palette.outline;
@@ -354,10 +406,10 @@ export component Select inherits Rectangle {
         x: root.width - root.menu-width;
         y: root.height + 6px;
         width: root.menu-width;
-        height: min(root.options.length, 9) * 32px + 10px;
+        height: min(root.options.length, 9) * Viewport.menu-row + 10px;
         MenuPanel {
             Flickable {
-                content-height: root.options.length * 32px;
+                content-height: root.options.length * Viewport.menu-row;
                 VerticalLayout {
                     for option[i] in root.options: MenuItem {
                         text: option;
@@ -377,31 +429,155 @@ export component Select inherits Rectangle {
 export component Segmented inherits Rectangle {
     in property <[string]> options;
     in property <int> index;
+    // Said beside the option with this number.
+    in property <string> tag;
+    in property <int> tagged: -1;
+    // Dots before the options, transparent for none.
+    in property <[color]> dots;
+    // A setting's value, not a view.
+    in property <bool> strong;
     callback selected(int);
-    height: Size.control;
+    height: Size.control + (root.strong || Viewport.compact ? 8px : 0px);
     horizontal-stretch: 0;
+    vertical-stretch: 0;
     border-radius: Size.radius;
-    background: Palette.control;
+    border-width: 1px;
+    border-color: Palette.divider;
+    background: Palette.sidebar;
     HorizontalLayout {
-        padding: 3px;
+        padding: 4px;
         spacing: 2px;
         for option[i] in root.options: Rectangle {
+            horizontal-stretch: 1;
+            accessible-role: radio-button;
+            accessible-label: option;
+            accessible-checked: i == root.index;
+            accessible-action-default => { root.selected(i); }
             border-radius: Size.radius-sm;
-            background: i == root.index ? Palette.outline : hover.has-hover ? Palette.hover : transparent;
+            background: i == root.index ? (root.strong ? Palette.accent : Palette.control) : hover.has-hover ? Palette.hover : transparent;
             HorizontalLayout {
                 padding-left: Space.md;
                 padding-right: Space.md;
+                spacing: Space.sm;
+                alignment: center;
+                if i < root.dots.length && root.dots[i].alpha > 0: VerticalLayout { alignment: center; Dot { tint: root.dots[i]; } }
                 Small {
                     text: option;
                     font-weight: 500;
                     color: i == root.index ? Palette.text : Palette.text-secondary;
                 }
+                if i == root.tagged: VerticalLayout { alignment: center; Tag { text: root.tag; alarming: true; } }
             }
             hover := TouchArea {
                 mouse-cursor: pointer;
                 clicked => { root.selected(i); }
             }
         }
+    }
+}
+
+// Exclusive choices, more than one row can hold.
+export component ChoiceGrid inherits Rectangle {
+    in property <[string]> options;
+    in property <int> index;
+    in property <int> columns: 2;
+    callback selected(int);
+    private property <length> cell: (self.width - (self.columns - 1) * Space.sm) / self.columns;
+    private property <length> step: Size.control + Space.sm;
+    height: ceil(root.options.length / root.columns) * root.step - Space.sm;
+    for option[i] in root.options: Rectangle {
+        x: mod(i, root.columns) * (root.cell + Space.sm);
+        y: floor(i / root.columns) * root.step;
+        width: root.cell;
+        height: Size.control;
+        accessible-role: radio-button;
+        accessible-label: option;
+        accessible-checked: i == root.index;
+        accessible-action-default => { root.selected(i); }
+        border-radius: Size.radius;
+        border-width: 1px;
+        border-color: i == root.index ? Palette.accent : Palette.outline;
+        background: i == root.index ? Palette.accent : touch.has-hover ? Palette.hover : Palette.control;
+        Mono { text: option; color: i == root.index ? Palette.text : Palette.text-secondary; }
+        touch := TouchArea { mouse-cursor: pointer; clicked => { root.selected(i); } }
+    }
+}
+
+// Steps from 0 to `last`, with the value's name above and what the ends mean below.
+export component Slider inherits VerticalLayout {
+    in property <string> name;
+    in property <string> value-text;
+    in property <int> value;
+    in property <int> last: 1;
+    in property <string> low;
+    in property <string> high;
+    callback changed-to(int);
+    spacing: Space.xs;
+    HorizontalLayout {
+        Small { text: root.name.to-uppercase(); font-weight: 500; letter-spacing: 0.6px; horizontal-stretch: 1; }
+        Mono { text: root.value-text; color: Palette.text; }
+    }
+    Rectangle {
+        height: 24px;
+        accessible-role: slider;
+        accessible-label: root.name;
+        accessible-value: root.value-text;
+        private property <float> share: root.last > 0 ? clamp(root.value / root.last, 0, 1) : 0;
+        Rectangle { height: 4px; border-radius: 2px; background: Palette.outline; }
+        knob := Rectangle {
+            x: (parent.width - self.width) * parent.share;
+            width: 16px;
+            height: 16px;
+            border-radius: 8px;
+            border-width: 2px;
+            border-color: Palette.text;
+            background: Palette.accent;
+        }
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            function follow() {
+                root.changed-to(round(clamp((self.mouse-x - 8px) / (self.width - 16px), 0, 1) * root.last));
+            }
+            pointer-event(event) => { if event.kind == PointerEventKind.down { self.follow(); } }
+            moved => { self.follow(); }
+        }
+    }
+    if root.low != "" || root.high != "": HorizontalLayout {
+        Small { text: root.low; color: Palette.text-muted; horizontal-stretch: 1; }
+        Small { text: root.high; color: Palette.text-muted; }
+    }
+}
+
+// Has to be held down for a second, for what cannot be taken back.
+export component HoldButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    callback held;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { if root.enabled { root.held(); } }
+    height: Size.control;
+    min-width: label.min-width + 2 * Space.lg;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: Size.radius;
+    border-width: 1px;
+    border-color: Palette.outline;
+    background: Palette.control;
+    opacity: root.enabled ? 1 : 0.4;
+    clip: true;
+    Rectangle {
+        x: 0;
+        width: touch.pressed ? parent.width : 0px;
+        background: Palette.danger.with-alpha(0.35);
+        animate width { duration: touch.pressed ? Motion.hold : Motion.state; }
+    }
+    label := Label { text: root.text; font-size: Type.small; }
+    touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; }
+    Timer {
+        interval: Motion.hold;
+        running: touch.pressed && root.enabled;
+        triggered => { self.running = false; root.held(); }
     }
 }
 
@@ -472,6 +648,7 @@ export component SwitchLine inherits HorizontalLayout {
 export component NavRow inherits Rectangle {
     in property <string> text;
     in property <image> icon;
+    in property <string> tag;
     in property <bool> current;
     // A row of an open group: indented, with a marker on the group's line.
     in property <bool> nested;
@@ -482,7 +659,7 @@ export component NavRow inherits Rectangle {
     accessible-label: root.text;
     accessible-item-selected: root.current;
     accessible-action-default => { root.clicked(); }
-    height: Size.nav-row;
+    height: Viewport.nav-row;
     border-radius: Size.radius;
     background: root.current ? Palette.control : touch.has-hover ? Palette.control.with-alpha(0.7) : transparent;
     animate background { duration: Motion.state; easing: ease-out; }
@@ -497,16 +674,19 @@ export component NavRow inherits Rectangle {
         padding-left: root.nested ? 46px : Space.lg;
         padding-right: Space.lg;
         spacing: 14px;
-        if !root.nested: VerticalLayout {
+        if !root.nested && root.icon.width > 0: VerticalLayout {
             alignment: center;
             Icon { source: root.icon; tint: root.current ? Palette.text : Palette.text-secondary; }
         }
         Label {
             text: root.text;
+            font-size: Viewport.compact ? Type.title : Type.label;
+            font-weight: root.current ? 600 : 500;
             color: root.current || touch.has-hover ? Palette.text : Palette.text-secondary;
             horizontal-stretch: 1;
             overflow: elide;
         }
+        if root.tag != "": Mono { text: root.tag; color: Palette.text-muted; }
         if root.group: VerticalLayout {
             alignment: center;
             Icon { source: root.open ? Icons.chevron-down : Icons.chevron-right; size: 14px; }

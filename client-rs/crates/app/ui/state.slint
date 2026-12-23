@@ -2,13 +2,13 @@
 // the callbacks; screens never keep state of their own that matters.
 
 export enum Page { connections, general, user-manager, fleet, activity, application, software-agent, kvm, resource-hub }
-export enum Dialog { none, machine, paste-link, delete-machine, share, passphrase, reset-passphrase, delete-account, start-stream, video-settings, host }
+export enum Dialog { none, machine, paste-link, delete-machine, share, reset-passphrase, delete-account, start-stream, video-settings, host, power, hotkeys }
 export enum Os { unknown, windows, macos, linux, kvm }
 export enum Presence { checking, online, high-load, offline }
 export enum Level { info, warn, error }
 
 export enum SessionPhase { closed, finding, ready, connecting, live, failed }
-export enum SessionMenu { none, size, rate }
+export enum SessionMenu { none, size, rate, more, tools }
 
 export struct MachineRow {
     name: string,
@@ -63,6 +63,7 @@ export global Machines {
     in property <[MachineRow]> rows;
     in property <string> count;
     in property <int> filter;
+    in property <bool> online-only;
     in property <bool> tailscale-on;
     in property <bool> tailscale-needs-sign-in;
     in property <string> tailscale-status;
@@ -78,6 +79,7 @@ export global Machines {
     in-out property <string> link;
 
     callback set-filter(int);
+    callback set-online-only(bool);
     callback set-tailscale(bool);
     callback tailscale-sign-in();
     callback connect(int);
@@ -85,12 +87,16 @@ export global Machines {
     callback toggle-sync(int);
     callback toggle-register(int);
     callback add;
+    callback add-link;
     callback edit(int);
     callback ask-delete(int);
     callback share(int);
     callback save;
     callback delete;
+    // Without saving it.
+    callback try-out;
     callback import-link;
+    callback try-link;
     callback copy-link;
 }
 
@@ -119,7 +125,8 @@ export global Activity {
     in-out property <int> target;
     callback changed;
     callback expand(int);
-    callback export;
+    callback export-csv;
+    callback export-json;
 }
 
 export global AppLog {
@@ -154,6 +161,7 @@ export global Preferences {
 
 export global User {
     in property <string> email;
+    in property <string> initial;
     in property <bool> signing-in;
     in property <bool> expired;
     in property <bool> sync-ready;
@@ -173,28 +181,61 @@ export global User {
 
 // The machine itself: what is connected to it, and how a KVM is set up.
 // Every page is a list of the same rows; Rust knows them by their ids.
-export enum HostPage { control, overview, storage, profile, network, system, sd-card, events, power }
-export enum Sign { none, keyboard, mouse, monitor, sound, network, drive, chip, power }
-export enum Control { none, switch, radio, button, danger }
-export enum Asked { text, password, choice, switch }
+export enum HostPage { control, overview, usb, storage, profile, network, system, sd-card, events, scripts, snapshots }
+export enum Sign { none, keyboard, mouse, monitor, sound, network, stick, disc, folder, card, script, history }
+export enum Control { none, switch, radio }
+export enum Asked { none, text, password, choice, switch }
+// How a row is drawn. A `device` is something to connect or select, a
+// `status` says how things are, a `setting` has a value, a `card` is one of
+// a few choices that need an explanation, `more` unfolds the rest of a list.
+export enum Look { device, status, setting, card, segments, pills, hint, event, more }
 
+export struct HostTag { text: string, lit: bool }
+export struct HostAction { id: string, text: string, strong: bool, danger: bool, locked: bool }
 export struct HostRow {
     id: string,
+    look: Look,
     sign: Sign,
     title: string,
     note: string,
-    badge: string,
+    // A second note, or the state of a `status`.
+    detail: string,
+    // Why it cannot be used.
+    warning: string,
+    tags: [HostTag],
     control: Control,
-    // On a button.
-    action: string,
     on: bool,
     locked: bool,
+    asked: Asked,
+    value: string,
+    unit: string,
     options: [string],
     choice: int,
+    actions: [HostAction],
     menu: [string],
+    metered: bool,
+    share: percent,
 }
-export struct HostSection { title: string, note: string, rows: [HostRow] }
+export struct HostSection {
+    title: string,
+    count: string,
+    // A choice for the whole section, beside its title.
+    picker: string,
+    options: [string],
+    choice: int,
+    locked: bool,
+    actions: [HostAction],
+    // How much of something is taken.
+    usage: string,
+    share: percent,
+    // Closed at first on a phone.
+    folds: bool,
+    rows: [HostRow],
+}
 export struct HostField { index: int, name: string, hint: string, value: string, asked: Asked, options: [string], choice: int }
+export struct HostUse { name: string, share: string }
+// What the KVM's USB port carries.
+export struct HostPort { known: bool, in-used: int, in-all: int, out-used: int, out-all: int, users: [HostUse] }
 
 export global Host {
     // An agent answers, so there is more than the picture.
@@ -206,6 +247,12 @@ export global Host {
     in property <bool> busy;
     in property <string> problem;
     in property <[HostSection]> sections;
+    in property <HostPort> port;
+
+    // The machine's power light, when it is known.
+    in property <string> power-light;
+    in-out property <bool> power-reset;
+    in-out property <int> power-seconds;
 
     in property <string> form-title;
     in property <string> form-note;
@@ -214,13 +261,17 @@ export global Host {
     in property <[HostField]> fields;
 
     callback open(HostPage);
-    // The row's switch, radio button or button.
+    // A row's switch or radio button, or one of the actions.
     callback activate(string);
+    // Typed into a row.
+    callback type(string, string);
     callback choose(string, int);
     callback pick(string, int);
     callback edit(int, string);
     callback submit;
     callback dismiss;
+    callback open-power;
+    callback press-power;
 }
 
 export enum TouchPhase { down, moved, up, lost }

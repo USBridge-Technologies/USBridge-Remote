@@ -37,10 +37,11 @@ export component GeneralScreen inherits VerticalLayout {
 }
 
 export component UserScreen inherits VerticalLayout {
-    PageHeader { title: @tr("User Manager"); subtitle: @tr("Your USBridge account, licenses, and how saved connections follow you between devices."); }
+    PageHeader { title: @tr("User Manager"); subtitle: @tr("Manage your account, connections sync, passphrase, and active session."); }
     PageBody {
         Section {
             title: @tr("Account");
+            note: @tr("Your signed-in USBridge account and session security.");
             if User.email == "": SettingRow {
                 first: true;
                 title: User.signing-in ? @tr("Finish signing in with your browser") : @tr("Not signed in");
@@ -50,35 +51,38 @@ export component UserScreen inherits VerticalLayout {
             if User.email != "": SettingRow {
                 first: true;
                 title: User.email;
-                note: User.expired ? @tr("The sign-in has expired. Sign in again to keep syncing.") : @tr("Signed in on this device.");
+                initial: User.initial;
+                note: User.expired ? @tr("The sign-in has expired. Sign in again to keep syncing.") : @tr("Signed in as");
                 HorizontalLayout {
                     spacing: Space.sm;
                     if User.expired: Button { kind: primary; text: @tr("Sign in"); clicked => { User.sign-in(); } }
                     Button { icon: Icons.log-out; text: @tr("Log out"); clicked => { User.sign-out(); } }
                 }
             }
-            if User.email != "": SettingRow { title: @tr("License Manager"); note: @tr("Plans, invoices and license keys."); Button { icon: Icons.external-link; text: @tr("Open billing"); clicked => { Shell.open-url("https://billing.usbridge.io/"); } } }
+            if User.email != "": SettingRow { title: @tr("Licenses"); note: @tr("Rebind a license or check payment dates."); Button { kind: ghost; icon: Icons.external-link; text: @tr("License Manager"); clicked => { Shell.open-url("https://billing.usbridge.io/"); } } }
             for license in User.licenses: SettingRow { title: license.name; note: license.key; Badge { text: license.status; } }
         }
         if User.email != "": Section {
-            title: @tr("Connection Sync");
-            note: @tr("Connections are encrypted on this device with your passphrase. USBridge cannot read them or recover the passphrase.");
+            title: @tr("Connections Sync");
+            note: @tr("End-to-end encrypted sync of your saved connections across devices.");
             SettingRow {
                 first: true;
                 wide: true;
-                title: User.sync-ready ? @tr("Sync is on") : @tr("Sync is off");
-                note: User.sync-status;
+                title: @tr("Connections sync");
+                note: Shell.dialog-error != "" ? Shell.dialog-error : User.sync-ready ? User.sync-status : @tr("Set a sync passphrase to sync your saved connections across devices (never sent to our servers).");
                 HorizontalLayout {
                     spacing: Space.sm;
                     if User.sync-ready: Button { icon: Icons.refresh-cw; text: @tr("Sync now"); clicked => { User.sync-now(); } }
-                    Button { kind: User.sync-ready ? ButtonKind.secondary : ButtonKind.primary; icon: Icons.key-round; text: @tr("Enter passphrase"); clicked => { User.passphrase = ""; Shell.dialog = Dialog.passphrase; } }
+                    if !User.sync-ready: TextField { width: Viewport.compact ? self.preferred-width : 200px; password: true; placeholder: @tr("Sync passphrase"); text <=> User.passphrase; accepted => { User.save-passphrase(); } }
+                    if !User.sync-ready: Button { kind: primary; text: Shell.dialog-busy ? @tr("Working…") : @tr("Save"); enabled: User.passphrase != "" && !Shell.dialog-busy; clicked => { User.save-passphrase(); } }
                 }
             }
-            SettingRow { title: @tr("Sync new connections"); note: @tr("Connections you add go to your account unless you turn sync off for them."); Toggle { checked: User.auto-sync; toggled(on) => { User.set-auto-sync(on); } } }
-            SettingRow { title: @tr("Reset passphrase"); note: @tr("Replaces the synced data with the connections on this device."); Button { text: @tr("Reset…"); clicked => { User.passphrase = ""; Shell.dialog = Dialog.reset-passphrase; } } }
+            SettingRow { title: @tr("Sync new connections automatically"); note: @tr("Automatically upload newly added connections to your encrypted cloud vault."); Toggle { checked: User.auto-sync; toggled(on) => { User.set-auto-sync(on); } } }
+            SettingRow { wide: true; title: @tr("Passphrase"); note: @tr("Forgot your passphrase or want to set a new one?"); Button { icon: Icons.lock; text: @tr("Reset passphrase"); clicked => { User.passphrase = ""; Shell.dialog = Dialog.reset-passphrase; } } }
         }
         if User.email != "": Section {
             title: @tr("Danger Zone");
+            note: @tr("Permanent actions that affect your USBridge account.");
             SettingRow { first: true; title: @tr("Delete account"); note: @tr("Deletes the account and its synced data for good."); Button { kind: danger; text: @tr("Delete account…"); clicked => { Shell.dialog = Dialog.delete-account; } } }
         }
     }

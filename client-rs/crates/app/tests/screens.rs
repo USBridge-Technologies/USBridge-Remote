@@ -29,7 +29,7 @@ fn every_page_draws_at_both_widths() {
     window.show().unwrap();
     sample::sample(&window);
     let folder = std::env::var_os("USBRIDGE_SCREENSHOTS");
-    let shell = window.global::<Shell>();
+    let (shell, kvm) = (window.global::<Shell>(), sample::kvm());
     for (size, suffix) in [((1280, 800), ""), ((390, 800), "-phone")] {
         let shot = |name: &str| {
             let pixels = common::draw(&surface, size.0, size.1);
@@ -57,14 +57,18 @@ fn every_page_draws_at_both_widths() {
             session.set_pin(if phase == SessionPhase::Connecting { "0417" } else { "" }.into());
             shot(name);
         }
-        session.set_menu(SessionMenu::Size);
-        shot("session-menu");
+        for (menu, name) in [(SessionMenu::Size, "session-menu"), (SessionMenu::More, "session-more"), (SessionMenu::Tools, "session-tools")] {
+            session.set_menu(menu);
+            shot(name);
+        }
         session.set_menu(SessionMenu::None);
         let host = window.global::<Host>();
-        host.set_page(HostPage::Overview);
-        shot("session-devices");
-        host.set_page(HostPage::Network);
-        shot("session-kvm");
+        for (page, name) in sample::HOST_PAGES {
+            sample::open_host_page(&window, &kvm, page);
+            shot(&format!("host-{name}"));
+        }
+        sample::open_host_page(&window, &sample::computer(), HostPage::Overview);
+        shot("host-computer");
         host.set_page(HostPage::Control);
         host.set_drawer(true);
         shot("session-drawer");

@@ -10,7 +10,7 @@ component StatusLine inherits HorizontalLayout {
         Dot { tint: root.machine.presence == Presence.online ? Palette.positive : root.machine.presence == Presence.high-load ? Palette.warning : Palette.text-muted; }
     }
     Small { text: root.machine.status; }
-    Small { text: "·  " + root.machine.kind; color: Palette.text-muted; }
+    if !Viewport.compact: Small { text: "·  " + root.machine.kind; color: Palette.text-muted; }
     if root.machine.guests > 0: HorizontalLayout {
         spacing: Space.xs;
         Small { text: "·"; color: Palette.text-muted; }
@@ -40,27 +40,48 @@ component Routes inherits VerticalLayout {
     }
 }
 
+component SystemIcon inherits VerticalLayout {
+    in property <MachineRow> machine;
+    alignment: center;
+    Icon {
+        size: 20px;
+        tint: root.machine.presence != Presence.offline ? Palette.text : Palette.text-secondary;
+        source: root.machine.os == Os.windows ? Icons.windows
+            : root.machine.os == Os.macos ? Icons.apple
+            : root.machine.os == Os.kvm ? Icons.cpu
+            : root.machine.os == Os.linux ? Icons.terminal : Icons.monitor;
+    }
+}
+
 component MachineItem inherits ListRow {
     in property <MachineRow> machine;
     in property <int> index;
     private property <bool> reachable: root.machine.presence != Presence.offline;
-    HorizontalLayout {
-        padding-left: Viewport.compact ? 0 : Space.lg;
-        padding-right: Viewport.compact ? 0 : Space.lg;
+    if Viewport.compact: VerticalLayout {
+        padding-top: Space.sm;
+        padding-bottom: 14px;
+        spacing: Space.xs;
+        HorizontalLayout {
+            spacing: Space.md;
+            SystemIcon { machine: root.machine; }
+            Label { text: root.machine.name; font-size: Type.title; overflow: elide; color: root.reachable ? Palette.text : Palette.text-secondary; }
+            StatusLine { machine: root.machine; }
+            Rectangle { horizontal-stretch: 1; }
+            VerticalLayout { alignment: center; IconButton { icon: Icons.ellipsis; label: @tr("More"); clicked => { menu.show(); } } }
+        }
+        HorizontalLayout {
+            spacing: Space.md;
+            Routes { machine: root.machine; index: root.index; horizontal-stretch: 1; }
+            VerticalLayout { alignment: center; Button { kind: ghost; text: @tr("Connect"); enabled: root.reachable; clicked => { Machines.connect(root.index); } } }
+        }
+    }
+    if !Viewport.compact: HorizontalLayout {
+        padding-left: Space.lg;
+        padding-right: Space.lg;
         padding-top: 13px;
         padding-bottom: 13px;
         spacing: Space.lg;
-        VerticalLayout {
-            alignment: center;
-            Icon {
-                size: 20px;
-                tint: root.reachable ? Palette.text : Palette.text-secondary;
-                source: root.machine.os == Os.windows ? Icons.windows
-                    : root.machine.os == Os.macos ? Icons.apple
-                    : root.machine.os == Os.kvm ? Icons.cpu
-                    : root.machine.os == Os.linux ? Icons.terminal : Icons.monitor;
-            }
-        }
+        SystemIcon { machine: root.machine; }
         VerticalLayout {
             alignment: center;
             spacing: Space.xs;
@@ -68,28 +89,21 @@ component MachineItem inherits ListRow {
             preferred-width: 280px;
             Label { text: root.machine.name; font-size: Type.row-title; overflow: elide; color: root.reachable ? Palette.text : Palette.text-secondary; }
             StatusLine { machine: root.machine; }
-            if Viewport.compact: Routes { machine: root.machine; index: root.index; }
         }
-        if !Viewport.compact: Routes {
+        Routes {
             machine: root.machine;
             index: root.index;
             horizontal-stretch: 1;
             preferred-width: 280px;
         }
-        VerticalLayout {
-            alignment: center;
-            Button { kind: ghost; text: @tr("Connect"); enabled: root.reachable; clicked => { Machines.connect(root.index); } }
-        }
-        VerticalLayout {
-            alignment: center;
-            more := IconButton { icon: Icons.ellipsis; label: @tr("More"); clicked => { menu.show(); } }
-        }
+        VerticalLayout { alignment: center; Button { kind: ghost; text: @tr("Connect"); enabled: root.reachable; clicked => { Machines.connect(root.index); } } }
+        VerticalLayout { alignment: center; IconButton { icon: Icons.ellipsis; label: @tr("More"); clicked => { menu.show(); } } }
     }
     menu := PopupWindow {
         x: root.width - self.width - (Viewport.compact ? 0 : Space.lg);
         y: root.height / 2 + 20px;
         width: 224px;
-        height: 5 * 32px + 19px;
+        height: 5 * Viewport.menu-row + 19px;
         MenuPanel {
             MenuItem { text: @tr("Share…"); icon: Icons.share-2; clicked => { Machines.share(root.index); } }
             MenuItem { text: @tr("Sync"); icon: Icons.cloud; switchable: true; checked: root.machine.synced; clicked => { Machines.toggle-sync(root.index); } }
@@ -101,56 +115,73 @@ component MachineItem inherits ListRow {
     }
 }
 
-export component ConnectionsScreen inherits VerticalLayout {
-    PageHeader {
-        // On a phone the buttons need the room.
-        title: Viewport.compact ? "" : @tr("Connections");
-        badge: Viewport.compact ? "" : Machines.count;
-        HorizontalLayout {
-            spacing: 10px;
-            padding-right: Space.sm;
-            if !Viewport.compact && Machines.tailscale-needs-sign-in: Button { kind: ghost; icon: Icons.external-link; text: @tr("Sign in to Tailscale"); clicked => { Machines.tailscale-sign-in(); } }
-            if !Viewport.compact && Machines.tailscale-status != "": Small { text: Machines.tailscale-status; max-width: 260px; overflow: elide; }
-            if Viewport.compact || !Machines.tailscale-needs-sign-in: Small { text: "Tailscale"; color: Palette.text; font-weight: 500; }
-            VerticalLayout { alignment: center; Toggle { label: "Tailscale"; checked: Machines.tailscale-on; toggled(on) => { Machines.set-tailscale(on); } } }
-        }
-        Button {
-            icon: Icons.funnel;
-            text: Machines.filter == 1 ? @tr("Agent") : Machines.filter == 2 ? @tr("KVM") : Machines.filter == 3 ? @tr("Online") : @tr("Filters");
-            opens: true;
-            clicked => { filter-menu.show(); }
-            filter-menu := PopupWindow {
-                x: parent.width - self.width;
-                y: parent.height + 6px;
-                width: 176px;
-                height: 4 * 32px + 10px;
-                MenuPanel {
-                    MenuItem { text: @tr("All machines"); selected: Machines.filter == 0; clicked => { Machines.set-filter(0); } }
-                    MenuItem { text: @tr("Agent"); selected: Machines.filter == 1; clicked => { Machines.set-filter(1); } }
-                    MenuItem { text: @tr("KVM"); selected: Machines.filter == 2; clicked => { Machines.set-filter(2); } }
-                    MenuItem { text: @tr("Online"); selected: Machines.filter == 3; clicked => { Machines.set-filter(3); } }
-                }
-            }
-        }
-        Button {
-            kind: primary;
-            icon: Icons.plus;
-            text: @tr("Add");
-            opens: true;
-            clicked => { add-menu.show(); }
-            add-menu := PopupWindow {
-                x: parent.width - self.width;
-                y: parent.height + 6px;
-                width: 200px;
-                height: 2 * 32px + 10px;
-                MenuPanel {
-                    MenuItem { text: @tr("Add connection"); icon: Icons.plus; clicked => { Machines.add(); } }
-                    MenuItem { text: @tr("Paste link"); icon: Icons.link; clicked => { Machines.link = ""; Shell.dialog = Dialog.paste-link; } }
-                }
-            }
+component TailscaleSwitch inherits HorizontalLayout {
+    horizontal-stretch: 0;
+    alignment: end;
+    spacing: 10px;
+    padding-right: Space.sm;
+    Small { text: "Tailscale"; color: Palette.text; font-weight: 500; }
+    VerticalLayout { alignment: center; Toggle { label: "Tailscale"; checked: Machines.tailscale-on; toggled(on) => { Machines.set-tailscale(on); } } }
+}
+
+component FilterButton inherits Button {
+    icon: Icons.funnel;
+    text: Machines.filter == 1 ? @tr("Agent") : Machines.filter == 2 ? @tr("KVM") : Machines.online-only ? @tr("Online") : @tr("Filters");
+    opens: true;
+    clicked => { menu.show(); }
+    menu := PopupWindow {
+        x: Viewport.compact ? 0px : root.width - self.width;
+        y: root.height + 6px;
+        width: 200px;
+        height: 4 * Viewport.menu-row + 19px;
+        MenuPanel {
+            MenuItem { text: @tr("All machines"); selected: Machines.filter == 0; clicked => { Machines.set-filter(0); } }
+            MenuItem { text: @tr("Agent"); selected: Machines.filter == 1; clicked => { Machines.set-filter(1); } }
+            MenuItem { text: @tr("KVM"); selected: Machines.filter == 2; clicked => { Machines.set-filter(2); } }
+            VerticalLayout { padding-top: Space.xs; padding-bottom: Space.xs; Divider { background: Palette.outline; } }
+            MenuItem { text: @tr("Online"); switchable: true; checked: Machines.online-only; clicked => { Machines.set-online-only(!Machines.online-only); } }
         }
     }
-    // The header has no room for these on a phone.
+}
+
+component AddButton inherits Button {
+    kind: primary;
+    icon: Icons.plus;
+    text: @tr("Add");
+    opens: true;
+    clicked => { menu.show(); }
+    menu := PopupWindow {
+        x: root.width - self.width;
+        y: root.height + 6px;
+        width: 200px;
+        height: 2 * Viewport.menu-row + 10px;
+        MenuPanel {
+            MenuItem { text: @tr("Paste Link"); icon: Icons.link; clicked => { Machines.add-link(); } }
+            MenuItem { text: @tr("Manual Setup…"); icon: Icons.keyboard; clicked => { Machines.add(); } }
+        }
+    }
+}
+
+export component ConnectionsScreen inherits VerticalLayout {
+    PageHeader {
+        // The first page needs no name on a phone.
+        title: Viewport.compact ? "" : @tr("Connections");
+        badge: Machines.count;
+        if !Viewport.compact && Machines.tailscale-needs-sign-in: Button { kind: ghost; icon: Icons.external-link; text: @tr("Sign in to Tailscale"); clicked => { Machines.tailscale-sign-in(); } }
+        if !Viewport.compact && Machines.tailscale-status != "": Small { text: Machines.tailscale-status; max-width: 260px; overflow: elide; }
+        TailscaleSwitch { }
+        if !Viewport.compact: FilterButton { }
+        if !Viewport.compact: AddButton { }
+    }
+    if Viewport.compact: HorizontalLayout {
+        padding: Viewport.margin;
+        padding-top: Space.md;
+        padding-bottom: Space.sm;
+        alignment: space-between;
+        FilterButton { }
+        AddButton { }
+    }
+    // The bar has no room for these on a phone.
     if Viewport.compact && (Machines.tailscale-needs-sign-in || Machines.tailscale-status != ""): VerticalLayout {
         padding-left: Viewport.margin;
         padding-right: Viewport.margin;
@@ -160,6 +191,7 @@ export component ConnectionsScreen inherits VerticalLayout {
         if Machines.tailscale-needs-sign-in: Button { icon: Icons.external-link; text: @tr("Sign in to Tailscale"); clicked => { Machines.tailscale-sign-in(); } }
     }
     PageBody {
+        top: 0px;
         VerticalLayout {
             if !Viewport.compact && Machines.rows.length > 0: ListRow {
                 HorizontalLayout {

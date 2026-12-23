@@ -12,7 +12,9 @@ static SIGNING_IN: AtomicBool = AtomicBool::new(false);
 pub fn refresh(app: &Arc<App>, window: &AppWindow) {
     let global = window.global::<User>();
     let account = &app.sync.account;
-    global.set_email(account.email().unwrap_or_default().into());
+    let email = account.email().unwrap_or_default();
+    global.set_initial(email.chars().take(1).flat_map(char::to_uppercase).collect::<String>().into());
+    global.set_email(email.into());
     global.set_expired(account.session_expired());
     global.set_signing_in(SIGNING_IN.load(Ordering::Relaxed));
     global.set_sync_ready(app.sync.enabled());

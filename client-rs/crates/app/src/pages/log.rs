@@ -26,7 +26,12 @@ fn row(line: &Line) -> LogRow {
             Severity::Warn => Level::Warn,
             Severity::Error => Level::Error,
         },
-        tag: line.severity.tag().into(),
+        tag: match line.severity {
+            Severity::Info => "INF",
+            Severity::Warn => "WRN",
+            Severity::Error => "ERR",
+        }
+        .into(),
         module: line.module.as_str().into(),
         text: line.text.as_str().into(),
     }

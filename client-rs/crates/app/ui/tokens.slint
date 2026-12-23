@@ -43,6 +43,8 @@ export global Type {
     out property <length> label: 13px;
     out property <length> body: 13px;
     out property <length> small: 12px;
+    out property <length> caption: 11px;
+    out property <length> tiny: 10px;
 }
 
 export global Space {
@@ -59,7 +61,6 @@ export global Size {
     out property <length> radius: 8px;
     out property <length> radius-lg: 12px;
     out property <length> control: 34px;
-    out property <length> nav-row: 40px;
     out property <length> top-bar: 48px;
     out property <length> icon: 16px;
     out property <length> sidebar: 240px;
@@ -74,4 +75,23 @@ export global Size {
 export global Motion {
     out property <duration> state: 120ms;
     out property <duration> enter: 200ms;
+    // How long a button for something final is held.
+    out property <duration> hold: 1s;
+}
+
+// How much room there is. The window tells its width.
+export global Viewport {
+    // The side menu of a phone is open.
+    in-out property <bool> drawer;
+    // Closes the menu on top, as Escape does.
+    callback close-menu;
+    in-out property <length> width;
+    out property <bool> compact: self.width < Size.compact-below;
+    out property <bool> roomy: self.width >= Size.roomy-from;
+    out property <length> margin: self.compact ? Space.lg : 40px;
+    // Fingers need taller rows than a mouse.
+    out property <length> menu-row: self.compact ? 44px : 32px;
+    out property <length> touch: self.compact ? 36px : 32px;
+    out property <length> icon: self.compact ? 20px : Size.icon;
+    out property <length> nav-row: self.compact ? 44px : 40px;
 }

@@ -35,7 +35,9 @@ pub struct Facts {
     pub about: Vec<(String, Vec<InfoRow>)>,
     pub card: SdCard,
     pub events: Vec<KvmEvent>,
-    pub leds: Option<Leds>,
+    pub passthrough: Option<PassthroughStatus>,
+    pub scripts: Vec<Script>,
+    pub script_states: Vec<ScriptStatus>,
 }
 
 /// An older agent has less to say, which is no failure.
@@ -56,8 +58,8 @@ impl Facts {
         match page {
             HostPage::Control => {}
             HostPage::Overview => {
-                let (devices, video, monitors, outputs, output, identity) = tokio::join!(
-                    agent.device_info(), agent.video_info(), agent.monitors(), agent.audio_devices(), agent.audio_info(), agent.usb_identity(),
+                let (devices, video, monitors, outputs, output, identity, edid) = tokio::join!(
+                    agent.device_info(), agent.video_info(), agent.monitors(), agent.audio_devices(), agent.audio_info(), agent.usb_identity(), agent.edid(),
                 );
                 facts.devices = devices?;
                 facts.video = known(video)?;
@@ -66,13 +68,20 @@ impl Facts {
                 facts.output = known(output)?;
                 // Only a KVM has one, and a guest may not see it.
                 facts.identity = identity.unwrap_or_default();
+                facts.edid = edid.unwrap_or_default();
             }
-            HostPage::Storage => {
-                let (devices, drives, snapshots, identity) = tokio::join!(agent.device_info(), agent.drives(), agent.snapshots(), agent.usb_identity());
+            HostPage::Usb => {
+                let (devices, passthrough) = tokio::join!(agent.device_info(), agent.passthrough_status());
+                facts.devices = devices?;
+                facts.passthrough = maybe(passthrough)?;
+            }
+            HostPage::Storage | HostPage::Snapshots => {
+                let (devices, drives, snapshots, identity, card) = tokio::join!(agent.device_info(), agent.drives(), agent.snapshots(), agent.usb_identity(), agent.sd_card());
                 facts.devices = devices?;
                 facts.drives = known(drives)?.drives;
                 facts.snapshots = known(snapshots)?;
                 facts.identity = identity.unwrap_or_default();
+                facts.card = card.unwrap_or_default();
             }
             HostPage::Profile => {
                 let (devices, identity, edid) = tokio::join!(agent.device_info(), agent.usb_identity(), agent.edid());
@@ -95,7 +104,11 @@ impl Facts {
             }
             HostPage::SdCard => facts.card = known(agent.sd_card().await)?,
             HostPage::Events => facts.events = known(agent.events(EVENTS).await)?,
-            HostPage::Power => facts.leds = maybe(agent.leds().await)?,
+            HostPage::Scripts => {
+                let (scripts, states) = tokio::join!(agent.scripts(), agent.script_statuses());
+                facts.scripts = known(scripts)?;
+                facts.script_states = known(states)?;
+            }
         }
         Ok(facts)
     }
@@ -115,7 +128,8 @@ impl Facts {
     }
 }
 
-/// Ways to connect devices that are off, by row. Lives as long as the session.
+/// What was chosen in rows but is not in effect: ways to connect devices that
+/// are off, a network to join. Lives as long as the session.
 pub type Modes = HashMap<String, usize>;
 
 /// The state behind the machine's pages.
@@ -123,10 +137,22 @@ pub type Modes = HashMap<String, usize>;
 pub struct Host {
     pub facts: Facts,
     pub modes: Modes,
+    /// What was typed into rows and not used yet.
+    pub typing: HashMap<String, String>,
     /// What the last scan found.
     pub networks: Vec<WifiNetwork>,
     pub shown: Vec<view::Section>,
     pub form: Option<forms::Form>,
     /// Counts visits to pages, so an answer for an earlier one is dropped.
     pub visit: u64,
+}
+
+impl Host {
+    pub fn remembered(&self, id: &str) -> usize {
+        self.modes.get(id).copied().unwrap_or(0)
+    }
+
+    pub fn typed(&self, id: &str) -> Option<&str> {
+        self.typing.get(id).map(String::as_str)
+    }
 }

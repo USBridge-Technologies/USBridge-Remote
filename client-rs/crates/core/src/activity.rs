@@ -118,6 +118,10 @@ pub fn to_csv<'a>(entries: impl Iterator<Item = &'a Entry>) -> String {
     out
 }
 
+pub fn to_json<'a>(entries: impl Iterator<Item = &'a Entry>) -> String {
+    serde_json::to_string_pretty(&entries.collect::<Vec<_>>()).unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -131,6 +135,13 @@ mod tests {
         let all: Vec<_> = log.select(&Filter::default()).cloned().collect();
         assert_eq!(all.len(), CAPACITY);
         assert_eq!(all[0].action, format!("a{}", CAPACITY + 4));
+    }
+
+    #[test]
+    fn json_can_be_read_back() {
+        let entry = Entry::user(Category::Video, "Updated \"video\"", "PC").change("FPS", 30, 60);
+        let read: Vec<Entry> = serde_json::from_str(&to_json(std::iter::once(&entry))).unwrap();
+        assert_eq!((read.len(), &read[0].action), (1, &entry.action));
     }
 
     #[test]

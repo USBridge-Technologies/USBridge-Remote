@@ -1,17 +1,23 @@
 //! Every page and dialog, filled with something to show.
 
 use slint::{ComponentHandle, ModelRc, SharedString};
-use usbridge_client::ui::*;
+use usbridge_client::{fill_host, host::{Host as Machine, view}, ui::*};
+use usbridge_core::api::types::*;
 
 pub const PAGES: [(Page, &str); 9] = [
     (Page::Connections, "connections"), (Page::Fleet, "fleet"), (Page::Activity, "activity"), (Page::Application, "application"), (Page::General, "general"),
     (Page::UserManager, "user"), (Page::SoftwareAgent, "agent"), (Page::Kvm, "kvm"), (Page::ResourceHub, "resources"),
 ];
-pub const DIALOGS: [(Dialog, &str); 7] = [
+pub const DIALOGS: [(Dialog, &str); 6] = [
     (Dialog::Machine, "dialog-machine"), (Dialog::DeleteMachine, "dialog-delete"), (Dialog::PasteLink, "dialog-link"), (Dialog::Share, "dialog-share"),
-    (Dialog::Passphrase, "dialog-passphrase"), (Dialog::ResetPassphrase, "dialog-reset"), (Dialog::DeleteAccount, "dialog-account"),
+    (Dialog::ResetPassphrase, "dialog-reset"), (Dialog::DeleteAccount, "dialog-account"),
 ];
-pub const SESSION_DIALOGS: [(Dialog, &str); 3] = [(Dialog::StartStream, "dialog-start"), (Dialog::VideoSettings, "dialog-video"), (Dialog::Host, "dialog-host")];
+pub const SESSION_DIALOGS: [(Dialog, &str); 5] =
+    [(Dialog::StartStream, "dialog-start"), (Dialog::VideoSettings, "dialog-video"), (Dialog::Host, "dialog-host"), (Dialog::Power, "dialog-power"), (Dialog::Hotkeys, "dialog-hotkeys")];
+pub const HOST_PAGES: [(HostPage, &str); 10] = [
+    (HostPage::Overview, "overview"), (HostPage::Usb, "usb"), (HostPage::Storage, "storage"), (HostPage::Profile, "profile"), (HostPage::Snapshots, "snapshots"),
+    (HostPage::Scripts, "scripts"), (HostPage::Network, "network"), (HostPage::System, "system"), (HostPage::SdCard, "sd-card"), (HostPage::Events, "events"),
+];
 
 fn list<T: Clone + 'static>(items: &[T]) -> ModelRc<T> {
     items.into()
@@ -36,6 +42,7 @@ pub fn sample(window: &AppWindow) {
     ]));
     let user = window.global::<User>();
     user.set_email("felix@usbridge.io".into());
+    user.set_initial("F".into());
     user.set_sync_ready(true);
     user.set_sync_status("Last synced at 12:04.".into());
 
@@ -82,37 +89,8 @@ pub fn sample(window: &AppWindow) {
     let host = window.global::<Host>();
     host.set_available(true);
     host.set_kvm(true);
-    let row = |sign, title: &str, note: &str, control| HostRow { id: title.into(), sign, title: title.into(), note: note.into(), control, ..Default::default() };
-    let long = "Needs 2 IN + 1 OUT of the KVM's USB port, 1 IN free. Turn another device off first.";
-    host.set_sections(list(&[
-        HostSection {
-            title: "Keyboard and mouse".into(),
-            note: SharedString::default(),
-            rows: list(&[
-                HostRow { on: true, ..row(Sign::Keyboard, "Keyboard", "", Control::Switch) },
-                HostRow { options: texts(&["Absolute", "Relative"]), ..row(Sign::Mouse, "Mouse", "", Control::Switch) },
-            ]),
-        },
-        HostSection {
-            title: "Screens".into(),
-            note: "The one selected is streamed.".into(),
-            rows: list(&[
-                HostRow { on: true, badge: "Main".into(), menu: texts(&["Turn off"]), ..row(Sign::Monitor, "A monitor with a rather long name", "card1-HDMI-A-2", Control::Radio) },
-                HostRow { menu: texts(&["Remove"]), ..row(Sign::Monitor, "1920x1080@60", "Virtual display", Control::Radio) },
-                HostRow { action: "Add…".into(), ..row(Sign::None, "Virtual display", "A screen that exists only for you, at any size.", Control::Button) },
-            ]),
-        },
-        HostSection {
-            title: "Others".into(),
-            note: SharedString::default(),
-            rows: list(&[
-                HostRow { locked: true, options: texts(&["Automatic", "Share Wi-Fi"]), ..row(Sign::Network, "Network card", long, Control::Switch) },
-                HostRow { badge: "2/4 IN · 0/4 OUT".into(), ..row(Sign::None, "In use", long, Control::None) },
-                HostRow { options: texts(&["UAC1", "UAC2"]), ..row(Sign::Sound, "USB sound card", "", Control::Radio) },
-                HostRow { action: "Format…".into(), ..row(Sign::Drive, "3.1 GB of 29.7 GB used", "26.6 GB free", Control::Danger) },
-            ]),
-        },
-    ]));
+    let users = [("Keyboard", "1 IN"), ("Mouse", "1 IN")].map(|(name, share)| HostUse { name: name.into(), share: share.into() });
+    host.set_port(HostPort { known: true, in_used: 2, in_all: 4, out_used: 0, out_all: 4, users: list(&users) });
     host.set_form_title("Ethernet address".into());
     host.set_form_note("A wrong address can cut this connection off.".into());
     host.set_form_confirm("Apply".into());
@@ -126,6 +104,68 @@ pub fn sample(window: &AppWindow) {
 
     let log = window.global::<AppLog>();
     let line = |level, tag: &str, text: &str| LogRow { time: "14:22:08.120".into(), level, tag: tag.into(), module: "network".into(), text: text.into() };
-    log.set_rows(list(&[line(Level::Info, "INFO", "connected"), line(Level::Warn, "WARN", "slow answer"), line(Level::Error, "ERROR", "connection lost")]));
+    log.set_rows(list(&[line(Level::Info, "INF", "connected"), line(Level::Warn, "WRN", "slow answer"), line(Level::Error, "ERR", "connection lost")]));
     log.set_modules(list(&["All modules".into()]));
+}
+
+/// A KVM with everything on it, and names as long as real ones get.
+pub fn kvm() -> Machine {
+    let device = |kind: &str| Device { kind: kind.into(), status: "connected".into(), ..Default::default() };
+    let count = |input, output| EndpointCount { input, output };
+    let costs = [("keyboard", count(1, 0)), ("mouse_absolute", count(1, 0)), ("usbaudio_uac1", count(0, 1)), ("rndis", count(2, 1)), ("mtp", count(3, 1)), ("drive", count(1, 1))];
+    let output = |description: &str, path: &str| SystemDevice { description: description.into(), path: path.into(), connected: true, ..Default::default() };
+    let file = |name: &str, kind: &str| Drive { name: name.into(), source_type: kind.into(), size: 8 << 30, ..Default::default() };
+    let step = |value, label: &str| PowerStep { value, label: label.into() };
+    let event = |kind: &str, text: &str| KvmEvent { timestamp: "12-22 22:08:28".into(), kind: kind.into(), short_desc: text.into(), ..Default::default() };
+    let script = |name: &str, path: &str| Script { name: name.into(), path: path.into(), description: "Presses the keys that open the boot menu, and waits.".into() };
+    let identity = |id: &str, label: &str| UsbIdentity { id: id.into(), label: label.into(), absolute: true, ..Default::default() };
+    let preset = |id: &str, label: &str| EdidPreset { id: id.into(), label: label.into(), max_hz: 240, audio: true, ..Default::default() };
+    let mut host = Machine::default();
+    let facts = &mut host.facts;
+    facts.devices = DeviceInfo {
+        agent_os: "USBridge".into(),
+        devices: vec![device("keyboard"), device("absolute")],
+        usb_endpoints: Some(UsbEndpoints { budget: count(4, 4), used: count(2, 0), costs: costs.map(|(k, v)| (k.to_owned(), v)).into(), ..Default::default() }),
+        ..Default::default()
+    };
+    facts.video = VideoInfo { device: "card1-HDMI-A-2".into(), ..Default::default() };
+    facts.monitors = vec![
+        SystemDevice { name: "A monitor with a rather long name of its own".into(), path: "card1-HDMI-A-2".into(), primary: Some(true), connected: true, ..Default::default() },
+        SystemDevice { name: "1920x1080@60".into(), path: "virtual:1920x1080@60".into(), primary: Some(false), connected: true, ..Default::default() },
+    ];
+    facts.outputs = vec![output("TU102 High Definition Audio Controller Digital Stereo (HDMI 2)", "alsa_output.pci-0000_03_00.1.pro-output-3.hdmi-stereo-extra1.monitor"), output("ahubhdmi", "hw:2")];
+    facts.drives = vec![file("Windows11_Client_x64_en-us_26300_9457_with_a_very_long_name.iso", "images"), file("ubuntu-24.04.1.img", "images"), file("data", "mtp")];
+    facts.snapshots = vec![Snapshot { name: "a".into(), date: "2026-12-22 21:14".into(), size: 5 << 20, files_count: 12, is_latest: true, ..Default::default() }];
+    facts.identity = UsbIdentityStatus { identities: vec![identity("perixx_peripad", "Perixx PERIPAD-504 (PTP)"), identity("b", "VEIKK S640 Tablet")], kbm: "perixx_peripad".into(), ..Default::default() };
+    facts.edid = EdidStatus { supported: true, presets: vec![preset("a", "ASUS ROG Swift VG259QM"), preset("b", "Dell")], selected: "a".into(), ..Default::default() };
+    facts.network.ethernet = Ethernet { available: true, interface: "end1".into(), mac: "02:00:00:00:00:01".into(), ..Default::default() };
+    facts.network.wifi = Wifi { available: true, interface: "wlan0".into(), connected: true, ssid: "Office_Lab_5G_with_a_long_name".into(), signal: 41, ip: "192.168.1.105".into(), ..Default::default() };
+    facts.tailscale = Some(TailscaleStatus::default());
+    facts.power = PowerSettings { available: true, rows: ["CPU Max (A76)", "NPU Max"].map(|l| PowerRow { key: l.into(), label: l.into(), steps: vec![step(2002, "2002 MHz"), step(1500, "1500 MHz")], value: 2002, stock: 2002 }).into() };
+    facts.update = Some(UpdateStatus { version: "usbridge-wazw-1.0.10".into(), ..Default::default() });
+    facts.about = vec![("About".into(), vec![InfoRow { label: "Serial number".into(), value: "0123456789abcdef0123456789abcdef0123456789abcdef".into(), ..Default::default() }])];
+    facts.card = SdCard { present: true, mounted: true, format_allowed: true, total_bytes: 64 << 30, used_bytes: 18 << 30, free_bytes: 46 << 30, snapshots: SnapshotTiming { quiet_period_sec: 30, max_snapshot_interval_sec: 1800, ..Default::default() }, ..Default::default() };
+    facts.events = vec![event("hardware", "Mouse connected"), event("network", "wlan0 associated with Office_Lab_5G (192.168.1.105)")];
+    facts.passthrough = Some(PassthroughStatus { available: true, driver_hint: "usbip-win2 is not installed.".into(), ..Default::default() });
+    facts.scripts = vec![script("Boot menu", "/a/boot.py"), script("Wake", "/a/wake.py")];
+    facts.script_states = vec![ScriptStatus { path: "/a/wake.py".into(), running: true, ..Default::default() }];
+    host.modes = [("emulation".to_owned(), 1), ("address:ethernet".to_owned(), 1)].into();
+    host
+}
+
+/// A computer, with sound outputs enough to be folded.
+pub fn computer() -> Machine {
+    let mut host = kvm();
+    let facts = &mut host.facts;
+    facts.devices.agent_os = "linux".into();
+    (facts.identity, facts.edid, facts.devices.usb_endpoints) = Default::default();
+    facts.video.virtual_display_supported = true;
+    let outputs = facts.outputs.clone();
+    facts.outputs.extend(outputs);
+    host
+}
+
+pub fn open_host_page(window: &AppWindow, machine: &Machine, page: HostPage) {
+    window.global::<Host>().set_page(page);
+    fill_host(window, &[], &view::sections(machine, page));
 }

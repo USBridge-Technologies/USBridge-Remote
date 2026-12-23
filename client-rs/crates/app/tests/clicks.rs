@@ -30,11 +30,11 @@ fn adding_editing_and_deleting_a_machine() {
 
     machines.invoke_add();
     assert!(shell.get_dialog() == Dialog::Machine);
-    press(&window, "Add");
+    press(&window, "Save");
     assert!(shell.get_dialog() == Dialog::Machine, "nothing is saved without an address and a token");
     machines.set_form_lan("10.0.0.7".into());
     machines.set_form_token("secret-token".into());
-    press(&window, "Add");
+    press(&window, "Save");
     assert!(shell.get_dialog() == Dialog::None);
     let row = machines.get_rows().row_data(0).unwrap();
     assert_eq!((row.lan.as_str(), row.via_tailscale, row.synced), ("10.0.0.7", false, false));
@@ -45,9 +45,25 @@ fn adding_editing_and_deleting_a_machine() {
     press(&window, "Save");
     assert_eq!(machines.get_rows().row_data(0).unwrap().name, "Studio");
 
+    machines.invoke_add_link();
+    assert_eq!(machines.get_form_name(), "", "nothing is left of the last form");
     machines.set_link("https://example.com".into());
-    machines.invoke_import_link();
+    press(&window, "Save");
     assert!(!shell.get_dialog_error().is_empty());
+    machines.set_form_name("Linked".into());
+    machines.set_link("usbridge://connect?host=10.0.0.8&token=t".into());
+    press(&window, "Save");
+    assert_eq!(machines.get_rows().row_data(1).unwrap().name, "Linked");
+
+    machines.invoke_set_filter(2);
+    assert_eq!(machines.get_rows().row_count(), 0, "none is a KVM");
+    machines.invoke_set_filter(0);
+    machines.invoke_set_online_only(true);
+    assert_eq!(machines.get_rows().row_count(), 0, "none answers");
+    machines.invoke_set_online_only(false);
+
+    machines.invoke_ask_delete(1);
+    press(&window, "Delete");
 
     machines.invoke_ask_delete(0);
     press(&window, "Delete");
@@ -56,7 +72,7 @@ fn adding_editing_and_deleting_a_machine() {
     press(&window, "Logs");
     press(&window, "Activity");
     let actions: Vec<String> = window.global::<Activity>().get_rows().iter().map(|r| r.action.into()).collect();
-    assert_eq!(actions, ["Deleted connection", "Edited connection", "Added connection"]);
+    assert_eq!(actions, ["Deleted connection", "Deleted connection", "Added connection from a link", "Edited connection", "Added connection"]);
     let saved = std::fs::read_to_string(data.path().join("activity.json")).unwrap();
     assert!(!saved.contains("secret-token"));
 }

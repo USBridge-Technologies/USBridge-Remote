@@ -47,7 +47,7 @@ fn nothing_sticks_out() {
     sample::sample(&window);
     window.show().unwrap();
     let (shell, session) = (window.global::<Shell>(), window.global::<Session>());
-    let mut found = Vec::new();
+    let (kvm, computer, mut found) = (sample::kvm(), sample::computer(), Vec::new());
     for width in WIDTHS {
         window.window().set_size(LogicalSize::new(width, 800.0));
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(50));
@@ -70,14 +70,21 @@ fn nothing_sticks_out() {
             check(name);
         }
         let host = window.global::<Host>();
-        for page in [HostPage::Overview, HostPage::SdCard] {
-            host.set_page(page);
-            check("session-host");
+        for (page, name) in sample::HOST_PAGES {
+            sample::open_host_page(&window, &kvm, page);
+            check(name);
         }
+        sample::open_host_page(&window, &computer, HostPage::Overview);
+        check("overview-computer");
         host.set_page(HostPage::Control);
         host.set_drawer(true);
         check("session-drawer");
         host.set_drawer(false);
+        for (menu, name) in [(SessionMenu::More, "session-more"), (SessionMenu::Tools, "session-tools")] {
+            session.set_menu(menu);
+            check(name);
+        }
+        session.set_menu(SessionMenu::None);
         for (dialog, name) in sample::SESSION_DIALOGS {
             shell.set_dialog(dialog);
             check(name);

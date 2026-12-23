@@ -1,60 +1,62 @@
 import { ScrollView } from "std-widgets.slint";
-import { Palette, Type, Space, Size, Motion } from "../tokens.slint";
+import { Palette, Type, Space, Size, Motion, Viewport } from "../tokens.slint";
 import { Icons } from "../icons.slint";
 import { Headline, Title, Label, Body, Small, Divider, Icon, Badge } from "basics.slint";
-import { IconButton, Button, ButtonKind } from "controls.slint";
+import { IconButton, Button, ButtonKind, HoldButton } from "controls.slint";
 
-export global Viewport {
-    in-out property <length> width;
-    out property <bool> compact: self.width < Size.compact-below;
-    out property <bool> roomy: self.width >= Size.roomy-from;
-    out property <length> margin: self.compact ? Space.lg : 40px;
-}
-
-// Title, subtitle and actions, the same on every page. Actions move below
-// the title when the window is narrow.
-export component PageHeader inherits GridLayout {
+// Title, subtitle and actions, the same on every page. On a phone this is
+// the top bar, with the button of the side menu.
+export component PageHeader inherits Rectangle {
     in property <string> title;
     in property <string> subtitle;
     in property <string> badge;
     vertical-stretch: 0;
-    padding-left: Viewport.margin;
-    padding-right: Viewport.margin;
-    padding-top: Viewport.compact ? Space.lg : 28px;
-    padding-bottom: Space.lg;
-    spacing-horizontal: Space.md;
-    spacing-vertical: root.title == "" ? 0px : Space.md;
-    VerticalLayout {
-        row: 0;
-        col: 0;
-        alignment: center;
-        spacing: Space.sm;
-        horizontal-stretch: 1;
-        if root.title != "": HorizontalLayout {
-            spacing: Space.md;
-            alignment: start;
-            Headline { text: root.title; font-size: Viewport.compact ? Type.headline-compact : Type.headline; }
-            if root.badge != "": VerticalLayout { alignment: center; Badge { text: root.badge; } }
-        }
-        if root.subtitle != "": Body { text: root.subtitle; wrap: word-wrap; }
-    }
+    min-height: Viewport.compact ? Size.top-bar : 0px;
     HorizontalLayout {
-        row: Viewport.compact ? 1 : 0;
-        col: Viewport.compact ? 0 : 1;
-        alignment: end;
-        spacing: 10px;
-        @children
+        padding-left: Viewport.compact ? Space.sm : Viewport.margin;
+        padding-right: Viewport.compact ? Space.sm : Viewport.margin;
+        padding-top: Viewport.compact ? 0px : 28px;
+        padding-bottom: Viewport.compact ? 0px : Space.lg;
+        spacing: Viewport.compact ? Space.sm : Space.md;
+        if Viewport.compact: VerticalLayout { alignment: center; IconButton { icon: Icons.menu; label: @tr("Menu"); tint: Palette.text; clicked => { Viewport.drawer = true; } } }
+        if Viewport.compact: Title { text: root.title; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+        if !Viewport.compact: VerticalLayout {
+            alignment: center;
+            spacing: Space.sm;
+            horizontal-stretch: 1;
+            HorizontalLayout {
+                spacing: Space.md;
+                alignment: start;
+                Headline { text: root.title; }
+                if root.badge != "": VerticalLayout { alignment: center; Badge { text: root.badge; } }
+            }
+            if root.subtitle != "": Body { text: root.subtitle; wrap: word-wrap; }
+        }
+        VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                spacing: Viewport.compact ? 0px : 10px;
+                @children
+            }
+        }
     }
+    if Viewport.compact: Divider { y: parent.height - 1px; }
 }
 
-// The scrolling part of a page.
+// The scrolling part of a page, never wider than the page.
 export component PageBody inherits ScrollView {
+    in property <length> top: Viewport.compact ? Space.xl : Space.sm;
+    in property <length> spacing: Space.section;
     vertical-stretch: 1;
+    content-width: self.visible-width;
+    horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
     VerticalLayout {
+        width: root.visible-width;
         padding-left: Viewport.margin;
         padding-right: Viewport.margin;
+        padding-top: root.top;
         padding-bottom: Space.section;
-        spacing: Space.section;
+        spacing: root.spacing;
         alignment: start;
         @children
     }
@@ -87,6 +89,8 @@ export component SettingRow inherits Rectangle {
     in property <string> title;
     in property <string> note;
     in property <bool> wide;
+    // An account: this letter stands before it, and the note above it.
+    in property <string> initial;
     // The first row of a card has no line above it.
     in property <bool> first;
     private property <bool> stacked: root.wide && Viewport.compact;
@@ -101,13 +105,30 @@ export component SettingRow inherits Rectangle {
             alignment: center;
             spacing: Space.xs;
             horizontal-stretch: 1;
-            Label { text: root.title; wrap: word-wrap; }
-            if root.note != "": Small { text: root.note; wrap: word-wrap; }
+            if root.initial != "": HorizontalLayout {
+                spacing: Space.md;
+                Rectangle {
+                    width: 40px;
+                    height: 40px;
+                    border-radius: Size.radius;
+                    background: Palette.accent;
+                    Title { text: root.initial; }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    Small { text: root.note; overflow: elide; }
+                    Label { text: root.title; overflow: elide; }
+                }
+            }
+            if root.initial == "": Label { text: root.title; wrap: word-wrap; }
+            if root.initial == "" && root.note != "": Small { text: root.note; wrap: word-wrap; }
         }
         HorizontalLayout {
             row: root.stacked ? 1 : 0;
             col: root.stacked ? 0 : 1;
-            alignment: root.stacked ? start : end;
+            alignment: root.stacked ? stretch : end;
             VerticalLayout {
                 alignment: center;
                 @children
@@ -163,14 +184,32 @@ export component Modal inherits Rectangle {
     in property <string> note;
     in property <string> confirm: @tr("Save");
     in property <bool> confirm-enabled: true;
+    in property <image> confirm-icon;
+    // A second thing to do, in place of Cancel.
+    in property <string> other;
     in property <bool> dangerous;
     in property <bool> busy;
     in property <string> error;
     in property <length> card-width: 460px;
+    // Rises from the bottom of a phone.
+    in property <bool> sheet;
+    // The button has to be held.
+    in property <bool> hold;
+    private property <bool> low: root.sheet && Viewport.compact;
     callback confirmed;
+    callback other-chosen;
     callback dismissed;
     // Around the card, so its fields pass on the keys they do not use.
-    FocusScope {
+    // A menu that opened it gives the focus back to the page as it closes.
+    Timer {
+        interval: 1ms;
+        running: true;
+        triggered => {
+            self.running = false;
+            keys.focus();
+        }
+    }
+    keys := FocusScope {
         init => { self.focus(); }
         key-pressed(event) => {
             if event.text == Key.Escape || event.text == Key.Back {
@@ -180,9 +219,12 @@ export component Modal inherits Rectangle {
             reject
         }
         Rectangle {
-            width: min(root.width - 2 * Space.lg, root.card-width);
-            height: min(root.height - 2 * Space.lg, card.preferred-height);
+            width: root.low ? root.width : min(root.width - 2 * Space.lg, root.card-width);
+            height: min(root.height - (root.low ? Size.top-bar : 2 * Space.lg), card.preferred-height);
+            y: root.low ? root.height - self.height : (root.height - self.height) / 2;
             border-radius: Size.radius-lg;
+            border-bottom-left-radius: root.low ? 0px : Size.radius-lg;
+            border-bottom-right-radius: root.low ? 0px : Size.radius-lg;
             border-width: 1px;
             border-color: Palette.outline;
             background: Palette.surface;
@@ -193,6 +235,7 @@ export component Modal inherits Rectangle {
                 spacing: Space.lg;
                 HorizontalLayout {
                     VerticalLayout {
+                        alignment: center;
                         spacing: Space.xs;
                         horizontal-stretch: 1;
                         Title { text: root.title; wrap: word-wrap; }
@@ -215,15 +258,25 @@ export component Modal inherits Rectangle {
                     }
                 }
                 if root.error != "": Small { text: root.error; color: Palette.danger; wrap: word-wrap; }
-                HorizontalLayout {
-                    alignment: end;
+                // A phone's button is as wide as the card, and the ✕ cancels.
+                if root.confirm != "": HorizontalLayout {
+                    alignment: Viewport.compact && root.other == "" ? stretch : end;
                     spacing: Space.sm;
-                    Button { kind: ghost; text: @tr("Cancel"); clicked => { root.dismissed(); } }
-                    if root.confirm != "": Button {
+                    if root.other != "": Button { kind: ghost; text: root.other; enabled: root.confirm-enabled && !root.busy; clicked => { root.other-chosen(); } }
+                    if root.other == "" && !Viewport.compact: Button { kind: ghost; text: @tr("Cancel"); clicked => { root.dismissed(); } }
+                    if !root.hold: Button {
+                        horizontal-stretch: 1;
+                        icon: root.confirm-icon;
                         kind: root.dangerous ? ButtonKind.danger : ButtonKind.primary;
                         text: root.busy ? @tr("Working…") : root.confirm;
                         enabled: root.confirm-enabled && !root.busy;
                         clicked => { root.confirmed(); }
+                    }
+                    if root.hold: HoldButton {
+                        horizontal-stretch: 1;
+                        text: root.busy ? @tr("Working…") : root.confirm;
+                        enabled: root.confirm-enabled && !root.busy;
+                        held => { root.confirmed(); }
                     }
                 }
             }
@@ -235,8 +288,14 @@ export component Modal inherits Rectangle {
 export component Field inherits VerticalLayout {
     in property <string> name;
     in property <string> hint;
+    in property <bool> optional;
     spacing: 6px;
-    Small { text: root.name; font-weight: 500; }
+    HorizontalLayout {
+        alignment: start;
+        spacing: Space.xs;
+        Small { text: root.name; color: Palette.text; font-weight: 500; }
+        if root.optional: Small { text: @tr("(optional)"); }
+    }
     @children
     if root.hint != "": Small { text: root.hint; color: Palette.text-muted; wrap: word-wrap; }
 }

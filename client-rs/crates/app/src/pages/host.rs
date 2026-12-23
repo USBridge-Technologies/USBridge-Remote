@@ -3,22 +3,25 @@
 use std::{rc::Rc, sync::Arc, time::Duration};
 
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
-use usbridge_core::{activity::{Category, Entry}, api::{AgentClient, Capability, types::{Device, DeviceStart, Interface, PanelButton}}};
+use usbridge_core::{activity::{Category, Entry}, api::{AgentClient, ApiError, Capability, types::{Device, DeviceStart, Interface, PanelButton, SnapshotTiming}}};
 
 use super::on;
 use crate::{
     app::{App, lock},
-    host::{Facts, Host as State, devices::{self, Kind, Profile}, forms::{Act, Form, Input}, view::{self, MonitorAct}},
+    host::{Facts, Host as State, devices::{self, Kind, Profile}, forms::{self, Act, Form, Input}, view::{self, MonitorAct}},
     model,
-    ui::{AppWindow, Asked, Dialog, Host, HostField, HostPage, HostRow, HostSection, Shell},
+    ui::{AppWindow, Asked, Dialog, Host, HostAction, HostField, HostPage, HostPort, HostRow, HostSection, HostTag, HostUse, Shell},
 };
 
-const HOLD: Duration = Duration::from_secs(10);
 /// Until the KVM's system has noticed a sound card connected anew.
 const SOUND_CARD: Duration = Duration::from_millis(400);
 
 fn texts(all: &[String]) -> ModelRc<SharedString> {
     if all.is_empty() { ModelRc::default() } else { ModelRc::new(VecModel::from(all.iter().map(SharedString::from).collect::<Vec<_>>())) }
+}
+
+fn failed(error: ApiError) -> String {
+    error.to_string()
 }
 
 fn agent(app: &App) -> Option<AgentClient> {
@@ -47,6 +50,7 @@ pub fn leave(app: &App, window: &AppWindow) {
     global.set_page(HostPage::Control);
     global.set_drawer(false);
     global.set_available(false);
+    global.set_port(HostPort::default());
     let mut host = lock(&app.host);
     // A higher count ends the reading.
     *host = State { visit: host.visit + 1, ..Default::default() };
@@ -59,7 +63,7 @@ fn visit(app: &Arc<App>, window: &AppWindow, page: HostPage) {
         let mut host = lock(&app.host);
         host.visit += 1;
         if global.get_page() != page {
-            (host.facts, host.shown) = Default::default();
+            (host.facts, host.shown, host.typing) = Default::default();
             global.set_sections(ModelRc::default());
             global.set_problem(SharedString::default());
             global.set_loading(page != HostPage::Control);
@@ -96,35 +100,105 @@ fn visit(app: &Arc<App>, window: &AppWindow, page: HostPage) {
     });
 }
 
+fn list<T: Clone + 'static, S>(all: &[S], make: impl Fn(&S) -> T) -> ModelRc<T> {
+    if all.is_empty() { ModelRc::default() } else { Rc::new(VecModel::from(all.iter().map(make).collect::<Vec<_>>())).into() }
+}
+
+fn drawn_actions(all: &[view::Action]) -> ModelRc<HostAction> {
+    list(all, |a| HostAction { id: a.id.as_str().into(), text: a.text.as_str().into(), strong: a.strong, danger: a.danger, locked: a.locked })
+}
+
+fn drawn_row(r: &view::Row) -> HostRow {
+    HostRow {
+        id: r.id.as_str().into(),
+        look: r.look,
+        sign: r.sign,
+        title: r.title.as_str().into(),
+        note: r.note.as_str().into(),
+        detail: r.detail.as_str().into(),
+        warning: r.warning.as_str().into(),
+        tags: list(&r.tags, |t| HostTag { text: t.text.as_str().into(), lit: t.lit }),
+        control: r.control,
+        on: r.on,
+        locked: r.locked,
+        asked: r.asked,
+        value: r.value.as_str().into(),
+        unit: r.unit.as_str().into(),
+        options: texts(&r.options),
+        choice: r.choice as i32,
+        actions: drawn_actions(&r.actions),
+        menu: texts(&r.menu),
+        metered: r.share.is_some(),
+        share: r.share.unwrap_or_default(),
+    }
+}
+
+fn drawn_section(s: &view::Section, rows: ModelRc<HostRow>) -> HostSection {
+    let picker = s.picker.clone().unwrap_or_default();
+    let (share, usage) = s.usage.clone().unwrap_or_default();
+    HostSection {
+        title: s.title.as_str().into(),
+        count: s.count.as_str().into(),
+        picker: picker.id.as_str().into(),
+        options: texts(&picker.options),
+        choice: picker.choice as i32,
+        locked: picker.locked,
+        actions: drawn_actions(&s.actions),
+        usage: usage.as_str().into(),
+        share,
+        folds: s.folds,
+        rows,
+    }
+}
+
+/// Puts `sections` on the page. Rows that are still about the same things are
+/// kept: drawn anew, they would close an open menu or drop what is typed.
+pub fn fill(window: &AppWindow, before: &[view::Section], sections: &[view::Section]) {
+    let global = window.global::<Host>();
+    let about = |all: &[view::Section]| all.iter().map(|s| (s.title.clone(), s.rows.iter().map(|r| (r.id.clone(), r.look)).collect::<Vec<_>>())).collect::<Vec<_>>();
+    let shown = global.get_sections();
+    if before.is_empty() || shown.row_count() != sections.len() || about(before) != about(sections) {
+        return global.set_sections(list(sections, |s| drawn_section(s, list(&s.rows, drawn_row))));
+    }
+    for (index, (old, new)) in before.iter().zip(sections).enumerate() {
+        let Some(rows) = shown.row_data(index).map(|s| s.rows) else { continue };
+        for (index, _) in old.rows.iter().zip(&new.rows).enumerate().filter(|(_, (old, new))| old != new) {
+            rows.set_row_data(index, drawn_row(&new.rows[index]));
+        }
+        if (&old.count, &old.picker, &old.actions, &old.usage) != (&new.count, &new.picker, &new.actions, &new.usage) {
+            shown.set_row_data(index, drawn_section(new, rows));
+        }
+    }
+}
+
 fn show(app: &App, window: &AppWindow) {
     let global = window.global::<Host>();
     let mut host = lock(&app.host);
     let sections = view::sections(&host, global.get_page());
-    // Rows drawn anew would close a menu open on one of them.
-    if sections == host.shown {
-        return;
-    }
-    let row = |r: &view::Row| HostRow {
-        id: r.id.as_str().into(),
-        sign: r.sign,
-        title: r.title.as_str().into(),
-        note: r.note.as_str().into(),
-        badge: r.badge.as_str().into(),
-        control: r.control,
-        action: r.action.as_str().into(),
-        on: r.on,
-        locked: r.locked,
-        options: texts(&r.options),
-        choice: r.choice as i32,
-        menu: texts(&r.menu),
-    };
-    let drawn: Vec<_> = sections.iter().map(|s| HostSection {
-        title: s.title.as_str().into(),
-        note: s.note.as_str().into(),
-        rows: Rc::new(VecModel::from(s.rows.iter().map(row).collect::<Vec<_>>())).into(),
-    }).collect();
-    global.set_sections(ModelRc::new(VecModel::from(drawn)));
+    fill(window, &host.shown, &sections);
     host.shown = sections;
+    if let Some(port) = view::port(&host.facts) {
+        let port = HostPort {
+            known: true,
+            in_used: port.used.input as i32,
+            in_all: port.budget.input as i32,
+            out_used: port.used.output as i32,
+            out_all: port.budget.output as i32,
+            users: list(&port.users, |(name, share)| HostUse { name: name.as_str().into(), share: share.as_str().into() }),
+        };
+        global.set_port(port);
+    }
+}
+
+/// What was typed has been used, or is not wanted any more.
+fn forget_typing(app: &App, window: &AppWindow) {
+    let mut host = lock(&app.host);
+    if !host.typing.is_empty() {
+        host.typing.clear();
+        // The boxes are drawn anew, too.
+        host.shown.clear();
+        window.global::<Host>().set_sections(ModelRc::default());
+    }
 }
 
 /// Does something with the machine, and reads the page again.
@@ -140,13 +214,11 @@ fn work<F: Future<Output = Result<(), String>> + Send + 'static>(app: &Arc<App>,
             let global = window.global::<Host>();
             global.set_busy(false);
             match result {
-                Ok(()) => app.record(Entry::user(Category::Settings, what, window.global::<crate::ui::Session>().get_machine().as_str())),
-                Err(error) => {
-                    // The switch goes back to what is.
-                    lock(&app.host).shown.clear();
-                    show(app, window);
-                    global.set_problem(error.into());
+                Ok(()) => {
+                    forget_typing(app, window);
+                    app.record(Entry::user(Category::Settings, what, window.global::<crate::ui::Session>().get_machine().as_str()));
                 }
+                Err(error) => global.set_problem(error.into()),
             }
             visit(app, window, global.get_page());
         });
@@ -157,13 +229,17 @@ fn work<F: Future<Output = Result<(), String>> + Send + 'static>(app: &Arc<App>,
 fn change(app: &Arc<App>, window: &AppWindow, what: &str, leaves: impl Fn(&Device) -> bool + Send + 'static, comes: Option<DeviceStart>) {
     work(app, window, what, |agent| async move {
         // Fresh: another client may have changed them.
-        let info = agent.device_info().await.map_err(|e| e.to_string())?;
-        devices::apply(&agent, devices::change(&info, leaves, comes)?).await.map_err(|e| e.to_string())
+        let info = agent.device_info().await.map_err(failed)?;
+        devices::apply(&agent, devices::change(&info, leaves, comes)?).await.map_err(failed)
     });
 }
 
+fn chosen_in(host: &State, id: &str) -> usize {
+    host.shown.iter().flat_map(|s| &s.rows).find(|r| r.id == id).map_or(0, |r| r.choice)
+}
+
 fn chosen(app: &App, id: &str) -> usize {
-    lock(&app.host).shown.iter().flat_map(|s| &s.rows).find(|r| r.id == id).map_or(0, |r| r.choice)
+    chosen_in(&lock(&app.host), id)
 }
 
 /// The request for a device row, connected in the way numbered `choice`.
@@ -189,14 +265,13 @@ fn activate(app: &Arc<App>, window: &AppWindow, id: &str) {
         let same = move |d: &Device| devices::kind(d) == kind && (kind != Kind::Drive || d.name == name);
         return change(app, window, if on { "Disconnected a device" } else { "Connected a device" }, same, (!on).then_some(start));
     }
-    let interface = |name| if name == "wifi" { Interface::Wifi } else { Interface::Ethernet };
     let act = match id.split_once(':').unwrap_or((id, "")) {
         ("monitor", path) => {
             let path = path.to_owned();
             return work(app, window, "Changed the streamed screen", {
                 let app = app.clone();
                 |agent| async move {
-                    agent.select_monitor(&path).await.map_err(|e| e.to_string())?;
+                    agent.select_monitor(&path).await.map_err(failed)?;
                     app.on_ui(super::session::start_over);
                     Ok(())
                 }
@@ -205,54 +280,145 @@ fn activate(app: &Arc<App>, window: &AppWindow, id: &str) {
         ("audio", path) => {
             let path = path.to_owned();
             return work(app, window, "Changed the sound output", |agent| async move {
-                let info = agent.device_info().await.map_err(|e| e.to_string())?;
+                let info = agent.device_info().await.map_err(failed)?;
                 let without = devices::change(&info, |d| devices::kind(d) == Kind::Sound, None)?;
-                devices::apply(&agent, without).await.map_err(|e| e.to_string())?;
-                agent.select_audio(&path).await.map_err(|e| e.to_string())
+                devices::apply(&agent, without).await.map_err(failed)?;
+                agent.select_audio(&path).await.map_err(failed)
             });
         }
         ("usbaudio", _) => return use_sound_card(app, window, choice),
+        ("outputs", _) => {
+            lock(&app.host).modes.insert(id.to_owned(), usize::from(!on));
+            return show(app, window);
+        }
+        ("refresh", _) => return visit(app, window, window.global::<Host>().get_page()),
+        ("install-driver", _) => return work(app, window, "Installed the USB driver", |agent| async move { agent.install_passthrough().await.map_err(failed) }),
+        ("run", path) => {
+            let path = path.to_owned();
+            return work(app, window, "Started a script", |agent| async move { agent.run_script(&path).await.map_err(failed) });
+        }
+        ("stop", path) => {
+            let path = path.to_owned();
+            return work(app, window, "Stopped a script", |agent| async move { agent.stop_script(&path).await.map_err(failed) });
+        }
         ("scan", _) => {
             let app = app.clone();
             return work(&app.clone(), window, "Scanned for Wi-Fi networks", |agent| async move {
-                let found = agent.scan_wifi().await.map_err(|e| e.to_string())?;
+                let found = agent.scan_wifi().await.map_err(failed)?;
                 lock(&app.host).networks = found;
                 Ok(())
             });
         }
-        ("update", _) => return work(app, window, "Checked the KVM for updates", |agent| async move { agent.check_update().await.map_err(|e| e.to_string()) }),
-        ("commit", _) => return work(app, window, "Committed the KVM's update", |agent| async move { agent.commit_update().await.map_err(|e| e.to_string()) }),
+        ("update", _) => return work(app, window, "Checked the KVM for updates", |agent| async move { agent.check_update().await.map_err(failed) }),
+        ("commit", _) => return work(app, window, "Committed the KVM's update", |agent| async move { agent.commit_update().await.map_err(failed) }),
         ("profile", id) => Act::Profile(Profile::of(id)),
         ("add-display", _) => Act::AddDisplay,
-        ("address", which) => Act::Address(interface(which)),
-        ("join", ssid) => Act::Join(ssid.into()),
-        ("tailscale-in", _) => Act::TailscaleIn,
+        ("apply-address", which) => {
+            let (interface, config) = {
+                let host = lock(&app.host);
+                let network = &host.facts.network;
+                let (interface, set) = if which == "wifi" { (Interface::Wifi, &network.wifi.config) } else { (Interface::Ethernet, &network.ethernet.config) };
+                (interface, view::address_of(&host, &format!("address:{which}"), set))
+            };
+            if let Err(problem) = forms::check_address(&config) {
+                return window.global::<Host>().set_problem(problem.into());
+            }
+            Act::Address(interface, config)
+        }
+        ("join", _) => return join(app, window),
+        ("tailscale-in", _) => return sign_in(app, window),
+        ("timing", _) => return save_timing(app, window),
         ("tailscale-out", _) => Act::TailscaleOut,
-        ("timing", _) => Act::Timing,
         ("format", _) => Act::Format,
         ("reboot", _) => Act::Reboot,
-        ("press", "power") => Act::Press(PanelButton::Power, Duration::ZERO),
-        ("press", "hold") => Act::Press(PanelButton::Power, HOLD),
-        ("press", "reset") => Act::Press(PanelButton::Reset, Duration::ZERO),
         _ => return,
     };
     ask(app, window, act);
 }
 
+fn join(app: &Arc<App>, window: &AppWindow) {
+    let (network, password) = {
+        let host = lock(&app.host);
+        let network = view::networks(&host).into_iter().nth(chosen_in(&host, "wifi"));
+        (network, host.typed("wifi-password").unwrap_or_default().to_owned())
+    };
+    let Some(network) = network else { return };
+    work(app, window, "Connected the KVM to Wi-Fi", |agent| async move { agent.join_wifi(&network.ssid, &password).await.map_err(failed) });
+    lock(&app.host).modes.remove("wifi");
+}
+
+fn sign_in(app: &Arc<App>, window: &AppWindow) {
+    let key = lock(&app.host).typed("auth-key").unwrap_or_default().trim().to_owned();
+    let to = app.clone();
+    work(app, window, "Signed the KVM in to Tailscale", |agent| async move {
+        let status = agent.tailscale_sign_in(&key).await.map_err(failed)?;
+        // Without a key the user signs in on a page.
+        if !status.logged_in && !status.auth_url.is_empty() {
+            to.on_ui(move |app, _| super::open_url(app, &status.auth_url));
+        }
+        Ok(())
+    });
+}
+
+fn save_timing(app: &Arc<App>, window: &AppWindow) {
+    let timing = {
+        let host = lock(&app.host);
+        let now = &host.facts.card.snapshots;
+        let number = |id: &str, name: &str, now: u32| match host.typed(id) {
+            None => Ok(now),
+            Some(text) => text.trim().parse().ok().filter(|n| *n > 0).ok_or_else(|| format!("{name}: enter a number above zero.")),
+        };
+        number("quiet", "Idle delay", now.quiet_period_sec).and_then(|quiet| {
+            let minutes: u32 = number("interval", "Max interval", now.max_snapshot_interval_sec / 60)?;
+            Ok(SnapshotTiming { quiet_period_sec: quiet, max_snapshot_interval_sec: minutes.saturating_mul(60), ..now.clone() })
+        })
+    };
+    match timing {
+        Ok(timing) => work(app, window, "Changed when snapshots are taken", |agent| async move { agent.set_snapshot_timing(&timing).await.map_err(failed) }),
+        Err(problem) => window.global::<Host>().set_problem(problem.into()),
+    }
+}
+
+fn open_power(app: &Arc<App>, window: &AppWindow) {
+    let global = window.global::<Host>();
+    global.set_power_light(SharedString::default());
+    global.set_power_reset(false);
+    global.set_power_seconds(0);
+    super::open_dialog(window, Dialog::Power);
+    let Some(agent) = agent(app) else { return };
+    let app = app.clone();
+    app.runtime.clone().spawn(async move {
+        let Ok(leds) = agent.leds().await else { return };
+        app.on_ui(move |_, window| window.global::<Host>().set_power_light(if leds.power { "The machine's power light is on." } else { "The machine's power light is off." }.into()));
+    });
+}
+
+fn press_power(app: &Arc<App>, window: &AppWindow) {
+    let global = window.global::<Host>();
+    let Some(agent) = agent(app) else { return };
+    let (button, what) = if global.get_power_reset() { (PanelButton::Reset, "Pressed the reset button") } else { (PanelButton::Power, "Pressed the power button") };
+    let hold = Duration::from_secs(global.get_power_seconds().clamp(0, 10) as u64);
+    let this = app.clone();
+    app.run_dialog(async move {
+        agent.press(button, hold).await?;
+        this.on_ui(move |app, window| app.record(Entry::user(Category::Device, what, window.global::<crate::ui::Session>().get_machine().as_str())));
+        Ok::<_, ApiError>(())
+    });
+}
+
 fn use_sound_card(app: &Arc<App>, window: &AppWindow, choice: usize) {
     let version = view::SOUND_VERSIONS[choice.min(1)];
     work(app, window, "Connected the USB sound card", move |agent| async move {
-        let info = agent.device_info().await.map_err(|e| e.to_string())?;
+        let info = agent.device_info().await.map_err(failed)?;
         let with = devices::change(&info, |d| devices::kind(d) == Kind::Sound, Some(devices::sound(version)))?;
-        devices::apply(&agent, with).await.map_err(|e| e.to_string())?;
+        devices::apply(&agent, with).await.map_err(failed)?;
         tokio::time::sleep(SOUND_CARD).await;
-        agent.select_audio("uac").await.map_err(|e| e.to_string())
+        agent.select_audio("uac").await.map_err(failed)
     });
 }
 
 /// Another way for a row was picked from its list.
 fn choose(app: &Arc<App>, window: &AppWindow, id: &str, index: usize) {
-    let failed = |e: usbridge_core::api::ApiError| e.to_string();
     let (on, facts) = {
         let mut host = lock(&app.host);
         host.modes.insert(id.to_owned(), index);
@@ -279,6 +445,8 @@ fn choose(app: &Arc<App>, window: &AppWindow, id: &str, index: usize) {
             let (key, value) = (key.to_owned(), step.value);
             work(app, window, "Changed the KVM's performance", move |agent| async move { agent.set_power_setting(&key, value).await.map_err(failed) });
         }
+        // Going back to the full profile needs no further choice.
+        ("emulation", _) if index == 0 && facts.profile() != Profile::Full => ask(app, window, Act::Profile(Profile::Full)),
         ("usbaudio", _) if on => use_sound_card(app, window, index),
         _ if on => {
             if let Some((kind, start)) = device(id, index) {
@@ -293,20 +461,22 @@ fn choose(app: &Arc<App>, window: &AppWindow, id: &str, index: usize) {
 
 /// An entry of a row's menu.
 fn pick(app: &Arc<App>, window: &AppWindow, id: &str, index: usize) {
-    let failed = |e: usbridge_core::api::ApiError| e.to_string();
     match id.split_once(':').unwrap_or((id, "")) {
+        ("script", path) => ask(app, window, Act::DeleteScript(path.into())),
         ("monitor", path) => {
             let monitor = lock(&app.host).facts.monitors.iter().find(|m| m.path == path).cloned();
             let Some((monitor, act)) = monitor.and_then(|m| view::monitor_menu(&m).get(index).map(|(act, _)| (m, *act))) else { return };
-            if act == MonitorAct::Remove {
-                return ask(app, window, Act::RemoveDisplay(monitor.path));
+            match act {
+                MonitorAct::Remove => return ask(app, window, Act::RemoveDisplay(monitor.path)),
+                MonitorAct::StreamSettings => return super::open_dialog(window, Dialog::VideoSettings),
+                _ => {}
             }
             work(app, window, "Changed a screen", move |agent| async move {
                 match act {
                     MonitorAct::Enable(on) => agent.set_monitor_enabled(&monitor.monitor_id, on).await,
                     MonitorAct::MakeMain => agent.set_monitor_primary(&monitor.monitor_id).await,
                     MonitorAct::VirtualMain(on) => agent.set_virtual_display_primary(&monitor.path, on).await,
-                    MonitorAct::Remove => Ok(()),
+                    MonitorAct::Remove | MonitorAct::StreamSettings => Ok(()),
                 }.map_err(failed)
             });
         }
@@ -343,7 +513,6 @@ fn show_fields(window: &AppWindow, form: &Form) {
         value: f.value.as_str().into(),
         asked: match f.input {
             Input::Text => Asked::Text,
-            Input::Password => Asked::Password,
             Input::Choice(_) => Asked::Choice,
             Input::Switch => Asked::Switch,
         },
@@ -365,12 +534,15 @@ fn submit(app: &Arc<App>) {
     let this = app.clone();
     app.run_dialog(async move {
         let title = form.title.clone();
-        let page = form.submit(&agent, &facts).await?;
+        form.submit(&agent, &facts).await?;
         this.on_ui(move |app, window| {
             app.record(Entry::user(Category::Settings, title.trim_end_matches('?'), window.global::<crate::ui::Session>().get_machine().as_str()));
-            if let Some(page) = page {
-                super::open_url(app, &page);
+            {
+                let mut host = lock(&app.host);
+                host.modes.remove("emulation");
+                host.modes.retain(|id, _| !id.starts_with("address:"));
             }
+            forget_typing(app, window);
             visit(app, window, window.global::<Host>().get_page());
         });
         Ok::<_, String>(())
@@ -397,13 +569,16 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
         show_fields(w, &form);
     });
     on!(app, window, Host, on_submit, |app, _w| submit(app));
-    // A choice that was not confirmed goes back.
+    on!(app, window, Host, on_type, |app, w, id, text| {
+        let mut host = lock(&app.host);
+        host.typing.insert(id.into(), text.into());
+        // The box has it already: nothing to draw.
+        host.shown = view::sections(&host, w.global::<Host>().get_page());
+    });
+    on!(app, window, Host, on_open_power, |app, w| open_power(app, w));
+    on!(app, window, Host, on_press_power, |app, w| press_power(app, w));
     on!(app, window, Host, on_dismiss, |app, w| {
         w.global::<Shell>().set_dialog(Dialog::None);
-        let mut host = lock(&app.host);
-        host.form = None;
-        host.shown.clear();
-        drop(host);
-        show(app, w);
+        lock(&app.host).form = None;
     });
 }

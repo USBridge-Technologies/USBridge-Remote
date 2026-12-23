@@ -41,22 +41,22 @@ fn status(machine: &Machine) -> String {
     }
 }
 
-fn wanted(filter: i32, connection: &SavedConnection, machine: &Machine) -> bool {
-    match filter {
+fn wanted(filter: i32, online_only: bool, connection: &SavedConnection, machine: &Machine) -> bool {
+    (!online_only || machine.presence.is_online())
+        && match filter {
         1 => connection.kind() == AgentKind::Software,
         2 => connection.kind() == AgentKind::Kvm,
-        3 => machine.presence.is_online(),
         _ => true,
     }
 }
 
 pub fn refresh(app: &Arc<App>, window: &AppWindow) {
     let global = window.global::<Machines>();
-    let filter = global.get_filter();
+    let (filter, online_only) = (global.get_filter(), global.get_online_only());
     let (mut rows, mut shown) = (Vec::new(), Vec::new());
     for (index, connection) in app.sync.book.rows().into_iter().enumerate() {
         let machine = app.fleet.machine(&fleet::machine_id(&connection));
-        if !wanted(filter, &connection, &machine) {
+        if !wanted(filter, online_only, &connection, &machine) {
             continue;
         }
         rows.push(MachineRow {
@@ -155,6 +155,27 @@ fn open_about(app: &App, window: &AppWindow, row: i32, dialog: Dialog) {
     }
 }
 
+/// `connection` with what is in the form.
+fn filled(form: &Machines, mut connection: SavedConnection) -> SavedConnection {
+    connection.name = form.get_form_name().trim().into();
+    connection.internal_host = form.get_form_lan().trim().into();
+    connection.tailscale_host = form.get_form_tailscale().trim().into();
+    connection.host.clear();
+    connection.master_key = form.get_form_token().trim().into();
+    connection.tailscale_register = form.get_form_register();
+    connection
+}
+
+/// Connects to a machine that is not saved.
+fn try_out(app: &Arc<App>, window: &AppWindow, mut connection: SavedConnection) {
+    connection.normalize();
+    if connection.name.is_empty() {
+        connection.name = connection.dial_host().unwrap_or_default().into();
+    }
+    close_dialog(window);
+    super::session::open(app, window, connection);
+}
+
 fn save(app: &Arc<App>, window: &AppWindow) {
     let global = window.global::<Machines>();
     let row = global.get_current();
@@ -164,13 +185,7 @@ fn save(app: &Arc<App>, window: &AppWindow) {
         window.global::<Shell>().set_dialog_error("This connection changed on another device. Close this form and try again.".into());
         return;
     }
-    let mut connection = old.as_ref().map(|(_, c)| c.clone()).unwrap_or_default();
-    connection.name = global.get_form_name().trim().into();
-    connection.internal_host = global.get_form_lan().trim().into();
-    connection.tailscale_host = global.get_form_tailscale().trim().into();
-    connection.host.clear();
-    connection.master_key = global.get_form_token().trim().into();
-    connection.tailscale_register = global.get_form_register();
+    let connection = filled(&global, old.as_ref().map(|(_, c)| c.clone()).unwrap_or_default());
     let sync = global.get_form_sync();
     let (index, action) = match old {
         Some((index, _)) => {
@@ -188,24 +203,40 @@ fn save(app: &Arc<App>, window: &AppWindow) {
     changed(app, window);
 }
 
-fn import_link(app: &Arc<App>, window: &AppWindow) {
-    match deeplink::parse(window.global::<Machines>().get_link().trim()) {
+/// The machine of the link in the form; says what is wrong with it if none.
+fn linked(window: &AppWindow) -> Option<SavedConnection> {
+    let form = window.global::<Machines>();
+    let error = match deeplink::parse(form.get_link().trim()) {
         Ok(DeepLink::Connect(link)) => {
-            let sync = app.sync.enabled() && app.settings().auto_sync_new_connections;
-            let index = app.sync.book.add(link.connection, sync);
-            let name = app.sync.book.get(index).map(|c| c.name).unwrap_or_default();
-            app.record(Entry::user(Category::Connection, "Added connection from a link", name));
-            close_dialog(window);
-            changed(app, window);
+            let mut connection = link.connection;
+            connection.name = form.get_form_name().trim().into();
+            connection.tailscale_register = form.get_form_register();
+            return Some(connection);
         }
-        Ok(_) => window.global::<Shell>().set_dialog_error("Guest invitations cannot be opened by this version yet.".into()),
-        Err(error) => window.global::<Shell>().set_dialog_error(error.to_string().into()),
-    }
+        Ok(_) => "Guest invitations cannot be opened by this version yet.".into(),
+        Err(error) => error.to_string(),
+    };
+    window.global::<Shell>().set_dialog_error(error.into());
+    None
+}
+
+fn import_link(app: &Arc<App>, window: &AppWindow) {
+    let Some(connection) = linked(window) else { return };
+    let sync = app.sync.enabled() && app.settings().auto_sync_new_connections;
+    let index = app.sync.book.add(connection, sync);
+    let name = app.sync.book.get(index).map(|c| c.name).unwrap_or_default();
+    app.record(Entry::user(Category::Connection, "Added connection from a link", name));
+    close_dialog(window);
+    changed(app, window);
 }
 
 pub fn bind(app: &Arc<App>, window: &AppWindow) {
     on!(app, window, Machines, on_set_filter, |app, w, filter| {
         w.global::<Machines>().set_filter(filter);
+        refresh(app, w);
+    });
+    on!(app, window, Machines, on_set_online_only, |app, w, on| {
+        w.global::<Machines>().set_online_only(on);
         refresh(app, w);
     });
     on!(app, window, Machines, on_set_tailscale, |app, w, on| {
@@ -255,6 +286,11 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
         fill_form(app, w, -1, &SavedConnection::default(), sync);
         open_dialog(w, Dialog::Machine);
     });
+    on!(app, window, Machines, on_add_link, |app, w| {
+        fill_form(app, w, -1, &SavedConnection::default(), false);
+        w.global::<Machines>().set_link(Default::default());
+        open_dialog(w, Dialog::PasteLink);
+    });
     on!(app, window, Machines, on_edit, |app, w, row| {
         if let Some((index, connection)) = find(app, row) {
             fill_form(app, w, row, &connection, app.sync.book.is_synced(index));
@@ -272,6 +308,12 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
         }
         close_dialog(w);
         changed(app, w);
+    });
+    on!(app, window, Machines, on_try_out, |app, w| try_out(app, w, filled(&w.global::<Machines>(), SavedConnection::default())));
+    on!(app, window, Machines, on_try_link, |app, w| {
+        if let Some(connection) = linked(w) {
+            try_out(app, w, connection);
+        }
     });
     on!(app, window, Machines, on_import_link, |app, w| import_link(app, w));
     on!(app, window, Machines, on_copy_link, |app, w| {

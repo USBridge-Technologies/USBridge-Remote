@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use chrono::{Local, TimeDelta, Utc};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
-use usbridge_core::activity::{Actor, Category, Entry, Filter, to_csv};
+use usbridge_core::activity::{Actor, Category, Entry, Filter, to_csv, to_json};
 
 use super::on;
 use crate::{app::App, model, ui::{Activity, ActivityRow, AppWindow, Detail}};
@@ -16,6 +16,9 @@ const CATEGORIES: [(Category, &str); 6] = [
     (Category::Account, "Account"),
 ];
 
+/// In the order of the choices; the last is any time.
+const PERIODS: [i64; 3] = [1, 7, 30];
+
 /// The choice at `index`, where 0 stands for "all".
 fn chosen<T: Clone>(index: i32, choices: &[T]) -> Option<T> {
     choices.get(usize::try_from(index).ok()?.checked_sub(1)?).cloned()
@@ -26,7 +29,7 @@ fn filter(app: &App, window: &AppWindow) -> Filter {
     let targets: Vec<String> = app.activity().targets().into_iter().map(str::to_owned).collect();
     Filter {
         text: global.get_search().into(),
-        since: chosen(global.get_period(), &[1, 7, 30]).map(|days| Utc::now() - TimeDelta::days(days)),
+        since: PERIODS.get(global.get_period() as usize).map(|&days| Utc::now() - TimeDelta::days(days)),
         category: chosen(global.get_category(), &CATEGORIES.map(|c| c.0)),
         actor: chosen(global.get_actor(), &[Actor::User, Actor::Agent]),
         target: chosen(global.get_target(), &targets),
@@ -63,11 +66,16 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
         let global = w.global::<Activity>();
         global.set_expanded(if global.get_expanded() == index { -1 } else { index });
     });
-    on!(app, window, Activity, on_export, |app, w| {
+    on!(app, window, Activity, on_export_csv, |app, w| {
         // Before taking the log, which the filter reads as well.
         let filter = filter(app, w);
         let text = to_csv(app.activity().select(&filter));
         super::export(app, "usbridge-activity", "csv", &text);
+    });
+    on!(app, window, Activity, on_export_json, |app, w| {
+        let filter = filter(app, w);
+        let text = to_json(app.activity().select(&filter));
+        super::export(app, "usbridge-activity", "json", &text);
     });
 }
 

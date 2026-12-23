@@ -1,100 +1,274 @@
-import { Palette, Space, Size, Icons, Icon, Label, Small, Body, Badge, Button, ButtonKind, Segmented, PageHeader, PageBody, Section, SettingRow } from "../kit.slint";
+import { Palette, Type, Space, Size, Icons, Icon, Title, Label, Small, Badge, Divider, Button, ButtonKind, Segmented, PageHeader, PageBody, Section, Card, Viewport } from "../kit.slint";
 import { Shell } from "../state.slint";
 
-component LinkRow inherits SettingRow {
-    in property <string> url;
-    in property <string> action: @tr("Open");
-    Button { icon: Icons.external-link; text: root.action; clicked => { Shell.open-url(root.url); } }
+// What a page is about, with its actions: a card on a wide window, plain and
+// with full-width buttons on a phone.
+component Offer inherits Rectangle {
+    in property <string> title;
+    in property <string> note;
+    in property <string> badge;
+    // Narrower windows have the actions below the text.
+    in property <length> beside-from: 1000px;
+    private property <bool> stacked: Viewport.width < root.beside-from;
+    max-width: Size.readable;
+    vertical-stretch: 0;
+    border-radius: Size.radius-lg;
+    border-width: Viewport.compact ? 0px : 1px;
+    border-color: Palette.divider;
+    GridLayout {
+        padding: Viewport.compact ? 0px : Space.xl;
+        spacing-horizontal: Space.xl;
+        spacing-vertical: Space.lg;
+        VerticalLayout {
+            row: 0;
+            col: 0;
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 6px;
+            HorizontalLayout {
+                alignment: start;
+                spacing: Space.md;
+                Title { text: root.title; vertical-alignment: center; }
+                if root.badge != "": Badge { text: root.badge; }
+            }
+            Small { text: root.note; wrap: word-wrap; }
+        }
+        VerticalLayout {
+            row: root.stacked ? 1 : 0;
+            col: root.stacked ? 0 : 1;
+            alignment: center;
+            spacing: Space.md;
+            @children
+        }
+    }
 }
 
-component Step inherits HorizontalLayout {
-    in property <string> number;
-    in property <string> text;
+struct Fact { title: string, note: string, badge: string }
+
+component FactText inherits VerticalLayout {
+    in property <Fact> fact;
+    padding: 18px;
     padding-left: 20px;
     padding-right: 20px;
-    padding-top: 10px;
-    padding-bottom: 10px;
-    spacing: Space.md;
-    Badge { text: root.number; }
-    Body { text: root.text; wrap: word-wrap; horizontal-stretch: 1; }
+    spacing: 6px;
+    alignment: start;
+    horizontal-stretch: 1;
+    HorizontalLayout {
+        alignment: start;
+        spacing: Space.sm;
+        Label { text: root.fact.title; }
+        if root.fact.badge != "": VerticalLayout { alignment: center; Badge { text: root.fact.badge; } }
+    }
+    Small { text: root.fact.note; wrap: word-wrap; }
+}
+
+// Facts on one card: two beside each other when there is room.
+component FactGrid inherits VerticalLayout {
+    in property <[Fact]> facts;
+    if Viewport.compact: VerticalLayout {
+        for fact in root.facts: VerticalLayout {
+            Divider { }
+            FactText { fact: fact; }
+        }
+    }
+    if !Viewport.compact: VerticalLayout {
+        for fact[i] in root.facts: VerticalLayout {
+            if mod(i, 2) == 0: Divider { }
+            if mod(i, 2) == 0: HorizontalLayout {
+                FactText { fact: fact; width: (root.width - 1px) / 2; }
+                Rectangle { width: 1px; background: Palette.divider; }
+                if i + 1 < root.facts.length: FactText { fact: root.facts[i + 1]; }
+            }
+        }
+    }
+}
+
+component StepNumber inherits Rectangle {
+    in property <int> number;
+    width: 26px;
+    height: 26px;
+    border-radius: 13px;
+    background: Palette.control;
+    Small { text: root.number; color: Palette.text; font-weight: 600; horizontal-alignment: center; }
+}
+
+component Steps inherits VerticalLayout {
+    in property <[Fact]> steps;
+    max-width: Size.readable;
+    vertical-stretch: 0;
+    if Viewport.compact: VerticalLayout {
+        spacing: 20px;
+        Divider { }
+        for step[i] in root.steps: HorizontalLayout {
+            spacing: Space.md;
+            VerticalLayout { alignment: start; StepNumber { number: i + 1; } }
+            VerticalLayout {
+                spacing: Space.xs;
+                horizontal-stretch: 1;
+                Label { text: step.title; }
+                Small { text: step.note; wrap: word-wrap; }
+            }
+        }
+    }
+    if !Viewport.compact: HorizontalLayout {
+        spacing: Space.md;
+        for step[i] in root.steps: Card {
+            width: (root.width - 2 * Space.md) / 3;
+            VerticalLayout {
+                padding: 18px;
+                spacing: Space.sm;
+                alignment: start;
+                HorizontalLayout {
+                    spacing: Space.sm;
+                    StepNumber { number: i + 1; }
+                    Label { text: step.title; overflow: elide; vertical-alignment: center; }
+                }
+                Small { text: step.note; wrap: word-wrap; }
+            }
+        }
+    }
+}
+
+component LinkRow inherits Rectangle {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> note;
+    in property <string> url;
+    in property <bool> first;
+    accessible-role: button;
+    accessible-label: root.title;
+    accessible-action-default => { touch.clicked(); }
+    background: touch.has-hover ? Palette.hover : transparent;
+    touch := TouchArea { mouse-cursor: pointer; clicked => { Shell.open-url(root.url); } }
+    if !root.first: Divider { y: 0; }
+    HorizontalLayout {
+        padding: 18px;
+        padding-left: 20px;
+        padding-right: 20px;
+        spacing: Space.lg;
+        VerticalLayout { alignment: center; Icon { source: root.icon; size: 18px; } }
+        VerticalLayout {
+            alignment: center;
+            spacing: Space.xs;
+            horizontal-stretch: 1;
+            Label { text: root.title; wrap: word-wrap; }
+            if root.note != "": Small { text: root.note; wrap: word-wrap; }
+        }
+        VerticalLayout { alignment: center; Icon { source: Icons.arrow-up-right; tint: Palette.text-muted; } }
+    }
 }
 
 export component SoftwareAgentScreen inherits VerticalLayout {
     private property <int> os;
-    PageHeader { title: @tr("Software Agent"); subtitle: @tr("Install the agent on the computer you want to control."); }
+    private property <[string]> systems: ["Windows", "macOS", "Linux"];
+    PageHeader { title: @tr("Software Agent"); subtitle: @tr("Host service installer and included streaming engines for remote machines."); }
     PageBody {
+        Offer {
+            beside-from: 1200px;
+            title: @tr("Download USBridge Agent");
+            note: @tr("Install this host service on the remote machine you want to control (not on this client).");
+            GridLayout {
+                spacing: Space.md;
+                Segmented { row: 0; col: 0; options: root.systems; index: root.os; selected(i) => { root.os = i; } }
+                Button { row: Viewport.compact ? 1 : 0; col: Viewport.compact ? 0 : 1; kind: primary; icon: Icons.download; text: @tr("Download for {}", root.systems[root.os]); clicked => { Shell.open-url("https://github.com/USBridge-Technologies/USBridge-Remote/releases/latest"); } }
+                Button { row: Viewport.compact ? 2 : 0; col: Viewport.compact ? 0 : 2; icon: Icons.github; text: "GitHub"; clicked => { Shell.open-url("https://github.com/USBridge-Technologies/USBridge-Remote"); } }
+            }
+        }
+        Steps {
+            steps: [
+                { title: @tr("Install on target host"), note: @tr("Run the USBridge Agent installer on the remote computer.") },
+                { title: @tr("Pick a streaming engine"), note: @tr("Choose an engine (USBridge Streamer, Sunshine, etc.) and grant permissions (Screen Capture, USB).") },
+                { title: @tr("Copy link or token"), note: @tr("Copy the pairing link or token from the agent and add the host in Connections.") },
+            ];
+        }
         Section {
-            title: @tr("Download");
-            SettingRow { first: true; wide: true; title: @tr("Operating system"); Segmented { options: ["Windows", "macOS", "Linux"]; index: root.os; selected(i) => { root.os = i; } } }
-            SettingRow {
-                wide: true;
-                title: root.os == 0 ? @tr("Agent for Windows") : root.os == 1 ? @tr("Agent for macOS") : @tr("Agent for Linux");
-                note: @tr("Free and open source.");
-                HorizontalLayout {
-                    spacing: Space.sm;
-                    Button { text: "GitHub"; icon: Icons.external-link; clicked => { Shell.open-url("https://github.com/USBridge-Technologies/USBridge-Remote"); } }
-                    Button { kind: primary; text: @tr("Download"); icon: Icons.download; clicked => { Shell.open-url("https://github.com/USBridge-Technologies/USBridge-Remote/releases/latest"); } }
+            title: @tr("Streaming Engines");
+            note: @tr("The agent runs any of these five. Pick the one that fits your workflow.");
+            GridLayout {
+                VerticalLayout {
+                    row: 0;
+                    col: 0;
+                    horizontal-stretch: 1;
+                    padding: 18px;
+                    padding-left: 20px;
+                    padding-right: 20px;
+                    spacing: 6px;
+                    HorizontalLayout {
+                        alignment: start;
+                        spacing: Space.sm;
+                        Label { text: "USBridge Streamer"; vertical-alignment: center; }
+                        Badge { text: @tr("Free"); }
+                        Badge { text: "Pro"; strong: true; }
+                    }
+                    Small { text: @tr("Proprietary USBridge protocol; Pro adds Wacom pen tablet support and connection sharing."); wrap: word-wrap; }
+                }
+                VerticalLayout {
+                    row: Viewport.compact ? 1 : 0;
+                    col: Viewport.compact ? 0 : 1;
+                    alignment: center;
+                    padding-left: Viewport.compact ? 20px : 0px;
+                    padding-right: 20px;
+                    padding-bottom: Viewport.compact ? 18px : 0px;
+                    Button { text: @tr("Get Pro"); clicked => { Shell.open-url("https://billing.usbridge.io/"); } }
                 }
             }
-        }
-        Section {
-            title: @tr("Set up");
-            VerticalLayout {
-                padding-top: Space.sm;
-                padding-bottom: Space.sm;
-                Step { number: "1"; text: @tr("Install and start the agent on the computer you want to control."); }
-                Step { number: "2"; text: @tr("Pick a streamer in the agent and allow the permissions it asks for."); }
-                Step { number: "3"; text: @tr("Copy the connect link from the agent and choose Add, Paste link here."); }
+            FactGrid {
+                facts: [
+                    { title: "Sunshine", badge: @tr("Open Source"), note: @tr("Popular open-source low-latency streaming host.") },
+                    { title: "Punktfunk", badge: @tr("Open Source"), note: @tr("Works with virtual displays on every platform.") },
+                    { title: "Vibepollo", badge: @tr("Open Source"), note: @tr("A Sunshine fork with built-in virtual displays.") },
+                    { title: "Rubylight", badge: @tr("Open Source"), note: @tr("A Sunshine fork for fast displays.") },
+                ];
             }
-        }
-        Section {
-            title: @tr("Streamers");
-            note: @tr("The agent can stream with any of these. You can switch at any time.");
-            SettingRow { first: true; title: "USBridge Streamer"; note: @tr("Our own low-latency streamer. The Pro plan adds 4:4:4 colour."); Badge { text: @tr("Recommended"); tint: Palette.positive; } }
-            SettingRow { title: "Sunshine"; note: @tr("The widely used open-source GameStream host."); }
-            SettingRow { title: "Punktfunk"; note: @tr("Works with virtual displays on every platform."); }
-            SettingRow { title: "Vibepollo"; note: @tr("A Sunshine fork with built-in virtual displays."); }
-            SettingRow { title: "Rubylight"; note: @tr("A Sunshine fork for fast displays."); }
         }
     }
 }
 
 export component KvmScreen inherits VerticalLayout {
-    PageHeader { title: @tr("Hardware KVM"); subtitle: @tr("Control a computer from its BIOS up, with nothing installed on it."); }
+    PageHeader { title: @tr("Hardware KVM"); subtitle: @tr("Physical IP-KVM appliances and DIY firmware for out-of-band machine control."); }
     PageBody {
-        Section {
-            title: "USBridge KVM 2.0";
-            LinkRow { first: true; title: @tr("Get one"); note: @tr("Video capture, USB emulation, storage and power control in one device."); url: "https://www.crowdsupply.com/usbridge-technologies/usbridge-kvm-2-0"; action: @tr("Order"); }
-            LinkRow { title: @tr("Documentation"); note: @tr("Wiring, first start and troubleshooting."); url: "https://github.com/USBridge-Technologies/USBridge-KVM-2.0/tree/main/docs"; }
+        Offer {
+            title: "USBridge Hardware KVM";
+            badge: Viewport.width >= 420px ? @tr("Standalone IP-KVM") : "";
+            note: @tr("Standalone IP-KVM for pre-OS BIOS/UEFI access, hardware power control, and zero-software remote operation.");
+            Button { kind: primary; icon: Icons.shopping-cart; text: @tr("Order USBridge KVM"); clicked => { Shell.open-url("https://www.crowdsupply.com/usbridge-technologies/usbridge-kvm-2-0"); } }
         }
         Section {
-            title: @tr("Set up");
-            VerticalLayout {
-                padding-top: Space.sm;
-                padding-bottom: Space.sm;
-                Step { number: "1"; text: @tr("Connect HDMI and USB from the KVM to the computer, then power and network."); }
-                Step { number: "2"; text: @tr("Read the address and the access token from the KVM's screen."); }
-                Step { number: "3"; text: @tr("Choose Add on the Connections page and enter both."); }
+            title: @tr("Key Capabilities");
+            note: @tr("Hardware-level remote access that operates independently of the host operating system.");
+            FactText { fact: { title: @tr("Zero host software — anti-cheat friendly"), note: @tr("Games with kernel-level anti-cheat often block background streaming agents and virtual input drivers. Because the KVM connects via HDMI and appears to the OS as a regular monitor and standard mouse/keyboard, nothing runs on your PC.") }; }
+            FactGrid {
+                facts: [
+                    { title: @tr("Ultra-Low Latency"), note: @tr("Around 40 ms glass-to-glass latency with hardware video capture up to 4K at 40 FPS.") },
+                    { title: @tr("BIOS & Pre-OS Control"), note: @tr("Full access before OS boot, including BIOS/UEFI configuration and operating system reinstallation.") },
+                    { title: @tr("Hardware Power Management"), note: @tr("Hardware-level power on, reboot, and shutdown directly at the motherboard level.") },
+                    { title: @tr("Btrfs snapshots and OTA updates"), note: @tr("A Btrfs file system with instant read-only snapshots to roll back to. One-click over-the-air updates and a lifetime license.") },
+                ];
             }
+        }
+        Offer {
+            title: @tr("DIY KVM");
+            note: @tr("Build your own USBridge KVM appliance using supported single-board hardware and flash the official system image.");
+            Button { icon: Icons.cpu; text: @tr("Firmware"); clicked => { Shell.open-url("https://github.com/USBridge-Technologies/USBridge-KVM-2.0"); } }
         }
     }
 }
 
 export component ResourceHubScreen inherits VerticalLayout {
-    PageHeader { title: @tr("Resource Hub"); subtitle: @tr("Guides, documentation and the community."); }
+    PageHeader { title: @tr("Resource Hub"); subtitle: @tr("Official platforms, documentation, and practical workflow guides for USBridge."); }
     PageBody {
         Section {
-            title: @tr("Guides");
-            LinkRow { first: true; title: @tr("Quick start"); note: @tr("From unboxing to the first connection."); url: "https://www.usbridge.io/docs/getting-started/quick-start-guide/"; }
-            LinkRow { title: @tr("Hardware agent"); note: @tr("Everything the KVM can do."); url: "https://www.usbridge.io/hardware-agent/"; }
-            LinkRow { title: @tr("Software agent"); note: @tr("Streamers, displays and permissions."); url: "https://www.usbridge.io/software-agent"; }
-            LinkRow { title: "USBridge Remote"; note: @tr("This client on every platform."); url: "https://www.usbridge.io/usbridge-remote"; }
+            title: @tr("Official Platforms");
+            note: @tr("Core USBridge web properties and open-source repositories.");
+            LinkRow { first: true; icon: Icons.globe; title: @tr("USBridge Website"); note: @tr("Product overview, engineering blog, and Hardware KVM store"); url: "https://www.usbridge.io/"; }
+            LinkRow { icon: Icons.github; title: "GitHub"; note: @tr("Open-source components, release binaries, and DIY board builds"); url: "https://github.com/USBridge-Technologies"; }
         }
         Section {
-            title: @tr("Community");
-            LinkRow { first: true; title: "Discord"; note: @tr("Ask questions and follow development."); url: "https://discord.gg/XwNpCrGfsB"; }
-            LinkRow { title: "Reddit"; note: "r/USBridge"; url: "https://www.reddit.com/r/USBridge/"; }
-            LinkRow { title: "GitHub"; note: @tr("Source code, releases and issues."); url: "https://github.com/USBridge-Technologies/USBridge-Remote"; }
+            title: @tr("Use Case Guides");
+            note: @tr("Jump straight into step-by-step documentation for common USBridge setups.");
+            LinkRow { first: true; icon: Icons.play; title: @tr("Quick start"); url: "https://www.usbridge.io/docs/getting-started/quick-start-guide/"; }
+            LinkRow { icon: Icons.cpu; title: @tr("Set up a Hardware KVM"); url: "https://github.com/USBridge-Technologies/USBridge-KVM-2.0/tree/main/docs"; }
+            LinkRow { icon: Icons.pencil; title: @tr("Wacom tablets on macOS"); url: "https://www.usbridge.io/macos-wacom-support"; }
         }
     }
 }
