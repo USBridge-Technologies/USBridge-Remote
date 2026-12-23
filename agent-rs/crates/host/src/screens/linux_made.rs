@@ -5,15 +5,14 @@
 use std::{fs, io::Write, path::{Path, PathBuf}, process::Stdio, thread::sleep, time::{Duration, Instant}};
 
 use super::*;
+use crate::polkit::Rule;
 use crate::screens::made::{Changes, Maker, Named, Placed, Shape};
 
-pub const GROUP: &str = "usbridge-display";
-const RULE_FILE: &str = "/etc/polkit-1/rules.d/49-usbridge-display.rules";
 const MODULE: &str = "/sys/module/vkms";
 const SHOWS_UP: Duration = Duration::from_secs(5);
 
 /// The same one the Go agent installs, so that nobody is asked twice.
-const RULE: &str = r#"polkit.addRule(function(action, subject) {
+pub const RULE: Rule = Rule { group: "usbridge-display", file: "/etc/polkit-1/rules.d/49-usbridge-display.rules", text: r#"polkit.addRule(function(action, subject) {
     if (action.id != "org.freedesktop.policykit.exec") return;
     if (!subject.isInGroup("usbridge-display")) return;
     var prog = action.lookup("program");
@@ -21,12 +20,7 @@ const RULE: &str = r#"polkit.addRule(function(action, subject) {
     if (/^\/(usr\/)?s?bin\/(modprobe|kmod)$/.test(prog) && /^\S+ (-r )?vkms$/.test(cmd)) return polkit.Result.YES;
     if (/^\/(usr\/)?s?bin\/tee$/.test(prog) && /^\S+ \/sys\/class\/drm\/card[0-9]+(-Virtual-[0-9]+\/status|\/uevent)$/.test(cmd)) return polkit.Result.YES;
 });
-"#;
-
-fn is_allowed() -> bool {
-    let in_group = || Command::new("id").arg("-nG").output().is_ok_and(|a| String::from_utf8_lossy(&a.stdout).split_whitespace().any(|g| g == GROUP));
-    fs::read_to_string(RULE_FILE).is_ok_and(|rule| rule == RULE) && in_group()
-}
+"# };
 
 /// As the administrator, within the rule.
 fn root(args: &[&str], input: &str) -> Result<()> {
@@ -67,7 +61,7 @@ fn plug_all(is_in: bool) -> Result<()> {
 }
 
 fn prepare() -> Result<Named> {
-    if !is_allowed() {
+    if !RULE.holds() {
         return Err(ScreenError::Failed("the virtual monitor is not allowed yet: see Permissions in the agent".into()));
     }
     if !Path::new(MODULE).exists() {
@@ -201,7 +195,7 @@ impl Maker for System {
         // Whatever goes wrong, the virtual one has to go.
         let back = if_possible(self.bring_back(&mut changes));
         let primary = if_possible(self.set_made_primary(false, &mut changes));
-        let gone = if is_allowed() { plug_all(false) } else { Ok(()) };
+        let gone = if RULE.holds() { plug_all(false) } else { Ok(()) };
         gone.and(back).and(primary)
     }
 }

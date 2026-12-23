@@ -305,6 +305,11 @@ impl Cloud {
         if kind == Kind::Usbridge { self.own("rustshine", file, test, license).await } else { self.open_source(kind, file, test).await }
     }
 
+    /// The program that takes USB devices, for this computer.
+    pub async fn usb_broker(&self, license: &str) -> Result<Release> {
+        self.own("usb-broker", if cfg!(windows) { "usb-broker.zip" } else { "usb-broker.tar.gz" }, false, license).await
+    }
+
     async fn own(&self, app: &str, file: &str, test: bool, license: &str) -> Result<Release> {
         #[derive(Deserialize)]
         struct Download {

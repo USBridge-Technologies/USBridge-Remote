@@ -9,9 +9,10 @@ use base64::{Engine as _, prelude::{BASE64_STANDARD, BASE64_URL_SAFE_NO_PAD}};
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio_rustls::TlsAcceptor;
 use usbridge_agent_admin::{Admin, types::{HostApp, Policy}};
-use usbridge_agent_engine::{Desk, Engine, cloud::Sources, config::Config, hwid, net, streamer::kind::{Kind, Places}};
+use usbridge_agent_engine::{Desk, Engine, cloud::Sources, config::Config, hwid, net, streamer::kind::{Kind, Places}, usb::TextMode};
 
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -21,6 +22,9 @@ fn main() {
         return;
     }
     let runtime = tokio::runtime::Runtime::new().unwrap();
+    if let Some(control) = after("--control") {
+        return runtime.block_on(play_broker(control, after("--secret").unwrap()));
+    }
     match after("--http-port") {
         Some(port) => runtime.block_on(play(port.parse::<u16>().unwrap() + 1, after("--webrtc-port").unwrap().parse().unwrap(), after("--credentials-path").unwrap(), after("--state-dir").unwrap())),
         None if args.iter().any(|a| a == "--list") => {}
@@ -85,6 +89,23 @@ async fn play(port: u16, signalling: u16, credentials: String, state: String) {
     }
 }
 
+/// Tells its secret, and how it is to type.
+async fn play_broker(control: String, secret: String) {
+    let listener = tokio::net::TcpListener::bind(control).await.unwrap();
+    let mut mode = Value::Null;
+    loop {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let mut line = String::new();
+        let _ = BufReader::new(&mut stream).read_line(&mut line).await;
+        let Ok(asked) = serde_json::from_str::<Value>(&line) else { continue };
+        if asked["cmd"] == "text_mode" {
+            mode = asked["mode"].clone();
+        }
+        let answer = json!({ "ok": true, "sessions": [], "dongle": { "fw": secret, "error": mode.as_str().unwrap_or_default() } });
+        let _ = stream.write_all(format!("{answer}\n").as_bytes()).await;
+    }
+}
+
 impl Stage {
     fn answer(&self, headers: &HeaderMap, answer: Value) -> Result<Json<Value>, (StatusCode, String)> {
         if headers.get("authorization").is_some_and(|a| a.as_bytes() == self.login.as_bytes()) { Ok(Json(answer)) } else { Err((StatusCode::UNAUTHORIZED, String::new())) }
@@ -108,6 +129,7 @@ struct Internet {
     version: AtomicU32,
     tier: Mutex<&'static str>,
     archive: Vec<u8>,
+    broker: Vec<u8>,
     sha256: String,
     relayed: Mutex<Vec<Value>>,
 }
@@ -134,7 +156,8 @@ impl Internet {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         let archive = packed(&format!("usbridge-streamer{}", env::consts::EXE_SUFFIX));
-        let net = Arc::new(Self { key: Ed25519KeyPair::generate().unwrap(), base: base.clone(), version: AtomicU32::new(3), tier: Mutex::new("free"), sha256: hex::encode(Sha256::digest(&archive)), archive, relayed: Mutex::default() });
+        let broker = packed(&format!("usbridge-usb-broker{}", env::consts::EXE_SUFFIX));
+        let net = Arc::new(Self { key: Ed25519KeyPair::generate().unwrap(), base: base.clone(), version: AtomicU32::new(3), tier: Mutex::new("free"), sha256: hex::encode(Sha256::digest(&archive)), archive, broker, relayed: Mutex::default() });
         let key = BASE64_STANDARD.encode(net.key.public_key());
         let sources = Sources { backend: base.clone(), backend_key: key.clone(), releases: format!("{base}/releases/"), release_list: format!("{base}/list"), release_key: key.clone(), streamer_key: key };
         type Net = State<Arc<Internet>>;
@@ -147,6 +170,8 @@ impl Internet {
                 assert!(h["authorization"].to_str().unwrap().starts_with("Bearer usbent1."));
                 Json(json!({ "download_url": format!("{}/file", n.base), "sha256": n.sha256, "version": format!("v1.2.{}", n.version.load(Ordering::Relaxed)) }))
             }))
+            .route("/v1/download/usb-broker", get(async |State(n): Net| Json(json!({ "download_url": format!("{}/broker", n.base), "sha256": hex::encode(Sha256::digest(&n.broker)) }))))
+            .route("/broker", get(async |State(n): Net| n.broker.clone()))
             .route("/file", get(async |State(n): Net| n.archive.clone()))
             .route("/v1/desktop-billing/checkout", post(async || Json(json!({ "url": "https://pay.example/1" }))))
             .route("/v1/webrtc/turn-credentials", post(async || Json(json!({ "iceServers": { "urls": ["turn:a"], "username": "u", "credential": "c" }, "expires_in": 3600 }))))
@@ -209,7 +234,7 @@ async fn the_engine_looks_after_its_streamer() {
     let places = Places { state: config.state_dir.clone(), program: folder.path().join("program"), settings: folder.path().join("settings"), signalling: free_port() };
     let (internet, sources) = Internet::open().await;
 
-    let engine = Engine::open_with(&path, |_| places.clone(), sources, Desk::none()).unwrap();
+    let engine = Engine::open_with(&path, |_| places.clone(), sources, Desk { usb_control: ([127, 0, 0, 1], free_port()).into(), ..Desk::none() }).unwrap();
     let socket: PathBuf = if cfg!(windows) { format!(r"\\.\pipe\usbridge-streamer-test-{}", std::process::id()).into() } else { folder.path().join("admin.sock") };
     let running = tokio::spawn({
         let (engine, socket) = (engine.clone(), socket.clone());
@@ -303,11 +328,22 @@ async fn the_engine_looks_after_its_streamer() {
     admin.sign_out().await.unwrap();
     assert_eq!(admin.account().await.unwrap(), Default::default());
 
+    // The broker for USB devices comes when the owner agrees, and knows what
+    // was chosen before.
+    let usb = admin.usb().await.unwrap();
+    assert!(!usb.consent_given && !usb.broker_alive && !config.state_dir.join("usb-broker").exists());
+    assert!(engine.usb.set_text_mode(TextMode::Clipboard).await.is_err());
+    admin.enable_usb().await.unwrap();
+    until("the broker", async || admin.usb().await.unwrap().dongle.is_some_and(|d| d.firmware == engine.config().master_key && d.error == "clipboard")).await;
+
     engine.streamer.submit_pin("stream").await.unwrap();
     until("the session", async || admin.session_active().await.unwrap()).await;
     let old = engine.config().master_key;
     engine.regenerate_key().await.unwrap();
     assert!(engine.config().master_key != old && engine.streamer.clients().await.is_empty());
+
+    // The old key must not open anything.
+    until("the broker's new key", async || admin.usb().await.unwrap().dongle.is_some_and(|d| d.firmware == engine.config().master_key)).await;
 
     engine.stop();
     running.await.unwrap().unwrap();

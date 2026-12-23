@@ -63,11 +63,13 @@ pub struct Ports {
     pub https: Option<u16>,
     /// The first one of the streamer.
     pub stream: u16,
+    /// Where clients send USB devices.
+    pub usb: u16,
 }
 
 impl Ports {
     pub fn of(config: &Config) -> Self {
-        Self { http: config.http_port, https: config.https().then_some(config.tls_port), stream: config.sunshine_port.saturating_sub(1) }
+        Self { http: config.http_port, https: config.https().then_some(config.tls_port), stream: config.sunshine_port.saturating_sub(1), usb: config.usb_passthrough_port }
     }
 }
 
@@ -282,6 +284,9 @@ impl Engine {
                         // The old ones have to be free first.
                         drop(open.take());
                         let inbound = self.let_in(node.clone(), &ports).await;
+                        if let Err(error) = self.let_usb_in(&inbound, &node, ports.usb).await {
+                            tracing::error!(target: "tailnet", port = ports.usb, %error, "the tailnet does not reach this port");
+                        }
                         open = Some((ports, inbound));
                     }
                     self.tailnet.set(State::Ready(node.me().await?));
@@ -293,6 +298,24 @@ impl Engine {
                 () = self.tailnet.wake.notified() => {}
             }
         }
+    }
+
+    /// The broker may be at another port here than clients know.
+    async fn let_usb_in(self: &Arc<Self>, inbound: &Inbound<Node>, node: &Node, port: u16) -> std::io::Result<()> {
+        let (engine, node) = (Arc::downgrade(self), node.clone());
+        inbound.serve_with(port, move |mut far, from| {
+            let (engine, node) = (engine.clone(), node.clone());
+            async move {
+                let Some(port) = engine.upgrade().map(|e| {
+                    e.usb.bridge.remember(node, from.ip());
+                    e.usb.port(&e.config())
+                }) else {
+                    return Ok(());
+                };
+                let mut near = tokio::net::TcpStream::connect((Ipv4Addr::LOCALHOST, port)).await?;
+                tokio::io::copy_bidirectional(&mut far, &mut near).await.map(drop)
+            }
+        }).await
     }
 
     /// Opens the API and the streamer to those `host` admits.

@@ -136,6 +136,7 @@ impl Engine {
     /// Whoever used the old key has to be paired again.
     pub async fn regenerate_key(&self) -> Result<Config> {
         let config = self.change(|c| c.master_key = crate::engine::new_key())?;
+        self.usb.look_again();
         for client in self.streamer.clients().await {
             if let Err(error) = self.streamer.unpair(&client.uuid).await {
                 tracing::warn!(target: "engine", %error, "a client stays paired");

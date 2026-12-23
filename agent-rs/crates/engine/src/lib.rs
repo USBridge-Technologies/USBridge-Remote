@@ -24,6 +24,7 @@ pub mod streamer;
 mod streaming;
 mod supply;
 pub mod tailnet;
+pub mod usb;
 mod virtual_monitor;
 
 pub use engine::{Desk, Engine};

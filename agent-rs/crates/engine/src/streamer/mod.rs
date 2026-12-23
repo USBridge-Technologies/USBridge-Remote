@@ -7,7 +7,7 @@ pub mod kind;
 mod launch;
 pub mod outputs;
 pub mod picture;
-mod process;
+pub(crate) mod process;
 mod session;
 pub mod trust;
 mod web;

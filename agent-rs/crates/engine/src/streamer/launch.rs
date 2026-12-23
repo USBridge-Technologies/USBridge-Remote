@@ -6,10 +6,10 @@ use rand::RngCore;
 use usbridge_agent_host::screens::made::Named;
 
 use super::{StreamerError, apps, conf, kind::{Family, Kind, Places}, outputs::{self, VIRTUAL}, process::{Plan, command}, trust::{self, Trust}, web::Web};
-use crate::{config::Config, files, hwid, net};
+use crate::{config::Config, files, hwid, net, usb};
 
 /// Where a streamer finds the part that makes USB devices.
-const USB_CONTROL: (&str, &str) = ("USBRIDGE_USB_BROKER_CONTROL", "127.0.0.1:18090");
+const USB_CONTROL: &str = "USBRIDGE_USB_BROKER_CONTROL";
 
 fn secret(bytes: usize) -> String {
     let mut secret = vec![0; bytes];
@@ -47,7 +47,7 @@ pub async fn prepare(kind: Kind, places: &Places, trust: &Trust, config: &Config
         folder: folder(&program),
         log: places.log(),
         note: places.state.join("streamer.pid"),
-        env: vec![(USB_CONTROL.0, USB_CONTROL.1.into())],
+        env: vec![(USB_CONTROL, usb::CONTROL.to_string())],
         ..Default::default()
     };
     let password = match family {

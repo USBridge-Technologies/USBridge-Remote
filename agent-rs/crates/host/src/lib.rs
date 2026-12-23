@@ -6,6 +6,14 @@ pub mod input;
 pub mod load;
 #[cfg(windows)]
 mod pixels;
+#[cfg(target_os = "linux")]
+pub mod polkit;
 pub mod screens;
 pub mod sound;
 pub mod stats;
+pub mod usbip;
+
+#[cfg(target_os = "linux")]
+fn in_path(program: &str) -> bool {
+    std::env::var_os("PATH").is_some_and(|path| std::env::split_paths(&path).any(|folder| folder.join(program).is_file()))
+}

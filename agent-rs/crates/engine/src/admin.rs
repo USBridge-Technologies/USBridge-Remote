@@ -6,7 +6,8 @@ use std::{fmt::Display, io, path::{Path, PathBuf}, sync::Arc};
 use axum::{Json, Router, body::Bytes, extract::{Query, Request, State}, http::StatusCode, middleware::{self, Next}, response::{IntoResponse, Response}, routing::{get, post}};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
-use usbridge_agent_admin::types::{AgentUpdate, HostApp, Policy, Usb};
+use usbridge_agent_admin::types::{AgentUpdate, HostApp, Policy};
+use usbridge_agent_host::usbip;
 
 use crate::{Engine, config::POWER_MODES, engine::EngineError, serve, streamer::kind::Kind};
 
@@ -46,6 +47,7 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .merge(access())
         .merge(streamer())
         .merge(account())
+        .merge(usb())
         .merge(not_there_yet())
         .fallback(async || refuse(StatusCode::NOT_IMPLEMENTED, "This engine cannot do that yet."))
         // A window that closes must not leave a streamer half exchanged.
@@ -250,6 +252,26 @@ fn account() -> Routes {
         }))
 }
 
+/// The user has to answer the system for some of it; the window asks how it
+/// goes.
+fn usb() -> Routes {
+    fn later(what: &'static str, work: impl Future<Output = io::Result<()>> + Send + 'static) -> Json<Done> {
+        tokio::spawn(async move {
+            if let Err(error) = work.await {
+                tracing::warn!(target: "usb", %error, "{what}");
+            }
+        });
+        Json(Done {})
+    }
+    Router::new()
+        .route("/token/usb-driver-status", get(async |State(e): Engined| Json(e.usb_state().await)))
+        .route("/token/enable-usb-broker", post(async |State(e): Engined| told(done(e.enable_usb()))))
+        .route("/token/install-usb-driver", post(async |State(e): Engined| later("the USB driver is not installed", async move { e.install_usb_driver().await })))
+        .route("/token/grant-usb-attach", post(async || {
+            later("USB devices still need a password", async { tokio::task::spawn_blocking(usbip::allow_attach).await.map_err(io::Error::other)? })
+        }))
+}
+
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct Change {
@@ -343,7 +365,6 @@ fn not_there_yet() -> Routes {
         ("/token/nvidia-power-prefs-supported", off.clone()),
         ("/token/awdl-disable-supported", off.clone()),
         ("/token/kms-granted", off.clone()),
-        ("/token/usb-driver-status", of(Usb::default())),
         ("/token/device-hostname", none),
         ("/perms/accessibility", off.clone()),
         ("/perms/screen-recording", off.clone()),

@@ -19,7 +19,7 @@ pub enum DownloadError {
     Damaged,
     #[error("the archive cannot be unpacked: {0}")]
     Archive(String),
-    #[error("the archive is without the streamer")]
+    #[error("the archive is without the program")]
     Empty,
     #[error("{0}")]
     File(#[from] io::Error),
@@ -108,6 +108,33 @@ async fn fetch(cloud: &Cloud, release: &Release, folder: &Path, progress: impl F
     }
     file.flush()?;
     Ok(file)
+}
+
+/// A single program out of an archive, which waits beside its place.
+pub struct Program {
+    new: tempfile::TempDir,
+    name: String,
+    home: PathBuf,
+}
+
+impl Program {
+    /// It must not run. If it goes wrong, the old one stays.
+    pub fn install(self) -> io::Result<()> {
+        swap(&self.new.path().join(&self.name), &self.home.join(&self.name))
+    }
+}
+
+pub async fn one_program(cloud: &Cloud, release: Release, name: &str, home: &Path) -> Result<Program> {
+    fs::create_dir_all(home)?;
+    let archive = fetch(cloud, &release, home, |_| {}).await?;
+    let ready = Program { new: tempfile::Builder::new().prefix(".new-").tempdir_in(home)?, name: name.into(), home: home.into() };
+    tokio::task::spawn_blocking(move || {
+        let from = BufReader::new(File::open(&archive)?);
+        if release.file.ends_with(".zip") { unzip(from, ready.new.path(), true)? } else { untar(from, ready.new.path(), true)? }
+        if ready.new.path().join(&ready.name).is_file() { Ok(ready) } else { Err(DownloadError::Empty) }
+    })
+    .await
+    .map_err(|_| DownloadError::Empty)?
 }
 
 fn unpack(release: &Release, archive: &NamedTempFile, places: &Places) -> Result<Ready> {

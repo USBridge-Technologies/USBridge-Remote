@@ -11,6 +11,7 @@ mod limit;
 mod reply;
 mod sync;
 mod tailnet;
+mod usb;
 mod video;
 
 use std::{sync::Arc, time::Duration};
@@ -49,7 +50,11 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route("/api/host/metrics", get(device::metrics))
         .route("/api/keyboard", post(input::keyboard))
         .route("/api/keyboard/layout", get(input::layout).post(input::layout))
+        .route("/api/keyboard/text_mode", get(usb::text_mode).post(usb::text_mode))
         .route("/api/mouse", post(input::mouse))
+        .route("/api/usb/passthrough/status", any(usb::status))
+        .route("/api/usb/passthrough/install", post(usb::install))
+        .route("/api/usb/passthrough/session", post(usb::session))
         .route("/api/mouse/ws", get(input::mouse_socket))
         .route("/api/clipboard/ws", get(clipboard::socket))
         .route("/api/clipboard/blob/{id}", get(clipboard::get).put(clipboard::put).layer(DefaultBodyLimit::disable()))
