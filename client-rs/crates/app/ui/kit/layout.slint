@@ -168,53 +168,62 @@ export component Modal inherits Rectangle {
     in property <length> card-width: 460px;
     callback confirmed;
     callback dismissed;
-    background: Palette.dimming;
-    TouchArea { }
-    keys := FocusScope {
+    // Around the card, so its fields pass on the keys they do not use.
+    FocusScope {
         init => { self.focus(); }
         key-pressed(event) => {
-            if event.text == Key.Escape {
+            if event.text == Key.Escape || event.text == Key.Back {
                 root.dismissed();
                 return accept;
             }
             reject
         }
-    }
-    Rectangle {
-        width: min(root.width - 2 * Space.lg, root.card-width);
-        height: min(root.height - 2 * Space.lg, card.preferred-height);
-        border-radius: Size.radius-lg;
-        border-width: 1px;
-        border-color: Palette.outline;
-        background: Palette.surface;
-        drop-shadow-blur: 32px;
-        drop-shadow-color: Palette.shadow;
-        card := VerticalLayout {
-            padding: Space.xl;
-            spacing: Space.lg;
-            HorizontalLayout {
-                VerticalLayout {
-                    spacing: Space.xs;
-                    horizontal-stretch: 1;
-                    Title { text: root.title; wrap: word-wrap; }
-                    if root.note != "": Small { text: root.note; wrap: word-wrap; }
+        Rectangle {
+            width: min(root.width - 2 * Space.lg, root.card-width);
+            height: min(root.height - 2 * Space.lg, card.preferred-height);
+            border-radius: Size.radius-lg;
+            border-width: 1px;
+            border-color: Palette.outline;
+            background: Palette.surface;
+            drop-shadow-blur: 32px;
+            drop-shadow-color: Palette.shadow;
+            card := VerticalLayout {
+                padding: Space.xl;
+                spacing: Space.lg;
+                HorizontalLayout {
+                    VerticalLayout {
+                        spacing: Space.xs;
+                        horizontal-stretch: 1;
+                        Title { text: root.title; wrap: word-wrap; }
+                        if root.note != "": Small { text: root.note; wrap: word-wrap; }
+                    }
+                    VerticalLayout {
+                        alignment: start;
+                        IconButton { icon: Icons.x; label: @tr("Close"); clicked => { root.dismissed(); } }
+                    }
                 }
-                VerticalLayout {
-                    alignment: start;
-                    IconButton { icon: Icons.x; label: @tr("Close"); clicked => { root.dismissed(); } }
+                // Scrolls in a low window; the title and the buttons stay.
+                Flickable {
+                    preferred-height: fields.preferred-height;
+                    min-height: min(80px, fields.preferred-height);
+                    content-height: fields.preferred-height;
+                    vertical-stretch: 1;
+                    fields := VerticalLayout {
+                        spacing: Space.lg;
+                        @children
+                    }
                 }
-            }
-            @children
-            if root.error != "": Small { text: root.error; color: Palette.danger; wrap: word-wrap; }
-            HorizontalLayout {
-                alignment: end;
-                spacing: Space.sm;
-                Button { kind: ghost; text: @tr("Cancel"); clicked => { root.dismissed(); } }
-                if root.confirm != "": Button {
-                    kind: root.dangerous ? ButtonKind.danger : ButtonKind.primary;
-                    text: root.busy ? @tr("Working…") : root.confirm;
-                    enabled: root.confirm-enabled && !root.busy;
-                    clicked => { root.confirmed(); }
+                if root.error != "": Small { text: root.error; color: Palette.danger; wrap: word-wrap; }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: Space.sm;
+                    Button { kind: ghost; text: @tr("Cancel"); clicked => { root.dismissed(); } }
+                    if root.confirm != "": Button {
+                        kind: root.dangerous ? ButtonKind.danger : ButtonKind.primary;
+                        text: root.busy ? @tr("Working…") : root.confirm;
+                        enabled: root.confirm-enabled && !root.busy;
+                        clicked => { root.confirmed(); }
+                    }
                 }
             }
         }

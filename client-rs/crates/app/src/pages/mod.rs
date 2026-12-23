@@ -13,7 +13,7 @@ use std::{sync::Arc, time::Duration};
 
 use slint::ComponentHandle;
 
-use crate::{app::App, ui::{AppWindow, Charts, Dialog, Shell}};
+use crate::{app::App, platform, ui::{AppWindow, Charts, Dialog, Shell}};
 
 const SYNC_INTERVAL: Duration = Duration::from_secs(30);
 const LOG_INTERVAL: Duration = Duration::from_millis(500);
@@ -90,8 +90,8 @@ pub fn start(app: &Arc<App>) {
 }
 
 fn open_url(app: &Arc<App>, url: &str) {
-    if let Err(error) = open::that_detached(url) {
-        tracing::warn!(target: "app", %error, "could not open the browser");
+    if let Err(error) = platform::open_url(url) {
+        tracing::warn!(target: "app", error, "could not open the browser");
         app.notify(format!("Could not open {url}"));
     }
 }
@@ -110,7 +110,7 @@ fn open_dialog(window: &AppWindow, dialog: Dialog) {
 }
 
 fn copy(app: &Arc<App>, text: String, done: &'static str) {
-    match arboard::Clipboard::new().and_then(|mut c| c.set_text(text)) {
+    match platform::copy_text(text) {
         Ok(()) => app.notify(done),
         Err(error) => app.notify(format!("Could not copy: {error}")),
     }
@@ -118,10 +118,9 @@ fn copy(app: &Arc<App>, text: String, done: &'static str) {
 
 /// Writes an export to the downloads folder, never over an older one.
 fn export(app: &Arc<App>, name: &str, extension: &str, text: &str) {
-    let folder = dirs::download_dir().or_else(dirs::home_dir).unwrap_or_default();
-    let path = folder.join(format!("{name}-{}.{extension}", chrono::Local::now().format("%Y%m%d-%H%M%S")));
-    match std::fs::write(&path, text) {
-        Ok(()) => app.notify(format!("Saved to {}", path.display())),
+    let name = format!("{name}-{}.{extension}", chrono::Local::now().format("%Y%m%d-%H%M%S"));
+    match platform::save_download(&name, text) {
+        Ok(place) => app.notify(format!("Saved to {place}")),
         Err(error) => app.notify(format!("Could not save: {error}")),
     }
 }

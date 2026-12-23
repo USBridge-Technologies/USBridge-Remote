@@ -108,9 +108,9 @@ export component ConnectionsScreen inherits VerticalLayout {
         HorizontalLayout {
             spacing: 10px;
             padding-right: Space.sm;
-            if Machines.tailscale-needs-sign-in: Button { kind: ghost; icon: Icons.external-link; text: @tr("Sign in to Tailscale"); clicked => { Machines.tailscale-sign-in(); } }
+            if !Viewport.compact && Machines.tailscale-needs-sign-in: Button { kind: ghost; icon: Icons.external-link; text: @tr("Sign in to Tailscale"); clicked => { Machines.tailscale-sign-in(); } }
             if !Viewport.compact && Machines.tailscale-status != "": Small { text: Machines.tailscale-status; max-width: 260px; overflow: elide; }
-            if !Machines.tailscale-needs-sign-in: Small { text: "Tailscale"; color: Palette.text; font-weight: 500; }
+            if Viewport.compact || !Machines.tailscale-needs-sign-in: Small { text: "Tailscale"; color: Palette.text; font-weight: 500; }
             VerticalLayout { alignment: center; Toggle { label: "Tailscale"; checked: Machines.tailscale-on; toggled(on) => { Machines.set-tailscale(on); } } }
         }
         Button {
@@ -148,6 +148,15 @@ export component ConnectionsScreen inherits VerticalLayout {
                 }
             }
         }
+    }
+    // The header has no room for these on a phone.
+    if Viewport.compact && (Machines.tailscale-needs-sign-in || Machines.tailscale-status != ""): VerticalLayout {
+        padding-left: Viewport.margin;
+        padding-right: Viewport.margin;
+        padding-bottom: Space.lg;
+        spacing: Space.sm;
+        if Machines.tailscale-status != "": Small { text: Machines.tailscale-status; wrap: word-wrap; }
+        if Machines.tailscale-needs-sign-in: Button { icon: Icons.external-link; text: @tr("Sign in to Tailscale"); clicked => { Machines.tailscale-sign-in(); } }
     }
     PageBody {
         VerticalLayout {

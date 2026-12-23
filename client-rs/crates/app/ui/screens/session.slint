@@ -1,5 +1,5 @@
 import { Palette, Space, Size, Icons, Icon, Title, Body, Small, Mono, Headline, Label, Button, ButtonKind, IconButton, Toolbar, ToolValue, MenuItem, MenuPanel, Viewport } from "../kit.slint";
-import { Shell, Dialog, Session, SessionPhase, SessionMenu } from "../state.slint";
+import { Shell, Dialog, Session, SessionPhase, SessionMenu, TouchPhase } from "../state.slint";
 
 // Opens one of the session's menus under the control that was clicked.
 component MenuButton inherits ToolValue {
@@ -82,8 +82,13 @@ component Choices inherits VerticalLayout {
     }
 }
 
-export component SessionScreen inherits Rectangle {
-    background: Palette.surface;
+export component SessionScreen inherits FocusScope {
+    // The phone's Back leaves fullscreen first.
+    key-pressed(event) => {
+        if event.text != Key.Back { return reject; }
+        if Session.fullscreen { Session.toggle-fullscreen(); } else { Session.disconnect(); }
+        accept
+    }
     private property <bool> show-video: Session.phase == SessionPhase.live && Shell.dialog == Dialog.none;
     function arrange() {
         Session.arrange(root.show-video, room.absolute-position.x, room.absolute-position.y, room.width, room.height);
@@ -91,9 +96,10 @@ export component SessionScreen inherits Rectangle {
     function cover() {
         Session.cover(Session.menu != SessionMenu.none, menu.x, menu.y, menu.width, menu.height);
     }
-    init => { root.arrange(); }
+    init => { root.focus(); root.arrange(); }
     changed show-video => { root.arrange(); }
 
+    Rectangle { background: Palette.surface; }
     VerticalLayout {
         if !Session.fullscreen: TopBar { }
         room := Rectangle {
@@ -101,6 +107,26 @@ export component SessionScreen inherits Rectangle {
             background: Session.phase == SessionPhase.live ? Palette.letterbox : Palette.surface;
             changed width => { root.arrange(); }
             changed height => { root.arrange(); }
+            // A mouse is the business of the video window above.
+            if Session.phase == SessionPhase.live: glass := TouchArea {
+                private property <bool> touched;
+                function tell(phase: TouchPhase) {
+                    Session.touch(phase, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                }
+                pointer-event(event) => {
+                    if event.touch-finger-id != 0 && event.kind == PointerEventKind.down {
+                        self.touched = true;
+                        self.tell(TouchPhase.down);
+                    } else if self.touched && event.kind == PointerEventKind.up {
+                        self.touched = false;
+                        self.tell(TouchPhase.up);
+                    } else if self.touched && event.kind == PointerEventKind.cancel {
+                        self.touched = false;
+                        self.tell(TouchPhase.lost);
+                    }
+                }
+                moved => { if self.touched { self.tell(TouchPhase.moved); } }
+            }
             if Session.phase != SessionPhase.live: Progress { width: min(parent.width, 460px); }
         }
         if Viewport.compact && !Session.fullscreen: Rectangle {

@@ -1,0 +1,112 @@
+//! Asks the activity, `MainActivity.kt`.
+
+use std::sync::OnceLock;
+
+use jni::{Env, JavaVM, jni_sig, jni_str, objects::{JObject, JString, JValue}, refs::Global};
+use usbridge_stream::input::MouseEvent;
+
+use super::WindowEvent;
+use crate::ui::AppWindow;
+
+static ACTIVITY: OnceLock<Global<JObject<'static>>> = OnceLock::new();
+
+/// Once, before anything else here.
+///
+/// # Safety
+/// `vm` is a `JavaVM*`, `activity` a reference to the activity.
+pub unsafe fn attach(vm: *mut std::ffi::c_void, activity: *mut std::ffi::c_void) -> Result<(), jni::errors::Error> {
+    // SAFETY: as promised by the caller.
+    let vm = unsafe { JavaVM::from_raw(vm.cast()) };
+    let raw = activity.cast();
+    vm.attach_current_thread(|env| {
+        // SAFETY: as above; the reference stays the caller's.
+        let local = unsafe { env.as_cast_raw::<Global<JObject>>(&raw)? };
+        let _ = ACTIVITY.set(env.new_global_ref(local.as_ref())?);
+        Ok::<_, jni::errors::Error>(())
+    })?;
+    // SAFETY: as promised by the caller.
+    unsafe { usbridge_stream::video::android::attach(vm.get_raw().cast(), activity) };
+    Ok(())
+}
+
+fn ask<T>(question: impl FnOnce(&mut Env, &JObject) -> Result<T, jni::errors::Error>) -> Result<T, String> {
+    let activity = ACTIVITY.get().ok_or("The app has no activity.")?;
+    let vm = JavaVM::singleton().map_err(|e| e.to_string())?;
+    vm.attach_current_thread(|env| question(env, activity.as_ref())).map_err(|e| e.to_string())
+}
+
+/// Null is `None`.
+fn text(env: &mut Env, object: JObject) -> Result<Option<String>, jni::errors::Error> {
+    if object.is_null() {
+        return Ok(None);
+    }
+    let text = env.cast_local::<JString>(object)?;
+    text.try_to_string(env).map(Some)
+}
+
+pub fn copy_text(value: String) -> Result<(), String> {
+    ask(|env, activity| {
+        let value = env.new_string(value)?;
+        env.call_method(activity, jni_str!("copyText"), jni_sig!("(Ljava/lang/String;)V"), &[JValue::Object(&value)])?;
+        Ok(())
+    })
+}
+
+pub fn read_text() -> Option<String> {
+    ask(|env, activity| {
+        let answer = env.call_method(activity, jni_str!("readText"), jni_sig!("()Ljava/lang/String;"), &[])?.l()?;
+        text(env, answer)
+    })
+    .ok()?
+}
+
+pub fn open_url(url: &str) -> Result<(), String> {
+    let opened = ask(|env, activity| {
+        let url = env.new_string(url)?;
+        env.call_method(activity, jni_str!("openUrl"), jni_sig!("(Ljava/lang/String;)Z"), &[JValue::Object(&url)])?.z()
+    })?;
+    opened.then_some(()).ok_or_else(|| "No app opens links.".into())
+}
+
+pub fn save_download(name: &str, content: &str) -> Result<String, String> {
+    let place = ask(|env, activity| {
+        let (name, content) = (env.new_string(name)?, env.new_string(content)?);
+        let arguments = [JValue::Object(&name), JValue::Object(&content)];
+        let answer = env.call_method(activity, jni_str!("saveDownload"), jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"), &arguments)?.l()?;
+        text(env, answer)
+    })?;
+    place.ok_or_else(|| "The downloads folder cannot be written to.".into())
+}
+
+/// Turns the phone with the picture.
+pub fn fullscreen_changed(on: bool) {
+    let result = ask(|env, activity| env.call_method(activity, jni_str!("setLandscape"), jni_sig!("(Z)V"), &[JValue::Bool(on)]).map(drop));
+    if let Err(error) = result {
+        tracing::warn!(target: "app", error, "could not turn the screen");
+    }
+}
+
+/// The activity is the only window.
+pub fn window_handle(_window: &AppWindow) -> Option<usize> {
+    Some(0)
+}
+
+pub fn on_window_event(_window: &AppWindow, _listener: impl Fn(WindowEvent) -> bool + 'static) {}
+
+/// Not here yet: Android gives it to a view, not to native code.
+pub struct MouseCapture;
+
+impl MouseCapture {
+    pub fn start(_window: usize, _listener: impl Fn(MouseEvent) + Send + Sync + 'static) -> Option<Self> {
+        None
+    }
+}
+
+/// The system keeps its keys for itself.
+pub struct KeyGrab;
+
+impl KeyGrab {
+    pub fn start(_window: usize, _listener: impl Fn(u8, bool) + Send + Sync + 'static) -> Option<Self> {
+        None
+    }
+}

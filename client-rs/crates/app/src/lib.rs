@@ -3,6 +3,7 @@
 pub mod app;
 mod model;
 mod pages;
+pub mod platform;
 mod session;
 mod tailnet;
 

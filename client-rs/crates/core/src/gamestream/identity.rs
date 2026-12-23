@@ -30,11 +30,11 @@ fn bad(error: impl std::fmt::Display) -> GameStreamError {
 
 impl Identity {
     /// Shared with the Go client, unless this one has a data folder of its own.
-    pub fn default_dir() -> PathBuf {
-        if let Some(dir) = std::env::var_os("USBRIDGE_DATA_DIR") {
-            return PathBuf::from(dir).join("moonlight");
+    pub fn shared_dir() -> Option<PathBuf> {
+        if std::env::var_os("USBRIDGE_DATA_DIR").is_some() {
+            return None;
         }
-        dirs::config_dir().unwrap_or_else(std::env::temp_dir).join("usbridge-client").join("moonlight")
+        Some(dirs::config_dir()?.join("usbridge-client").join("moonlight"))
     }
 
     /// An existing identity is only ever read: replacing it would unpair

@@ -1,5 +1,5 @@
 import { Palette, Type, Space, Size, Motion, Icons, Label, Small, Divider, IconButton, Viewport, Charts } from "kit.slint";
-import { Shell, Page, Dialog, Os, Presence, Level, Machines, Fleet, Activity, AppLog, Preferences, User, Session, SessionPhase, SessionMenu, MachineRow, FleetRow, Gauge, Chart, ActivityRow, Detail, LogRow, License } from "state.slint";
+import { Shell, Page, Dialog, Os, Presence, Level, Machines, Fleet, Activity, AppLog, Preferences, User, Session, SessionPhase, SessionMenu, TouchPhase, MachineRow, FleetRow, Gauge, Chart, ActivityRow, Detail, LogRow, License } from "state.slint";
 import { Sidebar } from "screens/sidebar.slint";
 import { ConnectionsScreen } from "screens/connections.slint";
 import { FleetScreen, ActivityScreen, ApplicationScreen } from "screens/logs.slint";
@@ -8,7 +8,7 @@ import { SoftwareAgentScreen, KvmScreen, ResourceHubScreen } from "screens/resou
 import { SessionScreen } from "screens/session.slint";
 import { Dialogs } from "screens/dialogs.slint";
 
-export { Charts, Shell, Page, Dialog, Os, Presence, Level, Machines, Fleet, Activity, AppLog, Preferences, User, Session, SessionPhase, SessionMenu, MachineRow, FleetRow, Gauge, Chart, ActivityRow, Detail, LogRow, License }
+export { Charts, Shell, Page, Dialog, Os, Presence, Level, Machines, Fleet, Activity, AppLog, Preferences, User, Session, SessionPhase, SessionMenu, TouchPhase, MachineRow, FleetRow, Gauge, Chart, ActivityRow, Detail, LogRow, License }
 
 export component AppWindow inherits Window {
     title: "USBridge";
@@ -22,11 +22,21 @@ export component AppWindow inherits Window {
     default-font-size: Type.body;
     private property <bool> drawer;
 
-    init => { Viewport.width = self.width; }
+    init => { Viewport.width = self.width; back.focus(); }
     changed width => { Viewport.width = self.width; }
 
-    if Session.phase != SessionPhase.closed: SessionScreen { width: 100%; height: 100%; }
+    if Session.phase != SessionPhase.closed: SessionScreen {
+        // In fullscreen the picture may go below the phone's camera.
+        x: Session.fullscreen ? 0px : root.safe-area-insets.left;
+        y: Session.fullscreen ? 0px : root.safe-area-insets.top;
+        width: root.width - self.x - (Session.fullscreen ? 0px : root.safe-area-insets.right);
+        height: root.height - self.y - (Session.fullscreen ? 0px : root.safe-area-insets.bottom);
+    }
     if Session.phase == SessionPhase.closed: HorizontalLayout {
+        padding-left: root.safe-area-insets.left;
+        padding-top: root.safe-area-insets.top;
+        padding-right: root.safe-area-insets.right;
+        padding-bottom: root.safe-area-insets.bottom;
         if !Viewport.compact: Sidebar { }
         VerticalLayout {
             horizontal-stretch: 1;
@@ -56,10 +66,39 @@ export component AppWindow inherits Window {
             }
         }
     }
+    // The phone's Back: closes the menu, then goes to the first page, then
+    // leaves. Sessions and dialogs take it for themselves.
+    back := FocusScope {
+        width: 0px;
+        height: 0px;
+        key-pressed(event) => {
+            if event.text != Key.Back { return reject; }
+            if root.drawer {
+                root.drawer = false;
+            } else if Shell.page != Page.connections {
+                Shell.page = Page.connections;
+            } else {
+                return reject;
+            }
+            accept
+        }
+    }
+    property <bool> nothing-above: Shell.dialog == Dialog.none && Session.phase == SessionPhase.closed;
+    changed nothing-above => { if self.nothing-above { back.focus(); } }
     if root.drawer && Viewport.compact && Session.phase == SessionPhase.closed: Rectangle {
         background: Palette.dimming;
         TouchArea { clicked => { root.drawer = false; } }
-        Sidebar { x: 0; height: 100%; navigated => { root.drawer = false; } }
+        Rectangle {
+            x: 0;
+            width: root.safe-area-insets.left + side.width;
+            background: Palette.sidebar;
+            side := Sidebar {
+                x: root.safe-area-insets.left;
+                y: root.safe-area-insets.top;
+                height: parent.height - self.y - root.safe-area-insets.bottom;
+                navigated => { root.drawer = false; }
+            }
+        }
     }
     if Shell.notice != "": Rectangle {
         // Video would cover it at the bottom.
@@ -80,5 +119,12 @@ export component AppWindow inherits Window {
             VerticalLayout { alignment: center; IconButton { icon: Icons.x; label: @tr("Close"); clicked => { Shell.dismiss-notice(); } } }
         }
     }
-    Dialogs { }
+    // Dimmed to the edges, with the cards above the phone's keyboard.
+    if Shell.dialog != Dialog.none: Rectangle { background: Palette.dimming; TouchArea { } }
+    Dialogs {
+        x: root.safe-area-insets.left;
+        y: root.safe-area-insets.top;
+        width: root.width - self.x - root.safe-area-insets.right;
+        height: root.height - self.y - max(root.safe-area-insets.bottom, root.virtual-keyboard-size.height);
+    }
 }

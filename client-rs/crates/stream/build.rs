@@ -6,9 +6,11 @@
 use std::{env, fs, path::{Path, PathBuf}, process::Command};
 
 fn main() {
-    let target = env::var("CARGO_CFG_TARGET_OS").unwrap();
-    if target == "windows" {
-        windows(&Path::new(&env::var("CARGO_MANIFEST_DIR").unwrap()).join("../../../client"));
+    let client = Path::new(&env::var("CARGO_MANIFEST_DIR").unwrap()).join("../../../client");
+    match env::var("CARGO_CFG_TARGET_OS").unwrap().as_str() {
+        "windows" => windows(&client),
+        "android" => android(&client),
+        _ => {}
     }
 }
 
@@ -30,7 +32,7 @@ fn c_files(folder: &Path) -> Vec<PathBuf> {
 
 /// moonlight-common-c with its ENet and error correction, as its CMakeLists.txt
 /// builds them.
-fn moonlight(folder: &Path, includes: &[PathBuf]) {
+fn moonlight(folder: &Path, includes: &[PathBuf], defines: &[&str]) {
     println!("cargo:rerun-if-changed={}", folder.join("src").display());
     cc::Build::new()
         .files(c_files(&folder.join("src")))
@@ -39,9 +41,8 @@ fn moonlight(folder: &Path, includes: &[PathBuf]) {
         .includes(["src", "enet/include", "nanors", "nanors/deps", "nanors/deps/obl"].map(|name| folder.join(name)))
         .includes(includes)
         .define("HAS_SOCKLEN_T", None)
-        .define("HAS_QOS_FLOWID", None)
-        .define("HAS_PQOS_FLOWID", None)
         .define("NDEBUG", None)
+        .flags(defines.iter().map(|name| format!("-D{name}")))
         .opt_level(2)
         .warnings(false)
         .compile("usbridge-moonlight");
@@ -134,7 +135,7 @@ fn windows(client: &Path) {
         .warnings(false)
         .compile("usbridge-stream-native");
     // After its user: the linker resolves names in this order.
-    moonlight(&client.join("moonlight-common-c"), &includes);
+    moonlight(&client.join("moonlight-common-c"), &includes, &["HAS_QOS_FLOWID", "HAS_PQOS_FLOWID"]);
     println!("cargo:rerun-if-changed=native");
     println!("cargo:rerun-if-changed={}", service.display());
 
@@ -151,6 +152,62 @@ fn windows(client: &Path) {
         "stdc++", "vulkan-1", "gdi32", "user32", "dwmapi", "ws2_32", "winmm", "ole32", "oleaut32", "uuid", "mfplat", "mfuuid", "d3d11", "dxgi",
     ];
     for name in system {
+        println!("cargo:rustc-link-lib={name}");
+    }
+}
+
+fn android(client: &Path) {
+    let out = PathBuf::from(env::var("OUT_DIR").unwrap());
+    let service = client.join("internal/service");
+    fs::write(out.join("session_preamble.h"), extract_preamble(&service.join("moonlight_cgo_android.go"))).unwrap();
+
+    // OpenSSL and Opus come from client/scripts/build_moonlight.sh.
+    let folder = match env::var("CARGO_CFG_TARGET_ARCH").unwrap().as_str() {
+        "aarch64" => "android",
+        "arm" => "android-armeabi-v7a",
+        other => panic!("no libraries for Android on {other}"),
+    };
+    let built = client.join("moonlight-common-c/build").join(folder);
+    assert!(built.join("libssl.a").exists(), "{} has no libraries: run client/scripts/build_moonlight.sh for Android", built.display());
+    let includes = [built.join("openssl/include"), built.join("opus/include/opus")];
+
+    let sources = [
+        "vk_video_impl_android.c",
+        "gl_video_impl_android.c",
+        "gles_overlay_android.c",
+        "net_graph_stats_android.c",
+        "phase_vsync_android.c",
+        "video_latency_android.c",
+        "video_sps_android.c",
+        "phase_report.c",
+        "bench_frames.c",
+        "audio_level.c",
+        "h264_nal.c",
+        "h264_sei.c",
+        "h264_stream.c",
+    ];
+    cc::Build::new()
+        .file("native/session_android.c")
+        .files(sources.map(|name| service.join(name)))
+        .include(&out)
+        .include(&service)
+        .include(client.join("moonlight-common-c/src"))
+        .include(client.join("moonlight-common-c/enet/include"))
+        .includes(&includes)
+        .define("__ANDROID_UNAVAILABLE_SYMBOLS_ARE_WEAK__", None)
+        // Only names Rust exports are visible to Java; see video/android.rs.
+        .define("Java_io_usbridge_client_PhaseBridge_onVsync", "us_on_vsync")
+        .opt_level(2)
+        .warnings(false)
+        .compile("usbridge-stream-native");
+    moonlight(&client.join("moonlight-common-c"), &includes, &[]);
+    println!("cargo:rerun-if-changed=native");
+    println!("cargo:rerun-if-changed={}", service.display());
+
+    for path in [built.clone(), built.join("opus/lib")] {
+        println!("cargo:rustc-link-search=native={}", path.display());
+    }
+    for name in ["static=ssl", "static=crypto", "static=opus", "mediandk", "aaudio", "vulkan", "android", "EGL", "GLESv3", "log", "m", "dl"] {
         println!("cargo:rustc-link-lib={name}");
     }
 }

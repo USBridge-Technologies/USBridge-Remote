@@ -11,12 +11,9 @@ publish.workspace = true
 usbridge-core.workspace = true
 usbridge-stream.workspace = true
 usbridge-tailnet.workspace = true
-arboard.workspace = true
 chrono.workspace = true
-dirs.workspace = true
 futures-util.workspace = true
 hex.workspace = true
-open.workspace = true
 serde.workspace = true
 sha2.workspace = true
 slint.workspace = true
@@ -24,6 +21,16 @@ thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 url.workspace = true
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+arboard.workspace = true
+dirs.workspace = true
+open.workspace = true
+slint = { workspace = true, features = ["backend-winit", "renderer-femtovg", "renderer-software", "unstable-winit-030"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni.workspace = true
+slint = { workspace = true, features = ["backend-android-activity-06"] }
 
 [dev-dependencies]
 i-slint-backend-testing.workspace = true

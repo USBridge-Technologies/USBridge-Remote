@@ -1,5 +1,9 @@
 //! The window video is drawn in, above the app's own.
 
+#[cfg(target_os = "android")]
+pub mod android;
+#[cfg(target_os = "android")]
+pub use android::{Overlay, hdr_supported};
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]

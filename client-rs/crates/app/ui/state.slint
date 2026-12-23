@@ -171,6 +171,8 @@ export global User {
     callback load-licenses;
 }
 
+export enum TouchPhase { down, moved, up, lost }
+
 export global Session {
     in property <SessionPhase> phase;
     in property <string> machine;
@@ -232,6 +234,8 @@ export global Session {
     callback toggle-capture;
     callback toggle-fullscreen;
     callback type-clipboard;
+    // A finger on the picture, at a place in the window.
+    callback touch(TouchPhase, length, length);
     // Where video may be drawn, and the menu in front of it.
     callback arrange(/* visible */ bool, /* x */ length, /* y */ length, /* width */ length, /* height */ length);
     callback cover(/* open */ bool, /* x */ length, /* y */ length, /* width */ length, /* height */ length);

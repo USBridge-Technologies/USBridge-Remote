@@ -184,7 +184,7 @@ impl Session {
 
     /// `key` is a Windows virtual-key code; `modifiers` are Limelight's flags.
     pub fn key(&self, key: u8, action: KeyAction, modifiers: u8) {
-        unsafe { ffi::LiSendKeyboardEvent(key.into(), action as c_char, modifiers.cast_signed()) };
+        unsafe { ffi::LiSendKeyboardEvent(key.into(), action as c_char, modifiers as c_char) };
     }
 
     pub fn text(&self, text: &str) {

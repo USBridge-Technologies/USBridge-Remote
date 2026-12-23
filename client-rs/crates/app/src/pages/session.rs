@@ -2,16 +2,17 @@
 
 use std::{cell::RefCell, sync::Arc, time::{Duration, Instant}};
 
-use slint::{ComponentHandle, SharedString, winit_030::{EventResult, WinitWindowAccessor, winit::{event::{ElementState, WindowEvent}, keyboard::PhysicalKey, raw_window_handle::{HasWindowHandle, RawWindowHandle}}}};
+use slint::{ComponentHandle, SharedString};
 use usbridge_core::{activity::{Category, Entry}, api::Capability, connection::{Route, SavedConnection}, gamestream::Step, settings::{Codec, VideoPreferences}};
-use usbridge_stream::{input::{KeyGrab, MouseCapture}, video::{Hole, Rect}};
+use usbridge_stream::video::{Hole, Rect};
 
 use super::{on, open_dialog};
 use crate::{
     app::{App, lock},
     model,
-    session::{self, News, Screen, Target, VirtualScreen, choices, keyboard::{Hotkey, virtual_key}},
-    ui::{AppWindow, Dialog, Session, SessionMenu, SessionPhase, Shell},
+    platform::{self, KeyGrab, MouseCapture, WindowEvent, window_handle},
+    session::{self, News, Screen, Target, VirtualScreen, choices, keyboard::Hotkey, touch::{Finger, Touch}},
+    ui::{AppWindow, Dialog, Session, SessionMenu, SessionPhase, Shell, TouchPhase},
 };
 
 const STATS_INTERVAL: Duration = Duration::from_secs(1);
@@ -34,6 +35,7 @@ struct Layout {
 thread_local! {
     static HOOKS: RefCell<Hooks> = RefCell::default();
     static LAYOUT: RefCell<Layout> = RefCell::default();
+    static TOUCH: RefCell<Touch> = RefCell::default();
 }
 
 fn physical([x, y, width, height]: [f32; 4], scale: f32) -> Rect {
@@ -49,14 +51,6 @@ fn arrange(app: &App, window: &AppWindow) {
         let cover = cover.map(|c| Hole { area: physical(c, scale), radius: (MENU_RADIUS * scale) as i32 });
         media.arrange(room.map(|r| physical(r, scale)), cover);
     }
-}
-
-/// The system's handle of the window.
-fn handle(window: &AppWindow) -> Option<usize> {
-    window.window().with_winit_window(|w| match w.window_handle().ok()?.as_raw() {
-        RawWindowHandle::Win32(handle) => Some(handle.hwnd.get().cast_unsigned()),
-        _ => None,
-    })?
 }
 
 fn names<T>(values: &[T], name: impl Fn(&T) -> String) -> Vec<SharedString> {
@@ -156,7 +150,7 @@ fn offer(app: &App, window: &AppWindow, target: &Target) {
 
 fn stream(app: &Arc<App>, window: &AppWindow, screen: Screen) {
     let Some(target) = app.remote.target() else { return };
-    let Some(parent) = handle(window) else { return show(window, SessionPhase::Failed, "This window cannot show video.") };
+    let Some(parent) = window_handle(window) else { return show(window, SessionPhase::Failed, "This window cannot show video.") };
     let video = draft(app);
     app.change_settings(|s| s.video = video);
     *lock(&app.draft) = None;
@@ -250,7 +244,7 @@ fn toggle_capture(app: &Arc<App>, window: &AppWindow) {
     if HOOKS.with_borrow(|h| h.mouse.is_some()) {
         return release_mouse(app, window);
     }
-    let (Some(media), Some(handle)) = (app.remote.media(), handle(window)) else { return };
+    let (Some(media), Some(handle)) = (app.remote.media(), window_handle(window)) else { return };
     let to = Arc::downgrade(&media);
     let capture = MouseCapture::start(handle, move |event| {
         if let Some(media) = to.upgrade() {
@@ -270,13 +264,14 @@ fn toggle_capture(app: &Arc<App>, window: &AppWindow) {
 fn set_fullscreen(app: &App, window: &AppWindow, on: bool) {
     if window.window().is_fullscreen() != on {
         window.window().set_fullscreen(on);
+        platform::fullscreen_changed(on);
     }
     window.global::<Session>().set_fullscreen(on);
     let media = app.remote.media();
     if let Some(media) = &media {
         media.set_keyboard(|k| k.fullscreen = on);
     }
-    let grab = match (media.filter(|_| on), handle(window)) {
+    let grab = match (media.filter(|_| on), window_handle(window)) {
         (Some(media), Some(handle)) => {
             // The old one goes first: only one can exist.
             HOOKS.with_borrow_mut(|h| h.keys = None);
@@ -320,49 +315,41 @@ fn toggle_cursor(app: &App, window: &AppWindow) {
 
 fn type_clipboard(app: &Arc<App>) {
     let Some(media) = app.remote.media() else { return };
-    match arboard::Clipboard::new().and_then(|mut c| c.get_text()) {
-        Ok(text) => media.text(&text),
-        Err(_) => app.notify("There is no text in the clipboard."),
+    match platform::read_text() {
+        Some(text) => media.text(&text),
+        None => app.notify("There is no text in the clipboard."),
     }
 }
 
-/// Keys and window changes, before the UI toolkit acts on them.
-fn on_window_event(app: &Arc<App>, window: &AppWindow, event: &WindowEvent) -> EventResult {
-    let Some(media) = app.remote.media() else { return EventResult::Propagate };
+/// Before the UI toolkit acts on it. Returns whether that is not to happen.
+fn on_window_event(app: &Arc<App>, window: &AppWindow, event: WindowEvent) -> bool {
+    let Some(media) = app.remote.media() else { return false };
     match event {
-        WindowEvent::KeyboardInput { event, is_synthetic: false, .. } => {
-            let pressed = event.state == ElementState::Pressed;
+        WindowEvent::Key { key, pressed } => {
             let busy = window.global::<Shell>().get_dialog() != Dialog::None || window.global::<Session>().get_menu() != SessionMenu::None;
             if busy && pressed {
-                return EventResult::Propagate;
+                return false;
             }
-            let PhysicalKey::Code(code) = event.physical_key else { return EventResult::Propagate };
-            let hotkey = virtual_key(code).and_then(|key| media.key(key, pressed));
+            let hotkey = key.and_then(|key| media.key(key, pressed));
             drop(media);
             if let Some(hotkey) = hotkey {
                 act(app, window, hotkey);
             }
-            return if busy { EventResult::Propagate } else { EventResult::PreventDefault };
+            return !busy;
         }
-        WindowEvent::Focused(false) => {
+        WindowEvent::FocusLost => {
             media.release_keys();
             release_mouse(app, window);
         }
-        WindowEvent::ScaleFactorChanged { .. } => {
-            // After the toolkit has taken the new scale over.
-            app.on_ui(|app, window| arrange(app, window));
-        }
-        _ => {}
+        // After the toolkit has taken the new scale over.
+        WindowEvent::Rescaled => app.on_ui(|app, window| arrange(app, window)),
     }
-    EventResult::Propagate
+    false
 }
 
 pub fn bind(app: &Arc<App>, window: &AppWindow) {
     let (this, weak) = (app.clone(), window.as_weak());
-    window.window().on_winit_window_event(move |_, event| match weak.upgrade() {
-        Some(window) => on_window_event(&this, &window, event),
-        None => EventResult::Propagate,
-    });
+    platform::on_window_event(window, move |event| weak.upgrade().is_some_and(|window| on_window_event(&this, &window, event)));
 
     on!(app, window, Session, on_start, |app, w, virtual_screen| {
         let global = w.global::<Session>();
@@ -438,6 +425,20 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
     on!(app, window, Session, on_toggle_capture, |app, w| toggle_capture(app, w));
     on!(app, window, Session, on_toggle_fullscreen, |app, w| set_fullscreen(app, w, !w.window().is_fullscreen()));
     on!(app, window, Session, on_type_clipboard, |app, _w| type_clipboard(app));
+    on!(app, window, Session, on_touch, |app, w, finger, x, y| {
+        if let Some(media) = app.remote.media() {
+            let finger = match finger {
+                TouchPhase::Down => Finger::Down,
+                TouchPhase::Moved => Finger::Moved,
+                TouchPhase::Up => Finger::Up,
+                TouchPhase::Lost => Finger::Lost,
+            };
+            let scale = w.window().scale_factor();
+            for input in TOUCH.with_borrow_mut(|t| t.act(finger, (x, y), Instant::now())) {
+                media.touch(input.scaled(scale));
+            }
+        }
+    });
     on!(app, window, Session, on_arrange, |app, w, visible, x, y, width, height| {
         LAYOUT.with_borrow_mut(|l| l.room = visible.then_some([x, y, width, height]));
         arrange(app, w);

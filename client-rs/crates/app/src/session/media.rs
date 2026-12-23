@@ -187,6 +187,18 @@ impl Media {
         }
     }
 
+    /// The same for a place in the app's window, not the video's.
+    pub fn touch(&self, input: Input) {
+        let area = *lock(&self.area);
+        let inside = |x: i32, y: i32| (x - area.x, y - area.y);
+        self.mouse(match input {
+            Input::Moved { x, y } => { let (x, y) = inside(x, y); Input::Moved { x, y } }
+            Input::Pressed { x, y, button } => { let (x, y) = inside(x, y); Input::Pressed { x, y, button } }
+            Input::Released { x, y, button } => { let (x, y) = inside(x, y); Input::Released { x, y, button } }
+            other => other,
+        });
+    }
+
     fn scroll(&self, vertical: i32, horizontal: i32) {
         self.session.scroll(short(vertical * WHEEL_CLICK), short(horizontal * WHEEL_CLICK));
     }

@@ -3,8 +3,6 @@
 
 use std::collections::BTreeSet;
 
-use slint::winit_030::winit::keyboard::KeyCode;
-
 /// Limelight.h: MODIFIER_*.
 const SHIFT: u8 = 1;
 const CONTROL: u8 = 2;
@@ -138,32 +136,6 @@ impl Keyboard {
         }
         strokes
     }
-}
-
-/// Keys go by their place, as the host applies its own layout.
-pub fn virtual_key(code: KeyCode) -> Option<u8> {
-    use KeyCode::*;
-    Some(match code {
-        Backspace => 0x08, Tab => 0x09, Enter => 0x0D, Pause => 0x13, CapsLock => 0x14, KanaMode => 0x15, Escape => ESCAPE,
-        Convert => 0x1C, NonConvert => 0x1D, Space => 0x20, PageUp => 0x21, PageDown => 0x22, End => 0x23, Home => 0x24,
-        ArrowLeft => 0x25, ArrowUp => 0x26, ArrowRight => 0x27, ArrowDown => 0x28, PrintScreen => 0x2C, Insert => 0x2D, Delete => 0x2E,
-        Digit0 => b'0', Digit1 => b'1', Digit2 => b'2', Digit3 => b'3', Digit4 => b'4', Digit5 => b'5', Digit6 => b'6', Digit7 => b'7', Digit8 => b'8', Digit9 => b'9',
-        KeyA => b'A', KeyB => b'B', KeyC => b'C', KeyD => b'D', KeyE => b'E', KeyF => b'F', KeyG => b'G', KeyH => b'H', KeyI => b'I',
-        KeyJ => b'J', KeyK => b'K', KeyL => b'L', KeyM => b'M', KeyN => b'N', KeyO => b'O', KeyP => b'P', KeyQ => b'Q', KeyR => b'R',
-        KeyS => b'S', KeyT => b'T', KeyU => b'U', KeyV => b'V', KeyW => b'W', KeyX => b'X', KeyY => b'Y', KeyZ => b'Z',
-        SuperLeft => 0x5B, SuperRight => 0x5C, ContextMenu => 0x5D,
-        Numpad0 => 0x60, Numpad1 => 0x61, Numpad2 => 0x62, Numpad3 => 0x63, Numpad4 => 0x64,
-        Numpad5 => 0x65, Numpad6 => 0x66, Numpad7 => 0x67, Numpad8 => 0x68, Numpad9 => 0x69,
-        NumpadMultiply => 0x6A, NumpadAdd => 0x6B, NumpadSubtract => 0x6D, NumpadDecimal => 0x6E, NumpadDivide => 0x6F, NumpadEnter => 0x0D,
-        F1 => 0x70, F2 => 0x71, F3 => 0x72, F4 => 0x73, F5 => 0x74, F6 => 0x75, F7 => 0x76, F8 => 0x77, F9 => 0x78, F10 => 0x79, F11 => self::F11, F12 => 0x7B,
-        F13 => 0x7C, F14 => 0x7D, F15 => 0x7E, F16 => 0x7F, F17 => 0x80, F18 => 0x81, F19 => 0x82, F20 => 0x83, F21 => 0x84, F22 => 0x85, F23 => 0x86, F24 => 0x87,
-        NumLock => 0x90, ScrollLock => 0x91,
-        ShiftLeft => 0xA0, ShiftRight => 0xA1, ControlLeft => 0xA2, ControlRight => 0xA3, AltLeft => 0xA4, AltRight => 0xA5,
-        AudioVolumeMute => 0xAD, AudioVolumeDown => 0xAE, AudioVolumeUp => 0xAF, MediaTrackNext => 0xB0, MediaTrackPrevious => 0xB1, MediaStop => 0xB2, MediaPlayPause => 0xB3,
-        Semicolon => 0xBA, Equal => 0xBB, Comma => 0xBC, Minus => 0xBD, Period => 0xBE, Slash => 0xBF, Backquote => 0xC0,
-        BracketLeft => 0xDB, Backslash => 0xDC, BracketRight => 0xDD, Quote => 0xDE, IntlBackslash => 0xE2,
-        _ => return None,
-    })
 }
 
 #[cfg(test)]

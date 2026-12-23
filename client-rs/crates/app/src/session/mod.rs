@@ -4,6 +4,7 @@
 pub mod choices;
 pub mod keyboard;
 pub mod media;
+pub mod touch;
 
 use std::{sync::{Arc, Mutex}, time::Duration};
 
@@ -11,6 +12,7 @@ use tokio::{sync::OnceCell, task::AbortHandle, time::timeout};
 use usbridge_core::{
     api::{AgentClient, ApiError, types::{DeviceInfo, DeviceStart, VideoInfo, VirtualDisplay}},
     connection::SavedConnection,
+    storage::Storage,
     gamestream::{GameStreamClient, GameStreamError, Identity, LaunchOptions, Ports, Step, negotiate},
     route::Router,
     settings::VideoPreferences,
@@ -130,9 +132,10 @@ impl Remote {
 
     /// The certificate all machines know this client by. Making a new one
     /// takes a moment.
-    async fn identity(&self) -> Result<Arc<Identity>, GameStreamError> {
+    async fn identity(&self, storage: &Storage) -> Result<Arc<Identity>, GameStreamError> {
         let load = || async {
-            let made = tokio::task::spawn_blocking(|| Identity::load_or_create(&Identity::default_dir())).await;
+            let folder = Identity::shared_dir().unwrap_or_else(|| storage.path("moonlight"));
+            let made = tokio::task::spawn_blocking(move || Identity::load_or_create(&folder)).await;
             made.map_err(|e| GameStreamError::Identity(e.to_string()))?.map(Arc::new)
         };
         self.identity.get_or_try_init(load).await.cloned()
@@ -168,7 +171,7 @@ async fn find(app: &App, connection: SavedConnection) -> Result<Target, ConnectE
         Err(error @ (ApiError::Unsupported | ApiError::Unreachable(_) | ApiError::Malformed(_))) => {
             tracing::info!(target: "video", %error, "no agent, trying the streamer itself");
             let streamer = app.tailnet.streamer(&host, Ports::default()).await.ok_or(ConnectError::NoTailnet)?;
-            let client = GameStreamClient::new(&streamer.host, streamer.ports, app.remote.identity().await?)?;
+            let client = GameStreamClient::new(&streamer.host, streamer.ports, app.remote.identity(&app.storage).await?)?;
             // Of the two reasons, the agent's is the one to act on.
             if client.server_info().await.is_err() {
                 return Err(error.into());
@@ -228,7 +231,7 @@ async fn run(
 
     let ports = Ports::beside(target.info.as_ref().map_or(0, |i| i.sunshine_port));
     let streamer = app.tailnet.streamer(&target.host, ports).await.ok_or(ConnectError::NoTailnet)?;
-    let client = GameStreamClient::new(&streamer.host, streamer.ports, app.remote.identity().await?)?;
+    let client = GameStreamClient::new(&streamer.host, streamer.ports, app.remote.identity(&app.storage).await?)?;
     let stock = target.agent.is_none();
     let options = LaunchOptions {
         app_id: 0,
@@ -348,7 +351,7 @@ pub fn close(app: &Arc<App>) {
         let quit = async {
             let ports = Ports::beside(target.info.as_ref().map_or(0, |i| i.sunshine_port));
             let streamer = app.tailnet.streamer(&target.host, ports).await?;
-            let client = GameStreamClient::new(&streamer.host, streamer.ports, app.remote.identity().await.ok()?).ok()?;
+            let client = GameStreamClient::new(&streamer.host, streamer.ports, app.remote.identity(&app.storage).await.ok()?).ok()?;
             client.quit().await.ok()
         };
         let _ = timeout(FAREWELL, quit).await;

@@ -1,0 +1,22 @@
+[package]
+name = "usbridge-android"
+description = "What the Android app loads; android/ packs it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "usbridge"
+crate-type = ["cdylib"]
+
+[target.'cfg(target_os = "android")'.dependencies]
+usbridge-client.workspace = true
+usbridge-core.workspace = true
+slint.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

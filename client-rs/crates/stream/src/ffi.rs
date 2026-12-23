@@ -1,6 +1,8 @@
 //! Limelight.h, the renderers in client/internal/service, and native/.
 
 use std::ffi::{c_char, c_float, c_int, c_longlong, c_uchar, c_uint};
+#[cfg(target_os = "android")]
+use std::ffi::c_void;
 
 unsafe extern "C" {
     pub fn us_start(
@@ -32,7 +34,10 @@ unsafe extern "C" {
     pub fn LiSendMouseButtonEvent(action: c_char, button: c_int) -> c_int;
     pub fn LiSendHighResScrollEvent(amount: i16) -> c_int;
     pub fn LiSendHighResHScrollEvent(amount: i16) -> c_int;
+}
 
+#[cfg(windows)]
+unsafe extern "C" {
     pub fn usbridge_mouse_capture_start(window: usize) -> c_int;
     pub fn usbridge_mouse_capture_stop();
     pub fn win_hdr_output_active() -> c_int;
@@ -64,3 +69,18 @@ unsafe extern "C" {
     pub fn vk_video_set_concealment_enabled(enabled: c_int);
 }
 
+#[cfg(target_os = "android")]
+unsafe extern "C" {
+    pub fn android_vk_set_jvm(vm: *mut c_void, activity: *mut c_void);
+    pub fn android_gl_set_jvm(vm: *mut c_void, activity: *mut c_void);
+    pub fn android_hdr_display_supported() -> c_int;
+    pub fn android_vk_create(x: c_int, y: c_int, w: c_int, h: c_int) -> c_int;
+    pub fn android_vk_destroy();
+    pub fn android_vk_update_rect(x: c_int, y: c_int, w: c_int, h: c_int);
+    pub fn android_vk_set_hidden(hidden: c_int);
+    pub fn android_vk_set_holes(xywh: *const c_int, count: c_int);
+    pub fn android_vk_try_submit(rgba: *mut u8, width: c_int, height: c_int, stride: c_int) -> c_int;
+    pub fn android_vk_get_gpu_name(out: *mut c_char, length: c_int);
+    pub fn android_vk_get_stats(fps: *mut c_float, fps_ready: *mut c_int, rendered: *mut c_longlong, submitted: *mut c_longlong);
+    pub fn us_on_vsync(env: *mut c_void, class: *mut c_void, time_ns: i64, period_ns: i64) -> i32;
+}

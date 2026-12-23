@@ -1,6 +1,3 @@
-//! Input the video window cannot get by itself: raw mouse movement for games,
-//! and the keys the system acts on.
-
 use std::{ffi::c_int, ptr::null_mut, sync::{Arc, Mutex, MutexGuard, PoisonError}};
 
 use windows_sys::Win32::{
@@ -8,16 +5,8 @@ use windows_sys::Win32::{
     UI::WindowsAndMessaging::{CallNextHookEx, GetForegroundWindow, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT, LLKHF_INJECTED, SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL, WM_KEYUP, WM_SYSKEYUP},
 };
 
+use super::MouseEvent;
 use crate::ffi;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MouseEvent {
-    Moved { dx: i32, dy: i32 },
-    /// Numbered as `MouseButton`.
-    Button { button: i32, pressed: bool },
-    /// Whole clicks of the wheel; up and right are positive.
-    Scrolled { vertical: i32, horizontal: i32 },
-}
 
 type MouseListener = Arc<dyn Fn(MouseEvent) + Send + Sync>;
 type KeyListener = Arc<dyn Fn(u8, bool) + Send + Sync>;
