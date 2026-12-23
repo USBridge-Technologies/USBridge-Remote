@@ -18,6 +18,7 @@ pub mod lock;
 pub mod net;
 pub mod permits;
 pub mod pin;
+pub mod renew;
 mod relay;
 pub mod serve;
 mod sound;

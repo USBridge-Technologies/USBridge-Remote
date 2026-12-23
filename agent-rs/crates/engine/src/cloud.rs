@@ -9,7 +9,7 @@ use chrono::Utc;
 use reqwest::{Client, Method, StatusCode};
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
-use usbridge_agent_admin::types::License;
+use usbridge_agent_admin::types::{self, License};
 
 use usbridge_agent_host::about::about;
 
@@ -21,6 +21,7 @@ const PATIENCE: Duration = Duration::from_secs(10);
 const STALLED: Duration = Duration::from_secs(30);
 const LARGEST_ANSWER: usize = 4 << 20;
 const MANIFEST: &str = "manifest.json";
+const OWN_LIST: &str = "manifest-agent.json";
 
 #[derive(Debug, thiserror::Error)]
 pub enum CloudError {
@@ -67,6 +68,9 @@ pub struct Sources {
     pub releases: String,
     pub release_list: String,
     pub release_key: String,
+    /// The same for the agent itself, which the same key signs.
+    pub own_releases: String,
+    pub own_list: String,
     /// Signs the USBridge Streamer.
     pub streamer_key: String,
 }
@@ -78,6 +82,8 @@ impl Default for Sources {
             backend_key: BACKEND_KEY.into(),
             releases: "https://github.com/USBridge-Technologies/Streamers-Forks/releases/".into(),
             release_list: "https://api.github.com/repos/USBridge-Technologies/Streamers-Forks/releases?per_page=30".into(),
+            own_releases: "https://github.com/USBridge-Technologies/USBridge-Remote/releases/".into(),
+            own_list: "https://api.github.com/repos/USBridge-Technologies/USBridge-Remote/releases?per_page=15".into(),
             release_key: "k2g7jRSwmzq8DzLAxVIr9ztQ/w8P3uAkxiHy7zRlgl8=".into(),
             streamer_key: "ixB/m3G9UgxUrhQd2rVRzTBDvA/x9NjT1yTmUbUQl+0=".into(),
         }
@@ -87,7 +93,7 @@ impl Default for Sources {
 impl Sources {
     /// Nothing can be reached.
     pub fn none() -> Self {
-        Self { backend: String::new(), backend_key: String::new(), releases: String::new(), release_list: String::new(), release_key: String::new(), streamer_key: String::new() }
+        Self { backend: String::new(), backend_key: String::new(), releases: String::new(), release_list: String::new(), release_key: String::new(), own_releases: String::new(), own_list: String::new(), streamer_key: String::new() }
     }
 }
 
@@ -182,6 +188,48 @@ pub struct Release {
 pub struct SignedList {
     pub text: Vec<u8>,
     pub signature: Vec<u8>,
+}
+
+/// The agent for this computer.
+#[derive(Debug, Clone)]
+pub struct OwnRelease {
+    pub version: String,
+    pub tag: Option<String>,
+    pub file: Release,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct OwnFile {
+    pub asset: String,
+    pub sha256: String,
+}
+
+/// The signed list of what a release of the agent consists of.
+#[derive(Debug, Deserialize)]
+pub struct OwnList {
+    app: String,
+    pub version: String,
+    platforms: std::collections::BTreeMap<String, OwnFile>,
+}
+
+impl OwnList {
+    pub fn read(text: &[u8], signature: &[u8], key: &str) -> Result<Self> {
+        let raw = B64.decode(signature.trim_ascii()).unwrap_or_default();
+        if !is_signed(key, text, &raw) {
+            return Err(CloudError::Forged("the new version of the agent"));
+        }
+        serde_json::from_slice(text).ok().filter(|list: &Self| list.app == "agent").ok_or(CloudError::Unclear)
+    }
+
+    /// What the list calls this kind of computer.
+    pub fn platform() -> String {
+        let system = if OS == "macos" { "darwin" } else { OS };
+        format!("{system}-{}", match ARCH { "x86_64" => "amd64", "aarch64" => "arm64", other => other })
+    }
+
+    pub fn file(&self) -> Result<&OwnFile> {
+        self.platforms.get(&Self::platform()).ok_or(CloudError::NotForHere("the new version of the agent"))
+    }
 }
 
 /// The file of a streamer for this computer.
@@ -385,6 +433,50 @@ impl Cloud {
         let whole = |r: &&Listed| !r.draft && [file, MANIFEST, &signature].iter().all(|name| r.assets.iter().any(|a| a.name == *name));
         let found = list.iter().find(whole).ok_or(CloudError::Missing("this streamer"))?;
         Ok(format!("{}download/{}/", self.sources.releases, found.tag_name))
+    }
+
+    // The agent itself.
+
+    /// All there are, tests too, in no order.
+    pub async fn own_releases(&self) -> Result<Vec<types::Release>> {
+        #[derive(Deserialize)]
+        struct Listed {
+            tag_name: String,
+            #[serde(default)]
+            draft: bool,
+            #[serde(default)]
+            prerelease: bool,
+        }
+        let of = |tag: String, prerelease| types::Release { tag, prerelease, version: String::new() };
+        match self.get(&self.sources.own_list).await {
+            Ok(text) => {
+                let list: Vec<Listed> = serde_json::from_slice(&text).map_err(|_| CloudError::Unclear)?;
+                Ok(list.into_iter().filter(|r| !r.draft).map(|r| of(r.tag_name, r.prerelease)).collect())
+            }
+            // GitHub answers only so many questions an hour from one address,
+            // but its feed always.
+            Err(_) => {
+                let feed = self.get(&format!("{}.atom", self.sources.own_releases.trim_end_matches('/'))).await?;
+                let feed = String::from_utf8_lossy(&feed);
+                let tags: std::collections::BTreeSet<&str> = feed.split("/releases/tag/").skip(1).filter_map(|rest| rest.split(['"', '\'', '<', '>', ' ']).next()).collect();
+                Ok(tags.into_iter().map(|tag| of(tag.into(), tag.starts_with("test-"))).collect())
+            }
+        }
+    }
+
+    /// The newest one, if none is named.
+    pub async fn own_release(&self, tag: Option<&str>) -> Result<OwnRelease> {
+        let folder = tag.map_or_else(|| format!("{}latest/download/", self.sources.own_releases), |tag| format!("{}download/{tag}/", self.sources.own_releases));
+        let text = self.get(&format!("{folder}{OWN_LIST}")).await?;
+        let signature = self.get(&format!("{folder}{OWN_LIST}.sig")).await?;
+        let list = OwnList::read(&text, &signature, &self.sources.release_key)?;
+        let OwnFile { asset, sha256 } = list.file()?.clone();
+        // It becomes a part of an address.
+        if asset.contains(['/', '\\', '?', '#']) {
+            return Err(CloudError::Unclear);
+        }
+        let file = Release { kind: Kind::Usbridge, version: list.version.clone(), url: format!("{folder}{asset}"), file: asset, sha256, signed: Some(SignedList { text, signature }) };
+        Ok(OwnRelease { version: list.version, tag: tag.map(str::to_owned), file })
     }
 
     async fn get(&self, url: &str) -> Result<Vec<u8>> {

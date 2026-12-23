@@ -254,7 +254,7 @@ pub(super) async fn plugged_in(State(api): State<Arc<Api>>) -> Response {
 #[cfg(test)]
 mod tests {
     use usbridge_agent_admin::types::{Caps, Policy};
-    use usbridge_agent_host::{input::{FAR, Input, Notes}, screens::{Monitor, Stage}, sound::Silence};
+    use usbridge_agent_host::{screens::{Monitor, Stage}, sound::Silence};
     use usbridge_core::api::{AgentClient, types::{SyncRequest, VirtualDisplay}};
 
     use super::*;
@@ -275,6 +275,7 @@ mod tests {
     #[tokio::test]
     async fn monitors_are_picked_and_switched() {
         let folder = tempfile::tempdir().unwrap();
+        use usbridge_agent_host::input::{FAR, Input, Notes};
         let (stage, notes) = (Stage::with(&["DELL", "LG"]), Notes::default());
         let (engine, owner, host) = start(folder.path(), Desk { screens: Box::new(stage.clone()), input: Input::new(Box::new(notes.clone())), ..Desk::none() }).await;
         let monitors = owner.monitors().await.unwrap();

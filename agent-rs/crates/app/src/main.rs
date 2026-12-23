@@ -1,11 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::process::ExitCode;
+use std::{path::Path, process::{Command, ExitCode}, time::Duration};
 
 use slint::ComponentHandle;
 use usbridge_agent::{app::App, ui::AgentWindow};
 use usbridge_agent_admin::{Admin, transport};
-use usbridge_agent_engine::{Engine, config, permits};
+use usbridge_agent_engine::{Engine, config, permits, renew};
 
 fn main() -> ExitCode {
     match run() {
@@ -15,6 +15,18 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// Starts the new version the way this one was started.
+fn follow(program: &Path) -> std::io::Result<()> {
+    let mut command = if program.extension().is_some_and(|e| e == "app") {
+        let mut open = Command::new("open");
+        open.arg("-n").arg(program).arg("--args");
+        open
+    } else {
+        Command::new(program)
+    };
+    command.args(std::env::args_os().skip(1)).spawn().map(drop)
 }
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
@@ -28,6 +40,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             "--attach" => path = arguments.next().ok_or("--attach needs the engine's address")?.into(),
             // Only the engine, for a computer without a screen or a service.
             "--headless" => headless = true,
+            // A new version is put in place by the old one with more rights.
+            "--put-update" => {
+                let folder = arguments.next().ok_or("--put-update needs a folder")?;
+                return if renew::put_from(folder.as_ref()) { Ok(()) } else { Err("the update is not installed".into()) };
+            }
             "--config" => settings = arguments.next().ok_or("--config needs a file")?.into(),
             other => return Err(format!("unknown argument {other:?}").into()),
         }
@@ -35,15 +52,21 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let runtime = tokio::runtime::Runtime::new()?;
     if headless {
         // Opened inside the runtime: the engine starts work of its own.
-        return runtime.block_on(async {
+        let successor = runtime.block_on(async {
             let engine = Engine::open(&settings)?;
             permits::settle();
             tokio::select! {
-                result = engine.run(&path) => result?,
+                result = engine.clone().run(&path) => result?,
                 _ = tokio::signal::ctrl_c() => {}
             }
-            Ok(())
-        });
+            Ok::<_, Box<dyn std::error::Error>>(engine.successor())
+        })?;
+        // The runtime ends what still works, and with it the lock.
+        runtime.shutdown_timeout(Duration::from_secs(5));
+        if let Some(program) = successor {
+            follow(&program)?;
+        }
+        return Ok(());
     }
     let window = AgentWindow::new()?;
     let app = App::new(Admin::new(path), runtime.handle().clone(), &window);

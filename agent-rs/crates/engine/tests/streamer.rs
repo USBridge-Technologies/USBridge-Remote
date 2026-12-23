@@ -159,7 +159,7 @@ impl Internet {
         let broker = packed(&format!("usbridge-usb-broker{}", env::consts::EXE_SUFFIX));
         let net = Arc::new(Self { key: Ed25519KeyPair::generate().unwrap(), base: base.clone(), version: AtomicU32::new(3), tier: Mutex::new("free"), sha256: hex::encode(Sha256::digest(&archive)), archive, broker, relayed: Mutex::default() });
         let key = BASE64_STANDARD.encode(net.key.public_key());
-        let sources = Sources { backend: base.clone(), backend_key: key.clone(), releases: format!("{base}/releases/"), release_list: format!("{base}/list"), release_key: key.clone(), streamer_key: key };
+        let sources = Sources { backend: base.clone(), backend_key: key.clone(), releases: format!("{base}/releases/"), release_list: format!("{base}/list"), release_key: key.clone(), streamer_key: key, ..Sources::none() };
         type Net = State<Arc<Internet>>;
         let router = Router::new()
             .route("/v1/desktop-license/refresh", post(async |State(n): Net, Json(body): Json<Value>| {

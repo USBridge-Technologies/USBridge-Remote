@@ -6,7 +6,7 @@ use std::{fmt::Display, io, path::{Path, PathBuf}, sync::Arc};
 use axum::{Json, Router, body::Bytes, extract::{Query, Request, State}, http::StatusCode, middleware::{self, Next}, response::{IntoResponse, Response}, routing::{get, post}};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::json;
-use usbridge_agent_admin::types::{AgentUpdate, HostApp, Policy};
+use usbridge_agent_admin::types::{HostApp, Policy};
 use usbridge_agent_host::{usbip, wifi};
 
 use crate::{Engine, config::POWER_MODES, engine::EngineError, serve, streamer::kind::Kind};
@@ -49,7 +49,7 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .merge(account())
         .merge(usb())
         .merge(permits())
-        .merge(not_there_yet())
+        .merge(renewal())
         .fallback(async || refuse(StatusCode::NOT_IMPLEMENTED, "This engine cannot do that yet."))
         // A window that closes must not leave a streamer half exchanged.
         .layer(middleware::from_fn(async |request: Request, next: Next| {
@@ -388,16 +388,32 @@ fn permits() -> Routes {
         .route("/token/device-hostname", get(async || Json(json!({ "value": "" }))))
 }
 
-/// The window asks for the state of every part. Of those this engine lacks,
-/// it says truthfully that nothing runs; to change them is refused.
-fn not_there_yet() -> Routes {
-    [
-        ("/agent-update/channel", json!({ "test": false })),
-        ("/agent-update/status", serde_json::to_value(AgentUpdate::default()).expect("plain data")),
-        ("/agent-update/releases", json!([])),
-    ]
-    .into_iter()
-    .fold(Router::new(), |routes, (path, answer)| routes.route(path, get(async move || Json(answer)).fallback(async || refuse(StatusCode::NOT_IMPLEMENTED, "This engine cannot do that yet."))))
+/// The agent itself.
+fn renewal() -> Routes {
+    #[derive(Deserialize)]
+    struct Channel {
+        test: bool,
+    }
+    #[derive(Deserialize)]
+    struct Chosen {
+        tag: String,
+    }
+    Router::new()
+        .route("/agent-update/channel", get(async |State(e): Engined| Json(json!({ "test": e.renewal.tests() }))).post(async |State(e): Engined, body: Bytes| {
+            let Channel { test } = parse(&body)?;
+            told(done(e.renewal.set_tests(test)))
+        }))
+        .route("/agent-update/check", post(async |State(e): Engined| Json(match e.look_for_agent().await {
+            Ok(version) => json!({ "version": version.unwrap_or_default() }),
+            Err(error) => json!({ "error": error.to_string() }),
+        })))
+        .route("/agent-update/install", post(async |State(e): Engined| told(done(e.install_agent()))))
+        .route("/agent-update/releases", get(async |State(e): Engined| told(e.agent_releases().await)))
+        .route("/agent-update/install-tag", post(async |State(e): Engined, body: Bytes| {
+            let Chosen { tag } = parse(&body)?;
+            told(done(e.install_agent_release(&tag).await))
+        }))
+        .route("/agent-update/status", get(async |State(e): Engined| Json(e.renewal.state())))
 }
 
 pub struct Server {

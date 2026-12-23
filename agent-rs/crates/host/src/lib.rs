@@ -2,6 +2,8 @@
 //! Nothing here knows of clients, guests or the network.
 
 pub mod about;
+#[cfg(windows)]
+pub mod administrator;
 pub mod allowed;
 pub mod awake;
 pub mod firewall;

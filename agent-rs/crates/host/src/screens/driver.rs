@@ -10,13 +10,11 @@ mod system {
     use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
 
     use super::*;
-    use crate::screens::real;
+    use crate::{administrator, screens::real};
 
     const SETUP: &str = include_str!("install-mttvdd.ps1");
     const SETTINGS: &str = r"C:\VirtualDisplayDriver\vdd_settings.xml";
     const SHOWS_UP: Duration = Duration::from_secs(15);
-    /// Asks for the administrator, and hands on how it went.
-    const ASK: &str = "$ErrorActionPreference='Stop'; $a='-NoProfile -ExecutionPolicy Bypass -File \"{0}\" -LogPath \"{1}\"' -f $env:USBRIDGE_SETUP,$env:USBRIDGE_LOG; exit (Start-Process powershell.exe -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList $a).ExitCode";
     const RESTART: &str = "Get-PnpDevice -Class Display | Where-Object { $_.HardwareID -contains 'Root\\MttVDD' } | ForEach-Object { pnputil /restart-device $_.InstanceId }";
 
     fn powershell(script: &str) -> Command {
@@ -39,14 +37,14 @@ mod system {
             file.write_all(b"\xEF\xBB\xBF")?;
             file.write_all(SETUP.as_bytes())?;
             drop(file);
-            powershell(ASK).env("USBRIDGE_SETUP", &setup).env("USBRIDGE_LOG", &log).output()
+            administrator::run("powershell.exe".as_ref(), &["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", &setup.to_string_lossy(), "-LogPath", &log.to_string_lossy()])
         };
         let done = run();
         let story = String::from_utf8_lossy(&fs::read(&log).unwrap_or_default()).into_owned();
         let _ = fs::remove_dir_all(&folder);
-        if !done?.status.success() {
+        if let Err(error) = done {
             tracing::warn!(target: "display", story, "the driver is not installed");
-            return Err(io::Error::other("the setup of the virtual display driver was cancelled or failed"));
+            return Err(error);
         }
         let until = Instant::now() + SHOWS_UP;
         while !is_ready() {

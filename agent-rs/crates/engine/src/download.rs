@@ -43,7 +43,7 @@ fn delete(path: &Path) -> io::Result<()> {
 }
 
 /// A virus scanner may still look at what was just written.
-fn rename(from: &Path, to: &Path) -> io::Result<()> {
+pub(crate) fn rename(from: &Path, to: &Path) -> io::Result<()> {
     let mut tries = 20;
     loop {
         match fs::rename(from, to) {
@@ -89,7 +89,7 @@ pub async fn prepare(cloud: &Cloud, release: Release, places: &Places, progress:
     tokio::task::spawn_blocking(move || unpack(&release, &archive, &places)).await.map_err(|_| DownloadError::Empty)?
 }
 
-async fn fetch(cloud: &Cloud, release: &Release, folder: &Path, progress: impl Fn(f64)) -> Result<NamedTempFile> {
+pub(crate) async fn fetch(cloud: &Cloud, release: &Release, folder: &Path, progress: impl Fn(f64)) -> Result<NamedTempFile> {
     let mut answer = cloud.http.get(&release.url).send().await.and_then(reqwest::Response::error_for_status).map_err(CloudError::from)?;
     let size = answer.content_length().filter(|s| *s > 0);
     let mut file = tempfile::Builder::new().prefix(".download-").tempfile_in(folder)?;
@@ -270,7 +270,7 @@ fn write(path: &Path, content: &mut impl Read, left: &mut u64, executable: bool)
     Ok(())
 }
 
-fn unzip(archive: impl Read + io::Seek, to: &Path, flat: bool) -> Result<()> {
+pub(crate) fn unzip(archive: impl Read + io::Seek, to: &Path, flat: bool) -> Result<()> {
     let bad = |error: zip::result::ZipError| DownloadError::Archive(error.to_string());
     let mut zip = zip::ZipArchive::new(archive).map_err(bad)?;
     // All may be in one folder more, which is of no use here.
@@ -355,7 +355,7 @@ fn link(_: &Path, _: &Path) -> io::Result<()> {
 
 /// Copies the application out of a disk image.
 #[cfg(target_os = "macos")]
-fn copy_app(image: &Path, to: &Path) -> Result<()> {
+pub(crate) fn copy_app(image: &Path, to: &Path) -> Result<()> {
     use std::process::Command;
     fn run(command: &mut Command) -> Result<()> {
         let output = command.output()?;
