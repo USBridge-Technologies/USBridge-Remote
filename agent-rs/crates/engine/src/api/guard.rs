@@ -3,7 +3,7 @@
 
 use std::{net::{IpAddr, Ipv4Addr}, sync::Arc, time::Instant};
 
-use axum::{body::{Body, to_bytes}, extract::{Request, State}, http::{HeaderMap, Method, StatusCode}, middleware::Next, response::Response};
+use axum::{body::{Body, Bytes, to_bytes}, extract::{Request, State}, http::{HeaderMap, Method, StatusCode}, middleware::Next, response::Response};
 use chrono::Utc;
 use usbridge_agent_admin::types::Caps;
 
@@ -172,8 +172,14 @@ pub async fn guard(State(api): State<Arc<Api>>, request: Request, next: Next) ->
     if is_open(&path) {
         return next.run(request).await;
     }
-    let (mut parts, body) = request.into_parts();
-    let Ok(body) = to_bytes(body, LARGEST).await else { return fail(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "") };
+    let (mut parts, stream) = request.into_parts();
+    // Too large to be signed: it is read by whoever it is for.
+    let (body, stream) = if path.starts_with("/api/clipboard/blob/") {
+        (Bytes::new(), stream)
+    } else {
+        let Ok(body) = to_bytes(stream, LARGEST).await else { return fail(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "") };
+        (body.clone(), Body::from(body))
+    };
     let uri = parts.uri.path_and_query().map_or("", |u| u.as_str());
     let known = api.who(&parts.headers, &parts.method, uri, &body, from).and_then(|guest| match &guest {
         Some(principal) => api.may(principal, &parts.method, &path, &body).map(|()| guest),
@@ -182,7 +188,7 @@ pub async fn guard(State(api): State<Arc<Api>>, request: Request, next: Next) ->
     match known {
         Ok(guest) => {
             parts.extensions.insert(Caller(guest));
-            next.run(Request::from_parts(parts, Body::from(body))).await
+            next.run(Request::from_parts(parts, stream)).await
         }
         Err(refusal) => refusal,
     }

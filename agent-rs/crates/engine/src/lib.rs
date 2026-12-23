@@ -20,4 +20,4 @@ pub mod streamer;
 mod streaming;
 mod supply;
 
-pub use engine::Engine;
+pub use engine::{Desk, Engine};

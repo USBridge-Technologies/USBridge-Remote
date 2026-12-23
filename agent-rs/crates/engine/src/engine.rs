@@ -5,9 +5,10 @@ use std::{fs, net::SocketAddr, path::{Path, PathBuf}, sync::{Arc, Mutex, MutexGu
 use rand::RngCore;
 use tokio::sync::{Notify, watch};
 use usbridge_agent_admin::types::{Budget, Policy, Security, Share};
-use usbridge_agent_host::input::Input;
+use usbridge_agent_host::input::{Input, Notes};
+use usbridge_clipboard::{Clipboard, Memory};
 
-use crate::{access::{Access, AccessError, Session, verify::Verifier}, account::Account, admin, api::device::{Device, Meters}, cloud::{Claims, Cloud, CloudError, Sources}, config::{Config, ConfigError}, download, hwid, lock::{self, EngineLock}, net, pin, serve, streamer::{Streamer, StreamerError, kind::Places}, supply::{Supply, SupplyError}};
+use crate::{access::{Access, AccessError, Session, verify::Verifier}, account::Account, admin, api::{clipboard::Shared, device::{Device, Meters}}, cloud::{Claims, Cloud, CloudError, Sources}, config::{Config, ConfigError}, download, hwid, lock::{self, EngineLock}, net, pin, serve, streamer::{Streamer, StreamerError, kind::Places}, supply::{Supply, SupplyError}};
 
 const SWEEP: Duration = Duration::from_secs(15);
 
@@ -41,6 +42,23 @@ pub enum EngineError {
     State(#[from] std::io::Error),
 }
 
+/// What clients take in hand on this computer.
+pub struct Desk {
+    pub input: Input,
+    pub clipboard: Box<dyn Clipboard>,
+}
+
+impl Desk {
+    pub fn real() -> Self {
+        Self { input: Input::real(), clipboard: usbridge_clipboard::real() }
+    }
+
+    /// Only pretends, for tests.
+    pub fn none() -> Self {
+        Self { input: Input::new(Box::new(Notes::default())), clipboard: Box::new(Memory::default()) }
+    }
+}
+
 type Result<T, E = EngineError> = std::result::Result<T, E>;
 
 pub struct Engine {
@@ -56,6 +74,7 @@ pub struct Engine {
     pub(crate) account: Account,
     pub(crate) supply: Supply,
     pub(crate) input: Mutex<Input>,
+    pub(crate) clipboard: Shared,
     pub(crate) meters: Mutex<Meters>,
     pub(crate) devices: Mutex<Vec<Device>>,
     _lock: EngineLock,
@@ -77,12 +96,12 @@ pub(crate) fn new_key() -> String {
 
 impl Engine {
     pub fn open(config_path: &Path) -> Result<Arc<Self>> {
-        Self::open_with(config_path, Places::new, Sources::default(), Input::real())
+        Self::open_with(config_path, Places::new, Sources::default(), Desk::real())
     }
 
-    /// With its streamers somewhere else, and from somewhere else, and with
-    /// another keyboard and mouse.
-    pub fn open_with(config_path: &Path, places: impl FnOnce(&Path) -> Places, sources: Sources, input: Input) -> Result<Arc<Self>> {
+    /// With its streamers somewhere else, and from somewhere else, and on
+    /// another desk.
+    pub fn open_with(config_path: &Path, places: impl FnOnce(&Path) -> Places, sources: Sources, desk: Desk) -> Result<Arc<Self>> {
         usbridge_core::init_tls();
         let mut config = Config::load(config_path)?;
         if let Err(error) = usable(&config.state_dir) {
@@ -108,6 +127,7 @@ impl Engine {
             move |share: &str| streamer.kick(share)
         };
         let access = Access::open(&config.state_dir, Verifier::new(&sources.backend_key, hwid::get()), ended)?;
+        let clipboard_limit = config.clipboard_max_bytes;
         Ok(Arc::new(Self {
             config_path: config_path.to_owned(),
             address: watch::Sender::new((config.listen_host().to_owned(), config.http_port)),
@@ -119,7 +139,8 @@ impl Engine {
             streamer,
             account: Account::new(license),
             supply: Supply::default(),
-            input: Mutex::new(input),
+            input: Mutex::new(desk.input),
+            clipboard: Shared::new(desk.clipboard, clipboard_limit),
             meters: Mutex::default(),
             devices: Mutex::default(),
             cloud: Cloud::new(sources),
@@ -319,21 +340,18 @@ impl Engine {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use usbridge_agent_host::input::Notes;
-
     use super::*;
 
     /// An engine of its own on a port nobody else has.
     pub fn engine(folder: &Path) -> Arc<Engine> {
-        engine_with(folder, Notes::default())
+        engine_with(folder, Desk::none())
     }
 
-    /// `notes` get what would have been typed and clicked.
-    pub fn engine_with(folder: &Path, notes: Notes) -> Arc<Engine> {
+    pub fn engine_with(folder: &Path, desk: Desk) -> Arc<Engine> {
         let path = folder.join("config.yaml");
         let config = Config { state_dir: folder.join("state"), listen_host: "127.0.0.1".into(), http_port: 0, ..Default::default() };
         config.save(&path).unwrap();
-        Engine::open_with(&path, Places::new, Sources::none(), Input::new(Box::new(notes))).unwrap()
+        Engine::open_with(&path, Places::new, Sources::none(), desk).unwrap()
     }
 
     #[tokio::test]

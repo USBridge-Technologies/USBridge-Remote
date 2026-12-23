@@ -7617,6 +7617,7 @@ dependencies = [
  "url",
  "usbridge-agent-admin",
  "usbridge-agent-host",
+ "usbridge-clipboard",
  "usbridge-core",
  "windows-sys 0.61.2",
  "zip",
@@ -7670,6 +7671,24 @@ dependencies = [
  "usbridge-core",
  "usbridge-stream",
  "usbridge-tailnet",
+]
+
+[[package]]
+name = "usbridge-clipboard"
+version = "4.0.0-alpha.1"
+dependencies = [
+ "hex",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "png 0.17.16",
+ "sha2",
+ "tar",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "url",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

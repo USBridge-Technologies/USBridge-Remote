@@ -1,6 +1,7 @@
 //! The API clients use, over the network.
 
 pub(crate) mod browser;
+pub(crate) mod clipboard;
 pub(crate) mod device;
 mod guard;
 mod guests;
@@ -11,7 +12,7 @@ mod sync;
 
 use std::{sync::Arc, time::Duration};
 
-use axum::{Router, body::Bytes, extract::{Request, State}, http::{HeaderMap, HeaderValue, Method, StatusCode, header::{self, HOST, ORIGIN}}, middleware::{self, Next}, response::{IntoResponse, Response}, routing::{any, delete, get, post}};
+use axum::{Router, body::Bytes, extract::{DefaultBodyLimit, Request, State}, http::{HeaderMap, HeaderValue, Method, StatusCode, header::{self, HOST, ORIGIN}}, middleware::{self, Next}, response::{IntoResponse, Response}, routing::{any, delete, get, post}};
 use chrono::Utc;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -47,6 +48,8 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route("/api/keyboard/layout", get(input::layout).post(input::layout))
         .route("/api/mouse", post(input::mouse))
         .route("/api/mouse/ws", get(input::mouse_socket))
+        .route("/api/clipboard/ws", get(clipboard::socket))
+        .route("/api/clipboard/blob/{id}", get(clipboard::get).put(clipboard::put).layer(DefaultBodyLimit::disable()))
         .route("/api/guests", get(guests::list))
         .route("/api/guests/{id}", delete(guests::revoke))
         .route("/api/guests/{id}/decide", post(guests::decide))
@@ -160,15 +163,15 @@ async fn status(State(api): State<Arc<Api>>) -> Response {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use futures_util::{SinkExt, StreamExt};
     use tokio_tungstenite::{connect_async, tungstenite::{Message, client::IntoClientRequest}};
     use usbridge_agent_admin::types::{Caps, Policy};
-    use usbridge_agent_host::input::Notes;
+    use usbridge_agent_host::input::{Input, Notes};
     use usbridge_core::{api::{AgentClient, ApiError, Capability, types::SyncRequest}, crypto};
 
     use super::*;
-    use crate::{engine::tests::{engine, engine_with}, serve};
+    use crate::{engine::{Desk, tests::{engine, engine_with}}, serve};
 
     /// The engine with its API, at an address of its own.
     async fn start(folder: &std::path::Path) -> (Arc<Engine>, String) {
@@ -241,20 +244,29 @@ mod tests {
         assert_eq!(names(), ["mouse"]);
     }
 
-    /// The mouse over a connection of its own, signed as clients do it.
-    async fn mouse(host: &str, key: &str, token: &str) -> Socket {
+    /// Signed as clients do it, without a body.
+    pub fn headers(key: &str, token: &str, method: &str, path: &str) -> HeaderMap {
         let time = Utc::now().timestamp().to_string();
-        let mut request = format!("ws://{host}/api/mouse/ws").into_client_request().unwrap();
-        let headers = request.headers_mut();
-        headers.insert("x-auth-signature", crypto::sign_request(key.as_bytes(), "GET", "/api/mouse/ws", &time, b"").parse().unwrap());
+        let mut headers = HeaderMap::new();
+        headers.insert("x-auth-signature", crypto::sign_request(key.as_bytes(), method, path, &time, b"").parse().unwrap());
         headers.insert("x-auth-timestamp", time.parse().unwrap());
         if !token.is_empty() {
             headers.insert("x-access-token-id", token.parse().unwrap());
         }
+        headers
+    }
+
+    pub async fn open(host: &str, path: &str, key: &str, token: &str) -> Socket {
+        let mut request = format!("ws://{host}{path}").into_client_request().unwrap();
+        request.headers_mut().extend(headers(key, token, "GET", path));
         connect_async(request).await.unwrap().0
     }
 
-    type Socket = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+    async fn mouse(host: &str, key: &str, token: &str) -> Socket {
+        open(host, "/api/mouse/ws", key, token).await
+    }
+
+    pub type Socket = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
     async fn press(socket: &mut Socket) -> bool {
         let _ = socket.send(Message::text(r#"{"action":"touch","x":5,"y":6,"button_state":1}"#)).await;
@@ -271,7 +283,7 @@ mod tests {
     async fn no_button_stays_down() {
         let folder = tempfile::tempdir().unwrap();
         let notes = Notes::default();
-        let engine = engine_with(folder.path(), notes.clone());
+        let engine = engine_with(folder.path(), Desk { input: Input::new(Box::new(notes.clone())), ..Desk::none() });
         tokio::spawn(serve::api(engine.clone()));
         let host = engine.bound().wait_for(Option::is_some).await.unwrap().unwrap().to_string();
         let released = async || {

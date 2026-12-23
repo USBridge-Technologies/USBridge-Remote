@@ -15,12 +15,13 @@ use crate::{Engine, engine::lock};
 /// Somebody who holds a button must show every so often that they are there.
 const HELD_PING: Duration = Duration::from_secs(1);
 const HELD_SILENCE: Duration = Duration::from_secs(4);
-const PING: Duration = Duration::from_secs(25);
-const SILENCE: Duration = Duration::from_secs(90);
+pub(super) const PING: Duration = Duration::from_secs(25);
+pub(super) const SILENCE: Duration = Duration::from_secs(90);
 /// The same for single requests, which have no connection to watch.
 const HELD_ALONE: Duration = Duration::from_secs(5);
 
-fn new_owner() -> u64 {
+/// A number nobody else has.
+pub(super) fn new_owner() -> u64 {
     static LAST: AtomicU64 = AtomicU64::new(0);
     LAST.fetch_add(1, Relaxed) + 1
 }
