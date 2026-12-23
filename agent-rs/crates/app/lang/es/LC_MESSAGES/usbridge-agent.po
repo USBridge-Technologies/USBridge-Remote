@@ -1,0 +1,1215 @@
+msgid ""
+msgstr ""
+"Language: es\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "(optional)"
+msgstr "(opcional)"
+
+msgid "0.0.0.0 answers in every network. Connected clients have to connect again."
+msgstr "0.0.0.0 responde en todas las redes. Los clientes conectados tendrán que volver a conectarse."
+
+msgid "1 device is connected."
+msgstr "Hay 1 dispositivo conectado."
+
+msgid "1 permission is missing"
+msgstr "Falta 1 permiso"
+
+msgid "A Sunshine made for Windows games."
+msgstr "Un Sunshine hecho para juegos de Windows."
+
+msgid "A Sunshine with virtual displays and frame pacing."
+msgstr "Un Sunshine con pantallas virtuales y ritmo de fotogramas."
+
+msgid "A better picture at low bitrates, for more load on the graphics card."
+msgstr "Mejor imagen con poca tasa de bits, a cambio de más carga en la tarjeta gráfica."
+
+msgid "A port is a number from 1 to 65535."
+msgstr "Un puerto es un número del 1 al 65535."
+
+msgid "A separate, closed-source part of USBridge does this. It is downloaded now and stays off until you agree. Every USB device passes through for free, except pen tablets, which need Pro."
+msgstr "Lo hace una parte aparte de USBridge, de código cerrado. Se descarga ahora y queda desactivada hasta que aceptes. Todos los dispositivos USB pasan gratis, salvo las tabletas gráficas, que requieren Pro."
+
+msgid "A token of its own for each person, with limits and an end. {}"
+msgstr "Un token propio para cada persona, con límites y fecha de fin. {}"
+
+msgid "About"
+msgstr "Acerca de"
+
+msgid "Access"
+msgstr "Acceso"
+
+msgid "Access tokens"
+msgstr "Tokens de acceso"
+
+msgid "Account"
+msgstr "Cuenta"
+
+msgid "Active"
+msgstr "Activo"
+
+msgid "Adaptive"
+msgstr "Adaptativo"
+
+msgid "Add app"
+msgstr "Añadir aplicación"
+
+msgid "Address of the stream"
+msgstr "Dirección de la transmisión"
+
+msgid "Addresses"
+msgstr "Direcciones"
+
+msgid "Administrator PIN"
+msgstr "PIN de administrador"
+
+msgid "After the app"
+msgstr "Después de la aplicación"
+
+msgid "Agent"
+msgstr "Agente"
+
+msgid "Agent's address"
+msgstr "Dirección del agente"
+
+msgid "Allow"
+msgstr "Permitir"
+
+msgid "Almost ready"
+msgstr "Casi listo"
+
+msgid "Also when nobody is connected."
+msgstr "También cuando no hay nadie conectado."
+
+msgid "Always ask for the PIN"
+msgstr "Pedir siempre el PIN"
+
+msgid "An administrator of the tailnet can turn them on. This computer then gets one within 5 minutes."
+msgstr "Un administrador de la tailnet puede activarlos. Este equipo recibirá uno en 5 minutos."
+
+msgid "Another version"
+msgstr "Otra versión"
+
+msgid "Anyone at this computer can then change who has access."
+msgstr "Cualquiera ante este equipo podrá cambiar quién tiene acceso."
+
+msgid "Apps"
+msgstr "Aplicaciones"
+
+msgid "As set before"
+msgstr "Como estaba"
+
+msgid "Ask at this computer before letting in"
+msgstr "Preguntar en este equipo antes de dejar entrar"
+
+msgid "Asked for while somebody with a token is connected."
+msgstr "Se pide mientras haya alguien conectado con un token."
+
+msgid "Asks for the password each time until this is allowed once."
+msgstr "Pide la contraseña cada vez hasta que se permita una vez."
+
+msgid "At full clocks each frame is encoded sooner."
+msgstr "A máxima frecuencia cada fotograma se codifica antes."
+
+msgid "At least 4 characters. There is no way to look it up later."
+msgstr "Al menos 4 caracteres. Después no se podrá consultar."
+
+msgid "Before the app"
+msgstr "Antes de la aplicación"
+
+msgid "Block remote control of this window"
+msgstr "Bloquear el control remoto de esta ventana"
+
+msgid "Browser"
+msgstr "Navegador"
+
+msgid "Browser access"
+msgstr "Acceso desde el navegador"
+
+msgid "Browsers open this computer only with a certificate they trust."
+msgstr "Los navegadores solo abren este equipo con un certificado de confianza."
+
+msgid "Cancel"
+msgstr "Cancelar"
+
+msgid "Capture: automatic"
+msgstr "Captura: automática"
+
+msgid "Capture: portal"
+msgstr "Captura: portal"
+
+msgid "Capture: {}"
+msgstr "Captura: {}"
+
+msgid "Certificate"
+msgstr "Certificado"
+
+msgid "Certificates are off in your tailnet"
+msgstr "Los certificados están desactivados en tu tailnet"
+
+msgid "Change"
+msgstr "Cambiar"
+
+msgid "Change or cancel a subscription."
+msgstr "Cambiar o cancelar una suscripción."
+
+msgid "Change the PIN"
+msgstr "Cambiar el PIN"
+
+msgid "Change the streamer now?"
+msgstr "¿Cambiar el streamer ahora?"
+
+msgid "Change…"
+msgstr "Cambiar…"
+
+msgid "Changing access needs it now."
+msgstr "Ahora hace falta para cambiar el acceso."
+
+msgid "Check for updates"
+msgstr "Buscar actualizaciones"
+
+msgid "Checked again by {}."
+msgstr "Se comprueba de nuevo antes del {}."
+
+msgid "Checking…"
+msgstr "Comprobando…"
+
+msgid "Choose the main display"
+msgstr "Elegir la pantalla principal"
+
+msgid "Clients can control this computer."
+msgstr "Los clientes pueden controlar este equipo."
+
+msgid "Clients can have a desktop of their own size, even without a monitor."
+msgstr "Los clientes pueden tener un escritorio de su tamaño, incluso sin monitor."
+
+msgid "Clients can no longer start it. The program itself stays."
+msgstr "Los clientes ya no podrán abrirla. El programa se queda."
+
+msgid "Clients can only watch until this is allowed."
+msgstr "Los clientes solo pueden mirar hasta que se permita."
+
+msgid "Clients in your network get through."
+msgstr "Los clientes de tu red pueden pasar."
+
+msgid "Clients that use it, your own included, can no longer connect. Make them a token here first."
+msgstr "Los clientes que lo usan, incluidos los tuyos, ya no podrán conectarse. Créales antes un token aquí."
+
+msgid "Close"
+msgstr "Cerrar"
+
+msgid "Command"
+msgstr "Comando"
+
+msgid "Connect to this computer"
+msgstr "Conectar con este equipo"
+
+msgid "Connect to this computer and see how it is doing."
+msgstr "Conéctate a este equipo y mira cómo está."
+
+msgid "Connected"
+msgstr "Conectado"
+
+msgid "Connected now"
+msgstr "Conectados ahora"
+
+msgid "Connecting devices"
+msgstr "Conexión de dispositivos"
+
+msgid "Consistent performance"
+msgstr "Rendimiento constante"
+
+msgid "Continue"
+msgstr "Continuar"
+
+msgid "Control server"
+msgstr "Servidor de control"
+
+msgid "Copied"
+msgstr "Copiado"
+
+msgid "Copy and close"
+msgstr "Copiar y cerrar"
+
+msgid "Copy link"
+msgstr "Copiar enlace"
+
+msgid "Copy out of this computer"
+msgstr "Copiar de este equipo"
+
+msgid "Copy the token of {}"
+msgstr "Copiar el token de {}"
+
+msgid "Copy {}"
+msgstr "Copiar {}"
+
+msgid "Create token"
+msgstr "Crear token"
+
+msgid "Current PIN"
+msgstr "PIN actual"
+
+msgid "Deny"
+msgstr "Rechazar"
+
+msgid "Devices paired by PIN. They see the screen and control this computer."
+msgstr "Dispositivos emparejados por PIN. Ven la pantalla y controlan este equipo."
+
+msgid "Devices plugged in at the client work here. A separate, closed-source part does this; every device is free but pen tablets, which need Pro."
+msgstr "Los dispositivos conectados al cliente funcionan aquí. Lo hace una parte aparte de código cerrado; todos son gratis salvo las tabletas gráficas, que requieren Pro."
+
+msgid "Direct capture"
+msgstr "Captura directa"
+
+msgid "Directly, {}"
+msgstr "Directamente, {}"
+
+msgid "Disconnect"
+msgstr "Desconectar"
+
+msgid "Disks and disk images"
+msgstr "Discos e imágenes de disco"
+
+msgid "Downloading {}…"
+msgstr "Descargando {}…"
+
+msgid "Driver setting"
+msgstr "Ajuste del controlador"
+
+msgid "Edit access"
+msgstr "Editar acceso"
+
+msgid "Edit app"
+msgstr "Editar aplicación"
+
+msgid "Edit {}"
+msgstr "Editar {}"
+
+msgid "Encode in two passes"
+msgstr "Codificar en dos pasadas"
+
+msgid "Ended"
+msgstr "Terminado"
+
+msgid "Ends"
+msgstr "Termina"
+
+msgid "Enter PIN…"
+msgstr "Introducir PIN…"
+
+msgid "Every network, port {}"
+msgstr "Todas las redes, puerto {}"
+
+msgid "Everything"
+msgstr "Todo"
+
+msgid "Everything else"
+msgstr "Todo lo demás"
+
+msgid "Everything is allowed"
+msgstr "Todo está permitido"
+
+msgid "Everything works. Pro adds full colour (4:4:4) and pen tablets."
+msgstr "Todo funciona. Pro añade color completo (4:4:4) y tabletas gráficas."
+
+msgid "Faster browser streaming"
+msgstr "Transmisión más rápida en el navegador"
+
+msgid "Film studio (TPN)"
+msgstr "Estudio de cine (TPN)"
+
+msgid "Finish signing in with your browser"
+msgstr "Termina de iniciar sesión en el navegador"
+
+msgid "Firewall"
+msgstr "Cortafuegos"
+
+msgid "Firmware {}"
+msgstr "Firmware {}"
+
+msgid "Flash drives and disks"
+msgstr "Memorias USB y discos"
+
+msgid "For a forwarded port or a fixed public address. Leave the host empty to find it automatically. Restarts the streamer."
+msgstr "Para un puerto redirigido o una dirección pública fija. Deja el host vacío para detectarlo automáticamente. Reinicia el streamer."
+
+msgid "Forget"
+msgstr "Olvidar"
+
+msgid "Forget here…"
+msgstr "Olvidar aquí…"
+
+msgid "Forget the license here?"
+msgstr "¿Olvidar la licencia aquí?"
+
+msgid "Found automatically"
+msgstr "Detectada automáticamente"
+
+msgid "Free"
+msgstr "Gratis"
+
+msgid "Full colour (4:4:4) and pen tablets are on."
+msgstr "El color completo (4:4:4) y las tabletas gráficas están activos."
+
+msgid "Gamepads"
+msgstr "Mandos"
+
+msgid "Get Pro"
+msgstr "Obtener Pro"
+
+msgid "Give it to {} over a channel you trust. They enter it as the token of this computer."
+msgstr "Dáselo a {} por un canal de confianza. Lo introducirá como token de este equipo."
+
+msgid "Goes back to an earlier release if a new one gives trouble."
+msgstr "Vuelve a una versión anterior si la nueva da problemas."
+
+msgid "Grant"
+msgstr "Conceder"
+
+msgid "Graphics"
+msgstr "Gráficos"
+
+msgid "HTTPS"
+msgstr "HTTPS"
+
+msgid "HTTPS port"
+msgstr "Puerto HTTPS"
+
+msgid "Has the web client, virtual displays and the login screen."
+msgstr "Incluye el cliente web, pantallas virtuales y la pantalla de inicio de sesión."
+
+msgid "Hear the sound"
+msgstr "Oír el sonido"
+
+msgid "Host"
+msgstr "Host"
+
+msgid "How clients reach this computer."
+msgstr "Cómo llegan los clientes a este equipo."
+
+msgid "In 8 hours"
+msgstr "En 8 horas"
+
+msgid "In Moonlight, add this computer and enter here the PIN it shows."
+msgstr "En Moonlight, añade este equipo e introduce aquí el PIN que muestra."
+
+msgid "In Moonlight, add this computer. Enter here the PIN it shows."
+msgstr "En Moonlight, añade este equipo. Introduce aquí el PIN que muestra."
+
+msgid "In a day"
+msgstr "En un día"
+
+msgid "In a month"
+msgstr "En un mes"
+
+msgid "In a week"
+msgstr "En una semana"
+
+msgid "In an hour"
+msgstr "En una hora"
+
+msgid "In use"
+msgstr "En uso"
+
+msgid "Install"
+msgstr "Instalar"
+
+msgid "Install the USBridge Streamer?"
+msgstr "¿Instalar USBridge Streamer?"
+
+msgid "Install {}?"
+msgstr "¿Instalar {}?"
+
+msgid "Installing. The agent restarts now."
+msgstr "Instalando. El agente se reinicia ahora."
+
+msgid "Installs new versions while nobody is connected."
+msgstr "Instala versiones nuevas cuando no hay nadie conectado."
+
+msgid "Install…"
+msgstr "Instalar…"
+
+msgid "It has to be paired again to connect."
+msgstr "Habrá que emparejarlo de nuevo para conectarse."
+
+msgid "It is a separate, closed-source part, unlike Sunshine and the rest of this agent. It is downloaded and then takes over."
+msgstr "Es una parte aparte de código cerrado, a diferencia de Sunshine y del resto de este agente. Se descarga y luego toma el relevo."
+
+msgid "It is there before anybody logs in."
+msgstr "Está disponible antes de que nadie inicie sesión."
+
+msgid "It may keep clients out."
+msgstr "Puede dejar fuera a los clientes."
+
+msgid "It works from the next start of the computer on."
+msgstr "Funcionará a partir del próximo inicio del equipo."
+
+msgid "KDE may split the screen into layers. The stream can flicker while windows move."
+msgstr "KDE puede dividir la pantalla en capas. La transmisión puede parpadear al mover ventanas."
+
+msgid "KDE shows the screen as one picture, from the next login on."
+msgstr "KDE muestra la pantalla como una sola imagen, desde el próximo inicio de sesión."
+
+msgid "Keep streaming if the app exits right away"
+msgstr "Seguir transmitiendo si la aplicación se cierra enseguida"
+
+msgid "Keeps AirDrop and Handoff off while a client is connected, so the stream does not stutter."
+msgstr "Mantiene AirDrop y Handoff desactivados mientras hay un cliente conectado, para que la transmisión no vaya a tirones."
+
+msgid "Keeps somebody at this computer, or connected to it, from changing who has access."
+msgstr "Impide que alguien ante este equipo, o conectado a él, cambie quién tiene acceso."
+
+msgid "Kept in"
+msgstr "Guardado en"
+
+msgid "LAN"
+msgstr "LAN"
+
+msgid "Language"
+msgstr "Idioma"
+
+msgid "Layers of the desktop"
+msgstr "Capas del escritorio"
+
+msgid "Leave empty for Tailscale, or enter your own Headscale server and press Enter."
+msgstr "Déjalo vacío para Tailscale, o escribe tu propio servidor Headscale y pulsa Intro."
+
+msgid "Lets the web client show this computer, without an app (WebRTC)."
+msgstr "Permite que el cliente web muestre este equipo, sin aplicación (WebRTC)."
+
+msgid "License Manager"
+msgstr "Gestor de licencias"
+
+msgid "Locked while {} is connected"
+msgstr "Bloqueado mientras {} esté conectado"
+
+msgid "Log out"
+msgstr "Cerrar sesión"
+
+msgid "Log out?"
+msgstr "¿Cerrar sesión?"
+
+msgid "Login"
+msgstr "Usuario"
+
+msgid "Make a new token?"
+msgstr "¿Crear un token nuevo?"
+
+msgid "Make new token"
+msgstr "Crear token nuevo"
+
+msgid "Max performance"
+msgstr "Máximo rendimiento"
+
+msgid "May do"
+msgstr "Permisos"
+
+msgid "Menu"
+msgstr "Menú"
+
+msgid "Mice, keyboards and 3D mice"
+msgstr "Ratones, teclados y ratones 3D"
+
+msgid "Moonlight clients"
+msgstr "Clientes Moonlight"
+
+msgid "Mouse and keyboard"
+msgstr "Ratón y teclado"
+
+msgid "Move here"
+msgstr "Traer aquí"
+
+msgid "My own choice"
+msgstr "A mi elección"
+
+msgid "NVIDIA power mode"
+msgstr "Modo de energía de NVIDIA"
+
+msgid "Name"
+msgstr "Nombre"
+
+msgid "Network"
+msgstr "Red"
+
+msgid "Never"
+msgstr "Nunca"
+
+msgid "New PIN"
+msgstr "PIN nuevo"
+
+msgid "New token"
+msgstr "Token nuevo"
+
+msgid "New token…"
+msgstr "Token nuevo…"
+
+msgid "No apps yet. Clients see the desktop."
+msgstr "Aún no hay aplicaciones. Los clientes ven el escritorio."
+
+msgid "No devices now."
+msgstr "Ahora no hay dispositivos."
+
+msgid "No displays"
+msgstr "Sin pantallas"
+
+msgid "No licenses for computers on this account yet."
+msgstr "Esta cuenta aún no tiene licencias para equipos."
+
+msgid "No paired clients."
+msgstr "No hay clientes emparejados."
+
+msgid "No streamer"
+msgstr "Sin streamer"
+
+msgid "No tokens yet. Whoever has the main token from the overview may do everything."
+msgstr "Aún no hay tokens. Quien tenga el token principal del resumen puede hacerlo todo."
+
+msgid "Not running"
+msgstr "No está en marcha"
+
+msgid "Not set. Anyone at this computer can change access."
+msgstr "Sin definir. Cualquiera ante este equipo puede cambiar el acceso."
+
+msgid "Not signed in"
+msgstr "Sin iniciar sesión"
+
+msgid "Not signed in: only the local network reaches this computer"
+msgstr "Sin iniciar sesión: solo la red local llega a este equipo"
+
+msgid "Not trusted by browsers"
+msgstr "Los navegadores no confían en él"
+
+msgid "Nothing can be shown until this is allowed."
+msgstr "No se puede mostrar nada hasta que se permita."
+
+msgid "Now it works only while this window or its icon is open."
+msgstr "Ahora solo funciona mientras esta ventana o su icono estén abiertos."
+
+msgid "Of the kinds chosen below"
+msgstr "De los tipos elegidos abajo"
+
+msgid "Off"
+msgstr "Desactivado"
+
+msgid "Off. Devices of the client stay with the client."
+msgstr "Desactivado. Los dispositivos del cliente se quedan en el cliente."
+
+msgid "Off. The web client cannot reach this computer."
+msgstr "Desactivado. El cliente web no puede llegar a este equipo."
+
+msgid "On its way. This can take a minute after the first start."
+msgstr "En camino. Puede tardar un minuto tras el primer inicio."
+
+msgid "One command per line, such as steam://open/bigpicture."
+msgstr "Un comando por línea, por ejemplo steam://open/bigpicture."
+
+msgid "One command per line."
+msgstr "Un comando por línea."
+
+msgid "One of them runs at a time. Choosing another downloads it if needed, and ends a running session."
+msgstr "Solo funciona uno a la vez. Al elegir otro se descarga si hace falta y termina la sesión en curso."
+
+msgid "Only the local network will reach this computer. Somebody connected through Tailscale, you included, is cut off."
+msgstr "Solo la red local llegará a este equipo. Quien esté conectado por Tailscale, también tú, se desconectará."
+
+msgid "Only tokens made here"
+msgstr "Solo tokens creados aquí"
+
+msgid "Open"
+msgstr "Abrir"
+
+msgid "Open Tailscale"
+msgstr "Abrir Tailscale"
+
+msgid "Open USBridge Agent"
+msgstr "Abrir USBridge Agent"
+
+msgid "Open again"
+msgstr "Abrir de nuevo"
+
+msgid "Open source"
+msgstr "Código abierto"
+
+msgid "Open source, under the GPL."
+msgstr "Código abierto, bajo la GPL."
+
+msgid "Optimal power"
+msgstr "Energía óptima"
+
+msgid "Overview"
+msgstr "Resumen"
+
+msgid "Own choice of rights"
+msgstr "Permisos a elección"
+
+msgid "PIN"
+msgstr "PIN"
+
+msgid "Pair"
+msgstr "Emparejar"
+
+msgid "Pair Moonlight"
+msgstr "Emparejar Moonlight"
+
+msgid "Pair a client"
+msgstr "Emparejar un cliente"
+
+msgid "Password"
+msgstr "Contraseña"
+
+msgid "Paste"
+msgstr "Pegar"
+
+msgid "Paste into this computer"
+msgstr "Pegar en este equipo"
+
+msgid "Payments"
+msgstr "Pagos"
+
+msgid "Pen tablet"
+msgstr "Tableta gráfica"
+
+msgid "Pen tablets"
+msgstr "Tabletas gráficas"
+
+msgid "Permissions"
+msgstr "Permisos"
+
+msgid "Picture"
+msgstr "Imagen"
+
+msgid "Plan"
+msgstr "Plan"
+
+msgid "Port"
+msgstr "Puerto"
+
+msgid "Port of the streamer's web page"
+msgstr "Puerto de la página web del streamer"
+
+msgid "Port {}"
+msgstr "Puerto {}"
+
+msgid "Port {}. The web client needs it."
+msgstr "Puerto {}. El cliente web lo necesita."
+
+msgid "Priority"
+msgstr "Prioridad"
+
+msgid "Protection"
+msgstr "Protección"
+
+msgid "Quit"
+msgstr "Salir"
+
+msgid "Reachable from anywhere"
+msgstr "Accesible desde cualquier lugar"
+
+msgid "Reaches this computer from anywhere, without installing Tailscale on it."
+msgstr "Llega a este equipo desde cualquier lugar, sin instalar Tailscale en él."
+
+msgid "Ready"
+msgstr "Listo"
+
+msgid "Refuse it"
+msgstr "Rechazarlo"
+
+msgid "Refuse the main token?"
+msgstr "¿Rechazar el token principal?"
+
+msgid "Refuses the main token over the network. Your own clients then need a token from the list above."
+msgstr "Rechaza el token principal por la red. Tus propios clientes necesitarán un token de la lista de arriba."
+
+msgid "Release"
+msgstr "Estable"
+
+msgid "Remove"
+msgstr "Quitar"
+
+msgid "Remove the PIN?"
+msgstr "¿Quitar el PIN?"
+
+msgid "Remove this client?"
+msgstr "¿Quitar este cliente?"
+
+msgid "Remove {}"
+msgstr "Quitar {}"
+
+msgid "Remove {} from the list?"
+msgstr "¿Quitar {} de la lista?"
+
+msgid "Remove {}?"
+msgstr "¿Quitar {}?"
+
+msgid "Remove…"
+msgstr "Quitar…"
+
+msgid "Restart"
+msgstr "Reiniciar"
+
+msgid "Restart streaming"
+msgstr "Reiniciar la transmisión"
+
+msgid "Restart streaming?"
+msgstr "¿Reiniciar la transmisión?"
+
+msgid "Restarts the streamer."
+msgstr "Reinicia el streamer."
+
+msgid "Revoked"
+msgstr "Revocado"
+
+msgid "Run as administrator"
+msgstr "Ejecutar como administrador"
+
+msgid "Safety"
+msgstr "Seguridad"
+
+msgid "Save"
+msgstr "Guardar"
+
+msgid "Saved. Sign in to Tailscale again."
+msgstr "Guardado. Inicia sesión de nuevo en Tailscale."
+
+msgid "Saved. The streamer takes the list when the running session ends."
+msgstr "Guardado. El streamer tomará la lista cuando termine la sesión en curso."
+
+msgid "Scan the code with the USBridge client, or paste the link there. Both let in anyone who has them."
+msgstr "Escanea el código con el cliente USBridge o pega allí el enlace. Ambos dejan entrar a quien los tenga."
+
+msgid "Screen"
+msgstr "Pantalla"
+
+msgid "Screen and input"
+msgstr "Pantalla y entrada"
+
+msgid "See the screen"
+msgstr "Ver la pantalla"
+
+msgid "Select Release for stable builds or Test for early previews."
+msgstr "Elige Estable para versiones probadas o Prueba para versiones anticipadas."
+
+msgid "Set a PIN"
+msgstr "Definir un PIN"
+
+msgid "Settings"
+msgstr "Ajustes"
+
+msgid "Settings of the streamer itself, for this computer only."
+msgstr "Ajustes del propio streamer, solo para este equipo."
+
+msgid "Set…"
+msgstr "Definir…"
+
+msgid "Show"
+msgstr "Mostrar"
+
+msgid "Show QR code"
+msgstr "Mostrar código QR"
+
+msgid "Show versions"
+msgstr "Mostrar versiones"
+
+msgid "Shows the desktop"
+msgstr "Muestra el escritorio"
+
+msgid "Shows the login screen, too, and never asks what to share."
+msgstr "Muestra también la pantalla de inicio de sesión y nunca pregunta qué compartir."
+
+msgid "Shows your licenses and moves one here. Everything else works without an account."
+msgstr "Muestra tus licencias y trae una aquí. Todo lo demás funciona sin cuenta."
+
+msgid "Sign in"
+msgstr "Iniciar sesión"
+
+msgid "Sign in to reach this computer from anywhere."
+msgstr "Inicia sesión para llegar a este equipo desde cualquier lugar."
+
+msgid "Sign in to your USBridge account to get a free certificate."
+msgstr "Inicia sesión en tu cuenta USBridge para obtener un certificado gratuito."
+
+msgid "Sign out"
+msgstr "Cerrar sesión"
+
+msgid "Sign out of Tailscale?"
+msgstr "¿Cerrar sesión en Tailscale?"
+
+msgid "Signed in as"
+msgstr "Sesión iniciada como"
+
+msgid "Since {}"
+msgstr "Desde {}"
+
+msgid "Skip"
+msgstr "Omitir"
+
+msgid "Skip the streamer's own commands"
+msgstr "Omitir los comandos propios del streamer"
+
+msgid "Somebody connected to this computer cannot click here."
+msgstr "Quien esté conectado a este equipo no puede hacer clic aquí."
+
+msgid "Somebody is connected and will be cut off for a moment."
+msgstr "Hay alguien conectado y se cortará un momento."
+
+msgid "Somebody is connected and will be cut off."
+msgstr "Hay alguien conectado y se desconectará."
+
+msgid "Sound"
+msgstr "Sonido"
+
+msgid "Start"
+msgstr "Inicio"
+
+msgid "Start with the computer"
+msgstr "Iniciar con el equipo"
+
+msgid "Started and left running"
+msgstr "Se inician y siguen funcionando"
+
+msgid "Starts again every 15 seconds."
+msgstr "Se reinicia cada 15 segundos."
+
+msgid "Starts again every 15 seconds. It says: {}"
+msgstr "Se reinicia cada 15 segundos. Dice: {}"
+
+msgid "Status"
+msgstr "Estado"
+
+msgid "Stream"
+msgstr "Transmisión"
+
+msgid "Streamer"
+msgstr "Streamer"
+
+msgid "Streamer's web page"
+msgstr "Página web del streamer"
+
+msgid "Streaming"
+msgstr "Transmisión"
+
+msgid "Streaming goes before other work."
+msgstr "La transmisión va antes que otras tareas."
+
+msgid "Streaming may stutter while this computer is busy."
+msgstr "La transmisión puede ir a tirones si el equipo está ocupado."
+
+msgid "Such as license dongles and adapters"
+msgstr "Como llaves de licencia y adaptadores"
+
+msgid "Tailscale"
+msgstr "Tailscale"
+
+msgid "Take access"
+msgstr "Quitar acceso"
+
+msgid "Take access from {}?"
+msgstr "¿Quitar el acceso a {}?"
+
+msgid "Takes the picture from the desktop itself. Cannot show the login screen."
+msgstr "Toma la imagen del propio escritorio. No puede mostrar la pantalla de inicio de sesión."
+
+msgid "Test"
+msgstr "Prueba"
+
+msgid "The USB driver is missing."
+msgstr "Falta el controlador USB."
+
+msgid "The agent itself."
+msgstr "El propio agente."
+
+msgid "The agent restarts by itself after installing it."
+msgstr "El agente se reinicia solo después de instalarla."
+
+msgid "The agent restarts, and a running session ends."
+msgstr "El agente se reinicia y la sesión en curso termina."
+
+msgid "The app was changed elsewhere meanwhile. Open it again."
+msgstr "Mientras tanto la aplicación se cambió en otro lugar. Ábrela de nuevo."
+
+msgid "The browser could not be opened."
+msgstr "No se pudo abrir el navegador."
+
+msgid "The client is paired."
+msgstr "El cliente está emparejado."
+
+msgid "The clipboard cannot be used."
+msgstr "No se puede usar el portapapeles."
+
+msgid "The computer that has it now goes back to the free plan."
+msgstr "El equipo que la tiene ahora vuelve al plan gratuito."
+
+msgid "The link appears as soon as this computer has an address in a network."
+msgstr "El enlace aparece en cuanto este equipo tenga una dirección en una red."
+
+msgid "The plan of this computer stays as it is."
+msgstr "El plan de este equipo se queda como está."
+
+msgid "The present one stops working at once. Every client that uses it has to be added again."
+msgstr "El actual deja de funcionar enseguida. Habrá que añadir de nuevo cada cliente que lo use."
+
+msgid "The screen can be captured."
+msgstr "La pantalla se puede capturar."
+
+msgid "The screen is read straight from the graphics card, the login screen included."
+msgstr "La pantalla se lee directamente de la tarjeta gráfica, también la de inicio de sesión."
+
+msgid "The session ends when it does."
+msgstr "La sesión termina cuando se cierra."
+
+msgid "The token does not work already."
+msgstr "El token ya no funciona."
+
+msgid "The well-known open streamer. Works with Moonlight."
+msgstr "El conocido streamer abierto. Funciona con Moonlight."
+
+msgid "Their access is limited, so tokens and settings are hidden. Enter the administrator PIN to open them."
+msgstr "Su acceso es limitado, por eso los tokens y ajustes están ocultos. Introduce el PIN de administrador para abrirlos."
+
+msgid "Their access is limited, so tokens and settings are hidden. Set an administrator PIN to keep them from opening this."
+msgstr "Su acceso es limitado, por eso los tokens y ajustes están ocultos. Define un PIN de administrador para que no puedan abrirlos."
+
+msgid "Their token stops working and a running session ends."
+msgstr "Su token deja de funcionar y la sesión en curso termina."
+
+msgid "This computer"
+msgstr "Este equipo"
+
+msgid "This computer goes back to the free plan. A subscription goes on: cancel it in the License Manager."
+msgstr "Este equipo vuelve al plan gratuito. La suscripción sigue: cancélala en el gestor de licencias."
+
+msgid "This is not the PIN."
+msgstr "Este no es el PIN."
+
+msgid "This is the newest version."
+msgstr "Esta es la versión más reciente."
+
+msgid "This window opens by itself once it runs."
+msgstr "Esta ventana se abre sola en cuanto funcione."
+
+msgid "Through the relay {}"
+msgstr "A través del relé {}"
+
+msgid "Time to close"
+msgstr "Tiempo para cerrar"
+
+msgid "Token"
+msgstr "Token"
+
+msgid "Token created"
+msgstr "Token creado"
+
+msgid "Transfer files"
+msgstr "Transferir archivos"
+
+msgid "Trial"
+msgstr "Prueba"
+
+msgid "Trial ended"
+msgstr "Prueba terminada"
+
+msgid "Trusted by browsers in your tailnet"
+msgstr "Los navegadores de tu tailnet confían en él"
+
+msgid "Trusted by browsers, until {}"
+msgstr "Los navegadores confían en él hasta {}"
+
+msgid "Try again"
+msgstr "Reintentar"
+
+msgid "Turn off"
+msgstr "Desactivar"
+
+msgid "Turn off layers"
+msgstr "Desactivar capas"
+
+msgid "Turn on"
+msgstr "Activar"
+
+msgid "Turn on USB passthrough?"
+msgstr "¿Activar el USB remoto?"
+
+msgid "Turn the other displays off"
+msgstr "Apagar las demás pantallas"
+
+msgid "USB devices"
+msgstr "Dispositivos USB"
+
+msgid "USB driver"
+msgstr "Controlador USB"
+
+msgid "USB passthrough"
+msgstr "USB remoto"
+
+msgid "USBridge Agent is not running"
+msgstr "USBridge Agent no está en marcha"
+
+msgid "USBridge Agent: {}"
+msgstr "USBridge Agent: {}"
+
+msgid "USBridge Streamer"
+msgstr "USBridge Streamer"
+
+msgid "USBridge dongle"
+msgstr "Dongle USBridge"
+
+msgid "Undisturbed Wi-Fi"
+msgstr "Wi-Fi sin interrupciones"
+
+msgid "Unlock"
+msgstr "Desbloquear"
+
+msgid "Update"
+msgstr "Actualizar"
+
+msgid "Update by itself"
+msgstr "Actualizar solo"
+
+msgid "Update channel"
+msgstr "Canal de actualizaciones"
+
+msgid "Updates"
+msgstr "Actualizaciones"
+
+msgid "Updating ends a running session."
+msgstr "Al actualizar termina la sesión en curso."
+
+msgid "Use here…"
+msgstr "Usar aquí…"
+
+msgid "Use this license here?"
+msgstr "¿Usar esta licencia aquí?"
+
+msgid "Uses WebTransport where the browser has it."
+msgstr "Usa WebTransport si el navegador lo admite."
+
+msgid "Version {} is available"
+msgstr "La versión {} está disponible"
+
+msgid "Version {} is available."
+msgstr "La versión {} está disponible."
+
+msgid "Video settings"
+msgstr "Ajustes de vídeo"
+
+msgid "View and control"
+msgstr "Ver y controlar"
+
+msgid "View only"
+msgstr "Solo ver"
+
+msgid "Virtual display"
+msgstr "Pantalla virtual"
+
+msgid "Virtual displays"
+msgstr "Pantallas virtuales"
+
+msgid "Wait for all its processes to exit"
+msgstr "Esperar a que terminen todos sus procesos"
+
+msgid "Wait for the download first."
+msgstr "Espera primero a que termine la descarga."
+
+msgid "Waiting for the agent"
+msgstr "Esperando al agente"
+
+msgid "Waiting for the payment in your browser…"
+msgstr "Esperando el pago en tu navegador…"
+
+msgid "What a client can start here: the desktop, Steam, a game. One list for every streamer."
+msgstr "Lo que un cliente puede abrir aquí: el escritorio, Steam, un juego. Una lista para todos los streamers."
+
+msgid "What captures the screen and sends it to the client."
+msgstr "Lo que captura la pantalla y la envía al cliente."
+
+msgid "What takes each of them back, on the same line."
+msgstr "Lo que deshace cada uno, en la misma línea."
+
+msgid "What this system has to allow for everything to work."
+msgstr "Lo que este sistema debe permitir para que todo funcione."
+
+msgid "Who may connect to this computer, and what they may do."
+msgstr "Quién puede conectarse a este equipo y qué puede hacer."
+
+msgid "Window"
+msgstr "Ventana"
+
+msgid "Working folder"
+msgstr "Carpeta de trabajo"
+
+msgid "Working…"
+msgstr "Un momento…"
+
+msgid "Your USBridge account and the plan of this computer."
+msgstr "Tu cuenta USBridge y el plan de este equipo."
+
+msgid "Your licenses"
+msgstr "Tus licencias"
+
+msgid "e.g. Anna, night shift"
+msgstr "p. ej. Ana, turno de noche"
+
+msgid "e.g. Steam"
+msgstr "p. ej. Steam"
+
+msgid "last used {}"
+msgstr "último uso {}"
+
+msgid "macOS takes devices only through the USBridge dongle. Plug one in."
+msgstr "macOS solo acepta dispositivos a través del dongle USBridge. Conecta uno."
+
+msgid "not installed"
+msgstr "no instalado"
+
+msgid "not used yet"
+msgstr "sin usar aún"
+
+msgid "sec"
+msgstr "s"
+
+msgid "something is not allowed"
+msgstr "falta algún permiso"
+
+msgid "streaming"
+msgstr "transmitiendo"
+
+msgid "until {}"
+msgstr "hasta {}"
+
+msgid "waiting for clients"
+msgstr "esperando clientes"
+
+msgid "{} devices are connected."
+msgstr "Hay {} dispositivos conectados."
+
+msgid "{} is not running, so nobody can connect"
+msgstr "{} no está en marcha, así que nadie puede conectarse"
+
+msgid "{} is sending the screen to a client"
+msgstr "{} está enviando la pantalla a un cliente"
+
+msgid "{} of {} in use."
+msgstr "{} de {} en uso."
+
+msgid "{} of {} in use; Pro allows more."
+msgstr "{} de {} en uso; Pro permite más."
+
+msgid "{} permissions are missing"
+msgstr "Faltan {} permisos"
+
+msgid "{} waits for clients"
+msgstr "{} espera clientes"
+
+msgid "{} wants to connect"
+msgstr "{} quiere conectarse"
+
+msgid "{}, as {} is taken"
+msgstr "{}, porque {} está ocupado"
+
+msgid "What's new"
+msgstr "Novedades"
+
+msgid "What each version brought."
+msgstr "Lo que trajo cada versión."

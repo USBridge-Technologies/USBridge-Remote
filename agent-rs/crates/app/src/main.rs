@@ -4,9 +4,9 @@ use std::{env, future::pending, path::{Path, PathBuf}, process::{Command, ExitCo
 
 use slint::ComponentHandle;
 use tokio::{runtime::Runtime, sync::watch, time::sleep};
-use usbridge_agent::{app::App, local, logs, single::{self, Single}, tray, ui::{AgentTray, AgentWindow}};
+use usbridge_agent::{app::App, local, logs, single::{self, Single}, tray, ui::{AgentTray, AgentWindow}, words};
 use usbridge_agent_admin::{Admin, transport};
-use usbridge_agent_engine::{Engine, config, engine::EngineError, permits, renew};
+use usbridge_agent_engine::{Engine, config, engine::EngineError, permits, renew, virtual_monitor};
 use usbridge_agent_host::{about, autostart, service};
 
 type Result<T, E = Box<dyn std::error::Error>> = std::result::Result<T, E>;
@@ -48,6 +48,7 @@ fn options() -> Result<Option<Options>> {
             "--tray" => options.tray = true,
             // A new version is put in place by the old one with more rights.
             "--put-update" => return if renew::put_from(value()?.as_ref()) { Ok(None) } else { Err("the update is not installed".into()) },
+            virtual_monitor::GUARD => return Ok(virtual_monitor::bring_back_after(value()?.as_ref()).map(|()| None)?),
             #[cfg(windows)]
             "--install-service" => return Ok(service::install().map(|()| None)?),
             #[cfg(windows)]
@@ -189,6 +190,7 @@ fn with_window(options: Options, folder: &Path) -> Result<ExitCode> {
     };
     let runtime = Runtime::new()?;
     let window = AgentWindow::new()?;
+    words::start(folder.join("window.json"));
     #[cfg(target_os = "linux")]
     tell_the_lock(&window);
     let app = App::new(Admin::new(options.socket.clone()), Arc::new(autostart::System), runtime.handle().clone(), &window);

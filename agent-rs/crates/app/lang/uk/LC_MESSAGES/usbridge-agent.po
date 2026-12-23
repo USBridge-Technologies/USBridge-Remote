@@ -1,0 +1,1215 @@
+msgid ""
+msgstr ""
+"Language: uk\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "(optional)"
+msgstr "(необовʼязково)"
+
+msgid "0.0.0.0 answers in every network. Connected clients have to connect again."
+msgstr "0.0.0.0 відповідає в усіх мережах. Підключеним клієнтам доведеться підключитися знову."
+
+msgid "1 device is connected."
+msgstr "Підключено 1 пристрій."
+
+msgid "1 permission is missing"
+msgstr "Бракує 1 дозволу"
+
+msgid "A Sunshine made for Windows games."
+msgstr "Sunshine, створений для ігор Windows."
+
+msgid "A Sunshine with virtual displays and frame pacing."
+msgstr "Sunshine з віртуальними дисплеями та рівним темпом кадрів."
+
+msgid "A better picture at low bitrates, for more load on the graphics card."
+msgstr "Краща картинка за низького бітрейту, але більше навантаження на відеокарту."
+
+msgid "A port is a number from 1 to 65535."
+msgstr "Порт — це число від 1 до 65535."
+
+msgid "A separate, closed-source part of USBridge does this. It is downloaded now and stays off until you agree. Every USB device passes through for free, except pen tablets, which need Pro."
+msgstr "Це робить окремий компонент USBridge із закритим кодом. Він завантажується зараз і залишається вимкненим, доки ви не погодитеся. Усі USB-пристрої безкоштовні, крім графічних планшетів, для яких потрібен Pro."
+
+msgid "A token of its own for each person, with limits and an end. {}"
+msgstr "Окремий токен для кожної людини, з обмеженнями й терміном дії. {}"
+
+msgid "About"
+msgstr "Про програму"
+
+msgid "Access"
+msgstr "Доступ"
+
+msgid "Access tokens"
+msgstr "Токени доступу"
+
+msgid "Account"
+msgstr "Обліковий запис"
+
+msgid "Active"
+msgstr "Активний"
+
+msgid "Adaptive"
+msgstr "Адаптивний"
+
+msgid "Add app"
+msgstr "Додати застосунок"
+
+msgid "Address of the stream"
+msgstr "Адреса трансляції"
+
+msgid "Addresses"
+msgstr "Адреси"
+
+msgid "Administrator PIN"
+msgstr "PIN адміністратора"
+
+msgid "After the app"
+msgstr "Після застосунку"
+
+msgid "Agent"
+msgstr "Агент"
+
+msgid "Agent's address"
+msgstr "Адреса агента"
+
+msgid "Allow"
+msgstr "Дозволити"
+
+msgid "Almost ready"
+msgstr "Майже готово"
+
+msgid "Also when nobody is connected."
+msgstr "Також коли ніхто не підключений."
+
+msgid "Always ask for the PIN"
+msgstr "Завжди питати PIN"
+
+msgid "An administrator of the tailnet can turn them on. This computer then gets one within 5 minutes."
+msgstr "Їх може ввімкнути адміністратор tailnet. Після цього компʼютер отримає сертифікат за 5 хвилин."
+
+msgid "Another version"
+msgstr "Інша версія"
+
+msgid "Anyone at this computer can then change who has access."
+msgstr "Тоді будь-хто за цим компʼютером зможе змінити доступ."
+
+msgid "Apps"
+msgstr "Застосунки"
+
+msgid "As set before"
+msgstr "Як було"
+
+msgid "Ask at this computer before letting in"
+msgstr "Питати на цьому компʼютері, перш ніж впустити"
+
+msgid "Asked for while somebody with a token is connected."
+msgstr "Запитується, поки підключений хтось із токеном."
+
+msgid "Asks for the password each time until this is allowed once."
+msgstr "Щоразу питає пароль, доки це не дозволено один раз."
+
+msgid "At full clocks each frame is encoded sooner."
+msgstr "На повній частоті кожен кадр кодується швидше."
+
+msgid "At least 4 characters. There is no way to look it up later."
+msgstr "Щонайменше 4 символи. Подивитися його пізніше не можна."
+
+msgid "Before the app"
+msgstr "Перед застосунком"
+
+msgid "Block remote control of this window"
+msgstr "Заборонити віддалене керування цим вікном"
+
+msgid "Browser"
+msgstr "Браузер"
+
+msgid "Browser access"
+msgstr "Доступ із браузера"
+
+msgid "Browsers open this computer only with a certificate they trust."
+msgstr "Браузери відкривають цей компʼютер лише з сертифікатом, якому довіряють."
+
+msgid "Cancel"
+msgstr "Скасувати"
+
+msgid "Capture: automatic"
+msgstr "Захоплення: авто"
+
+msgid "Capture: portal"
+msgstr "Захоплення: портал"
+
+msgid "Capture: {}"
+msgstr "Захоплення: {}"
+
+msgid "Certificate"
+msgstr "Сертифікат"
+
+msgid "Certificates are off in your tailnet"
+msgstr "У вашій tailnet сертифікати вимкнено"
+
+msgid "Change"
+msgstr "Змінити"
+
+msgid "Change or cancel a subscription."
+msgstr "Змінити або скасувати підписку."
+
+msgid "Change the PIN"
+msgstr "Змінити PIN"
+
+msgid "Change the streamer now?"
+msgstr "Змінити стример зараз?"
+
+msgid "Change…"
+msgstr "Змінити…"
+
+msgid "Changing access needs it now."
+msgstr "Тепер він потрібен, щоб змінювати доступ."
+
+msgid "Check for updates"
+msgstr "Перевірити оновлення"
+
+msgid "Checked again by {}."
+msgstr "Наступна перевірка до {}."
+
+msgid "Checking…"
+msgstr "Перевірка…"
+
+msgid "Choose the main display"
+msgstr "Вибирати головний дисплей"
+
+msgid "Clients can control this computer."
+msgstr "Клієнти можуть керувати цим компʼютером."
+
+msgid "Clients can have a desktop of their own size, even without a monitor."
+msgstr "Клієнти отримують робочий стіл свого розміру, навіть без монітора."
+
+msgid "Clients can no longer start it. The program itself stays."
+msgstr "Клієнти більше не зможуть його запускати. Сама програма залишиться."
+
+msgid "Clients can only watch until this is allowed."
+msgstr "Доки це не дозволено, клієнти можуть лише дивитися."
+
+msgid "Clients in your network get through."
+msgstr "Клієнти з вашої мережі проходять."
+
+msgid "Clients that use it, your own included, can no longer connect. Make them a token here first."
+msgstr "Клієнти, які його використовують, зокрема ваші, більше не зможуть підключитися. Спершу створіть їм токен тут."
+
+msgid "Close"
+msgstr "Закрити"
+
+msgid "Command"
+msgstr "Команда"
+
+msgid "Connect to this computer"
+msgstr "Підключитися до цього компʼютера"
+
+msgid "Connect to this computer and see how it is doing."
+msgstr "Підключення до цього компʼютера та його стан."
+
+msgid "Connected"
+msgstr "Підключено"
+
+msgid "Connected now"
+msgstr "Зараз підключені"
+
+msgid "Connecting devices"
+msgstr "Підключення пристроїв"
+
+msgid "Consistent performance"
+msgstr "Стабільна продуктивність"
+
+msgid "Continue"
+msgstr "Продовжити"
+
+msgid "Control server"
+msgstr "Сервер керування"
+
+msgid "Copied"
+msgstr "Скопійовано"
+
+msgid "Copy and close"
+msgstr "Копіювати й закрити"
+
+msgid "Copy link"
+msgstr "Скопіювати"
+
+msgid "Copy out of this computer"
+msgstr "Копіювати з цього компʼютера"
+
+msgid "Copy the token of {}"
+msgstr "Копіювати токен: {}"
+
+msgid "Copy {}"
+msgstr "Копіювати: {}"
+
+msgid "Create token"
+msgstr "Створити токен"
+
+msgid "Current PIN"
+msgstr "Поточний PIN"
+
+msgid "Deny"
+msgstr "Відхилити"
+
+msgid "Devices paired by PIN. They see the screen and control this computer."
+msgstr "Пристрої, спарені за PIN. Вони бачать екран і керують цим компʼютером."
+
+msgid "Devices plugged in at the client work here. A separate, closed-source part does this; every device is free but pen tablets, which need Pro."
+msgstr "Пристрої, підʼєднані до клієнта, працюють тут. Це робить окремий компонент із закритим кодом; усі пристрої безкоштовні, крім графічних планшетів, для яких потрібен Pro."
+
+msgid "Direct capture"
+msgstr "Пряме захоплення"
+
+msgid "Directly, {}"
+msgstr "Напряму, {}"
+
+msgid "Disconnect"
+msgstr "Відключити"
+
+msgid "Disks and disk images"
+msgstr "Диски та образи дисків"
+
+msgid "Downloading {}…"
+msgstr "Завантаження {}…"
+
+msgid "Driver setting"
+msgstr "Як у драйвері"
+
+msgid "Edit access"
+msgstr "Змінити доступ"
+
+msgid "Edit app"
+msgstr "Змінити застосунок"
+
+msgid "Edit {}"
+msgstr "Змінити: {}"
+
+msgid "Encode in two passes"
+msgstr "Кодувати у два проходи"
+
+msgid "Ended"
+msgstr "Закінчився"
+
+msgid "Ends"
+msgstr "Закінчується"
+
+msgid "Enter PIN…"
+msgstr "Ввести PIN…"
+
+msgid "Every network, port {}"
+msgstr "Усі мережі, порт {}"
+
+msgid "Everything"
+msgstr "Усе"
+
+msgid "Everything else"
+msgstr "Усе інше"
+
+msgid "Everything is allowed"
+msgstr "Усе дозволено"
+
+msgid "Everything works. Pro adds full colour (4:4:4) and pen tablets."
+msgstr "Усе працює. Pro додає повний колір (4:4:4) і графічні планшети."
+
+msgid "Faster browser streaming"
+msgstr "Швидша трансляція в браузері"
+
+msgid "Film studio (TPN)"
+msgstr "Кіностудія (TPN)"
+
+msgid "Finish signing in with your browser"
+msgstr "Завершіть вхід у браузері"
+
+msgid "Firewall"
+msgstr "Брандмауер"
+
+msgid "Firmware {}"
+msgstr "Прошивка {}"
+
+msgid "Flash drives and disks"
+msgstr "Флешки та диски"
+
+msgid "For a forwarded port or a fixed public address. Leave the host empty to find it automatically. Restarts the streamer."
+msgstr "Для прокинутого порту або сталої публічної адреси. Залиште хост порожнім, щоб визначити його автоматично. Перезапускає стример."
+
+msgid "Forget"
+msgstr "Забути"
+
+msgid "Forget here…"
+msgstr "Забути тут…"
+
+msgid "Forget the license here?"
+msgstr "Забути ліцензію тут?"
+
+msgid "Found automatically"
+msgstr "Визначається автоматично"
+
+msgid "Free"
+msgstr "Безкоштовний"
+
+msgid "Full colour (4:4:4) and pen tablets are on."
+msgstr "Повний колір (4:4:4) і графічні планшети ввімкнено."
+
+msgid "Gamepads"
+msgstr "Геймпади"
+
+msgid "Get Pro"
+msgstr "Придбати Pro"
+
+msgid "Give it to {} over a channel you trust. They enter it as the token of this computer."
+msgstr "Передайте його надійним каналом. Отримувач ({}) введе його як токен цього компʼютера."
+
+msgid "Goes back to an earlier release if a new one gives trouble."
+msgstr "Повертає попередній випуск, якщо з новим є проблеми."
+
+msgid "Grant"
+msgstr "Дозволити"
+
+msgid "Graphics"
+msgstr "Графіка"
+
+msgid "HTTPS"
+msgstr "HTTPS"
+
+msgid "HTTPS port"
+msgstr "Порт HTTPS"
+
+msgid "Has the web client, virtual displays and the login screen."
+msgstr "Має вебклієнт, віртуальні дисплеї та екран входу."
+
+msgid "Hear the sound"
+msgstr "Чути звук"
+
+msgid "Host"
+msgstr "Хост"
+
+msgid "How clients reach this computer."
+msgstr "Як клієнти знаходять цей компʼютер."
+
+msgid "In 8 hours"
+msgstr "Через 8 годин"
+
+msgid "In Moonlight, add this computer and enter here the PIN it shows."
+msgstr "Додайте цей компʼютер у Moonlight і введіть тут PIN, який він покаже."
+
+msgid "In Moonlight, add this computer. Enter here the PIN it shows."
+msgstr "Додайте цей компʼютер у Moonlight. Введіть тут PIN, який він покаже."
+
+msgid "In a day"
+msgstr "Через день"
+
+msgid "In a month"
+msgstr "Через місяць"
+
+msgid "In a week"
+msgstr "Через тиждень"
+
+msgid "In an hour"
+msgstr "Через годину"
+
+msgid "In use"
+msgstr "Використовується"
+
+msgid "Install"
+msgstr "Встановити"
+
+msgid "Install the USBridge Streamer?"
+msgstr "Встановити USBridge Streamer?"
+
+msgid "Install {}?"
+msgstr "Встановити {}?"
+
+msgid "Installing. The agent restarts now."
+msgstr "Встановлення. Агент зараз перезапуститься."
+
+msgid "Installs new versions while nobody is connected."
+msgstr "Встановлює нові версії, коли ніхто не підключений."
+
+msgid "Install…"
+msgstr "Встановити…"
+
+msgid "It has to be paired again to connect."
+msgstr "Щоб підключитися, його доведеться спарити знову."
+
+msgid "It is a separate, closed-source part, unlike Sunshine and the rest of this agent. It is downloaded and then takes over."
+msgstr "Це окремий компонент із закритим кодом, на відміну від Sunshine та решти цього агента. Він завантажиться й візьме роботу на себе."
+
+msgid "It is there before anybody logs in."
+msgstr "Він працює ще до входу будь-кого в систему."
+
+msgid "It may keep clients out."
+msgstr "Він може не пропускати клієнтів."
+
+msgid "It works from the next start of the computer on."
+msgstr "Запрацює після наступного запуску компʼютера."
+
+msgid "KDE may split the screen into layers. The stream can flicker while windows move."
+msgstr "KDE може ділити екран на шари. Трансляція може блимати, коли вікна рухаються."
+
+msgid "KDE shows the screen as one picture, from the next login on."
+msgstr "KDE показує екран як одне зображення, починаючи з наступного входу."
+
+msgid "Keep streaming if the app exits right away"
+msgstr "Продовжувати трансляцію, якщо застосунок одразу завершується"
+
+msgid "Keeps AirDrop and Handoff off while a client is connected, so the stream does not stutter."
+msgstr "Вимикає AirDrop і Handoff, поки клієнт підключений, щоб трансляція не смикалася."
+
+msgid "Keeps somebody at this computer, or connected to it, from changing who has access."
+msgstr "Не дає тому, хто сидить за цим компʼютером або підключений до нього, змінювати доступ."
+
+msgid "Kept in"
+msgstr "Зберігається в"
+
+msgid "LAN"
+msgstr "LAN"
+
+msgid "Language"
+msgstr "Мова"
+
+msgid "Layers of the desktop"
+msgstr "Шари робочого стола"
+
+msgid "Leave empty for Tailscale, or enter your own Headscale server and press Enter."
+msgstr "Залиште порожнім для Tailscale або введіть свій сервер Headscale і натисніть Enter."
+
+msgid "Lets the web client show this computer, without an app (WebRTC)."
+msgstr "Дозволяє вебклієнту показувати цей компʼютер без застосунку (WebRTC)."
+
+msgid "License Manager"
+msgstr "Керування ліцензіями"
+
+msgid "Locked while {} is connected"
+msgstr "Заблоковано, поки підключений {}"
+
+msgid "Log out"
+msgstr "Вийти"
+
+msgid "Log out?"
+msgstr "Вийти?"
+
+msgid "Login"
+msgstr "Логін"
+
+msgid "Make a new token?"
+msgstr "Створити новий токен?"
+
+msgid "Make new token"
+msgstr "Створити новий токен"
+
+msgid "Max performance"
+msgstr "Максимальна продуктивність"
+
+msgid "May do"
+msgstr "Може"
+
+msgid "Menu"
+msgstr "Меню"
+
+msgid "Mice, keyboards and 3D mice"
+msgstr "Миші, клавіатури та 3D-миші"
+
+msgid "Moonlight clients"
+msgstr "Клієнти Moonlight"
+
+msgid "Mouse and keyboard"
+msgstr "Миша й клавіатура"
+
+msgid "Move here"
+msgstr "Перенести сюди"
+
+msgid "My own choice"
+msgstr "Власний вибір"
+
+msgid "NVIDIA power mode"
+msgstr "Режим живлення NVIDIA"
+
+msgid "Name"
+msgstr "Назва"
+
+msgid "Network"
+msgstr "Мережа"
+
+msgid "Never"
+msgstr "Ніколи"
+
+msgid "New PIN"
+msgstr "Новий PIN"
+
+msgid "New token"
+msgstr "Новий токен"
+
+msgid "New token…"
+msgstr "Новий токен…"
+
+msgid "No apps yet. Clients see the desktop."
+msgstr "Застосунків ще немає. Клієнти бачать робочий стіл."
+
+msgid "No devices now."
+msgstr "Зараз пристроїв немає."
+
+msgid "No displays"
+msgstr "Без дисплеїв"
+
+msgid "No licenses for computers on this account yet."
+msgstr "У цьому обліковому записі ще немає ліцензій для компʼютерів."
+
+msgid "No paired clients."
+msgstr "Спарених клієнтів немає."
+
+msgid "No streamer"
+msgstr "Без стримера"
+
+msgid "No tokens yet. Whoever has the main token from the overview may do everything."
+msgstr "Токенів ще немає. Той, хто має головний токен з огляду, може все."
+
+msgid "Not running"
+msgstr "Не працює"
+
+msgid "Not set. Anyone at this computer can change access."
+msgstr "Не задано. Будь-хто за цим компʼютером може змінити доступ."
+
+msgid "Not signed in"
+msgstr "Вхід не виконано"
+
+msgid "Not signed in: only the local network reaches this computer"
+msgstr "Вхід не виконано: доступ лише з локальної мережі"
+
+msgid "Not trusted by browsers"
+msgstr "Браузери йому не довіряють"
+
+msgid "Nothing can be shown until this is allowed."
+msgstr "Доки це не дозволено, показати нічого не можна."
+
+msgid "Now it works only while this window or its icon is open."
+msgstr "Зараз він працює, лише поки відкрите це вікно або його значок."
+
+msgid "Of the kinds chosen below"
+msgstr "Типів, вибраних нижче"
+
+msgid "Off"
+msgstr "Вимкнено"
+
+msgid "Off. Devices of the client stay with the client."
+msgstr "Вимкнено. Пристрої клієнта залишаються в клієнта."
+
+msgid "Off. The web client cannot reach this computer."
+msgstr "Вимкнено. Вебклієнт не може підключитися до цього компʼютера."
+
+msgid "On its way. This can take a minute after the first start."
+msgstr "Уже в дорозі. Після першого запуску це може тривати хвилину."
+
+msgid "One command per line, such as steam://open/bigpicture."
+msgstr "Одна команда на рядок, наприклад steam://open/bigpicture."
+
+msgid "One command per line."
+msgstr "Одна команда на рядок."
+
+msgid "One of them runs at a time. Choosing another downloads it if needed, and ends a running session."
+msgstr "Одночасно працює лише один. Вибір іншого за потреби завантажує його й завершує поточний сеанс."
+
+msgid "Only the local network will reach this computer. Somebody connected through Tailscale, you included, is cut off."
+msgstr "Доступ буде лише з локальної мережі. Усіх, хто підключений через Tailscale, зокрема вас, буде відключено."
+
+msgid "Only tokens made here"
+msgstr "Лише токени, створені тут"
+
+msgid "Open"
+msgstr "Відкрити"
+
+msgid "Open Tailscale"
+msgstr "Відкрити Tailscale"
+
+msgid "Open USBridge Agent"
+msgstr "Відкрити USBridge Agent"
+
+msgid "Open again"
+msgstr "Відкрити знову"
+
+msgid "Open source"
+msgstr "Відкритий код"
+
+msgid "Open source, under the GPL."
+msgstr "Відкритий код, ліцензія GPL."
+
+msgid "Optimal power"
+msgstr "Оптимальне споживання"
+
+msgid "Overview"
+msgstr "Огляд"
+
+msgid "Own choice of rights"
+msgstr "Власний набір прав"
+
+msgid "PIN"
+msgstr "PIN"
+
+msgid "Pair"
+msgstr "Спарити"
+
+msgid "Pair Moonlight"
+msgstr "Спарити Moonlight"
+
+msgid "Pair a client"
+msgstr "Спарити клієнт"
+
+msgid "Password"
+msgstr "Пароль"
+
+msgid "Paste"
+msgstr "Вставити"
+
+msgid "Paste into this computer"
+msgstr "Вставляти на цьому компʼютері"
+
+msgid "Payments"
+msgstr "Платежі"
+
+msgid "Pen tablet"
+msgstr "Графічний планшет"
+
+msgid "Pen tablets"
+msgstr "Графічні планшети"
+
+msgid "Permissions"
+msgstr "Дозволи"
+
+msgid "Picture"
+msgstr "Зображення"
+
+msgid "Plan"
+msgstr "План"
+
+msgid "Port"
+msgstr "Порт"
+
+msgid "Port of the streamer's web page"
+msgstr "Порт вебсторінки стримера"
+
+msgid "Port {}"
+msgstr "Порт {}"
+
+msgid "Port {}. The web client needs it."
+msgstr "Порт {}. Він потрібен вебклієнту."
+
+msgid "Priority"
+msgstr "Пріоритет"
+
+msgid "Protection"
+msgstr "Захист"
+
+msgid "Quit"
+msgstr "Вийти"
+
+msgid "Reachable from anywhere"
+msgstr "Доступний звідусіль"
+
+msgid "Reaches this computer from anywhere, without installing Tailscale on it."
+msgstr "Доступ до цього компʼютера звідусіль, без встановлення Tailscale на ньому."
+
+msgid "Ready"
+msgstr "Готово"
+
+msgid "Refuse it"
+msgstr "Не приймати"
+
+msgid "Refuse the main token?"
+msgstr "Не приймати головний токен?"
+
+msgid "Refuses the main token over the network. Your own clients then need a token from the list above."
+msgstr "Не приймає головний токен через мережу. Вашим клієнтам тоді потрібен токен зі списку вище."
+
+msgid "Release"
+msgstr "Стабільний"
+
+msgid "Remove"
+msgstr "Вилучити"
+
+msgid "Remove the PIN?"
+msgstr "Вилучити PIN?"
+
+msgid "Remove this client?"
+msgstr "Вилучити цей клієнт?"
+
+msgid "Remove {}"
+msgstr "Вилучити: {}"
+
+msgid "Remove {} from the list?"
+msgstr "Вилучити {} зі списку?"
+
+msgid "Remove {}?"
+msgstr "Вилучити {}?"
+
+msgid "Remove…"
+msgstr "Вилучити…"
+
+msgid "Restart"
+msgstr "Перезапустити"
+
+msgid "Restart streaming"
+msgstr "Перезапустити трансляцію"
+
+msgid "Restart streaming?"
+msgstr "Перезапустити трансляцію?"
+
+msgid "Restarts the streamer."
+msgstr "Перезапускає стример."
+
+msgid "Revoked"
+msgstr "Відкликано"
+
+msgid "Run as administrator"
+msgstr "Запускати від імені адміністратора"
+
+msgid "Safety"
+msgstr "Безпека"
+
+msgid "Save"
+msgstr "Зберегти"
+
+msgid "Saved. Sign in to Tailscale again."
+msgstr "Збережено. Увійдіть у Tailscale знову."
+
+msgid "Saved. The streamer takes the list when the running session ends."
+msgstr "Збережено. Стример візьме список, коли завершиться поточний сеанс."
+
+msgid "Scan the code with the USBridge client, or paste the link there. Both let in anyone who has them."
+msgstr "Відскануйте код клієнтом USBridge або вставте там посилання. Обидва впускають кожного, хто їх має."
+
+msgid "Screen"
+msgstr "Екран"
+
+msgid "Screen and input"
+msgstr "Екран і введення"
+
+msgid "See the screen"
+msgstr "Бачити екран"
+
+msgid "Select Release for stable builds or Test for early previews."
+msgstr "Оберіть «Стабільний» для перевірених збірок або «Тестовий» для ранніх."
+
+msgid "Set a PIN"
+msgstr "Задати PIN"
+
+msgid "Settings"
+msgstr "Налаштування"
+
+msgid "Settings of the streamer itself, for this computer only."
+msgstr "Налаштування самого стримера, лише для цього компʼютера."
+
+msgid "Set…"
+msgstr "Задати…"
+
+msgid "Show"
+msgstr "Показати"
+
+msgid "Show QR code"
+msgstr "Показати QR-код"
+
+msgid "Show versions"
+msgstr "Показати версії"
+
+msgid "Shows the desktop"
+msgstr "Показує робочий стіл"
+
+msgid "Shows the login screen, too, and never asks what to share."
+msgstr "Показує також екран входу й ніколи не питає, чим ділитися."
+
+msgid "Shows your licenses and moves one here. Everything else works without an account."
+msgstr "Показує ваші ліцензії та переносить одну сюди. Решта працює без облікового запису."
+
+msgid "Sign in"
+msgstr "Увійти"
+
+msgid "Sign in to reach this computer from anywhere."
+msgstr "Увійдіть, щоб мати доступ до цього компʼютера звідусіль."
+
+msgid "Sign in to your USBridge account to get a free certificate."
+msgstr "Увійдіть в обліковий запис USBridge, щоб отримати безкоштовний сертифікат."
+
+msgid "Sign out"
+msgstr "Вийти"
+
+msgid "Sign out of Tailscale?"
+msgstr "Вийти з Tailscale?"
+
+msgid "Signed in as"
+msgstr "Ви увійшли як"
+
+msgid "Since {}"
+msgstr "З {}"
+
+msgid "Skip"
+msgstr "Пропустити"
+
+msgid "Skip the streamer's own commands"
+msgstr "Пропускати власні команди стримера"
+
+msgid "Somebody connected to this computer cannot click here."
+msgstr "Підключений до цього компʼютера не може натискати тут."
+
+msgid "Somebody is connected and will be cut off for a moment."
+msgstr "Хтось підключений, і звʼязок на мить перерветься."
+
+msgid "Somebody is connected and will be cut off."
+msgstr "Хтось підключений, і його буде відключено."
+
+msgid "Sound"
+msgstr "Звук"
+
+msgid "Start"
+msgstr "Запуск"
+
+msgid "Start with the computer"
+msgstr "Запускати разом із компʼютером"
+
+msgid "Started and left running"
+msgstr "Залишаються працювати"
+
+msgid "Starts again every 15 seconds."
+msgstr "Запускається знову кожні 15 секунд."
+
+msgid "Starts again every 15 seconds. It says: {}"
+msgstr "Запускається знову кожні 15 секунд. Повідомляє: {}"
+
+msgid "Status"
+msgstr "Стан"
+
+msgid "Stream"
+msgstr "Трансляція"
+
+msgid "Streamer"
+msgstr "Стример"
+
+msgid "Streamer's web page"
+msgstr "Вебсторінка стримера"
+
+msgid "Streaming"
+msgstr "Трансляція"
+
+msgid "Streaming goes before other work."
+msgstr "Трансляція важливіша за іншу роботу."
+
+msgid "Streaming may stutter while this computer is busy."
+msgstr "Трансляція може смикатися, коли компʼютер зайнятий."
+
+msgid "Such as license dongles and adapters"
+msgstr "Наприклад, ключі ліцензій та адаптери"
+
+msgid "Tailscale"
+msgstr "Tailscale"
+
+msgid "Take access"
+msgstr "Забрати доступ"
+
+msgid "Take access from {}?"
+msgstr "Забрати доступ ({})?"
+
+msgid "Takes the picture from the desktop itself. Cannot show the login screen."
+msgstr "Бере зображення від самого робочого стола. Не може показати екран входу."
+
+msgid "Test"
+msgstr "Тестовий"
+
+msgid "The USB driver is missing."
+msgstr "Бракує драйвера USB."
+
+msgid "The agent itself."
+msgstr "Сам агент."
+
+msgid "The agent restarts by itself after installing it."
+msgstr "Після встановлення агент перезапуститься сам."
+
+msgid "The agent restarts, and a running session ends."
+msgstr "Агент перезапуститься, а поточний сеанс завершиться."
+
+msgid "The app was changed elsewhere meanwhile. Open it again."
+msgstr "Тим часом застосунок змінили деінде. Відкрийте його знову."
+
+msgid "The browser could not be opened."
+msgstr "Не вдалося відкрити браузер."
+
+msgid "The client is paired."
+msgstr "Клієнт спарено."
+
+msgid "The clipboard cannot be used."
+msgstr "Буфер обміну недоступний."
+
+msgid "The computer that has it now goes back to the free plan."
+msgstr "Компʼютер, який має її зараз, повернеться до безкоштовного плану."
+
+msgid "The link appears as soon as this computer has an address in a network."
+msgstr "Посилання зʼявиться, щойно цей компʼютер отримає адресу в мережі."
+
+msgid "The plan of this computer stays as it is."
+msgstr "План цього компʼютера не зміниться."
+
+msgid "The present one stops working at once. Every client that uses it has to be added again."
+msgstr "Поточний одразу перестане діяти. Кожен клієнт, що його використовує, доведеться додати знову."
+
+msgid "The screen can be captured."
+msgstr "Екран можна захоплювати."
+
+msgid "The screen is read straight from the graphics card, the login screen included."
+msgstr "Екран зчитується прямо з відеокарти, разом з екраном входу."
+
+msgid "The session ends when it does."
+msgstr "Сеанс закінчується разом із ним."
+
+msgid "The token does not work already."
+msgstr "Цей токен уже не діє."
+
+msgid "The well-known open streamer. Works with Moonlight."
+msgstr "Відомий відкритий стример. Працює з Moonlight."
+
+msgid "Their access is limited, so tokens and settings are hidden. Enter the administrator PIN to open them."
+msgstr "Доступ обмежений, тому токени й налаштування приховано. Введіть PIN адміністратора, щоб відкрити їх."
+
+msgid "Their access is limited, so tokens and settings are hidden. Set an administrator PIN to keep them from opening this."
+msgstr "Доступ обмежений, тому токени й налаштування приховано. Задайте PIN адміністратора, щоб їх не могли відкрити."
+
+msgid "Their token stops working and a running session ends."
+msgstr "Токен перестане діяти, а поточний сеанс завершиться."
+
+msgid "This computer"
+msgstr "Цей компʼютер"
+
+msgid "This computer goes back to the free plan. A subscription goes on: cancel it in the License Manager."
+msgstr "Цей компʼютер повернеться до безкоштовного плану. Підписка триває: скасуйте її в керуванні ліцензіями."
+
+msgid "This is not the PIN."
+msgstr "Це не той PIN."
+
+msgid "This is the newest version."
+msgstr "Це найновіша версія."
+
+msgid "This window opens by itself once it runs."
+msgstr "Це вікно відкриється саме, щойно він запрацює."
+
+msgid "Through the relay {}"
+msgstr "Через ретранслятор {}"
+
+msgid "Time to close"
+msgstr "Час на закриття"
+
+msgid "Token"
+msgstr "Токен"
+
+msgid "Token created"
+msgstr "Токен створено"
+
+msgid "Transfer files"
+msgstr "Передавати файли"
+
+msgid "Trial"
+msgstr "Пробний"
+
+msgid "Trial ended"
+msgstr "Пробний період закінчився"
+
+msgid "Trusted by browsers in your tailnet"
+msgstr "Йому довіряють браузери у вашій tailnet"
+
+msgid "Trusted by browsers, until {}"
+msgstr "Браузери довіряють йому до {}"
+
+msgid "Try again"
+msgstr "Спробувати ще"
+
+msgid "Turn off"
+msgstr "Вимкнути"
+
+msgid "Turn off layers"
+msgstr "Вимкнути шари"
+
+msgid "Turn on"
+msgstr "Увімкнути"
+
+msgid "Turn on USB passthrough?"
+msgstr "Увімкнути прокидання USB?"
+
+msgid "Turn the other displays off"
+msgstr "Вимикати інші дисплеї"
+
+msgid "USB devices"
+msgstr "USB-пристрої"
+
+msgid "USB driver"
+msgstr "Драйвер USB"
+
+msgid "USB passthrough"
+msgstr "Прокидання USB"
+
+msgid "USBridge Agent is not running"
+msgstr "USBridge Agent не працює"
+
+msgid "USBridge Agent: {}"
+msgstr "USBridge Agent: {}"
+
+msgid "USBridge Streamer"
+msgstr "USBridge Streamer"
+
+msgid "USBridge dongle"
+msgstr "Донгл USBridge"
+
+msgid "Undisturbed Wi-Fi"
+msgstr "Wi-Fi без перешкод"
+
+msgid "Unlock"
+msgstr "Розблокувати"
+
+msgid "Update"
+msgstr "Оновити"
+
+msgid "Update by itself"
+msgstr "Оновлюватися самостійно"
+
+msgid "Update channel"
+msgstr "Канал оновлень"
+
+msgid "Updates"
+msgstr "Оновлення"
+
+msgid "Updating ends a running session."
+msgstr "Оновлення завершує поточний сеанс."
+
+msgid "Use here…"
+msgstr "Використати тут…"
+
+msgid "Use this license here?"
+msgstr "Використати цю ліцензію тут?"
+
+msgid "Uses WebTransport where the browser has it."
+msgstr "Використовує WebTransport, якщо браузер його має."
+
+msgid "Version {} is available"
+msgstr "Доступна версія {}"
+
+msgid "Version {} is available."
+msgstr "Доступна версія {}."
+
+msgid "Video settings"
+msgstr "Налаштування відео"
+
+msgid "View and control"
+msgstr "Перегляд і керування"
+
+msgid "View only"
+msgstr "Лише перегляд"
+
+msgid "Virtual display"
+msgstr "Віртуальний дисплей"
+
+msgid "Virtual displays"
+msgstr "Віртуальні дисплеї"
+
+msgid "Wait for all its processes to exit"
+msgstr "Чекати завершення всіх його процесів"
+
+msgid "Wait for the download first."
+msgstr "Спершу дочекайтеся завантаження."
+
+msgid "Waiting for the agent"
+msgstr "Очікування агента"
+
+msgid "Waiting for the payment in your browser…"
+msgstr "Очікування оплати у браузері…"
+
+msgid "What a client can start here: the desktop, Steam, a game. One list for every streamer."
+msgstr "Що клієнт може тут запустити: робочий стіл, Steam, гру. Один список для всіх стримерів."
+
+msgid "What captures the screen and sends it to the client."
+msgstr "Те, що захоплює екран і надсилає його клієнту."
+
+msgid "What takes each of them back, on the same line."
+msgstr "Що скасовує кожну з них, у тому самому рядку."
+
+msgid "What this system has to allow for everything to work."
+msgstr "Що має дозволити ця система, щоб усе працювало."
+
+msgid "Who may connect to this computer, and what they may do."
+msgstr "Хто може підключатися до цього компʼютера і що їм дозволено."
+
+msgid "Window"
+msgstr "Вікно"
+
+msgid "Working folder"
+msgstr "Робоча папка"
+
+msgid "Working…"
+msgstr "Зачекайте…"
+
+msgid "Your USBridge account and the plan of this computer."
+msgstr "Ваш обліковий запис USBridge і план цього компʼютера."
+
+msgid "Your licenses"
+msgstr "Ваші ліцензії"
+
+msgid "e.g. Anna, night shift"
+msgstr "напр. Анна, нічна зміна"
+
+msgid "e.g. Steam"
+msgstr "напр. Steam"
+
+msgid "last used {}"
+msgstr "востаннє {}"
+
+msgid "macOS takes devices only through the USBridge dongle. Plug one in."
+msgstr "macOS приймає пристрої лише через донгл USBridge. Підключіть його."
+
+msgid "not installed"
+msgstr "не встановлено"
+
+msgid "not used yet"
+msgstr "ще не використано"
+
+msgid "sec"
+msgstr "с"
+
+msgid "something is not allowed"
+msgstr "щось не дозволено"
+
+msgid "streaming"
+msgstr "трансляція"
+
+msgid "until {}"
+msgstr "до {}"
+
+msgid "waiting for clients"
+msgstr "очікування клієнтів"
+
+msgid "{} devices are connected."
+msgstr "Підключено пристроїв: {}."
+
+msgid "{} is not running, so nobody can connect"
+msgstr "{} не працює, тому ніхто не може підключитися"
+
+msgid "{} is sending the screen to a client"
+msgstr "{} надсилає екран клієнту"
+
+msgid "{} of {} in use."
+msgstr "Використано {} з {}."
+
+msgid "{} of {} in use; Pro allows more."
+msgstr "Використано {} з {}; Pro дозволяє більше."
+
+msgid "{} permissions are missing"
+msgstr "Бракує дозволів: {}"
+
+msgid "{} waits for clients"
+msgstr "{} очікує на клієнтів"
+
+msgid "{} wants to connect"
+msgstr "{} хоче підключитися"
+
+msgid "{}, as {} is taken"
+msgstr "{}, бо {} зайнятий"
+
+msgid "What's new"
+msgstr "Що нового"
+
+msgid "What each version brought."
+msgstr "Що принесла кожна версія."

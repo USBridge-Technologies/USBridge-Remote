@@ -6,31 +6,31 @@ use chrono::{DateTime, Local, Utc};
 use slint::{ComponentHandle, Image, Model, ModelRc, Rgb8Pixel, SharedPixelBuffer, SharedString, VecModel};
 use usbridge_agent_admin::types::*;
 
-use crate::{snapshot::Snapshot, ui::{self, AgentWindow, Row, Shell, Sign, Streamer}};
+use crate::{snapshot::Snapshot, ui::{self, AgentWindow, Row, Shell, Sign, Streamer}, words::{self, text, tr}};
 
 pub const POWER_MODES: [&str; 5] = ["max", "consistent", "adaptive", "optimal", "driver"];
 const RIGHTS: [(Caps, &str, &str); 14] = [
-    (Caps::VIEW, "See the screen", ""),
-    (Caps::AUDIO, "Hear the sound", ""),
-    (Caps::INPUT, "Mouse and keyboard", ""),
-    (Caps::PEN, "Pen tablet", ""),
-    (Caps::GAMEPAD, "Gamepads", ""),
-    (Caps::CLIPBOARD_IN, "Paste into this computer", ""),
-    (Caps::CLIPBOARD_OUT, "Copy out of this computer", ""),
-    (Caps::FILES, "Transfer files", ""),
-    (Caps::USB, "USB devices", "Of the kinds chosen below"),
-    (Caps::DISKS, "Disks and disk images", ""),
-    (Caps::DISPLAY, "Virtual displays", ""),
-    (Caps::VIDEO_SETTINGS, "Video settings", ""),
-    (Caps::DISPLAY_MAIN, "Choose the main display", ""),
-    (Caps::DISPLAY_EXCLUSIVE, "Turn the other displays off", ""),
+    (Caps::VIEW, text!("See the screen"), ""),
+    (Caps::AUDIO, text!("Hear the sound"), ""),
+    (Caps::INPUT, text!("Mouse and keyboard"), ""),
+    (Caps::PEN, text!("Pen tablet"), ""),
+    (Caps::GAMEPAD, text!("Gamepads"), ""),
+    (Caps::CLIPBOARD_IN, text!("Paste into this computer"), ""),
+    (Caps::CLIPBOARD_OUT, text!("Copy out of this computer"), ""),
+    (Caps::FILES, text!("Transfer files"), ""),
+    (Caps::USB, text!("USB devices"), text!("Of the kinds chosen below")),
+    (Caps::DISKS, text!("Disks and disk images"), ""),
+    (Caps::DISPLAY, text!("Virtual displays"), ""),
+    (Caps::VIDEO_SETTINGS, text!("Video settings"), ""),
+    (Caps::DISPLAY_MAIN, text!("Choose the main display"), ""),
+    (Caps::DISPLAY_EXCLUSIVE, text!("Turn the other displays off"), ""),
 ];
 const USB: [(&str, &str); 5] = [
-    ("Mice, keyboards and 3D mice", ""),
-    ("Pen tablets", ""),
-    ("Sound", ""),
-    ("Flash drives and disks", ""),
-    ("Everything else", "Such as license dongles and adapters"),
+    (text!("Mice, keyboards and 3D mice"), ""),
+    (text!("Pen tablets"), ""),
+    (text!("Sound"), ""),
+    (text!("Flash drives and disks"), ""),
+    (text!("Everything else"), text!("Such as license dongles and adapters")),
 ];
 
 pub(crate) fn list<T: Clone + 'static>(rows: impl IntoIterator<Item = T>) -> ModelRc<T> {
@@ -57,7 +57,7 @@ pub fn qr(text: &str) -> Option<Image> {
 
 pub fn disconnected(window: &AgentWindow, why: &str) {
     let shell = window.global::<Shell>();
-    shell.set_trouble(format!("{why} This window opens by itself once it runs.").into());
+    shell.set_trouble(format!("{why} {}", tr!("This window opens by itself once it runs.")).into());
     shell.set_connected(false);
     shell.set_dialog(ui::Dialog::None);
 }
@@ -91,42 +91,43 @@ pub fn snapshot(window: &AgentWindow, old: Option<&Snapshot>, s: &Snapshot) {
     account(window, s);
     let preferences = window.global::<ui::Preferences>();
     preferences.set_channel(s.slow.test_channel.into());
+    preferences.set_language(words::language() as i32);
     preferences.set_window_lock(s.slow.window_lock);
     shell.set_connected(true);
 }
 
 fn permission_rows(s: &Snapshot) -> Vec<Row> {
     let of = |key: &str, title: &str, yes: bool, granted: &str, missing: &str| Row {
-        action: if yes { "" } else { "Grant" }.into(),
+        action: if yes { "" } else { tr!("Grant") }.into(),
         ..row(key, title, if yes { granted } else { missing }, if yes { Sign::Good } else { Sign::Attention })
     };
     let p = &s.permissions;
     let mut rows = vec![
-        of("accessibility", "Mouse and keyboard", p.input, "Clients can control this computer.", "Clients can only watch until this is allowed."),
-        of("screen-recording", "Screen", p.screen, "The screen can be captured.", "Nothing can be shown until this is allowed."),
+        of("accessibility", tr!("Mouse and keyboard"), p.input, tr!("Clients can control this computer."), tr!("Clients can only watch until this is allowed.")),
+        of("screen-recording", tr!("Screen"), p.screen, tr!("The screen can be captured."), tr!("Nothing can be shown until this is allowed.")),
     ];
     if let Some(granted) = p.firewall {
-        rows.push(of("firewall", "Firewall", granted, "Clients in your network get through.", "It may keep clients out."));
+        rows.push(of("firewall", tr!("Firewall"), granted, tr!("Clients in your network get through."), tr!("It may keep clients out.")));
     }
     if let Some(granted) = p.virtual_display {
         // One can do without it.
-        rows.push(Row { action: if granted { "" } else { "Install" }.into(), ..row("virtual-display", "Virtual display", "Clients can have a desktop of their own size, even without a monitor.", if granted { Sign::Good } else { Sign::Off }) });
+        rows.push(Row { action: if granted { "" } else { tr!("Install") }.into(), ..row("virtual-display", tr!("Virtual display"), tr!("Clients can have a desktop of their own size, even without a monitor."), if granted { Sign::Good } else { Sign::Off }) });
     }
     if let Some(granted) = p.priority.filter(|_| cfg!(target_os = "linux")) {
-        rows.push(of("priority", "Priority", granted, "Streaming goes before other work.", "Streaming may stutter while this computer is busy."));
+        rows.push(of("priority", tr!("Priority"), granted, tr!("Streaming goes before other work."), tr!("Streaming may stutter while this computer is busy.")));
     }
     if let Some(done) = p.one_picture {
-        let note = if done { "KDE shows the screen as one picture, from the next login on." } else { "KDE may split the screen into layers. The stream can flicker while windows move." };
-        rows.push(Row { action: if done { "" } else { "Turn off layers" }.into(), ..row("one-picture", "Layers of the desktop", note, if done { Sign::Good } else { Sign::Off }) });
+        let note = if done { tr!("KDE shows the screen as one picture, from the next login on.") } else { tr!("KDE may split the screen into layers. The stream can flicker while windows move.") };
+        rows.push(Row { action: if done { "" } else { tr!("Turn off layers") }.into(), ..row("one-picture", tr!("Layers of the desktop"), note, if done { Sign::Good } else { Sign::Off }) });
     }
     if let Some(granted) = s.slow.direct_capture {
-        rows.push(of("kms", "Direct capture", granted, "The screen is read straight from the graphics card, the login screen included.", "Shows the login screen, too, and never asks what to share."));
+        rows.push(of("kms", tr!("Direct capture"), granted, tr!("The screen is read straight from the graphics card, the login screen included."), tr!("Shows the login screen, too, and never asks what to share.")));
     }
     if let Some(off) = s.slow.awdl_off {
         rows.push(Row {
-            action: if off { "Turn off" } else { "Turn on" }.into(),
+            action: if off { tr!("Turn off") } else { tr!("Turn on") }.into(),
             on: off,
-            ..row("awdl", "Undisturbed Wi-Fi", "Keeps AirDrop and Handoff off while a client is connected, so the stream does not stutter.", if off { Sign::Good } else { Sign::Off })
+            ..row("awdl", tr!("Undisturbed Wi-Fi"), tr!("Keeps AirDrop and Handoff off while a client is connected, so the stream does not stutter."), if off { Sign::Good } else { Sign::Off })
         });
     }
     rows
@@ -152,30 +153,30 @@ fn overview(window: &AgentWindow, old: Option<&Snapshot>, s: &Snapshot) {
     page.set_key(s.config.master_key.as_str().into());
     page.set_waiting(list(s.waiting.iter().map(|g| row(&g.share_id, g.name(), g.email.as_str(), Sign::Attention))));
     page.set_guests(list(s.guests.iter().map(|g| {
-        let since = g.started_at.filter(|t| t.timestamp() > 0).map(|t| format!("Since {}", when(t.timestamp()))).unwrap_or_default();
-        Row { action: "Disconnect".into(), ..row(&g.share_id, g.name(), since, Sign::Good) }
+        let since = g.started_at.filter(|t| t.timestamp() > 0).map(|t| tr!("Since {}", when(t.timestamp()))).unwrap_or_default();
+        Row { action: tr!("Disconnect").into(), ..row(&g.share_id, g.name(), since, Sign::Good) }
     })));
     let missing = permission_rows(s).iter().filter(|r| r.sign == Sign::Attention).count();
-    let name = if s.streamer.is_empty() { "No streamer" } else { &s.streamer };
+    let name = if s.streamer.is_empty() { tr!("No streamer") } else { &s.streamer };
     let work = &s.entitlement;
     let (streamer, sign) = match (s.running, work.download_in_progress) {
-        (_, true) => (format!("Downloading {}…", work.download_name), Sign::Attention),
-        (true, _) if s.active => (format!("{name} is sending the screen to a client"), Sign::Good),
-        (true, _) => (format!("{name} waits for clients"), Sign::Good),
-        (false, _) => (format!("{name} is not running, so nobody can connect"), Sign::Bad),
+        (_, true) => (tr!("Downloading {}…", work.download_name), Sign::Attention),
+        (true, _) if s.active => (tr!("{} is sending the screen to a client", name), Sign::Good),
+        (true, _) => (tr!("{} waits for clients", name), Sign::Good),
+        (false, _) => (tr!("{} is not running, so nobody can connect", name), Sign::Bad),
     };
-    let tailnet = if s.tailscale.logged_in { ("Reachable from anywhere", Sign::Good) } else { ("Not signed in: only the local network reaches this computer", Sign::Off) };
+    let tailnet = if s.tailscale.logged_in { (tr!("Reachable from anywhere"), Sign::Good) } else { (tr!("Not signed in: only the local network reaches this computer"), Sign::Off) };
     let permissions = match missing {
-        0 => ("Everything is allowed".into(), Sign::Good),
-        1 => ("1 permission is missing".into(), Sign::Attention),
-        n => (format!("{n} permissions are missing"), Sign::Attention),
+        0 => (tr!("Everything is allowed").into(), Sign::Good),
+        1 => (tr!("1 permission is missing").into(), Sign::Attention),
+        n => (tr!("{} permissions are missing", n), Sign::Attention),
     };
     let (sign_usb, _, usb) = usb(&s.usb);
     page.set_state(list([
-        row("streaming", "Streaming", streamer, sign),
-        row("network", "Tailscale", tailnet.0, tailnet.1),
-        row("system", "USB passthrough", usb, sign_usb),
-        row("system", "Permissions", permissions.0, permissions.1),
+        row("streaming", tr!("Streaming"), streamer, sign),
+        row("network", tr!("Tailscale"), tailnet.0, tailnet.1),
+        row("system", tr!("USB passthrough"), usb, sign_usb),
+        row("system", tr!("Permissions"), permissions.0, permissions.1),
     ]));
 }
 
@@ -184,28 +185,32 @@ fn access(window: &AgentWindow, s: &Snapshot) {
     let now = Utc::now().timestamp();
     page.set_shares(list(s.slow.shares.iter().map(|share| {
         let (tag, sign) = match (share.revoked_at != 0, share.expired(now)) {
-            (true, _) => ("Revoked", Sign::Off),
-            (_, true) => ("Ended", Sign::Off),
-            _ if s.guests.iter().any(|g| g.share_id == share.id) => ("Connected", Sign::Good),
-            _ => ("Active", Sign::Good),
+            (true, _) => (tr!("Revoked"), Sign::Off),
+            (_, true) => (tr!("Ended"), Sign::Off),
+            _ if s.guests.iter().any(|g| g.share_id == share.id) => (tr!("Connected"), Sign::Good),
+            _ => (tr!("Active"), Sign::Good),
         };
         let mut note = vec![describe(&share.rights()).to_owned()];
         if share.live(now) && share.expires_at != 0 {
-            note.push(format!("until {}", when(share.expires_at)));
+            note.push(tr!("until {}", when(share.expires_at)));
         }
-        note.push(if share.last_seen_at == 0 { "not used yet".into() } else { format!("last used {}", when(share.last_seen_at)) });
+        note.push(if share.last_seen_at == 0 { tr!("not used yet").into() } else { tr!("last used {}", when(share.last_seen_at)) });
         Row { tag: tag.into(), on: share.live(now) && share.token().is_some(), ..row(&share.id, share.name(), note.join(" · "), sign) }
     })));
     let budget = &s.slow.budget;
     page.set_full(budget.limit > 0 && budget.used >= budget.limit);
-    page.set_budget(if budget.limit == 0 { String::new() } else { format!("{} of {} in use{}.", budget.used, budget.limit, if budget.paid { "" } else { "; Pro allows more" }) }.into());
+    page.set_budget(match budget.limit {
+        0 => String::new(),
+        limit if budget.paid => tr!("{} of {} in use.", budget.used, limit),
+        limit => tr!("{} of {} in use; Pro allows more.", budget.used, limit),
+    }.into());
     page.set_moonlight(list(s.slow.moonlight.iter().map(|c| row(&c.uuid, if c.name.is_empty() { &c.uuid } else { &c.name }.as_str(), "", Sign::Good))));
     page.set_always_ask(s.security.always_require);
     page.set_master_off(s.security.disable_master_remote);
 }
 
 fn presets() -> [(Policy, &'static str); 4] {
-    [(Policy::viewer(), "View only"), (Policy::operator(), "View and control"), (Policy::technician(), "Everything"), (Policy::studio(), "Film studio (TPN)")]
+    [(Policy::viewer(), tr!("View only")), (Policy::operator(), tr!("View and control")), (Policy::technician(), tr!("Everything")), (Policy::studio(), tr!("Film studio (TPN)"))]
 }
 
 /// The number of the ready-made set of rights, the last one for any other.
@@ -218,15 +223,15 @@ pub(crate) fn preset_policy(index: usize) -> Option<Policy> {
 }
 
 fn describe(policy: &Policy) -> &'static str {
-    presets().get(preset(policy)).map_or("Own choice of rights", |(_, name)| name)
+    presets().get(preset(policy)).map_or(tr!("Own choice of rights"), |(_, name)| name)
 }
 
 pub(crate) fn rights(window: &AgentWindow, policy: &Policy) {
     let page = window.global::<ui::Access>();
     let usb = &policy.usb;
     let kinds = [usb.allow_hid, usb.allow_pen_tablet, usb.allow_audio, usb.allow_mass_storage, usb.allow_other];
-    let caps = RIGHTS.iter().map(|&(cap, title, note)| ui::Right { title: title.into(), note: note.into(), on: policy.caps.contains(cap) });
-    let kinds = USB.iter().zip(kinds).map(|(&(title, note), on)| ui::Right { title: title.into(), note: note.into(), on });
+    let caps = RIGHTS.iter().map(|&(cap, title, note)| ui::Right { title: words::get(title).into(), note: words::get(note).into(), on: policy.caps.contains(cap) });
+    let kinds = USB.iter().zip(kinds).map(|(&(title, note), on)| ui::Right { title: words::get(title).into(), note: words::get(note).into(), on });
     update(&page.get_rights(), caps.collect(), |rows| page.set_rights(rows));
     update(&page.get_usb(), kinds.collect(), |rows| page.set_usb(rows));
     page.set_preset(preset(policy) as i32);
@@ -260,22 +265,18 @@ pub(crate) fn set_usb(policy: &mut Policy, index: usize, on: bool) {
 
 fn capture_name(mode: &str) -> SharedString {
     match mode {
-        "" => "Capture: automatic".into(),
-        "kms" => "Capture: KMS".into(),
-        "kwin" => "Capture: KWin".into(),
-        "portal" => "Capture: portal".into(),
-        "x11" => "Capture: X11".into(),
-        other => format!("Capture: {other}").into(),
+        "" => tr!("Capture: automatic").into(),
+        "kms" => tr!("Capture: {}", "KMS").into(),
+        "kwin" => tr!("Capture: {}", "KWin").into(),
+        "portal" => tr!("Capture: portal").into(),
+        "x11" => tr!("Capture: {}", "X11").into(),
+        other => tr!("Capture: {}", other).into(),
     }
 }
 
 fn streamers(s: &Snapshot) -> Vec<Streamer> {
     let e = &s.entitlement;
-    let own_tag = match e.tier.as_str() {
-        "pro" => "Pro",
-        "enterprise" => "Enterprise",
-        _ => "Free",
-    };
+    let own_tag = plan(&e.tier);
     // Name, note, tag, version, offered, installed, busy, updatable.
     let of = |key: &str, name: &str, note: &str, tag: &str, version: &str, installed: bool, busy: bool, updatable: bool| {
         let capture = s.slow.captures.get(key);
@@ -295,17 +296,17 @@ fn streamers(s: &Snapshot) -> Vec<Streamer> {
         }
     };
     let mut rows = vec![
-        of("rustshine", "USBridge Streamer", "Has the web client, virtual displays and the login screen.", own_tag, &e.rustshine_version, e.rustshine_staged, e.rustshine_update_in_progress, e.rustshine_staged),
-        of("sunshine", "Sunshine", "The well-known open streamer. Works with Moonlight.", "Open source", &e.sunshine_version, e.active_backend == "sunshine" || !e.sunshine_version.is_empty() || !e.sunshine_updatable, e.sunshine_update_in_progress, e.sunshine_updatable),
+        of("rustshine", tr!("USBridge Streamer"), tr!("Has the web client, virtual displays and the login screen."), own_tag, &e.rustshine_version, e.rustshine_staged, e.rustshine_update_in_progress, e.rustshine_staged),
+        of("sunshine", "Sunshine", tr!("The well-known open streamer. Works with Moonlight."), tr!("Open source"), &e.sunshine_version, e.active_backend == "sunshine" || !e.sunshine_version.is_empty() || !e.sunshine_updatable, e.sunshine_update_in_progress, e.sunshine_updatable),
     ];
     if e.vibepollo_available {
-        rows.push(of("vibepollo", "Vibepollo", "A Sunshine with virtual displays and frame pacing.", "Open source", &e.vibepollo_version, e.vibepollo_staged, e.vibepollo_update_in_progress, e.vibepollo_staged));
+        rows.push(of("vibepollo", "Vibepollo", tr!("A Sunshine with virtual displays and frame pacing."), tr!("Open source"), &e.vibepollo_version, e.vibepollo_staged, e.vibepollo_update_in_progress, e.vibepollo_staged));
     }
     if e.rubylight_available {
-        rows.push(of("rubylight", "Rubylight", "A Sunshine made for Windows games.", "Open source", &e.rubylight_version, e.rubylight_staged, e.rubylight_update_in_progress, e.rubylight_staged));
+        rows.push(of("rubylight", "Rubylight", tr!("A Sunshine made for Windows games."), tr!("Open source"), &e.rubylight_version, e.rubylight_staged, e.rubylight_update_in_progress, e.rubylight_staged));
     }
     if e.punktfunk_available {
-        rows.push(of("punktfunk", "Punktfunk", "Takes the picture from the desktop itself. Cannot show the login screen.", "Open source", &e.punktfunk_version, e.punktfunk_staged || e.active_backend == "punktfunk", e.punktfunk_update_in_progress, e.punktfunk_staged));
+        rows.push(of("punktfunk", "Punktfunk", tr!("Takes the picture from the desktop itself. Cannot show the login screen."), tr!("Open source"), &e.punktfunk_version, e.punktfunk_staged || e.active_backend == "punktfunk", e.punktfunk_update_in_progress, e.punktfunk_staged));
     }
     rows
 }
@@ -313,7 +314,7 @@ fn streamers(s: &Snapshot) -> Vec<Streamer> {
 fn streaming(window: &AgentWindow, s: &Snapshot) {
     let (page, e) = (window.global::<ui::Streaming>(), &s.entitlement);
     page.set_streamers(list(streamers(s)));
-    page.set_work(if e.download_in_progress { format!("Downloading {}…", e.download_name) } else { String::new() }.into());
+    page.set_work(if e.download_in_progress { tr!("Downloading {}…", e.download_name) } else { String::new() }.into());
     page.set_progress(100.0 * e.progress as f32);
     page.set_trouble(sentence(&e.last_error));
     page.set_update(e.rustshine_available_version.as_str().into());
@@ -323,8 +324,8 @@ fn streaming(window: &AgentWindow, s: &Snapshot) {
     page.set_webtransport(e.webtransport_enabled);
     page.set_auto_update(s.slow.auto_update);
     page.set_gpus(list(s.slow.gpus.iter().map(|gpu| {
-        let screens = if gpu.monitors.is_empty() { "No displays".into() } else { gpu.monitors.join(", ") };
-        Row { tag: if gpu.streaming { "streaming" } else { "" }.into(), ..row("", gpu.name.as_str(), screens, if gpu.streaming { Sign::Good } else { Sign::Off }) }
+        let screens = if gpu.monitors.is_empty() { tr!("No displays").into() } else { gpu.monitors.join(", ") };
+        Row { tag: if gpu.streaming { tr!("streaming") } else { "" }.into(), ..row("", gpu.name.as_str(), screens, if gpu.streaming { Sign::Good } else { Sign::Off }) }
     })));
     page.set_nvidia(s.slow.power_mode.is_some());
     page.set_power(POWER_MODES.iter().position(|m| Some(*m) == s.slow.power_mode.as_deref()).unwrap_or(0) as i32);
@@ -338,14 +339,14 @@ fn sentence(text: &str) -> SharedString {
 fn apps(window: &AgentWindow, s: &Snapshot) {
     window.global::<ui::Apps>().set_rows(list(s.slow.apps.iter().enumerate().map(|(i, app)| {
         let command = [Some(&app.cmd), app.detached.first()].into_iter().flatten().find(|c| !c.is_empty());
-        row(&i.to_string(), app.name.as_str(), command.map_or("Shows the desktop", String::as_str), Sign::Off)
+        row(&i.to_string(), app.name.as_str(), command.map_or(tr!("Shows the desktop"), String::as_str), Sign::Off)
     })));
 }
 
 fn network(window: &AgentWindow, old: Option<&Snapshot>, s: &Snapshot) {
     let (page, config) = (window.global::<ui::Network>(), &s.config);
     let everywhere = matches!(config.listen_host.as_str(), "" | "0.0.0.0" | "::");
-    page.set_address(if everywhere { format!("Every network, port {}", config.http_port) } else { format!("{}:{}", config.listen_host, config.http_port) }.into());
+    page.set_address(if everywhere { tr!("Every network, port {}", config.http_port) } else { format!("{}:{}", config.listen_host, config.http_port) }.into());
     page.set_https(config.https());
     page.set_https_port(config.tls_port.to_string().into());
     page.set_streamer_port(config.sunshine_port.to_string().into());
@@ -359,17 +360,17 @@ fn network(window: &AgentWindow, old: Option<&Snapshot>, s: &Snapshot) {
     }
 
     let c = &s.certificate;
-    let until = c.expires_at.map(|t| format!("Trusted by browsers, until {}", when(t.timestamp())));
+    let until = c.expires_at.map(|t| tr!("Trusted by browsers, until {}", when(t.timestamp())));
     let (name, note, sign) = if c.trusted {
         (c.hostname.clone(), until.unwrap_or_default(), Sign::Good)
     } else if !c.tailnet_hostname.is_empty() {
-        (c.tailnet_hostname.clone(), "Trusted by browsers in your tailnet".into(), Sign::Good)
+        (c.tailnet_hostname.clone(), tr!("Trusted by browsers in your tailnet").into(), Sign::Good)
     } else if !c.last_error.is_empty() {
-        ("Not trusted by browsers".into(), crate::app::sentence(&c.last_error), Sign::Bad)
+        (tr!("Not trusted by browsers").into(), crate::app::sentence(&c.last_error), Sign::Bad)
     } else if !s.account.logged_in && !c.device_names_off {
-        ("Not trusted by browsers".into(), "Sign in to your USBridge account to get a free certificate.".into(), Sign::Attention)
+        (tr!("Not trusted by browsers").into(), tr!("Sign in to your USBridge account to get a free certificate.").into(), Sign::Attention)
     } else {
-        ("Not trusted by browsers".into(), "On its way. This can take a minute after the first start.".into(), Sign::Attention)
+        (tr!("Not trusted by browsers").into(), tr!("On its way. This can take a minute after the first start.").into(), Sign::Attention)
     };
     page.set_certificate(sign);
     page.set_certificate_name(name.into());
@@ -379,31 +380,31 @@ fn network(window: &AgentWindow, old: Option<&Snapshot>, s: &Snapshot) {
     let t = &s.tailscale;
     page.set_tailscale(t.logged_in);
     page.set_tailscale_name(t.me.dns_name.trim_end_matches('.').into());
-    page.set_tailscale_note(if t.logged_in { [&t.me.ip4, &t.me.user_login].into_iter().filter(|p| !p.is_empty()).cloned().collect::<Vec<_>>().join(" · ") } else { "Sign in to reach this computer from anywhere.".into() }.into());
+    page.set_tailscale_note(if t.logged_in { [&t.me.ip4, &t.me.user_login].into_iter().filter(|p| !p.is_empty()).cloned().collect::<Vec<_>>().join(" · ") } else { tr!("Sign in to reach this computer from anywhere.").into() }.into());
     page.set_peers(list(t.peers.iter().filter(|p| p.active).map(|p| {
-        let way = if p.cur_addr.is_empty() { format!("Through the relay {}", p.relay) } else { format!("Directly, {}", p.cur_addr) };
+        let way = if p.cur_addr.is_empty() { tr!("Through the relay {}", p.relay) } else { tr!("Directly, {}", p.cur_addr) };
         row("", p.host_name.as_str(), way, Sign::Good)
     })));
 }
 
 fn usb(usb: &Usb) -> (Sign, String, String) {
     if !usb.consent_given {
-        return (Sign::Off, "Off".into(), "Off. Devices of the client stay with the client.".into());
+        return (Sign::Off, tr!("Off").into(), tr!("Off. Devices of the client stay with the client.").into());
     }
     if !usb.broker_alive {
-        let why = [&usb.broker_last_exit, &usb.broker_error].into_iter().find(|e| !e.is_empty()).map(|e| format!(" It says: {e}")).unwrap_or_default();
-        return (Sign::Bad, "Not running".into(), format!("Starts again every 15 seconds.{why}"));
+        let why = [&usb.broker_last_exit, &usb.broker_error].into_iter().find(|e| !e.is_empty()).map_or_else(|| tr!("Starts again every 15 seconds.").to_owned(), |e| tr!("Starts again every 15 seconds. It says: {}", e));
+        return (Sign::Bad, tr!("Not running").into(), why);
     }
     if !usb.vhci_driver && usb.dongle.is_none() {
-        let note = if cfg!(target_os = "macos") { "macOS takes devices only through the USBridge dongle. Plug one in." } else { "The USB driver is missing." };
-        return (Sign::Attention, "Almost ready".into(), note.into());
+        let note = if cfg!(target_os = "macos") { tr!("macOS takes devices only through the USBridge dongle. Plug one in.") } else { tr!("The USB driver is missing.") };
+        return (Sign::Attention, tr!("Almost ready").into(), note.into());
     }
     let devices = match usb.sessions.len() {
-        0 => "No devices now.".into(),
-        1 => "1 device is connected.".into(),
-        n => format!("{n} devices are connected."),
+        0 => tr!("No devices now.").into(),
+        1 => tr!("1 device is connected.").into(),
+        n => tr!("{} devices are connected.", n),
     };
-    (Sign::Good, "Ready".into(), devices)
+    (Sign::Good, tr!("Ready").into(), devices)
 }
 
 fn system(window: &AgentWindow, s: &Snapshot) {
@@ -416,19 +417,19 @@ fn system(window: &AgentWindow, s: &Snapshot) {
     let mut parts = Vec::new();
     if s.usb.consent_given {
         if !s.usb.vhci_driver && !cfg!(target_os = "macos") {
-            parts.push(Row { action: "Install".into(), ..row("driver", "USB driver", s.usb.driver_hint.as_str(), Sign::Attention) });
+            parts.push(Row { action: tr!("Install").into(), ..row("driver", tr!("USB driver"), s.usb.driver_hint.as_str(), Sign::Attention) });
         }
         if cfg!(target_os = "linux") && !s.usb.attach_granted {
-            parts.push(Row { action: "Grant".into(), ..row("attach", "Connecting devices", "Asks for the password each time until this is allowed once.", Sign::Attention) });
+            parts.push(Row { action: tr!("Grant").into(), ..row("attach", tr!("Connecting devices"), tr!("Asks for the password each time until this is allowed once."), Sign::Attention) });
         }
         if let Some(dongle) = &s.usb.dongle {
             let good = dongle.error.is_empty();
-            parts.push(row("", "USBridge dongle", if good { format!("Firmware {}", dongle.firmware) } else { dongle.error.clone() }, if good { Sign::Good } else { Sign::Bad }));
+            parts.push(row("", tr!("USBridge dongle"), if good { tr!("Firmware {}", dongle.firmware) } else { dongle.error.clone() }, if good { Sign::Good } else { Sign::Bad }));
         }
         if s.usb.broker_alive {
             let busy = s.usb.configured_port != 0 && s.usb.configured_port != s.usb.listen_port;
-            let note = if busy { format!("{}, as {} is taken", s.usb.listen_port, s.usb.configured_port) } else { s.usb.listen_port.to_string() };
-            parts.push(row("", "Port", note, if busy { Sign::Attention } else { Sign::Good }));
+            let note = if busy { tr!("{}, as {} is taken", s.usb.listen_port, s.usb.configured_port) } else { s.usb.listen_port.to_string() };
+            parts.push(row("", tr!("Port"), note, if busy { Sign::Attention } else { Sign::Good }));
         }
     }
     page.set_usb_parts(list(parts));
@@ -438,7 +439,7 @@ fn plan(tier: &str) -> &str {
     match tier {
         "pro" => "Pro",
         "enterprise" => "Enterprise",
-        _ => "Free",
+        _ => tr!("Free"),
     }
 }
 
@@ -448,18 +449,18 @@ fn account(window: &AgentWindow, s: &Snapshot) {
     page.set_initial(a.email.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default().into());
     page.set_signing_in(a.login_in_progress);
     page.set_trouble(sentence(&a.last_error));
-    let free = plan(&e.tier) == "Free";
+    let free = !matches!(e.tier.as_str(), "pro" | "enterprise");
     page.set_free(free);
     page.set_paying(e.link_in_progress);
     page.set_plan(plan(&e.tier).into());
-    let until = e.expires_at.map(|t| format!(" Checked again by {}.", when(t.timestamp()))).unwrap_or_default();
-    page.set_plan_note(if e.link_in_progress { "Waiting for the payment in your browser…".into() } else if free { "Everything works. Pro adds full colour (4:4:4) and pen tablets.".into() } else { format!("Full colour (4:4:4) and pen tablets are on.{until}") }.into());
+    let until = e.expires_at.map(|t| format!(" {}", tr!("Checked again by {}.", when(t.timestamp())))).unwrap_or_default();
+    page.set_plan_note(if e.link_in_progress { tr!("Waiting for the payment in your browser…").into() } else if free { tr!("Everything works. Pro adds full colour (4:4:4) and pen tablets.").into() } else { format!("{}{until}", tr!("Full colour (4:4:4) and pen tablets are on.")) }.into());
     page.set_licenses(list(a.licenses.iter().map(|l| {
         let state = match l.status.as_str() {
-            "licensed" => "Active",
-            "trial" => "Trial",
-            "trial_used" => "Trial ended",
-            "revoked" => "Revoked",
+            "licensed" => tr!("Active"),
+            "trial" => tr!("Trial"),
+            "trial_used" => tr!("Trial ended"),
+            "revoked" => tr!("Revoked"),
             other => other,
         };
         Row { on: l.on_this_device, ..row(&l.identifier, plan(&l.tier), format!("{state} · {}", l.identifier), Sign::Good) }

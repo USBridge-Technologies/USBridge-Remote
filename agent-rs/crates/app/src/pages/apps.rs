@@ -4,7 +4,7 @@ use slint::{ComponentHandle, SharedString};
 use usbridge_agent_admin::types::{HostApp, Step};
 
 use super::on;
-use crate::{app::{App, lock}, ui::{AgentWindow, Apps, Dialog}};
+use crate::{app::{App, lock}, ui::{AgentWindow, Apps, Dialog}, words::tr};
 
 fn lines(text: &str) -> Vec<String> {
     text.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_owned).collect()
@@ -84,7 +84,7 @@ fn save(app: &Arc<App>, window: &AgentWindow) {
             None => apps.push(new),
             Some(index) => {
                 let at = if apps.get(index) == Some(&draft) { Some(index) } else { apps.iter().position(|a| *a == draft) };
-                let at = at.ok_or_else(|| usbridge_agent_admin::Error::Refused("The app was changed elsewhere meanwhile. Open it again.".into()))?;
+                let at = at.ok_or_else(|| usbridge_agent_admin::Error::Refused(tr!("The app was changed elsewhere meanwhile. Open it again.").into()))?;
                 apps[at] = new;
             }
         }
@@ -95,7 +95,7 @@ fn save(app: &Arc<App>, window: &AgentWindow) {
 
 fn told(app: &Arc<App>, pending: bool) {
     if pending {
-        app.notify("Saved. The streamer takes the list when the running session ends.");
+        app.notify(tr!("Saved. The streamer takes the list when the running session ends."));
     }
 }
 
@@ -114,7 +114,7 @@ pub fn bind(app: &Arc<App>, window: &AgentWindow) {
     on!(app, window, Apps, on_remove, |app, w, key| {
         let Some((_, found)) = find(app, &key) else { return };
         let (admin, me) = (app.admin.clone(), app.clone());
-        app.ask(w, format!("Remove {}?", found.name), "Clients can no longer start it. The program itself stays.", "Remove", async move {
+        app.ask(w, tr!("Remove {}?", found.name), tr!("Clients can no longer start it. The program itself stays."), tr!("Remove"), async move {
             let mut apps = admin.apps().await?;
             if let Some(at) = apps.iter().position(|a| *a == found) {
                 apps.remove(at);

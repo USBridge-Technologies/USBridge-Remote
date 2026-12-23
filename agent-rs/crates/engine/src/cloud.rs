@@ -22,6 +22,7 @@ const STALLED: Duration = Duration::from_secs(30);
 const LARGEST_ANSWER: usize = 4 << 20;
 const MANIFEST: &str = "manifest.json";
 const OWN_LIST: &str = "manifest-agent.json";
+const OWN_NEWS: &str = "whatsnew-agent.json";
 
 #[derive(Debug, thiserror::Error)]
 pub enum CloudError {
@@ -477,6 +478,16 @@ impl Cloud {
         }
         let file = Release { kind: Kind::Usbridge, version: list.version.clone(), url: format!("{folder}{asset}"), file: asset, sha256, signed: Some(SignedList { text, signature }) };
         Ok(OwnRelease { version: list.version, tag: tag.map(str::to_owned), file })
+    }
+
+    /// The notes of a release, the newest one if none is named.
+    pub async fn own_news(&self, tag: Option<&str>) -> Result<Vec<u8>> {
+        let folder = tag.map_or_else(|| "latest/download".into(), |tag| format!("download/{tag}"));
+        let url = format!("{}{folder}/{OWN_NEWS}", self.sources.own_releases);
+        let text = self.get(&url).await?;
+        let signature = self.get(&format!("{url}.sig")).await?;
+        let signature = B64.decode(signature.trim_ascii()).map_err(|_| CloudError::Forged(OWN_NEWS))?;
+        if is_signed(&self.sources.release_key, &text, &signature) { Ok(text) } else { Err(CloudError::Forged(OWN_NEWS)) }
     }
 
     async fn get(&self, url: &str) -> Result<Vec<u8>> {

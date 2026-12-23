@@ -1,5 +1,5 @@
-import { Palette, Type, Space, Size, Icons, Icon, Title, Body, Label, Small, Mono, Divider, Button, ButtonKind, Toggle, Select, Segmented, TextField, Card, Modal, Field, SwitchLine, Viewport } from "@usbridge/kit.slint";
-import { Shell, Dialog, Access, Apps, Network, Right } from "../state.slint";
+import { Palette, Type, Space, Size, Icons, Icon, Title, Body, Label, Small, Mono, Tag, Divider, Button, ButtonKind, Toggle, Select, Segmented, TextField, Card, Modal, Field, SwitchLine, Viewport } from "@usbridge/kit.slint";
+import { Shell, Dialog, Access, Apps, Network, Preferences, Right } from "../state.slint";
 
 component Rights inherits Card {
     in property <[Right]> rights;
@@ -129,6 +129,21 @@ export component Dialogs inherits Rectangle {
         confirmed => { Network.save(); }
         Field { name: @tr("Host"); TextField { mono: true; label: @tr("Host"); text <=> Network.host; } }
         Field { name: @tr("Port"); TextField { mono: true; label: @tr("Port"); text <=> Network.port; accepted => { Network.save(); } } }
+    }
+    if Shell.dialog == Dialog.news: Form {
+        title: @tr("What's new");
+        note: Preferences.news-date;
+        confirm: "";
+        if Preferences.news-versions.length > 1: Select { options: Preferences.news-versions; index: Preferences.news-of; selected(i) => { Preferences.news-of = i; Preferences.show-news(); } }
+        for point in Preferences.news: VerticalLayout {
+            spacing: Space.xs;
+            HorizontalLayout {
+                spacing: Space.sm;
+                Label { text: point.title; wrap: word-wrap; horizontal-stretch: 1; }
+                if point.tag != "": VerticalLayout { alignment: start; Tag { text: point.tag; lit: point.on; } }
+            }
+            Small { text: point.note; wrap: word-wrap; }
+        }
     }
     if Shell.dialog == Dialog.https || Shell.dialog == Dialog.streamer: Form {
         title: Shell.dialog == Dialog.https ? @tr("HTTPS port") : @tr("Port of the streamer's web page");

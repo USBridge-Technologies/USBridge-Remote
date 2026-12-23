@@ -82,6 +82,20 @@ fn a_day_at_the_agent() {
     let apps = engine.get("/token/apps").unwrap();
     assert!(apps.to_string().contains("Big Picture") && apps.to_string().contains("Resolve"));
 
+    // What is new, in the language of the user.
+    settings.invoke_set_language(2);
+    settings.invoke_open_news();
+    until("the news", || shell.get_dialog() == Dialog::News);
+    assert_eq!((settings.get_news_versions().row_count(), settings.get_news().row_data(0).unwrap().title.as_str()), (2, "Нове вікно"));
+    settings.set_news_of(1);
+    settings.invoke_show_news();
+    assert_eq!(settings.get_news().row_data(0).unwrap().title, "Your own Headscale");
+    settings.invoke_set_language(0);
+
+    // Nobody has to take a new streamer.
+    window.global::<Streaming>().invoke_skip_update();
+    until("skipping it", || engine.get("/token/snooze-streamer-update").is_some_and(|v| v["value"] == "v1.9.1"));
+
     // A bad port is refused before the engine hears of it.
     window.global::<Network>().invoke_edit_address();
     window.global::<Network>().set_port("99999".into());

@@ -3,7 +3,7 @@
 use std::{fs, path::{Path, PathBuf}, time::Duration};
 
 use rand::RngCore;
-use usbridge_agent_host::{launcher, screens::made::Named};
+use usbridge_agent_host::{kwin, launcher, screens::made::Named};
 
 use super::{StreamerError, apps, conf, kind::{Family, Kind, Places}, outputs::{self, VIRTUAL}, process::{Plan, command}, trust::{self, Trust}, web::Web};
 use crate::{Engine, config::Config, files, hwid, net, permits, usb};
@@ -165,7 +165,13 @@ pub fn captures_directly(kind: Kind, config: &Config) -> bool {
 /// Through the program that gives it the right to read the graphics card, if
 /// that is installed.
 pub fn with_rights(kind: Kind, places: &Places, config: &Config, plan: &mut Plan) {
-    if cfg!(not(target_os = "linux")) || !captures_directly(kind, config) {
+    if cfg!(not(target_os = "linux")) {
+        return;
+    }
+    if kind == Kind::Punktfunk && permits::is_kde() && let Err(error) = kwin::introduce(&plan.program) {
+        tracing::warn!(target: "streamer", %error, "KWin may not show it the screen");
+    }
+    if !captures_directly(kind, config) {
         return;
     }
     Engine::refresh_launcher(kind, places);

@@ -1,0 +1,40 @@
+{
+  "app": "agent",
+  "cards": [
+    {
+      "version": "4.0.0",
+      "date": "",
+      "items": [
+        {
+          "kind": "",
+          "points": [
+            {
+              "title": { "en": "A new agent", "es": "Un agente nuevo", "uk": "Новий агент" },
+              "body": {
+                "en": "Written anew, with a window that looks and works like the client. Your settings, tokens and paired clients stay.",
+                "es": "Escrito de nuevo, con una ventana que se ve y funciona como el cliente. Tus ajustes, tokens y clientes emparejados se conservan.",
+                "uk": "Написаний заново, з вікном, що виглядає й працює як клієнт. Ваші налаштування, токени та спарені клієнти залишаються."
+              }
+            },
+            {
+              "title": { "en": "Everything on its page", "es": "Cada cosa en su página", "uk": "Усе на своїй сторінці" },
+              "body": {
+                "en": "Access, streaming, apps, network and permissions each have a page of their own. The overview says at once what is missing.",
+                "es": "Acceso, transmisión, aplicaciones, red y permisos tienen su propia página. El resumen dice enseguida qué falta.",
+                "uk": "Доступ, трансляція, застосунки, мережа та дозволи мають власні сторінки. Огляд одразу показує, чого бракує."
+              }
+            },
+            {
+              "title": { "en": "Starts with the computer", "es": "Se inicia con el equipo", "uk": "Запускається з компʼютером" },
+              "body": {
+                "en": "One switch in the settings, on Windows, macOS and Linux. The icon beside the clock shows how it is doing.",
+                "es": "Un solo interruptor en los ajustes, en Windows, macOS y Linux. El icono junto al reloj muestra cómo está.",
+                "uk": "Один перемикач у налаштуваннях для Windows, macOS і Linux. Значок біля годинника показує його стан."
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

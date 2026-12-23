@@ -246,10 +246,13 @@ pub fn best_capture() -> &'static str {
     if !has("WAYLAND_DISPLAY") && has("DISPLAY") { "x11" } else { "kms" }
 }
 
+pub fn is_kde() -> bool {
+    env::var("XDG_CURRENT_DESKTOP").is_ok_and(|d| d.to_uppercase().contains("KDE")) || env::var("KDE_FULL_SESSION").is_ok_and(|v| v == "true")
+}
+
 /// KWin lets a program with the right file beside it watch, without asking.
 pub fn is_kde_on_wayland() -> bool {
-    let is_kde = env::var("XDG_CURRENT_DESKTOP").is_ok_and(|d| d.to_uppercase().contains("KDE")) || env::var("KDE_FULL_SESSION").is_ok_and(|v| v == "true");
-    is_kde && env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty())
+    is_kde() && env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty())
 }
 
 #[cfg(test)]

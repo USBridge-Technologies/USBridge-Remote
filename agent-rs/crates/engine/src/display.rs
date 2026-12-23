@@ -81,6 +81,11 @@ impl Device {
         Self { path, name, bus, connected: monitor.on, supported_modes: modes(monitor.size), area: monitor.on.then_some(monitor.area), ..Self::default() }.with(monitor)
     }
 
+    /// The same for every streamer: the monitor, or the plug it is in.
+    pub fn key(&self) -> &str {
+        if self.monitor_id.is_empty() { &self.name } else { &self.monitor_id }
+    }
+
     fn with(self, monitor: &Monitor) -> Self {
         Self { monitor_id: monitor.id.clone(), enabled: Some(monitor.on), monitor_primary: Some(monitor.primary), ..self }
     }

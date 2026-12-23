@@ -4,10 +4,10 @@ use slint::ComponentHandle;
 use usbridge_agent_admin::Error;
 
 use super::{on, tell, visit};
-use crate::{app::App, ui::{AgentWindow, Dialog, Network, Shell}};
+use crate::{app::App, ui::{AgentWindow, Dialog, Network, Shell}, words::tr};
 
 fn port(text: &str) -> Result<u16, Error> {
-    text.trim().parse().ok().filter(|p| *p != 0).ok_or_else(|| Error::Refused("A port is a number from 1 to 65535.".into()))
+    text.trim().parse().ok().filter(|p| *p != 0).ok_or_else(|| Error::Refused(tr!("A port is a number from 1 to 65535.").into()))
 }
 
 fn edit(app: &App, window: &AgentWindow, dialog: Dialog, host: &str, port: u16) {
@@ -64,14 +64,14 @@ pub fn bind(app: &Arc<App>, window: &AgentWindow) {
                 page
             });
         } else {
-            app.ask(w, "Sign out of Tailscale?".into(), "Only the local network will reach this computer. Somebody connected through Tailscale, you included, is cut off.", "Sign out", async move { admin.tailscale_sign_out().await });
+            app.ask(w, tr!("Sign out of Tailscale?").into(), tr!("Only the local network will reach this computer. Somebody connected through Tailscale, you included, is cut off."), tr!("Sign out"), async move { admin.tailscale_sign_out().await });
         }
     });
     on!(app, window, Network, on_save_control_server, |app, w| {
         let (admin, url, me) = (app.admin.clone(), w.global::<Network>().get_control_server().trim().to_owned(), app.clone());
         app.run(async move {
             admin.set_control_server(&url).await?;
-            me.notify("Saved. Sign in to Tailscale again.");
+            me.notify(tr!("Saved. Sign in to Tailscale again."));
             Ok(())
         });
     });

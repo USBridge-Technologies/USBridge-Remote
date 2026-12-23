@@ -33,7 +33,7 @@ component StreamerRow inherits Rectangle {
             Mono { text: root.streamer.installed ? root.streamer.version : @tr("not installed"); color: Palette.text-muted; horizontal-stretch: 0; }
         }
         if root.streamer.active || (root.streamer.installed && !Viewport.compact): HorizontalLayout {
-            padding-left: 28px;
+            padding-left: Viewport.compact ? 0px : 28px;
             spacing: Space.sm;
             alignment: start;
             if root.streamer.updatable: Button { icon: Icons.refresh-cw; text: root.streamer.busy ? @tr("Checking…") : @tr("Check for updates"); enabled: !root.streamer.busy; clicked => { Streaming.check(root.streamer.key); } }

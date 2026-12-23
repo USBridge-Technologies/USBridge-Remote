@@ -470,6 +470,50 @@ pub struct Release {
     pub prerelease: bool,
 }
 
+/// A text in each language of the window.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Said {
+    pub en: String,
+    pub es: String,
+    pub uk: String,
+}
+
+impl Said {
+    pub fn get(&self, language: &str) -> &str {
+        let own = match language {
+            "es" => &self.es,
+            "uk" => &self.uk,
+            _ => &self.en,
+        };
+        if own.is_empty() { &self.en } else { own }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NewsPoint {
+    pub title: Said,
+    pub body: Said,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NewsItem {
+    /// Whom it is for: `free`, `pro`, `enterprise`, `opensource`, `beta`…
+    pub kind: String,
+    pub points: Vec<NewsPoint>,
+}
+
+/// What is new in a version.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct News {
+    pub version: String,
+    pub date: String,
+    pub items: Vec<NewsItem>,
+}
+
 /// What a system wants to be asked for.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Permissions {

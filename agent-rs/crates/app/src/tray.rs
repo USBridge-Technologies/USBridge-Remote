@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use slint::{Color, ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer};
 
-use crate::{app::App, pages, show, snapshot::Snapshot, ui::{AgentTray, AgentWindow, Page, Shell, Sign}};
+use crate::{app::App, pages, show, snapshot::Snapshot, ui::{AgentTray, AgentWindow, Page, Shell, Sign}, words::tr};
 
 /// Nobody can say more in one glance.
 #[derive(Debug, PartialEq)]
@@ -15,17 +15,17 @@ struct Glance {
 }
 
 fn glance(snapshot: Option<&Snapshot>) -> Glance {
-    let Some(s) = snapshot else { return Glance { status: "USBridge Agent is not running".into(), details: String::new(), sign: Sign::Bad } };
+    let Some(s) = snapshot else { return Glance { status: tr!("USBridge Agent is not running").into(), details: String::new(), sign: Sign::Bad } };
     let (now, sign) = if s.active {
-        ("streaming", Sign::Good)
+        (tr!("streaming"), Sign::Good)
     } else if show::needs_attention(s) {
-        ("something is not allowed", Sign::Attention)
+        (tr!("something is not allowed"), Sign::Attention)
     } else {
-        ("waiting for clients", Sign::Off)
+        (tr!("waiting for clients"), Sign::Off)
     };
     let (lan, tailscale) = s.addresses();
     let address = if lan.is_empty() { tailscale } else { lan };
-    Glance { status: format!("USBridge Agent: {now}"), details: [s.streamer.clone(), address].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" · "), sign }
+    Glance { status: tr!("USBridge Agent: {}", now), details: [s.streamer.clone(), address].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" · "), sign }
 }
 
 /// With a dot in its lower right corner.

@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use slint::ComponentHandle;
 
-use crate::{app::{App, lock}, show, ui::{Account, AgentWindow, Dialog, Overview, Page, Shell, System}};
+use crate::{app::{App, lock}, show, ui::{Account, AgentWindow, Dialog, Overview, Page, Shell, System}, words::tr};
 
 /// Connects a callback of a global to code that gets the app and the window.
 macro_rules! on {
@@ -58,12 +58,12 @@ fn copy(app: &Arc<App>, text: &str) {
         }
         clipboard.as_mut().map_or(Ok(()), |c| c.set_text(text))
     });
-    app.notify(if result.is_ok() { "Copied" } else { "The clipboard cannot be used." });
+    app.notify(if result.is_ok() { tr!("Copied") } else { tr!("The clipboard cannot be used.") });
 }
 
 fn open_url(app: &Arc<App>, url: &str) {
     if !url.starts_with("https://") || open::that_detached(url).is_err() {
-        app.notify("The browser could not be opened.");
+        app.notify(tr!("The browser could not be opened."));
     }
 }
 
@@ -117,7 +117,7 @@ fn shell(app: &Arc<App>, window: &AgentWindow) {
 }
 
 async fn right_pin(admin: &usbridge_agent_admin::Admin, pin: String) -> usbridge_agent_admin::Result<String> {
-    if admin.check_pin(&pin).await? { Ok(pin) } else { Err(usbridge_agent_admin::Error::Refused("This is not the PIN.".into())) }
+    if admin.check_pin(&pin).await? { Ok(pin) } else { Err(usbridge_agent_admin::Error::Refused(tr!("This is not the PIN.").into())) }
 }
 
 fn overview(app: &Arc<App>, window: &AgentWindow) {
@@ -129,7 +129,7 @@ fn overview(app: &Arc<App>, window: &AgentWindow) {
     on!(app, window, Overview, on_new_key, |app, w| {
         app.with_pin(w, false, |app, window| {
             let admin = app.admin.clone();
-            app.ask(window, "Make a new token?".into(), "The present one stops working at once. Every client that uses it has to be added again.", "Make new token", async move { admin.regenerate_key().await.map(drop) });
+            app.ask(window, tr!("Make a new token?").into(), tr!("The present one stops working at once. Every client that uses it has to be added again."), tr!("Make new token"), async move { admin.regenerate_key().await.map(drop) });
         })
     });
     on!(app, window, Overview, on_open, |_app, w, page| {
@@ -151,7 +151,7 @@ fn overview(app: &Arc<App>, window: &AgentWindow) {
         let admin = app.admin.clone();
         let busy = app.snapshot().is_some_and(|s| s.active);
         if busy {
-            app.ask(w, "Restart streaming?".into(), "Somebody is connected and will be cut off for a moment.", "Restart", async move { admin.restart_streamer().await });
+            app.ask(w, tr!("Restart streaming?").into(), tr!("Somebody is connected and will be cut off for a moment."), tr!("Restart"), async move { admin.restart_streamer().await });
         } else {
             app.run(async move { admin.restart_streamer().await });
         }
@@ -164,9 +164,9 @@ fn system(app: &Arc<App>, window: &AgentWindow) {
         if key == "usb" {
             return app.offer(
                 w,
-                "Turn on USB passthrough?".into(),
-                "A separate, closed-source part of USBridge does this. It is downloaded now and stays off until you agree. Every USB device passes through for free, except pen tablets, which need Pro.",
-                "Turn on",
+                tr!("Turn on USB passthrough?").into(),
+                tr!("A separate, closed-source part of USBridge does this. It is downloaded now and stays off until you agree. Every USB device passes through for free, except pen tablets, which need Pro."),
+                tr!("Turn on"),
                 async move { admin.enable_usb().await },
             );
         }
@@ -197,14 +197,14 @@ fn account(app: &Arc<App>, window: &AgentWindow) {
     tell!(app, window, Account, on_refresh, |admin| admin.refresh_licenses());
     on!(app, window, Account, on_sign_out, |app, w| {
         let admin = app.admin.clone();
-        app.ask(w, "Log out?".into(), "The plan of this computer stays as it is.", "Log out", async move { admin.sign_out().await })
+        app.ask(w, tr!("Log out?").into(), tr!("The plan of this computer stays as it is."), tr!("Log out"), async move { admin.sign_out().await })
     });
     on!(app, window, Account, on_forget, |app, w| {
         let admin = app.admin.clone();
-        app.ask(w, "Forget the license here?".into(), "This computer goes back to the free plan. A subscription goes on: cancel it in the License Manager.", "Forget", async move { admin.forget_license().await })
+        app.ask(w, tr!("Forget the license here?").into(), tr!("This computer goes back to the free plan. A subscription goes on: cancel it in the License Manager."), tr!("Forget"), async move { admin.forget_license().await })
     });
     on!(app, window, Account, on_move_license, |app, w, license| {
         let admin = app.admin.clone();
-        app.offer(w, "Use this license here?".into(), "The computer that has it now goes back to the free plan.", "Move here", async move { admin.move_license(&license).await })
+        app.offer(w, tr!("Use this license here?").into(), tr!("The computer that has it now goes back to the free plan."), tr!("Move here"), async move { admin.move_license(&license).await })
     });
 }

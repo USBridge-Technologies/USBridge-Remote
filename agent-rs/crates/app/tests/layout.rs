@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use i_slint_backend_testing::{ElementHandle, ElementQuery};
 use slint::{ComponentHandle, LogicalSize};
-use usbridge_agent::{app::App, show, snapshot::Snapshot, ui::*};
+use usbridge_agent::{app::App, show, snapshot::Snapshot, ui::*, words};
 use usbridge_agent_admin::{Admin, fake::Fake};
 use usbridge_agent_host::autostart::Pretend;
 
@@ -47,10 +47,13 @@ fn nothing_sticks_out() {
     app.show(&window, snapshot.clone());
     window.show().unwrap();
     let (shell, mut found) = (window.global::<Shell>(), Vec::new());
-    for width in WIDTHS {
+    let languages = 0..words::LANGUAGES.len();
+    for (language, width) in languages.flat_map(|l| WIDTHS.map(|w| (l, w))) {
+        words::choose(language).unwrap();
+        show::snapshot(&window, None, &snapshot);
         window.window().set_size(LogicalSize::new(width, 800.0));
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(50));
-        let mut check = |name: &str| check(&window, name, width, &mut found);
+        let mut check = |name: &str| check(&window, &format!("{name} in {}", words::LANGUAGES[language].1), width, &mut found);
         for (page, name) in sample::PAGES {
             shell.set_page(page);
             check(name);

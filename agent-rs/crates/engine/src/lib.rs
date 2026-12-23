@@ -17,6 +17,7 @@ pub mod hwid;
 mod invite;
 pub mod lock;
 pub mod net;
+pub mod news;
 pub mod permits;
 pub mod pin;
 pub mod renew;
@@ -28,6 +29,6 @@ mod streaming;
 mod supply;
 pub mod tailnet;
 pub mod usb;
-mod virtual_monitor;
+pub mod virtual_monitor;
 
 pub use engine::{Desk, Engine};

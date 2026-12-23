@@ -1,7 +1,7 @@
 // What Rust tells the screens, and what they ask of it.
 
 export enum Page { overview, access, streaming, apps, network, system, account, settings }
-export enum Dialog { none, confirm, pin, moonlight, share, token, app, new-pin, address, https, streamer, stream-address }
+export enum Dialog { none, confirm, pin, moonlight, share, token, app, new-pin, address, https, streamer, stream-address, news }
 export enum Sign { off, good, attention, bad }
 
 // A line of any list. `key` names it to Rust.
@@ -213,8 +213,10 @@ export global Account {
 }
 
 export global Preferences {
-    // This window can tell a remote click from a real one.
     in property <bool> window-lock;
+    in property <[string]> languages;
+    in property <int> language;
+    callback set-language(int);
     in property <int> channel;
     in property <bool> autostart;
     in property <bool> autostart-busy;
@@ -233,4 +235,11 @@ export global Preferences {
     callback install;
     callback list-releases;
     callback install-release;
+    // What is new in the version `news-of` of `news-versions`.
+    in property <[string]> news-versions;
+    in-out property <int> news-of;
+    in property <string> news-date;
+    in property <[Row]> news;
+    callback open-news;
+    callback show-news;
 }

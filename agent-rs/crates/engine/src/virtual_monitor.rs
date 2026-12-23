@@ -1,10 +1,11 @@
 //! The virtual monitor is there only while somebody looks at it. Left behind,
 //! it would be a screen new windows open on and nobody sees.
 
-use std::{fs, io, path::PathBuf, time::{Duration, Instant}};
+use std::{fs, io::{self, Read}, path::{Path, PathBuf}, process::Stdio, time::{Duration, Instant}};
 
 use serde_json::{Map, Value};
 use usbridge_agent_host::screens::{ScreenError, Screens, made::{Changes, Shape}};
+use tokio::process::{Child, Command};
 
 use crate::{Engine, display::{Device, Mode}, engine::{EngineError, lock}, files, streamer::{kind::{Family, Kind}, outputs::{VIRTUAL, Virtual}}};
 
@@ -18,6 +19,12 @@ const GRACE: Duration = Duration::from_secs(3);
 const STARTUP: Duration = Duration::from_secs(30);
 /// The system may have switched the others on again.
 const LOOK_AGAIN: Duration = Duration::from_secs(10);
+/// One nobody knows of may be there.
+const LOOK_FOR_FORGOTTEN: Duration = Duration::from_secs(30);
+/// Time for the next engine to tidy up itself.
+const NEXT_ENGINE: Duration = Duration::from_secs(5);
+/// The argument for the program that waits for this one to die.
+pub const GUARD: &str = "--bring-monitors-back";
 /// A client does not wait longer.
 const PATIENCE: Duration = Duration::from_secs(10);
 
@@ -49,6 +56,8 @@ pub struct Session {
     since: Option<Instant>,
     idle: Option<Instant>,
     looked: Option<Instant>,
+    /// Hears when this program is gone, for as long as other monitors are off.
+    guard: Option<Child>,
     /// The client said that it goes. The streamer notices a little later.
     left: bool,
 }
@@ -82,6 +91,28 @@ impl Session {
 /// Punktfunk on Windows switches the monitor of the same driver itself.
 fn has_its_own(kind: Kind) -> bool {
     cfg!(windows) && kind == Kind::Punktfunk
+}
+
+/// Waits until the engine that started this program is gone. If it left the
+/// monitors changed, they become as they were.
+pub fn bring_back_after(changes: &Path) -> Result<()> {
+    // Its end closes the pipe, however it comes.
+    let _ = io::stdin().read_to_end(&mut Vec::new());
+    if changes.exists() {
+        std::thread::sleep(NEXT_ENGINE);
+    }
+    bring_back(changes, &*usbridge_agent_host::screens::real())
+}
+
+fn as_before(screens: &dyn Screens, mut changes: Changes) -> Result<(), ScreenError> {
+    // Without a size it was the streamer's own.
+    if changes.mode.hz == 0 { screens.bring_back(&mut changes) } else { screens.undo(changes) }
+}
+
+fn bring_back(changes: &Path, screens: &dyn Screens) -> Result<()> {
+    let Ok(text) = fs::read(changes) else { return Ok(()) };
+    as_before(screens, serde_json::from_slice(&text).unwrap_or_default())?;
+    Ok(fs::remove_file(changes)?)
 }
 
 impl Engine {
@@ -183,15 +214,43 @@ impl Engine {
         Ok(done?)
     }
 
+    /// Without it, the monitors would stay dark if this program is killed.
+    fn guard_monitors(&self) -> Option<Child> {
+        let mut command = Command::new(self.guard.as_ref()?);
+        #[cfg(windows)]
+        command.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
+        // Unlike other programs it has to outlive this one.
+        command.arg(GUARD).arg(self.changes_file()).stdin(Stdio::piped()).spawn().inspect_err(|error| tracing::warn!(target: "display", %error, "nobody guards the monitors")).ok()
+    }
+
+    /// One that is there though nobody asked for it. Punktfunk looks after its
+    /// own.
+    async fn remove_forgotten(&self) {
+        if self.changes().is_some() || self.streamer.in_session() || has_its_own(self.streamer.kind()) {
+            return;
+        }
+        let done = self.display.ask(|screens| match screens.list() {
+            Ok(all) if all.iter().any(|m| m.ours && m.on) => screens.undo(Changes::default()).map(|()| true),
+            _ => Ok(false),
+        }).await;
+        match done {
+            Ok(true) => tracing::info!(target: "display", "a forgotten virtual monitor is gone"),
+            Ok(false) => {}
+            Err(error) => tracing::warn!(target: "display", %error, "a forgotten virtual monitor stays"),
+        }
+    }
+
     async fn step(&self, session: &mut Session, step: Step) -> Result<()> {
         let now = Instant::now();
         match step {
             Step::Down => {
-                *session = Session { left: session.left, ..Session::default() };
+                // The guard goes only when all is done.
+                let _guard = std::mem::replace(session, Session { left: session.left, ..Session::default() }).guard;
                 self.undo().await
             }
             Step::Alone => {
                 session.looked = Some(now);
+                session.guard = session.guard.take().or_else(|| self.guard_monitors());
                 self.with_changes(self.changes().unwrap_or_default(), |screens, changes| screens.leave_alone(changes)).await
             }
             Step::Up(shape) => {
@@ -203,6 +262,7 @@ impl Engine {
                     session.looked = None;
                     return Ok(());
                 }
+                session.guard = if alone { self.guard_monitors() } else { None };
                 let primary = self.virtual_is_primary();
                 tracing::info!(target: "display", %shape, primary, alone, "the virtual monitor comes");
                 self.with_changes(Changes::default(), move |screens, changes| screens.attach(shape, primary, alone, changes)).await
@@ -212,12 +272,9 @@ impl Engine {
 
     /// All monitors as they were.
     async fn undo(&self) -> Result<()> {
-        let Some(mut changes) = self.changes() else { return Ok(()) };
+        let Some(changes) = self.changes() else { return Ok(()) };
         tracing::info!(target: "display", "the monitors come back");
-        self.display.ask(move |screens| {
-            // Without a size it was the streamer's own.
-            if changes.mode.hz == 0 { screens.bring_back(&mut changes) } else { screens.undo(changes) }
-        }).await?;
+        self.display.ask(move |screens| as_before(screens, changes)).await?;
         Ok(self.note(None)?)
     }
 
@@ -250,9 +307,14 @@ impl Engine {
             tracing::warn!(target: "display", %error, "a virtual monitor was left behind");
         }
         let mut tick = tokio::time::interval(TICK);
+        let mut looked: Option<Instant> = None;
         loop {
             tick.tick().await;
             let mut session = self.session.lock().await;
+            if session.up.is_none() && looked.is_none_or(|l| l.elapsed() > LOOK_FOR_FORGOTTEN) {
+                looked = Some(Instant::now());
+                self.remove_forgotten().await;
+            }
             let step = session.next(Instant::now(), self.wanted(), self.streamer.in_session(), self.config().virtual_display_exclusive);
             if let Some(step) = step {
                 self.try_step(&mut session, step).await;
@@ -341,7 +403,22 @@ mod tests {
         assert!(engine.set_virtual_primary(true).await.unwrap());
         assert_eq!(state()[2], (true, true));
 
+        // The guard finds what the engine left.
+        let file = engine.changes_file();
+        assert!(file.is_file());
+        bring_back(&file, &stage).unwrap();
+        assert!(state() == before && !file.exists());
+        bring_back(&file, &stage).unwrap();
+
+        // Nobody knows where this one came from.
+        stage.0.lock().unwrap()[2].on = true;
+        engine.remove_forgotten().await;
+        assert_eq!(state(), before);
+
         // The engine is gone before it could tidy up.
+        engine.session.lock().await.up = None;
+        engine.session_starts().await;
+        assert_ne!(state(), before);
         drop(engine);
         let engine = crate::engine::tests::engine_with(folder.path(), Desk { screens: Box::new(stage.clone()), ..Desk::none() });
         engine.undo().await.unwrap();

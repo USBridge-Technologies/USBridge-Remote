@@ -18,6 +18,7 @@ arboard.workspace = true
 chrono.workspace = true
 open.workspace = true
 qrcodegen.workspace = true
+serde_json.workspace = true
 slint = { workspace = true, features = ["backend-winit", "renderer-femtovg", "renderer-software", "system-tray"] }
 tokio.workspace = true
 tracing.workspace = true
@@ -35,7 +36,6 @@ usbridge-agent-admin = { workspace = true, features = ["fake"] }
 i-slint-backend-testing.workspace = true
 png.workspace = true
 regex.workspace = true
-serde_json.workspace = true
 tempfile.workspace = true
 
 [build-dependencies]

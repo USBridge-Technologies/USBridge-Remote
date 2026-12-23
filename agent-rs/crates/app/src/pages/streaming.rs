@@ -3,7 +3,7 @@ use std::sync::Arc;
 use slint::ComponentHandle;
 
 use super::{on, tell};
-use crate::{app::App, show::POWER_MODES, ui::{AgentWindow, Streaming}};
+use crate::{app::App, show::POWER_MODES, ui::{AgentWindow, Streaming}, words::tr};
 
 fn choose(app: &Arc<App>, window: &AgentWindow, kind: String) {
     let Some(snapshot) = app.snapshot() else { return };
@@ -11,7 +11,7 @@ fn choose(app: &Arc<App>, window: &AgentWindow, kind: String) {
     let kind_is_own = kind == "rustshine";
     let work = async move { admin.choose_streamer(&kind).await };
     if window.global::<Streaming>().get_work() != "" {
-        return app.notify("Wait for the download first.");
+        return app.notify(tr!("Wait for the download first."));
     }
     // The dialog closes at once: a download shows its progress on the page.
     let (me, install) = (app.clone(), kind_is_own && !snapshot.entitlement.rustshine_staged);
@@ -20,9 +20,9 @@ fn choose(app: &Arc<App>, window: &AgentWindow, kind: String) {
         Ok(())
     };
     if install {
-        app.offer(window, "Install the USBridge Streamer?".into(), "It is a separate, closed-source part, unlike Sunshine and the rest of this agent. It is downloaded and then takes over.", "Install", later);
+        app.offer(window, tr!("Install the USBridge Streamer?").into(), tr!("It is a separate, closed-source part, unlike Sunshine and the rest of this agent. It is downloaded and then takes over."), tr!("Install"), later);
     } else if snapshot.active {
-        app.ask(window, "Change the streamer now?".into(), "Somebody is connected and will be cut off.", "Change", later);
+        app.ask(window, tr!("Change the streamer now?").into(), tr!("Somebody is connected and will be cut off."), tr!("Change"), later);
     } else {
         app.run(later);
     }

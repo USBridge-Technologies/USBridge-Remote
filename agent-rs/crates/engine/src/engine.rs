@@ -63,16 +63,18 @@ pub struct Desk {
     pub home: Home,
     /// Where the program for USB devices listens to the agent.
     pub usb_control: SocketAddr,
+    /// The program that brings the monitors back if this one dies.
+    pub guard: Option<PathBuf>,
 }
 
 impl Desk {
     pub fn real() -> Self {
-        Self { input: Input::real(), clipboard: usbridge_clipboard::real(), screens: screens::real(), sound: sound::real(), permits: Arc::new(permits::System), home: Home::real(), usb_control: usb::CONTROL }
+        Self { input: Input::real(), clipboard: usbridge_clipboard::real(), screens: screens::real(), sound: sound::real(), permits: Arc::new(permits::System), home: Home::real(), usb_control: usb::CONTROL, guard: std::env::current_exe().ok() }
     }
 
     /// Only pretends, for tests.
     pub fn none() -> Self {
-        Self { input: Input::new(Box::new(Notes::default())), clipboard: Box::new(Memory::default()), screens: Box::new(Stage::default()), sound: Box::new(Silence::default()), permits: Arc::new(permits::Granted::default()), home: Home::default(), usb_control: ([127, 0, 0, 1], 0).into() }
+        Self { input: Input::new(Box::new(Notes::default())), clipboard: Box::new(Memory::default()), screens: Box::new(Stage::default()), sound: Box::new(Silence::default()), permits: Arc::new(permits::Granted::default()), home: Home::default(), usb_control: ([127, 0, 0, 1], 0).into(), guard: None }
     }
 }
 
@@ -97,10 +99,12 @@ pub struct Engine {
     pub(crate) clipboard: Shared,
     pub(crate) display: Display,
     pub(crate) session: tokio::sync::Mutex<Looking>,
+    pub(crate) guard: Option<PathBuf>,
     pub(crate) sound: Arc<Mutex<Box<dyn Sound>>>,
     pub usb: Usb,
     pub(crate) permits: Arc<dyn Permits>,
     pub renewal: Renewal,
+    pub(crate) news: crate::news::Kept,
     pub(crate) meters: Mutex<Meters>,
     pub(crate) devices: Mutex<Vec<Device>>,
     pub(crate) bench: Bench,
@@ -186,10 +190,12 @@ impl Engine {
             clipboard: Shared::new(desk.clipboard, clipboard_limit),
             display,
             session: tokio::sync::Mutex::default(),
+            guard: desk.guard,
             sound: Arc::new(Mutex::new(desk.sound)),
             usb: Usb::new(desk.usb_control),
             permits: desk.permits,
             renewal: Renewal::new(desk.home),
+            news: Default::default(),
             meters: Mutex::default(),
             devices: Mutex::default(),
             bench: Bench::default(),

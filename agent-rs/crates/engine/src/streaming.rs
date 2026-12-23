@@ -6,7 +6,7 @@ use std::{collections::BTreeMap, sync::Arc, time::Duration};
 use chrono::Utc;
 use usbridge_agent_admin::types::{Capture, Caps, Entitlement, Policy};
 
-use crate::{Engine, account::end_of, config::Config, engine::EngineError, supply::can_download, streamer::{StreamerError, Switched, kind::Kind, rights}};
+use crate::{Engine, account::end_of, config::Config, engine::EngineError, supply::can_download, streamer::{StreamerError, Switched, kind::Kind, outputs::VIRTUAL, rights}};
 
 type Result<T, E = EngineError> = std::result::Result<T, E>;
 
@@ -55,7 +55,36 @@ impl Engine {
         let kind = known(kind)?;
         let _work = self.supply.work.lock().await;
         self.bring_if_missing(kind).await?;
-        self.take_streamer(kind).await.map(drop)
+        let chosen = self.chosen_monitor().await;
+        if let Some(monitor) = &chosen {
+            self.choose_monitor(kind, monitor).await?;
+        }
+        self.take_streamer(kind).await?;
+        // Some tell their names for the monitors only once they run.
+        if let Some(monitor) = &chosen && self.choose_monitor(kind, monitor).await? {
+            self.restart_streamer().await?;
+        }
+        Ok(())
+    }
+
+    /// The monitor the owner picked, by a name every streamer's list has.
+    async fn chosen_monitor(&self) -> Option<String> {
+        let pin = self.streamer.pin();
+        if pin.is_empty() || pin.starts_with(VIRTUAL) || self.bench.is_aimed() {
+            return None;
+        }
+        let known = self.monitors_for(self.streamer.kind(), Duration::ZERO).await;
+        known.into_iter().find(|d| d.pin.as_ref() == Some(&pin)).map(|d| d.key().to_owned())
+    }
+
+    /// Tells if the streamer has to start anew to notice.
+    async fn choose_monitor(&self, kind: Kind, key: &str) -> Result<bool> {
+        let known = self.monitors_for(kind, Duration::ZERO).await;
+        let pin = known.into_iter().find(|d| d.key() == key).and_then(|d| d.pin);
+        Ok(match pin {
+            Some(pin) if pin != self.streamer.pin_of(kind) => self.streamer.set_pin_of(kind, &pin)?,
+            _ => false,
+        })
     }
 
     /// `supply.work` has to be held.
@@ -258,5 +287,26 @@ mod tests {
         assert_eq!(limits(&Policy::viewer()), 0x0700_0000);
         assert_eq!(limits(&Policy::operator()), 0x0700_0000 | 0x1a00 | 0x3_0000);
         assert_eq!(limits(&Policy::default()), 0);
+    }
+
+    /// Elsewhere only the streamers themselves can tell their names.
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn another_streamer_captures_the_same_monitor() {
+        use usbridge_agent_host::screens::Stage;
+
+        use crate::engine::{Desk, tests::engine_with};
+
+        let folder = tempfile::tempdir().unwrap();
+        let engine = engine_with(folder.path(), Desk { screens: Box::new(Stage::with(&["DELL", "LG"])), ..Desk::none() });
+        *crate::engine::lock(&engine.streamer.kind) = Kind::Rubylight;
+        assert_eq!(engine.chosen_monitor().await, None, "nobody picked one");
+        let second = engine.monitors_for(Kind::Rubylight, Duration::ZERO).await.into_iter().find(|d| d.monitor_id == "id-LG").unwrap();
+        engine.streamer.set_pin(second.pin.as_deref().unwrap()).unwrap();
+        let chosen = engine.chosen_monitor().await.unwrap();
+        assert_eq!(chosen, "id-LG");
+        assert!(engine.choose_monitor(Kind::Punktfunk, &chosen).await.unwrap());
+        assert_eq!(engine.streamer.pin_of(Kind::Punktfunk), second.pin.unwrap());
+        assert!(!engine.choose_monitor(Kind::Punktfunk, &chosen).await.unwrap(), "it has it already");
     }
 }

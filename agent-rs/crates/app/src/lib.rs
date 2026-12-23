@@ -9,6 +9,7 @@ pub mod show;
 pub mod single;
 pub mod snapshot;
 pub mod tray;
+pub mod words;
 
 pub mod ui {
     slint::include_modules!();

@@ -4,7 +4,7 @@ use slint::ComponentHandle;
 use usbridge_agent_admin::types::{Policy, Share};
 
 use super::{copy, on};
-use crate::{app::{App, lock}, show, ui::{Access, AgentWindow, Dialog}};
+use crate::{app::{App, lock}, show, ui::{Access, AgentWindow, Dialog}, words::tr};
 
 const HOUR: i64 = 3600;
 const LASTS: [i64; 5] = [HOUR, 8 * HOUR, 24 * HOUR, 7 * 24 * HOUR, 30 * 24 * HOUR];
@@ -74,9 +74,9 @@ fn remove(app: &Arc<App>, window: &AgentWindow, id: &str) {
     let (admin, pin) = (app.admin.clone(), app.pin());
     let live = share.live(chrono::Utc::now().timestamp());
     if live {
-        app.ask(window, format!("Take access from {}?", share.name()), "Their token stops working and a running session ends.", "Take access", async move { admin.revoke_share(&pin, &share.id).await });
+        app.ask(window, tr!("Take access from {}?", share.name()), tr!("Their token stops working and a running session ends."), tr!("Take access"), async move { admin.revoke_share(&pin, &share.id).await });
     } else {
-        app.ask(window, format!("Remove {} from the list?", share.name()), "The token does not work already.", "Remove", async move { admin.delete_share(&pin, &share.id).await });
+        app.ask(window, tr!("Remove {} from the list?", share.name()), tr!("The token does not work already."), tr!("Remove"), async move { admin.delete_share(&pin, &share.id).await });
     }
 }
 
@@ -86,7 +86,7 @@ fn set_security(app: &Arc<App>, window: &AgentWindow, always: Option<bool>, mast
         let (admin, pin, now) = (app.admin.clone(), app.pin(), snapshot.security);
         let work = async move { admin.set_security(&pin, always.unwrap_or(now.always_require), master_off.unwrap_or(now.disable_master_remote)).await };
         if master_off == Some(true) {
-            app.ask(window, "Refuse the main token?".into(), "Clients that use it, your own included, can no longer connect. Make them a token here first.", "Refuse it", work);
+            app.ask(window, tr!("Refuse the main token?").into(), tr!("Clients that use it, your own included, can no longer connect. Make them a token here first."), tr!("Refuse it"), work);
         } else {
             app.run(work);
         }
@@ -124,11 +124,11 @@ pub fn bind(app: &Arc<App>, window: &AgentWindow) {
     });
     on!(app, window, Access, on_send_code, |app, w| {
         let (admin, code) = (app.admin.clone(), w.global::<Access>().get_code().trim().to_owned());
-        app.run_dialog(w, async move { admin.moonlight_pin(&code).await }, |app, _, ()| app.notify("The client is paired."));
+        app.run_dialog(w, async move { admin.moonlight_pin(&code).await }, |app, _, ()| app.notify(tr!("The client is paired.")));
     });
     on!(app, window, Access, on_unpair, |app, w, id| {
         let admin = app.admin.clone();
-        app.ask(w, "Remove this client?".into(), "It has to be paired again to connect.", "Remove", async move { admin.unpair(&id).await });
+        app.ask(w, tr!("Remove this client?").into(), tr!("It has to be paired again to connect."), tr!("Remove"), async move { admin.unpair(&id).await });
     });
 
     on!(app, window, Access, on_set_always_ask, |app, w, on| set_security(app, w, Some(on), None));
@@ -151,7 +151,7 @@ pub fn bind(app: &Arc<App>, window: &AgentWindow) {
     });
     on!(app, window, Access, on_remove_pin, |app, w| app.with_pin(w, true, |app, window| {
         let (admin, pin, me) = (app.admin.clone(), app.pin(), app.clone());
-        app.ask(window, "Remove the PIN?".into(), "Anyone at this computer can then change who has access.", "Remove", async move {
+        app.ask(window, tr!("Remove the PIN?").into(), tr!("Anyone at this computer can then change who has access."), tr!("Remove"), async move {
             admin.set_pin(&pin, "").await?;
             me.remember_pin(String::new());
             Ok(())

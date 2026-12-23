@@ -487,6 +487,10 @@ impl Admin {
     pub async fn releases(&self) -> Result<Vec<Release>> {
         self.call::<Option<Vec<Release>>>(Method::GET, "/agent-update/releases", None, PATIENT).await.map(Option::unwrap_or_default)
     }
+    /// What is new, the newest version first.
+    pub async fn news(&self) -> Result<Vec<News>> {
+        self.call::<Option<Vec<News>>>(Method::GET, "/agent-update/news", None, PATIENT).await.map(Option::unwrap_or_default)
+    }
     pub async fn install_release(&self, tag: &str) -> Result<()> {
         self.tell("/agent-update/install-tag", json!({ "tag": tag })).await
     }

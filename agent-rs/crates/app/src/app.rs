@@ -4,7 +4,7 @@ use std::{future::Future, pin::Pin, sync::{Arc, Mutex, MutexGuard, PoisonError},
 
 use slint::ComponentHandle;
 use tokio::{runtime::Handle, sync::Notify, time::timeout};
-use usbridge_agent_admin::{Admin, Result, types::{HostApp, Policy, Share}};
+use usbridge_agent_admin::{Admin, Result, types::{HostApp, News, Policy, Share}};
 use usbridge_agent_host::{autostart::Autostart, window_lock};
 
 use crate::{pages, show, snapshot::Snapshot, tray, ui::{AgentTray, AgentWindow, Dialog, Shell}};
@@ -30,6 +30,7 @@ pub(crate) struct Forms {
     pub policy: Policy,
     pub app: Option<usize>,
     pub draft: HostApp,
+    pub news: Vec<News>,
 }
 
 pub struct App {
@@ -124,6 +125,15 @@ impl App {
         // An unchanged list keeps its rows, and what the mouse is over.
         if old.as_deref() != Some(&new) {
             show::snapshot(window, old.as_deref(), &new);
+        }
+    }
+
+    /// Says everything again, after a change of the language.
+    pub(crate) fn show_again(self: &Arc<Self>, window: &AgentWindow) {
+        let snapshot = self.snapshot();
+        tray::update(self, snapshot.as_deref());
+        if let Some(s) = snapshot {
+            show::snapshot(window, None, &s);
         }
     }
 

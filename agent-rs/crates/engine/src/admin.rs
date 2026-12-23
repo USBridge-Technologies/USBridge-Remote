@@ -414,6 +414,7 @@ fn renewal() -> Routes {
             let Chosen { tag } = parse(&body)?;
             told(done(e.install_agent_release(&tag).await))
         }))
+        .route("/agent-update/news", get(async |State(e): Engined| Json(e.news().await)))
         .route("/agent-update/status", get(async |State(e): Engined| Json(e.renewal.state())))
 }
 

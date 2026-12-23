@@ -3,7 +3,7 @@
 //! windows move, and the picture flickers. Told not to, KWin makes one
 //! picture of everything, as other desktops do.
 
-use std::{env, fs, io, path::{Path, PathBuf}};
+use std::{env, fs, io, path::{Path, PathBuf}, process::Command};
 
 const FILE: &str = "plasma-workspace/env/usbridge-kwin-single-plane.sh";
 /// Plasma reads it when the user logs in.
@@ -50,9 +50,52 @@ pub fn make_single_plane() -> io::Result<()> {
     write(&settings())
 }
 
+/// KWin shows its screens to a program only if a file like this names it.
+fn entry(program: &Path) -> String {
+    format!(
+        "[Desktop Entry]\nType=Application\nName=Punktfunk Host\nComment=Lets KWin show the screen to this program (made by USBridge Agent)\nExec={}\nTerminal=false\nNoDisplay=true\nX-KDE-Wayland-Interfaces=zkde_screencast_unstable_v1,org_kde_kwin_fake_input,org_kde_plasma_window_management\n",
+        program.display()
+    )
+}
+
+/// Tells if there is anything new for KWin to read.
+fn introduce_in(folder: &Path, program: &Path) -> io::Result<bool> {
+    // KWin knows a program by its real place.
+    let text = entry(&fs::canonicalize(program)?);
+    // The name Punktfunk's own packages give it.
+    let path = folder.join("io.unom.Punktfunk.Host.desktop");
+    if fs::read_to_string(&path).is_ok_and(|old| old == text) {
+        return Ok(false);
+    }
+    fs::create_dir_all(folder)?;
+    fs::write(path, text).map(|()| true)
+}
+
+/// Lets Punktfunk watch the screen. The file stays: KWin remembers its first
+/// answer to a program until the next login.
+pub fn introduce(program: &Path) -> io::Result<()> {
+    let data = env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()).map_or_else(|| env::home_dir().unwrap_or_default().join(".local/share"), PathBuf::from);
+    if introduce_in(&data.join("applications"), program)? {
+        // KDE reads such files through a list of its own.
+        let _ = ["kbuildsycoca6", "kbuildsycoca5"].into_iter().find_map(|tool| Command::new(tool).output().ok());
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_program_is_introduced_once() {
+        let folder = tempfile::tempdir().unwrap();
+        let program = folder.path().join("punktfunk-host");
+        fs::write(&program, "").unwrap();
+        let entries = folder.path().join("applications");
+        assert!(introduce_in(&entries, &program).unwrap());
+        assert!(!introduce_in(&entries, &program).unwrap());
+        assert!(introduce_in(&entries, &folder.path().join("missing")).is_err());
+    }
 
     #[test]
     fn the_file_says_what_is_looked_for() {

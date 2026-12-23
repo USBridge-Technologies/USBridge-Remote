@@ -88,6 +88,11 @@ impl Bench {
         let _ = ended.await;
     }
 
+    /// It decides which monitor is captured for now.
+    pub fn is_aimed(&self) -> bool {
+        self.target().is_some()
+    }
+
     fn target(&self) -> Option<Target> {
         lock(&self.state).target.clone()
     }

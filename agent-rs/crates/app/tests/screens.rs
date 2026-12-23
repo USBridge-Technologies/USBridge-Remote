@@ -8,7 +8,7 @@ mod sample;
 use std::{fs::File, io::BufWriter, path::Path, sync::Arc};
 
 use slint::{ComponentHandle, platform::software_renderer::PremultipliedRgbaColor};
-use usbridge_agent::{app::App, ui::*};
+use usbridge_agent::{app::App, ui::*, words};
 use usbridge_agent_admin::{Admin, fake::Fake};
 use usbridge_agent_host::autostart::Pretend;
 
@@ -54,9 +54,25 @@ fn every_page_draws_at_both_widths() {
             shell.set_page(page);
             shot(name);
         }
+        for (language, (code, _)) in words::LANGUAGES.iter().enumerate().skip(1) {
+            window.global::<Preferences>().invoke_set_language(language as i32);
+            for (page, name) in sample::PAGES {
+                shell.set_page(page);
+                shot(&format!("{name}-{code}"));
+            }
+        }
+        window.global::<Preferences>().invoke_set_language(0);
         window.global::<Overview>().set_code_shown(true);
         shell.set_page(Page::Overview);
         shot("overview-code");
+        window.global::<Preferences>().invoke_open_news();
+        for _ in 0..200 {
+            common::pump();
+            if shell.get_dialog() == Dialog::News {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
         for (dialog, name) in sample::DIALOGS {
             shell.set_dialog(dialog);
             shot(name);

@@ -338,6 +338,8 @@ mod tests {
         let key = Ed25519KeyPair::generate().unwrap();
         let list = json!({ "app": "agent", "version": "9.1.0", "platforms": { OwnList::platform(): { "asset": "agent.zip", "sha256": hex::encode(Sha256::digest(&archive)) } } }).to_string();
         let signature = B64.encode(key.sign(list.as_bytes()));
+        let news = r#"{"app":"agent","cards":[{"version":"9.1.0","items":[]}]}"#;
+        let news_signature = B64.encode(key.sign(news.as_bytes()));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         let file = async move |Part((tag, name)): Part<(String, String)>| {
@@ -345,6 +347,8 @@ mod tests {
             match name.as_str() {
                 "manifest-agent.json" => list.clone().into_bytes(),
                 "manifest-agent.json.sig" => signature.clone().into_bytes(),
+                "whatsnew-agent.json" => news.as_bytes().to_vec(),
+                "whatsnew-agent.json.sig" => news_signature.clone().into_bytes(),
                 _ => archive.clone(),
             }
         };
@@ -360,6 +364,7 @@ mod tests {
         assert!(matches!(engine.install_agent(), Err(RenewError::NothingFound)));
         engine.renewal.set_tests(true).unwrap();
         assert_eq!(engine.look_for_agent().await.unwrap().as_deref(), Some("9.1.0"));
+        assert_eq!(engine.news().await[0].version, "9.1.0");
         engine.install_agent().unwrap();
         tokio::time::timeout(Duration::from_secs(20), async {
             while engine.successor().is_none() {
