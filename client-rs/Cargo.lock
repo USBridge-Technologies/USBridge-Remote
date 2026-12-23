@@ -7304,6 +7304,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "usbridge-stream"
+version = "4.0.0-alpha.1"
+dependencies = [
+ "bitflags 2.13.2",
+ "cc",
+ "pkg-config",
+ "thiserror 2.0.21",
+ "tracing",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "usbridge-tailnet"
 version = "4.0.0-alpha.1"
 dependencies = [

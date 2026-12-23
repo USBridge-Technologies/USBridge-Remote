@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 exclude = ["vendor"]
-members = ["crates/core", "crates/tailnet", "crates/app"]
+members = ["crates/core", "crates/tailnet", "crates/stream", "crates/app"]
 
 [workspace.package]
 version = "4.0.0-alpha.1"
@@ -19,6 +19,7 @@ all = { level = "warn", priority = -1 }
 
 [workspace.dependencies]
 usbridge-core = { path = "crates/core" }
+usbridge-stream = { path = "crates/stream" }
 usbridge-tailnet = { path = "crates/tailnet" }
 aes = "0.8"
 aes-gcm = "0.10"
@@ -27,6 +28,10 @@ argon2 = "0.5"
 base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
 dirs = "6"
+bitflags = "2"
+cc = "1"
+pkg-config = "0.3"
+windows-sys = "0.61"
 futures-util = "0.3"
 hex = "0.4"
 hmac = "0.12"
