@@ -26,6 +26,7 @@ import (
 	"usbridge_agent/internal/displaypower"
 	"usbridge_agent/internal/guestauth"
 	"usbridge_agent/internal/hostload"
+	"usbridge_agent/internal/hoststat"
 	"usbridge_agent/internal/usbpass"
 	"usbridge_agent/internal/vdisplay"
 	"usbridge_agent/internal/webclient"
@@ -134,6 +135,9 @@ type Server struct {
 	upgrader websocket.Upgrader
 	// benchLoad samples host CPU/GPU load during a benchmark run.
 	benchLoad hostload.Sampler
+	// hostLoad and netRate feed the client's fleet view (host_metrics.go).
+	hostLoad hostload.Monitor
+	netRate  hoststat.Rate
 
 	// keyMu guards masterKey — see SetMasterKey.
 	keyMu        sync.RWMutex
@@ -222,6 +226,7 @@ func (s *Server) Routes() http.Handler {
 
 	// --- HMAC-authenticated endpoints ---
 	mux.HandleFunc("/api/status", sec.LimitPolling(s.status))
+	mux.HandleFunc("GET /api/host/metrics", sec.LimitPolling(s.hostMetrics))
 	mux.HandleFunc("/api/service/status", sec.LimitPolling(s.status))
 	mux.HandleFunc("/api/service/stop", sec.LimitPolling(s.serviceStop))
 	mux.HandleFunc("/api/service/start", sec.LimitPolling(s.serviceStart))
