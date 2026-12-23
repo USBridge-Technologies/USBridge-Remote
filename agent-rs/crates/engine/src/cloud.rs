@@ -11,7 +11,9 @@ use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use usbridge_agent_admin::types::License;
 
-use crate::{access::verify::BACKEND_KEY, machine, streamer::kind::Kind};
+use usbridge_agent_host::about::about;
+
+use crate::{access::verify::BACKEND_KEY, streamer::kind::Kind};
 
 /// For an answer, not for a whole download.
 const PATIENCE: Duration = Duration::from_secs(10);
@@ -272,7 +274,7 @@ impl Cloud {
     // The owner's account.
 
     pub async fn start_login(&self) -> Result<Login> {
-        let about = tokio::task::spawn_blocking(machine::about).await.unwrap_or_default();
+        let about = tokio::task::spawn_blocking(about).await.unwrap_or_default();
         let login: Login = self.ask(Method::POST, "/v1/account/login/start", "", Some(json!({ "device_info": about }))).await?;
         web_page(login.page.clone()).map(|_| login)
     }

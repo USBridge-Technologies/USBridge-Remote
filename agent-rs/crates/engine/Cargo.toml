@@ -10,6 +10,7 @@ publish.workspace = true
 
 [dependencies]
 usbridge-agent-admin.workspace = true
+usbridge-agent-host.workspace = true
 usbridge-core.workspace = true
 argon2.workspace = true
 aws-lc-rs.workspace = true

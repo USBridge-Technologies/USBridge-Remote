@@ -1,8 +1,10 @@
 //! The API clients use, over the network.
 
 pub(crate) mod browser;
+pub(crate) mod device;
 mod guard;
 mod guests;
+mod input;
 mod limit;
 mod reply;
 mod sync;
@@ -33,6 +35,18 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route("/api/moonlight/pin", post(pin))
         .route("/api/status", any(status))
         .route("/api/service/status", any(status))
+        .route("/api/service/start", any(async || ok("service_started", ())))
+        .route("/api/service/stop", any(device::service_stop))
+        .route("/api/service/restart", any(device::service_restart))
+        .route("/api/device/start", post(device::start))
+        .route("/api/device/stop", any(device::stop))
+        .route("/api/device/info", any(device::info))
+        .route("/api/device/status", any(device::status))
+        .route("/api/host/metrics", get(device::metrics))
+        .route("/api/keyboard", post(input::keyboard))
+        .route("/api/keyboard/layout", get(input::layout).post(input::layout))
+        .route("/api/mouse", post(input::mouse))
+        .route("/api/mouse/ws", get(input::mouse_socket))
         .route("/api/guests", get(guests::list))
         .route("/api/guests/{id}", delete(guests::revoke))
         .route("/api/guests/{id}/decide", post(guests::decide))
@@ -141,16 +155,20 @@ async fn status(State(api): State<Arc<Api>>) -> Response {
         "timestamp": now,
         "os": system(),
         "streamer": api.engine.streamer.name(),
+        "agent_protocol": api.engine.protocol(),
     }))
 }
 
 #[cfg(test)]
 mod tests {
+    use futures_util::{SinkExt, StreamExt};
+    use tokio_tungstenite::{connect_async, tungstenite::{Message, client::IntoClientRequest}};
     use usbridge_agent_admin::types::{Caps, Policy};
-    use usbridge_core::api::{AgentClient, ApiError, Capability, types::SyncRequest};
+    use usbridge_agent_host::input::Notes;
+    use usbridge_core::{api::{AgentClient, ApiError, Capability, types::SyncRequest}, crypto};
 
     use super::*;
-    use crate::{engine::tests::engine, serve};
+    use crate::{engine::tests::{engine, engine_with}, serve};
 
     /// The engine with its API, at an address of its own.
     async fn start(folder: &std::path::Path) -> (Arc<Engine>, String) {
@@ -169,7 +187,8 @@ mod tests {
         owner.sync(&SyncRequest::default()).await.unwrap();
         assert!(owner.scripts().await.unwrap().is_empty());
         assert_eq!(owner.guests().await.unwrap().free_limit, 1);
-        assert!(matches!(owner.metrics().await, Err(ApiError::Unsupported)), "not there yet");
+        let metrics = owner.metrics().await.unwrap();
+        assert!(metrics.mem_total > metrics.mem_used && metrics.uptime_sec > 0);
         let stranger = AgentClient::new(&host, "wrong");
         assert!(matches!(stranger.scripts().await, Err(ApiError::Unauthorized)));
         assert!(matches!(stranger.sync(&SyncRequest::default()).await, Err(ApiError::Unauthorized)));
@@ -200,6 +219,81 @@ mod tests {
         assert!(guest.drives().await.is_ok() && guest.scripts().await.is_err());
         owner.revoke_guest(&share.id).await.unwrap();
         assert!(guest.drives().await.is_err() && engine.access.sessions().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_guest_plugs_in_only_what_they_may() {
+        let folder = tempfile::tempdir().unwrap();
+        let (engine, host) = start(folder.path()).await;
+        let share = engine.create_share("", "Anna", Policy { caps: Caps::VIEW | Caps::GAMEPAD, ..Default::default() }, 0, false).unwrap();
+        let (owner, guest) = (AgentClient::new(&host, &engine.config().master_key), AgentClient::new(&host, &share.token().unwrap()));
+        guest.sync(&SyncRequest::default()).await.unwrap();
+        let device = |name: &str| device::Batch::read(json!([{ "device": name }]).to_string().as_bytes()).unwrap().devices;
+        let put = async |client: &AgentClient, name: &str| client.replace_devices(&serde_json::from_value::<Vec<_>>(json!(device(name))).unwrap()).await;
+        put(&owner, "drive").await.unwrap();
+        assert!(put(&guest, "drive").await.is_err());
+        put(&guest, "gamepad").await.unwrap();
+        let names = || crate::engine::lock(&engine.devices).iter().map(|d| d.device.clone()).collect::<Vec<_>>();
+        assert_eq!(names(), ["drive", "gamepad"], "the owner's stays");
+        assert_eq!(guest.device_info().await.unwrap().devices.len(), 2);
+        assert!(guest.stop_all_devices().await.is_err());
+        put(&owner, "mouse").await.unwrap();
+        assert_eq!(names(), ["mouse"]);
+    }
+
+    /// The mouse over a connection of its own, signed as clients do it.
+    async fn mouse(host: &str, key: &str, token: &str) -> Socket {
+        let time = Utc::now().timestamp().to_string();
+        let mut request = format!("ws://{host}/api/mouse/ws").into_client_request().unwrap();
+        let headers = request.headers_mut();
+        headers.insert("x-auth-signature", crypto::sign_request(key.as_bytes(), "GET", "/api/mouse/ws", &time, b"").parse().unwrap());
+        headers.insert("x-auth-timestamp", time.parse().unwrap());
+        if !token.is_empty() {
+            headers.insert("x-access-token-id", token.parse().unwrap());
+        }
+        connect_async(request).await.unwrap().0
+    }
+
+    type Socket = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+
+    async fn press(socket: &mut Socket) -> bool {
+        let _ = socket.send(Message::text(r#"{"action":"touch","x":5,"y":6,"button_state":1}"#)).await;
+        loop {
+            match socket.next().await {
+                Some(Ok(Message::Text(answer))) => return answer.contains("true"),
+                Some(Ok(Message::Ping(_))) => {}
+                _ => return false,
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn no_button_stays_down() {
+        let folder = tempfile::tempdir().unwrap();
+        let notes = Notes::default();
+        let engine = engine_with(folder.path(), notes.clone());
+        tokio::spawn(serve::api(engine.clone()));
+        let host = engine.bound().wait_for(Option::is_some).await.unwrap().unwrap().to_string();
+        let released = async || {
+            for _ in 0..100 {
+                if notes.0.lock().unwrap().last().is_some_and(|n| n == "-Left") {
+                    return true;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            false
+        };
+        let mut owner = mouse(&host, &engine.config().master_key, "").await;
+        assert!(press(&mut owner).await);
+        assert_eq!(notes.take(), ["to 5 6", "+Left"]);
+        drop(owner);
+        assert!(released().await, "the client is gone");
+
+        let share = engine.create_share("", "Anna", Policy { caps: Caps::VIEW | Caps::INPUT, ..Default::default() }, 0, false).unwrap();
+        let mut guest = mouse(&host, &share.local_secret, &share.id).await;
+        assert!(press(&mut guest).await);
+        engine.update_share("", &share.id, "", Policy { caps: Caps::VIEW, ..Default::default() }, false, 0).unwrap();
+        assert!(!press(&mut guest).await && released().await, "the guest may not any more");
     }
 
     #[tokio::test]

@@ -7616,9 +7616,21 @@ dependencies = [
  "tracing",
  "url",
  "usbridge-agent-admin",
+ "usbridge-agent-host",
  "usbridge-core",
  "windows-sys 0.61.2",
  "zip",
+]
+
+[[package]]
+name = "usbridge-agent-host"
+version = "4.0.0-alpha.1"
+dependencies = [
+ "libc",
+ "serde",
+ "tracing",
+ "windows-sys 0.61.2",
+ "zbus",
 ]
 
 [[package]]

@@ -10,7 +10,7 @@ use std::{io, path::{Path, PathBuf}, sync::Mutex};
 
 use chrono::Utc;
 use serde::Serialize;
-use usbridge_agent_admin::types::{Budget, Policy, Share, UsbPolicy};
+use usbridge_agent_admin::types::{Budget, Caps, Policy, Share, UsbPolicy};
 
 pub use sessions::{Session, State};
 use verify::{Signed, Verifier};
@@ -190,6 +190,11 @@ impl Access {
             lock(&self.shares).touch(&guest.share_id, now());
         }
         allowed
+    }
+
+    /// By the rights they have now, not those they came with.
+    pub fn still_may(&self, guest: &Principal, caps: Caps) -> bool {
+        self.get(&guest.share_id).is_some_and(|share| share.live(now()) && Principal::from(&share).policy.caps.contains(caps)) && self.allowed(guest)
     }
 
     /// The answer to a guest who waits; false if nobody does.

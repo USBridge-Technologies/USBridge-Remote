@@ -24,7 +24,7 @@ fn hash(source: &str, id: &str) -> String {
 
 #[cfg(windows)]
 fn raw() -> Option<(&'static str, String)> {
-    Some(("windows-machine-guid", crate::machine::system::registry(r"SOFTWARE\Microsoft\Cryptography", "MachineGuid")?))
+    Some(("windows-machine-guid", usbridge_agent_host::about::system::registry(r"SOFTWARE\Microsoft\Cryptography", "MachineGuid")?))
 }
 
 #[cfg(target_os = "macos")]

@@ -12,7 +12,6 @@ pub mod engine;
 pub mod files;
 pub mod hwid;
 pub mod lock;
-mod machine;
 pub mod net;
 pub mod pin;
 mod relay;

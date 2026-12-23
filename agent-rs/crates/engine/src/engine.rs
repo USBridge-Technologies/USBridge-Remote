@@ -5,8 +5,9 @@ use std::{fs, net::SocketAddr, path::{Path, PathBuf}, sync::{Arc, Mutex, MutexGu
 use rand::RngCore;
 use tokio::sync::{Notify, watch};
 use usbridge_agent_admin::types::{Budget, Policy, Security, Share};
+use usbridge_agent_host::input::Input;
 
-use crate::{access::{Access, AccessError, Session, verify::Verifier}, account::Account, admin, cloud::{Claims, Cloud, CloudError, Sources}, config::{Config, ConfigError}, download, hwid, lock::{self, EngineLock}, net, pin, serve, streamer::{Streamer, StreamerError, kind::Places}, supply::{Supply, SupplyError}};
+use crate::{access::{Access, AccessError, Session, verify::Verifier}, account::Account, admin, api::device::{Device, Meters}, cloud::{Claims, Cloud, CloudError, Sources}, config::{Config, ConfigError}, download, hwid, lock::{self, EngineLock}, net, pin, serve, streamer::{Streamer, StreamerError, kind::Places}, supply::{Supply, SupplyError}};
 
 const SWEEP: Duration = Duration::from_secs(15);
 
@@ -54,6 +55,9 @@ pub struct Engine {
     pub(crate) cloud: Cloud,
     pub(crate) account: Account,
     pub(crate) supply: Supply,
+    pub(crate) input: Mutex<Input>,
+    pub(crate) meters: Mutex<Meters>,
+    pub(crate) devices: Mutex<Vec<Device>>,
     _lock: EngineLock,
 }
 
@@ -73,11 +77,12 @@ pub(crate) fn new_key() -> String {
 
 impl Engine {
     pub fn open(config_path: &Path) -> Result<Arc<Self>> {
-        Self::open_with(config_path, Places::new, Sources::default())
+        Self::open_with(config_path, Places::new, Sources::default(), Input::real())
     }
 
-    /// With its streamers somewhere else, and from somewhere else.
-    pub fn open_with(config_path: &Path, places: impl FnOnce(&Path) -> Places, sources: Sources) -> Result<Arc<Self>> {
+    /// With its streamers somewhere else, and from somewhere else, and with
+    /// another keyboard and mouse.
+    pub fn open_with(config_path: &Path, places: impl FnOnce(&Path) -> Places, sources: Sources, input: Input) -> Result<Arc<Self>> {
         usbridge_core::init_tls();
         let mut config = Config::load(config_path)?;
         if let Err(error) = usable(&config.state_dir) {
@@ -114,6 +119,9 @@ impl Engine {
             streamer,
             account: Account::new(license),
             supply: Supply::default(),
+            input: Mutex::new(input),
+            meters: Mutex::default(),
+            devices: Mutex::default(),
             cloud: Cloud::new(sources),
             _lock,
         }))
@@ -311,14 +319,21 @@ impl Engine {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use usbridge_agent_host::input::Notes;
+
     use super::*;
 
     /// An engine of its own on a port nobody else has.
     pub fn engine(folder: &Path) -> Arc<Engine> {
+        engine_with(folder, Notes::default())
+    }
+
+    /// `notes` get what would have been typed and clicked.
+    pub fn engine_with(folder: &Path, notes: Notes) -> Arc<Engine> {
         let path = folder.join("config.yaml");
         let config = Config { state_dir: folder.join("state"), listen_host: "127.0.0.1".into(), http_port: 0, ..Default::default() };
         config.save(&path).unwrap();
-        Engine::open_with(&path, Places::new, Sources::none()).unwrap()
+        Engine::open_with(&path, Places::new, Sources::none(), Input::new(Box::new(notes))).unwrap()
     }
 
     #[tokio::test]

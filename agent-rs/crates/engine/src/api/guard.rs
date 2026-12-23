@@ -5,11 +5,10 @@ use std::{net::{IpAddr, Ipv4Addr}, sync::Arc, time::Instant};
 
 use axum::{body::{Body, to_bytes}, extract::{Request, State}, http::{HeaderMap, Method, StatusCode}, middleware::Next, response::Response};
 use chrono::Utc;
-use serde::Deserialize;
 use usbridge_agent_admin::types::Caps;
 
-use super::{Api, limit::Pace, reply::fail};
-use crate::{access::{self, AccessError, Principal, verify::Signed}, serve::Peer};
+use super::{Api, device::Batch, limit::Pace, reply::fail};
+use crate::{Engine, access::{self, AccessError, Principal, verify::Signed}, serve::Peer};
 
 /// A body is read whole to check its signature.
 const LARGEST: usize = 8 << 20;
@@ -17,6 +16,13 @@ const LARGEST: usize = 8 << 20;
 /// Who asks: a guest, or the owner.
 #[derive(Debug, Clone)]
 pub struct Caller(pub Option<Principal>);
+
+impl Caller {
+    /// A connection can outlive what it was opened with.
+    pub fn still_may(&self, engine: &Engine, caps: Caps) -> bool {
+        self.0.as_ref().is_none_or(|guest| engine.access.still_may(guest, caps))
+    }
+}
 
 /// What a guest needs for a request.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -62,24 +68,17 @@ fn needs(method: &Method, path: &str, body: &[u8]) -> Option<Needs> {
 
 /// Each kind of device has a right of its own.
 fn devices(body: &[u8]) -> Option<Caps> {
-    #[derive(Deserialize)]
-    struct Batch {
-        devices: Vec<Device>,
-    }
-    #[derive(Deserialize)]
-    struct Device {
-        #[serde(default)]
-        device: String,
-    }
-    let batch: Batch = serde_json::from_slice(body).ok()?;
-    let right = |device: &Device| match device.device.trim().to_lowercase().as_str() {
+    Batch::read(body).ok()?.devices.iter().map(|d| right_for(&d.device)).reduce(|a, b| a | b)
+}
+
+pub fn right_for(device: &str) -> Caps {
+    match device.trim().to_lowercase().as_str() {
         "keyboard" | "mouse" => Caps::INPUT,
         "gamepad" => Caps::GAMEPAD,
         "tablet" | "pen" | "wacom" => Caps::PEN,
         "drive" | "mtp" => Caps::DISKS,
         _ => Caps::USB,
-    };
-    batch.devices.iter().map(right).reduce(|a, b| a | b)
+    }
 }
 
 fn pace(path: &str) -> Pace {

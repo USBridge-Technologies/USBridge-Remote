@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio_rustls::TlsAcceptor;
 use usbridge_agent_admin::{Admin, types::{HostApp, Policy}};
+use usbridge_agent_host::input::{Input, Notes};
 use usbridge_agent_engine::{Engine, cloud::Sources, config::Config, hwid, net, streamer::kind::{Kind, Places}};
 
 fn main() {
@@ -209,7 +210,7 @@ async fn the_engine_looks_after_its_streamer() {
     let places = Places { state: config.state_dir.clone(), program: folder.path().join("program"), settings: folder.path().join("settings"), signalling: free_port() };
     let (internet, sources) = Internet::open().await;
 
-    let engine = Engine::open_with(&path, |_| places.clone(), sources).unwrap();
+    let engine = Engine::open_with(&path, |_| places.clone(), sources, Input::new(Box::new(Notes::default()))).unwrap();
     let socket: PathBuf = if cfg!(windows) { format!(r"\\.\pipe\usbridge-streamer-test-{}", std::process::id()).into() } else { folder.path().join("admin.sock") };
     let running = tokio::spawn({
         let (engine, socket) = (engine.clone(), socket.clone());
