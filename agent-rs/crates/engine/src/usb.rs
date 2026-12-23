@@ -3,6 +3,7 @@
 //! after the owner agreed to it.
 
 mod bridge;
+pub(crate) mod browser;
 
 use std::{fs, io, net::{Ipv4Addr, SocketAddr}, path::{Path, PathBuf}, sync::{Arc, Mutex}, time::Duration};
 
@@ -73,6 +74,7 @@ pub struct Usb {
     state: Mutex<State>,
     wake: Notify,
     pub(crate) bridge: Bridge<usbridge_tailnet::Node>,
+    pub(crate) browser: browser::Devices,
 }
 
 #[derive(Default, Deserialize)]
@@ -126,7 +128,7 @@ fn last_line(log: &Path) -> Option<String> {
 
 impl Usb {
     pub fn new(control: SocketAddr) -> Self {
-        Self { control, running: tokio::sync::Mutex::default(), state: Mutex::default(), wake: Notify::new(), bridge: Bridge::default() }
+        Self { control, running: tokio::sync::Mutex::default(), state: Mutex::default(), wake: Notify::new(), bridge: Bridge::default(), browser: browser::Devices::default() }
     }
 
     /// The settings have changed.

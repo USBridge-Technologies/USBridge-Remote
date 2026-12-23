@@ -221,6 +221,11 @@ impl Access {
         self.get(&guest.share_id).is_some_and(|share| share.live(now()) && Principal::from(&share).policy.caps.contains(caps)) && self.allowed(guest)
     }
 
+    /// For what comes without a name: every guest who is here may do it.
+    pub fn everybody_may(&self, caps: Caps) -> bool {
+        self.here(false).iter().all(|s| self.get(&s.share_id).is_some_and(|share| share.rights().caps.contains(caps)))
+    }
+
     /// The answer to a guest who waits; false if nobody does.
     pub fn decide(&self, id: &str, allow: bool) -> bool {
         let decided = lock(&self.sessions).decide(id, allow, Utc::now());

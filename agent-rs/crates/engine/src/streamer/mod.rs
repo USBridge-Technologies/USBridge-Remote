@@ -12,7 +12,7 @@ mod session;
 pub mod trust;
 mod web;
 
-use std::{io, sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}}, time::{Duration, Instant}};
+use std::{io, net::SocketAddr, sync::{Arc, Mutex, OnceLock, atomic::{AtomicBool, Ordering}}, time::{Duration, Instant}};
 
 use chrono::Utc;
 use tokio::{net::UdpSocket, sync::Notify, time::sleep};
@@ -89,6 +89,8 @@ pub struct Streamer {
     trust: Arc<Trust>,
     http: reqwest::Client,
     pub(crate) kind: Mutex<Kind>,
+    /// Where it brings what browsers send for the agent.
+    pub(crate) bridge: OnceLock<SocketAddr>,
     live: Mutex<Option<Live>>,
     /// Whoever starts or stops it holds this until it is done.
     work: tokio::sync::Mutex<()>,
@@ -120,6 +122,7 @@ impl Streamer {
             trust: Arc::new(Trust::new(places.clone())),
             http: web::http(),
             kind: Mutex::new(choose(config, &places)),
+            bridge: OnceLock::new(),
             places,
             live: Mutex::default(),
             work: tokio::sync::Mutex::default(),
@@ -265,7 +268,10 @@ impl Streamer {
             return Err(StreamerError::PortTaken(config.sunshine_port));
         }
         let made = self.virtual_monitor().await;
-        let (plan, web) = launch::prepare(kind, &self.places, &self.trust, config, &self.http, made).await?;
+        let (mut plan, web) = launch::prepare(kind, &self.places, &self.trust, config, &self.http, made).await?;
+        if let Some(bridge) = self.bridge.get().filter(|_| kind == Kind::Usbridge) {
+            plan.args.extend(["--usbpass-bridge-addr".into(), bridge.to_string()]);
+        }
         let raw_pen = kind == Kind::Usbridge || launch::has_usb_bridge(kind, &plan).await;
         let plan = {
             let (mut plan, places, config) = (plan, self.places.clone(), config.clone());

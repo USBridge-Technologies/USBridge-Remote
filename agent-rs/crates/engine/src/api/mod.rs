@@ -1,6 +1,7 @@
 //! The API clients use, over the network.
 
 mod audio;
+pub(crate) mod bridge;
 pub(crate) mod browser;
 pub(crate) mod clipboard;
 pub(crate) mod device;
@@ -55,6 +56,8 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route("/api/usb/passthrough/status", any(usb::status))
         .route("/api/usb/passthrough/install", post(usb::install))
         .route("/api/usb/passthrough/session", post(usb::session))
+        .route("/api/usb/passthrough/browser-session", post(usb::browser_gamepad))
+        .route("/api/usb/passthrough/browser-pen-session", post(usb::browser_tablet))
         .route("/api/mouse/ws", get(input::mouse_socket))
         .route("/api/clipboard/ws", get(clipboard::socket))
         .route("/api/clipboard/blob/{id}", get(clipboard::get).put(clipboard::put).layer(DefaultBodyLimit::disable()))

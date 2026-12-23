@@ -14,6 +14,7 @@ usbridge-agent-host.workspace = true
 usbridge-clipboard.workspace = true
 usbridge-core.workspace = true
 usbridge-tailnet.workspace = true
+usbridge-usbip.workspace = true
 argon2.workspace = true
 aws-lc-rs.workspace = true
 axum.workspace = true
@@ -40,6 +41,7 @@ thiserror.workspace = true
 tokio = { workspace = true, features = ["process"] }
 tokio-rustls.workspace = true
 tokio-tungstenite.workspace = true
+tokio-util.workspace = true
 tower.workspace = true
 tracing.workspace = true
 url.workspace = true

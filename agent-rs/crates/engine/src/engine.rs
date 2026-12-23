@@ -9,7 +9,7 @@ use usbridge_agent_host::{input::{Input, Notes}, screens::{self, ScreenError, Sc
 use usbridge_tailnet::NodeError;
 use usbridge_clipboard::{Clipboard, Memory};
 
-use crate::{access::{Access, AccessError, Session, verify::Verifier}, account::Account, admin, api::{clipboard::Shared, device::{Device, Meters}}, cloud::{Claims, Cloud, CloudError, Sources}, config::{Config, ConfigError}, display::Display, download, https::Certificates, hwid, invite::Invitations, lock::{self, EngineLock}, net, permits::{self, Permits}, pin, renew::{Home, Renewal}, serve::{self, Door}, streamer::{Streamer, StreamerError, kind::Places}, supply::{Supply, SupplyError}, tailnet::Tailnet, usb::{self, Usb}, virtual_monitor::Session as Looking};
+use crate::{access::{Access, AccessError, Session, verify::Verifier}, account::Account, admin, api::{self, clipboard::Shared, device::{Device, Meters}}, cloud::{Claims, Cloud, CloudError, Sources}, config::{Config, ConfigError}, display::Display, download, https::Certificates, hwid, invite::Invitations, lock::{self, EngineLock}, net, permits::{self, Permits}, pin, renew::{Home, Renewal}, serve::{self, Door}, streamer::{Streamer, StreamerError, kind::Places}, supply::{Supply, SupplyError}, tailnet::Tailnet, usb::{self, Usb}, virtual_monitor::Session as Looking};
 
 const SWEEP: Duration = Duration::from_secs(15);
 
@@ -185,9 +185,12 @@ impl Engine {
     /// Works until told to stop.
     pub async fn run(self: Arc<Self>, socket: &Path) -> std::io::Result<()> {
         let window = admin::Server::bind(socket)?;
+        let bridge = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).await?;
+        let _ = self.streamer.bridge.set(bridge.local_addr()?);
         tokio::select! {
             () = window.run(admin::router(self.clone())) => {}
             () = serve::api(self.clone()) => {}
+            () = api::bridge::open(self.clone(), bridge) => {}
             () = self.look_after_guests() => {}
             () = self.look_after_certificate() => {}
             () = self.clone().look_after_tailnet() => {}

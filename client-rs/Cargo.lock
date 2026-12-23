@@ -2329,6 +2329,9 @@ name = "hex"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "hkdf"
@@ -7612,6 +7615,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tokio-tungstenite",
+ "tokio-util",
  "tower",
  "tracing",
  "url",
@@ -7620,6 +7624,7 @@ dependencies = [
  "usbridge-clipboard",
  "usbridge-core",
  "usbridge-tailnet",
+ "usbridge-usbip",
  "windows-sys 0.61.2",
  "x509-parser",
  "zip",
@@ -7760,6 +7765,22 @@ dependencies = [
  "tokio",
  "tracing",
  "url",
+]
+
+[[package]]
+name = "usbridge-usbip"
+version = "4.0.0-alpha.1"
+dependencies = [
+ "aes-gcm",
+ "futures-util",
+ "hex",
+ "rand 0.8.8",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "tokio-util",
+ "tracing",
 ]
 
 [[package]]

@@ -4,11 +4,12 @@
 use std::{collections::VecDeque, fs, io, path::PathBuf, sync::{Arc, Mutex}, time::{Duration, Instant}};
 
 use axum::{Extension, body::{Body, Bytes}, extract::{Path, State, WebSocketUpgrade, ws::{Message, WebSocket}}, http::{StatusCode, header}, response::{IntoResponse, Response}};
-use futures_util::StreamExt;
+use futures_util::{SinkExt, StreamExt};
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use tempfile::TempDir;
-use tokio::{io::AsyncWriteExt, time::{Instant as Tick, interval_at, sleep}};
+use tokio::{io::{AsyncWriteExt, BufReader}, net::TcpStream, time::{Instant as Tick, interval_at, sleep}};
+use tokio_util::codec::{Framed, LengthDelimitedCodec};
 use usbridge_agent_admin::types::Caps;
 use usbridge_clipboard::{Change, Clipboard, Content, Watch, decode, encode};
 
@@ -20,6 +21,8 @@ const LASTS: Duration = Duration::from_secs(600);
 const USUAL_LIMIT: u64 = 200 << 20;
 /// Nobody fills the disk with things nobody fetches.
 const MOST: usize = 16;
+/// What fits into one message of a browser.
+const LONGEST: usize = u16::MAX as usize;
 
 /// What a client and the agent tell each other.
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -191,23 +194,73 @@ pub(super) async fn get(State(api): State<Arc<Api>>, Path(id): Path<String>) -> 
 }
 
 pub(super) async fn socket(State(api): State<Arc<Api>>, Extension(caller): Extension<Caller>, upgrade: WebSocketUpgrade) -> Response {
-    upgrade.on_upgrade(async move |socket| share(&api.engine, &caller, socket).await)
+    upgrade.on_upgrade(async move |socket| share(&api.engine, &Rights { engine: &api.engine, caller: Some(&caller) }, Line::Socket(socket)).await)
+}
+
+/// What a browser sends through the streamer. The streamer knows whether the
+/// guest may do it at all, but does not say who it is.
+pub async fn share_with_browser(engine: &Arc<Engine>, line: Framed<BufReader<TcpStream>, LengthDelimitedCodec>) {
+    share(engine, &Rights { engine, caller: None }, Line::Bridge(line)).await;
+}
+
+/// The way to a client.
+enum Line {
+    Socket(WebSocket),
+    Bridge(Framed<BufReader<TcpStream>, LengthDelimitedCodec>),
+}
+
+impl Line {
+    /// Nothing if it was only a sign of life; None if the client left.
+    async fn next(&mut self) -> Option<String> {
+        match self {
+            Self::Socket(socket) => Some(match socket.recv().await?.ok()? {
+                Message::Text(text) => text.to_string(),
+                _ => String::new(),
+            }),
+            Self::Bridge(line) => Some(String::from_utf8_lossy(&line.next().await?.ok()?).into_owned()),
+        }
+    }
+
+    async fn send(&mut self, event: &Event) -> bool {
+        let text = serde_json::to_string(event).expect("plain data");
+        match self {
+            Self::Socket(socket) => socket.send(Message::text(text)).await.is_ok(),
+            Self::Bridge(_) if text.len() > LONGEST => {
+                tracing::warn!(target: "clipboard", "the text is too long for a browser");
+                true
+            }
+            Self::Bridge(line) => line.send(Bytes::from(text)).await.is_ok(),
+        }
+    }
+
+    /// The streamer looks after its own connections.
+    async fn is_alive(&mut self, seen: Instant) -> bool {
+        match self {
+            Self::Socket(socket) => seen.elapsed() <= SILENCE && socket.send(Message::Ping(Bytes::new())).await.is_ok(),
+            Self::Bridge(_) => true,
+        }
+    }
 }
 
 /// What a client may do now; it can change at any time.
 struct Rights<'a> {
     engine: &'a Engine,
-    caller: &'a Caller,
+    /// None if nobody knows who it is.
+    caller: Option<&'a Caller>,
 }
 
 impl Rights<'_> {
+    fn may_ever(&self, caps: Caps) -> bool {
+        self.caller.map_or_else(|| self.engine.access.everybody_may(caps), |c| c.still_may(self.engine, caps))
+    }
+
     fn has(&self, caps: Caps) -> bool {
-        self.engine.config().clipboard_sync_enabled && self.caller.still_may(self.engine, caps)
+        self.engine.config().clipboard_sync_enabled && self.may_ever(caps)
     }
 
     fn may(&self, way: Caps, kind: &str) -> bool {
         let may = self.has(if kind == "file" { way | Caps::FILES } else { way });
-        if !may && let Some(guest) = &self.caller.0 {
+        if !may && let Some(Caller(Some(guest))) = self.caller {
             let way = if way == Caps::CLIPBOARD_IN { "client_to_host" } else { "host_to_client" };
             self.engine.access.note("clipboard_blocked", &guest.share_id, &format!("{way}_{kind}"));
         }
@@ -238,28 +291,30 @@ async fn tell(engine: &Arc<Engine>, rights: &Rights<'_>, change: Option<Change>)
     event.inspect_err(|error| tracing::warn!(target: "clipboard", %error, "this stays here")).ok()
 }
 
-async fn share(engine: &Arc<Engine>, caller: &Caller, mut socket: WebSocket) {
-    let (who, rights) = (new_owner(), Rights { engine, caller });
+async fn share(engine: &Arc<Engine>, rights: &Rights<'_>, mut line: Line) {
+    let who = new_owner();
     let mut listener = engine.clipboard.watch.listen(who);
     let mut ping = interval_at(Tick::now() + PING, PING);
     let mut seen = Instant::now();
     // What changed while nobody was connected.
-    let mut event = if rights.has(Caps::CLIPBOARD_OUT) { tell(engine, &rights, None).await } else { None };
+    let mut event = if rights.has(Caps::CLIPBOARD_OUT) { tell(engine, rights, None).await } else { None };
     loop {
         if let Some(event) = event.take()
-            && socket.send(Message::text(serde_json::to_string(&event).expect("plain data"))).await.is_err()
+            && !line.send(&event).await
         {
             return;
         }
         tokio::select! {
-            change = listener.next() => event = tell(engine, &rights, Some(change)).await,
-            message = socket.recv() => {
-                let Some(Ok(message)) = message else { return };
+            change = listener.next() => event = tell(engine, rights, Some(change)).await,
+            text = line.next() => {
+                let Some(text) = text else { return };
                 seen = Instant::now();
-                let Message::Text(text) = message else { continue };
+                if text.is_empty() {
+                    continue;
+                }
                 match serde_json::from_str::<Event>(&text) {
                     Ok(Event { pending: true, .. }) => {}
-                    Ok(asked) if asked.kind == "request" => event = tell(engine, &rights, None).await,
+                    Ok(asked) if asked.kind == "request" => event = tell(engine, rights, None).await,
                     Ok(new) if rights.may(Caps::CLIPBOARD_IN, &new.kind) => {
                         let engine = engine.clone();
                         let done = tokio::task::spawn_blocking(move || {
@@ -275,8 +330,7 @@ async fn share(engine: &Arc<Engine>, caller: &Caller, mut socket: WebSocket) {
                 }
             }
             _ = ping.tick() => {
-                let may = caller.still_may(engine, Caps::CLIPBOARD_IN) || caller.still_may(engine, Caps::CLIPBOARD_OUT);
-                if !may || seen.elapsed() > SILENCE || socket.send(Message::Ping(Bytes::new())).await.is_err() {
+                if !(rights.may_ever(Caps::CLIPBOARD_IN) || rights.may_ever(Caps::CLIPBOARD_OUT)) || !line.is_alive(seen).await {
                     return;
                 }
             }
@@ -286,7 +340,6 @@ async fn share(engine: &Arc<Engine>, caller: &Caller, mut socket: WebSocket) {
 
 #[cfg(test)]
 mod tests {
-    use futures_util::SinkExt;
     use tokio_tungstenite::tungstenite::Message;
     use usbridge_agent_admin::types::Policy;
     use usbridge_clipboard::{File, Memory, Raw};
