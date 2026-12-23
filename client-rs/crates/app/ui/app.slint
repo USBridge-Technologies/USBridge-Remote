@@ -1,5 +1,5 @@
 import { Palette, Type, Space, Size, Motion, Icons, Label, Small, Divider, IconButton, Viewport, Charts } from "kit.slint";
-import { Shell, Page, Dialog, Os, Presence, Level, Machines, Fleet, Activity, AppLog, Preferences, User, Session, SessionPhase, SessionMenu, TouchPhase, MachineRow, FleetRow, Gauge, Chart, ActivityRow, Detail, LogRow, License } from "state.slint";
+import { Shell, Page, Dialog, Os, Presence, Level, Machines, Fleet, Activity, AppLog, Preferences, User, Session, SessionPhase, SessionMenu, TouchPhase, Host, HostPage, HostSection, HostRow, HostField, Sign, Control, Asked, MachineRow, FleetRow, Gauge, Chart, ActivityRow, Detail, LogRow, License } from "state.slint";
 import { Sidebar } from "screens/sidebar.slint";
 import { ConnectionsScreen } from "screens/connections.slint";
 import { FleetScreen, ActivityScreen, ApplicationScreen } from "screens/logs.slint";
@@ -8,10 +8,10 @@ import { SoftwareAgentScreen, KvmScreen, ResourceHubScreen } from "screens/resou
 import { SessionScreen } from "screens/session.slint";
 import { Dialogs } from "screens/dialogs.slint";
 
-export { Charts, Shell, Page, Dialog, Os, Presence, Level, Machines, Fleet, Activity, AppLog, Preferences, User, Session, SessionPhase, SessionMenu, TouchPhase, MachineRow, FleetRow, Gauge, Chart, ActivityRow, Detail, LogRow, License }
+export { Charts, Shell, Page, Dialog, Os, Presence, Level, Machines, Fleet, Activity, AppLog, Preferences, User, Session, SessionPhase, SessionMenu, TouchPhase, Host, HostPage, HostSection, HostRow, HostField, Sign, Control, Asked, MachineRow, FleetRow, Gauge, Chart, ActivityRow, Detail, LogRow, License }
 
 export component AppWindow inherits Window {
-    title: "USBridge";
+    title: Session.phase == SessionPhase.closed ? "USBridge" : Session.machine + " – USBridge";
     icon: Icons.logo;
     preferred-width: 1280px;
     preferred-height: 800px;
@@ -30,7 +30,8 @@ export component AppWindow inherits Window {
         x: Session.fullscreen ? 0px : root.safe-area-insets.left;
         y: Session.fullscreen ? 0px : root.safe-area-insets.top;
         width: root.width - self.x - (Session.fullscreen ? 0px : root.safe-area-insets.right);
-        height: root.height - self.y - (Session.fullscreen ? 0px : root.safe-area-insets.bottom);
+        // The picture moves up from behind the phone's keyboard.
+        height: root.height - self.y - max(Session.fullscreen ? 0px : root.safe-area-insets.bottom, Shell.dialog == Dialog.none ? root.virtual-keyboard-size.height : 0px);
     }
     if Session.phase == SessionPhase.closed: HorizontalLayout {
         padding-left: root.safe-area-insets.left;

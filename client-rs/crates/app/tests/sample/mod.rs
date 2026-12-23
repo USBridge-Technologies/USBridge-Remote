@@ -11,7 +11,7 @@ pub const DIALOGS: [(Dialog, &str); 7] = [
     (Dialog::Machine, "dialog-machine"), (Dialog::DeleteMachine, "dialog-delete"), (Dialog::PasteLink, "dialog-link"), (Dialog::Share, "dialog-share"),
     (Dialog::Passphrase, "dialog-passphrase"), (Dialog::ResetPassphrase, "dialog-reset"), (Dialog::DeleteAccount, "dialog-account"),
 ];
-pub const SESSION_DIALOGS: [(Dialog, &str); 2] = [(Dialog::StartStream, "dialog-start"), (Dialog::VideoSettings, "dialog-video")];
+pub const SESSION_DIALOGS: [(Dialog, &str); 3] = [(Dialog::StartStream, "dialog-start"), (Dialog::VideoSettings, "dialog-video"), (Dialog::Host, "dialog-host")];
 
 fn list<T: Clone + 'static>(items: &[T]) -> ModelRc<T> {
     items.into()
@@ -78,6 +78,51 @@ pub fn sample(window: &AppWindow) {
     session.set_can_be_main(true);
     session.set_can_be_only(true);
     session.set_hdr_available(true);
+
+    let host = window.global::<Host>();
+    host.set_available(true);
+    host.set_kvm(true);
+    let row = |sign, title: &str, note: &str, control| HostRow { id: title.into(), sign, title: title.into(), note: note.into(), control, ..Default::default() };
+    let long = "Needs 2 IN + 1 OUT of the KVM's USB port, 1 IN free. Turn another device off first.";
+    host.set_sections(list(&[
+        HostSection {
+            title: "Keyboard and mouse".into(),
+            note: SharedString::default(),
+            rows: list(&[
+                HostRow { on: true, ..row(Sign::Keyboard, "Keyboard", "", Control::Switch) },
+                HostRow { options: texts(&["Absolute", "Relative"]), ..row(Sign::Mouse, "Mouse", "", Control::Switch) },
+            ]),
+        },
+        HostSection {
+            title: "Screens".into(),
+            note: "The one selected is streamed.".into(),
+            rows: list(&[
+                HostRow { on: true, badge: "Main".into(), menu: texts(&["Turn off"]), ..row(Sign::Monitor, "A monitor with a rather long name", "card1-HDMI-A-2", Control::Radio) },
+                HostRow { menu: texts(&["Remove"]), ..row(Sign::Monitor, "1920x1080@60", "Virtual display", Control::Radio) },
+                HostRow { action: "Add…".into(), ..row(Sign::None, "Virtual display", "A screen that exists only for you, at any size.", Control::Button) },
+            ]),
+        },
+        HostSection {
+            title: "Others".into(),
+            note: SharedString::default(),
+            rows: list(&[
+                HostRow { locked: true, options: texts(&["Automatic", "Share Wi-Fi"]), ..row(Sign::Network, "Network card", long, Control::Switch) },
+                HostRow { badge: "2/4 IN · 0/4 OUT".into(), ..row(Sign::None, "In use", long, Control::None) },
+                HostRow { options: texts(&["UAC1", "UAC2"]), ..row(Sign::Sound, "USB sound card", "", Control::Radio) },
+                HostRow { action: "Format…".into(), ..row(Sign::Drive, "3.1 GB of 29.7 GB used", "26.6 GB free", Control::Danger) },
+            ]),
+        },
+    ]));
+    host.set_form_title("Ethernet address".into());
+    host.set_form_note("A wrong address can cut this connection off.".into());
+    host.set_form_confirm("Apply".into());
+    let field = |index, name: &str, asked| HostField { index, name: name.into(), asked, ..Default::default() };
+    host.set_fields(list(&[
+        HostField { options: texts(&["Automatic (DHCP)", "Fixed"]), choice: 1, ..field(0, "Address", Asked::Choice) },
+        HostField { hint: "192.168.1.20".into(), ..field(1, "IP address", Asked::Text) },
+        field(2, "Password", Asked::Password),
+        HostField { value: "1".into(), ..field(3, "Make it the main display", Asked::Switch) },
+    ]));
 
     let log = window.global::<AppLog>();
     let line = |level, tag: &str, text: &str| LogRow { time: "14:22:08.120".into(), level, tag: tag.into(), module: "network".into(), text: text.into() };

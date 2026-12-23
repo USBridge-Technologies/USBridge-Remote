@@ -1,5 +1,5 @@
-import { Space, Small, TextField, Select, SwitchLine, Modal, Field, Divider, Button, ButtonKind } from "../kit.slint";
-import { Shell, Dialog, Machines, User, Session } from "../state.slint";
+import { Space, Small, TextField, Select, SwitchLine, Viewport, Modal, Field, Divider, Button, ButtonKind } from "../kit.slint";
+import { Shell, Dialog, Machines, User, Session, Host, Asked } from "../state.slint";
 
 component AppModal inherits Modal {
     width: 100%;
@@ -100,6 +100,12 @@ export component Dialogs inherits Rectangle {
         confirm: @tr("Apply");
         confirmed => { Session.apply(); }
         dismissed => { Session.forget-choices(); }
+        // Wide windows have them in the bar.
+        if Viewport.compact: HorizontalLayout {
+            spacing: Space.md;
+            Field { name: @tr("Resolution"); horizontal-stretch: 1; Select { options: Session.sizes; index: Session.size; selected(i) => { Session.set-size(i); } } }
+            Field { name: @tr("Frame rate"); horizontal-stretch: 1; Select { options: Session.rates; index: Session.rate; selected(i) => { Session.set-rate(i); } } }
+        }
         HorizontalLayout {
             spacing: Space.md;
             Field { name: @tr("Codec"); horizontal-stretch: 1; Select { options: Session.codecs; index: Session.codec; selected(i) => { Session.set-codec(i); } } }
@@ -113,5 +119,21 @@ export component Dialogs inherits Rectangle {
         SwitchLine { text: @tr("HDR"); note: Session.hdr-available ? "" : @tr("Not available with this machine and codec."); enabled: Session.hdr-available; checked: Session.hdr && Session.hdr-available; toggled(on) => { Session.set-hdr(on); } }
         SwitchLine { text: @tr("Full color (4:4:4)"); note: Session.full-color-available ? @tr("Sharper text, more data.") : @tr("Not available with this machine and codec."); enabled: Session.full-color-available; checked: Session.full-color && Session.full-color-available; toggled(on) => { Session.set-full-color(on); } }
         SwitchLine { text: @tr("Smooth over late frames"); checked: Session.smooth-gaps; toggled(on) => { Session.set-smooth-gaps(on); } }
+    }
+    if Shell.dialog == Dialog.host: AppModal {
+        title: Host.form-title;
+        note: Host.form-note;
+        confirm: Host.form-confirm;
+        dangerous: Host.form-dangerous;
+        confirmed => { Host.submit(); }
+        dismissed => { Host.dismiss(); }
+        for field in Host.fields: VerticalLayout {
+            if field.asked == Asked.switch: SwitchLine { text: field.name; note: field.hint; checked: field.value == "1"; toggled(on) => { Host.edit(field.index, on ? "1" : "0"); } }
+            if field.asked == Asked.choice: Field { name: field.name; hint: field.hint; Select { options: field.options; index: field.choice; selected(i) => { Host.edit(field.index, i); } } }
+            if field.asked == Asked.text || field.asked == Asked.password: Field {
+                name: field.name;
+                TextField { text: field.value; placeholder: field.hint; mono: true; password: field.asked == Asked.password; edited(text) => { Host.edit(field.index, text); } }
+            }
+        }
     }
 }

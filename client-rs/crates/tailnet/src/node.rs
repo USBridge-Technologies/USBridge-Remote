@@ -16,6 +16,8 @@ use crate::{Datagrams, Network};
 
 const EPHEMERAL: RangeInclusive<u16> = 49152..=65535;
 const STOP_TIMEOUT: Duration = Duration::from_secs(3);
+/// Longer than a dial over a poor network takes.
+const ANSWER_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Debug, thiserror::Error)]
 pub enum NodeError {
@@ -25,6 +27,15 @@ pub enum NodeError {
     Identity(String),
     #[error("Tailscale: {0}")]
     Other(tailscale::Error),
+    #[error("Tailscale does not answer")]
+    Silent,
+}
+
+impl NodeError {
+    /// Whether a new node may do better with the same settings.
+    pub fn is_temporary(&self) -> bool {
+        matches!(self, Self::Other(_) | Self::Silent)
+    }
 }
 
 impl From<tailscale::Error> for NodeError {
@@ -62,22 +73,23 @@ pub struct Node {
 }
 
 impl Node {
-    pub async fn start(config: NodeConfig) -> Result<Self, NodeError> {
+    pub async fn start(config: &NodeConfig) -> Result<Self, NodeError> {
         let mut device_config = Config::default_with_key_file(&config.key_file).await?;
-        if let Some(url) = config.control_url {
+        if let Some(url) = config.control_url.clone() {
             device_config.control_server_url = url;
         }
-        device_config.requested_hostname = Some(config.hostname);
+        device_config.requested_hostname = Some(config.hostname.clone());
         device_config.client_name = Some("usbridge-client".into());
         // Gone from the machine list when the app closes, not left "offline".
         device_config.ephemeral = true;
-        let device = Device::new(&device_config, config.auth_key).await?;
-        Ok(Self { device, key_file: Arc::new(config.key_file) })
+        let device = Device::new(&device_config, config.auth_key.clone()).await?;
+        Ok(Self { device, key_file: Arc::new(config.key_file.clone()) })
     }
 
     /// Waits for the control server to answer.
     pub async fn state(&self) -> Result<NodeState, NodeError> {
-        Ok(match self.device.is_authorized().await? {
+        let answer = tokio::time::timeout(ANSWER_TIMEOUT, self.device.is_authorized()).await.map_err(|_| NodeError::Silent)?;
+        Ok(match answer? {
             AuthState::Authorized => NodeState::Ready,
             AuthState::NotAuthorized(url) => NodeState::SignIn(url),
         })

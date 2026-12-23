@@ -1,5 +1,6 @@
-import { Palette, Space, Size, Icons, Icon, Title, Body, Small, Mono, Headline, Label, Button, ButtonKind, IconButton, Toolbar, ToolValue, MenuItem, MenuPanel, Viewport } from "../kit.slint";
-import { Shell, Dialog, Session, SessionPhase, SessionMenu, TouchPhase } from "../state.slint";
+import { Palette, Space, Size, Icons, Icon, Title, Body, Small, Mono, Headline, Button, ButtonKind, IconButton, Toolbar, ToolValue, MenuItem, MenuPanel, KeyCatcher, Viewport } from "../kit.slint";
+import { Shell, Dialog, Session, SessionPhase, SessionMenu, TouchPhase, Host, HostPage } from "../state.slint";
+import { HostTabs, HostSide, HostDrawer, HostContent } from "host.slint";
 
 // Opens one of the session's menus under the control that was clicked.
 component MenuButton inherits ToolValue {
@@ -15,38 +16,120 @@ component Tool inherits IconButton {
     enabled: Session.phase == SessionPhase.live;
 }
 
+component SettingsTool inherits IconButton {
+    icon: Icons.sliders-horizontal;
+    label: @tr("Video settings");
+    clicked => {
+        Session.menu = SessionMenu.none;
+        Shell.dialog = Dialog.video-settings;
+    }
+}
+
+component SoundTool inherits Tool {
+    icon: Session.muted ? Icons.volume-x : Icons.volume-2;
+    label: Session.muted ? @tr("Unmute") : @tr("Mute");
+    clicked => { Session.toggle-sound(); }
+}
+
+component CaptureTool inherits Tool {
+    icon: Icons.gamepad-2;
+    label: @tr("Capture the mouse");
+    active: Session.mouse-captured;
+    clicked => { Session.toggle-capture(); }
+}
+
+component PointerTool inherits Tool {
+    icon: Icons.mouse-pointer;
+    label: @tr("Show the machine's own pointer");
+    active: Session.remote-cursor;
+    clicked => { Session.toggle-cursor(); }
+}
+
+component PasteTool inherits Tool {
+    icon: Icons.clipboard-paste;
+    label: @tr("Type the clipboard's text");
+    clicked => { Session.type-clipboard(); }
+}
+
+component FullscreenTool inherits Tool {
+    icon: Icons.maximize;
+    label: @tr("Fullscreen");
+    clicked => { Session.toggle-fullscreen(); }
+}
+
 component VideoTools inherits Toolbar {
-    Tool { icon: Icons.sliders-horizontal; label: @tr("Video settings"); enabled: true; clicked => { Session.menu = SessionMenu.none; Shell.dialog = Dialog.video-settings; } }
+    SettingsTool { }
     MenuButton { menu: SessionMenu.rate; label: @tr("Frame rate"); text: Session.rate < Session.rates.length ? Session.rates[Session.rate] : ""; }
     MenuButton { menu: SessionMenu.size; label: @tr("Resolution"); text: Session.size < Session.sizes.length ? Session.sizes[Session.size] : ""; }
-    Tool { icon: Session.muted ? Icons.volume-x : Icons.volume-2; label: Session.muted ? @tr("Unmute") : @tr("Mute"); clicked => { Session.toggle-sound(); } }
+    SoundTool { }
 }
 
 component InputTools inherits Toolbar {
-    Tool { icon: Icons.gamepad-2; label: @tr("Capture the mouse"); active: Session.mouse-captured; clicked => { Session.toggle-capture(); } }
-    Tool { icon: Icons.mouse-pointer; label: @tr("Show the machine's own pointer"); active: Session.remote-cursor; clicked => { Session.toggle-cursor(); } }
-    Tool { icon: Icons.clipboard-paste; label: @tr("Type the clipboard's text"); clicked => { Session.type-clipboard(); } }
+    if Session.can-capture: CaptureTool { }
+    PointerTool { }
+    PasteTool { }
+}
+
+component WideBar inherits HorizontalLayout {
+    padding-left: Space.lg;
+    padding-right: Space.sm;
+    spacing: Space.md;
+    HorizontalLayout {
+        alignment: start;
+        horizontal-stretch: 1;
+        if Host.available: HostTabs { }
+    }
+    VerticalLayout { alignment: center; VideoTools { } }
+    VerticalLayout { alignment: center; InputTools { } }
+    HorizontalLayout {
+        alignment: end;
+        horizontal-stretch: 1;
+        spacing: Space.sm;
+        if Viewport.roomy && Session.stats != "": Mono { text: Session.stats; color: Palette.text-muted; }
+        if Viewport.roomy: Small { text: Session.route; color: Palette.text-muted; }
+        VerticalLayout { alignment: center; FullscreenTool { } }
+        VerticalLayout { alignment: center; Button { kind: ButtonKind.ghost; icon: Icons.log-out; text: @tr("Disconnect"); clicked => { Session.disconnect(); } } }
+    }
+}
+
+component PhoneBar inherits Rectangle {
+    if Session.phase == SessionPhase.live: Mono { text: Session.stats + (Session.size < Session.sizes.length ? " · " + Session.sizes[Session.size] : ""); }
+    HorizontalLayout {
+        padding-left: Space.sm;
+        padding-right: Space.sm;
+        spacing: Space.sm;
+        alignment: space-between;
+        VerticalLayout { alignment: center; IconButton { icon: Icons.menu; label: @tr("Menu"); clicked => { Host.drawer = true; } } }
+        HorizontalLayout {
+            spacing: Space.sm;
+            Small { text: Session.route == "Tailscale" ? "TS" : Session.route; color: Palette.text-muted; }
+            VerticalLayout { alignment: center; IconButton { icon: Icons.log-out; label: @tr("Disconnect"); clicked => { Session.disconnect(); } } }
+        }
+    }
 }
 
 component TopBar inherits Rectangle {
     height: Size.top-bar;
     background: Palette.sidebar;
+    if Viewport.compact: PhoneBar { width: 100%; height: 100%; }
+    if !Viewport.compact: WideBar { width: 100%; height: 100%; }
+}
+
+component BottomBar inherits Rectangle {
+    callback type;
+    in property <bool> typing;
+    height: Size.top-bar;
+    background: Palette.sidebar;
     HorizontalLayout {
-        padding-left: Space.lg;
-        padding-right: Space.sm;
-        spacing: Space.md;
-        Label { text: Session.machine; overflow: elide; horizontal-stretch: 1; min-width: 60px; }
-        if !Viewport.compact: VerticalLayout { alignment: center; VideoTools { } }
-        if !Viewport.compact: VerticalLayout { alignment: center; InputTools { } }
-        HorizontalLayout {
-            alignment: end;
-            horizontal-stretch: 1;
-            spacing: Space.sm;
-            if !Viewport.compact && Session.stats != "": Mono { text: Session.stats; color: Palette.text-muted; vertical-alignment: center; }
-            if !Viewport.compact: Small { text: Session.route; color: Palette.text-muted; }
-            VerticalLayout { alignment: center; Tool { icon: Icons.maximize; label: @tr("Fullscreen"); clicked => { Session.toggle-fullscreen(); } } }
-            VerticalLayout { alignment: center; Button { kind: ButtonKind.ghost; icon: Icons.log-out; text: @tr("Disconnect"); clicked => { Session.disconnect(); } } }
-        }
+        alignment: space-around;
+        max-width: 480px;
+        VerticalLayout { alignment: center; Tool { icon: Icons.keyboard; label: @tr("Keyboard"); active: root.typing; clicked => { root.type(); } } }
+        VerticalLayout { alignment: center; PasteTool { } }
+        VerticalLayout { alignment: center; PointerTool { } }
+        if Session.can-capture: VerticalLayout { alignment: center; CaptureTool { } }
+        VerticalLayout { alignment: center; SoundTool { } }
+        VerticalLayout { alignment: center; SettingsTool { } }
+        VerticalLayout { alignment: center; FullscreenTool { } }
     }
 }
 
@@ -83,13 +166,13 @@ component Choices inherits VerticalLayout {
 }
 
 export component SessionScreen inherits FocusScope {
-    // The phone's Back leaves fullscreen first.
+    // The phone's Back closes what is on top first.
     key-pressed(event) => {
         if event.text != Key.Back { return reject; }
-        if Session.fullscreen { Session.toggle-fullscreen(); } else { Session.disconnect(); }
+        if Host.drawer { Host.drawer = false; } else if Host.page != HostPage.control { Host.open(HostPage.control); } else if Session.fullscreen { Session.toggle-fullscreen(); } else { Session.disconnect(); }
         accept
     }
-    private property <bool> show-video: Session.phase == SessionPhase.live && Shell.dialog == Dialog.none;
+    private property <bool> show-video: Session.phase == SessionPhase.live && Shell.dialog == Dialog.none && Host.page == HostPage.control && !(Host.drawer && Viewport.compact);
     function arrange() {
         Session.arrange(root.show-video, room.absolute-position.x, room.absolute-position.y, room.width, room.height);
     }
@@ -97,13 +180,25 @@ export component SessionScreen inherits FocusScope {
         Session.cover(Session.menu != SessionMenu.none, menu.x, menu.y, menu.width, menu.height);
     }
     init => { root.focus(); root.arrange(); }
-    changed show-video => { root.arrange(); }
+    changed show-video => {
+        root.arrange();
+        if !root.show-video { catcher.close(); }
+    }
+    // Video keeps running behind a page or a dialog.
+    catcher := KeyCatcher { x: 0; y: 0; typed(text) => { Session.typed(text); } }
 
     Rectangle { background: Palette.surface; }
     VerticalLayout {
         if !Session.fullscreen: TopBar { }
-        room := Rectangle {
+        if Host.page != HostPage.control: HorizontalLayout {
             vertical-stretch: 1;
+            if !Viewport.compact: HostSide { }
+            HostContent { horizontal-stretch: 1; }
+        }
+        room := Rectangle {
+            vertical-stretch: Host.page == HostPage.control ? 1 : 0;
+            max-height: Host.page == HostPage.control ? 1000000px : 0px;
+            clip: true;
             background: Session.phase == SessionPhase.live ? Palette.letterbox : Palette.surface;
             changed width => { root.arrange(); }
             changed height => { root.arrange(); }
@@ -129,22 +224,16 @@ export component SessionScreen inherits FocusScope {
             }
             if Session.phase != SessionPhase.live: Progress { width: min(parent.width, 460px); }
         }
-        if Viewport.compact && !Session.fullscreen: Rectangle {
-            height: Size.top-bar;
-            background: Palette.sidebar;
-            HorizontalLayout {
-                alignment: center;
-                spacing: Space.sm;
-                VerticalLayout { alignment: center; VideoTools { } }
-                VerticalLayout { alignment: center; InputTools { } }
-            }
+        if Viewport.compact && !Session.fullscreen && Host.page == HostPage.control: BottomBar {
+            typing: catcher.active;
+            type => { if catcher.active { catcher.close(); } else { catcher.open(); } }
         }
     }
     if Session.menu != SessionMenu.none: TouchArea { clicked => { Session.menu = SessionMenu.none; } }
     menu := MenuPanel {
         visible: Session.menu != SessionMenu.none;
         x: clamp(Session.menu-x, Space.sm, root.width - self.width - Space.sm);
-        y: Viewport.compact ? root.height - Size.top-bar - self.height - Space.xs : Size.top-bar + Space.xs;
+        y: Size.top-bar + Space.xs;
         width: 160px;
         height: (Session.menu == SessionMenu.size ? Session.sizes.length : Session.rates.length) * 32px + 2 * Space.xs;
         changed visible => { root.cover(); }
@@ -153,4 +242,5 @@ export component SessionScreen inherits FocusScope {
         if Session.menu == SessionMenu.size: Choices { options: Session.sizes; index: Session.size; selected(i) => { Session.set-size(i); Session.apply(); } }
         if Session.menu == SessionMenu.rate: Choices { options: Session.rates; index: Session.rate; selected(i) => { Session.set-rate(i); Session.apply(); } }
     }
+    if Host.drawer && Viewport.compact: HostDrawer { width: 100%; height: 100%; }
 }

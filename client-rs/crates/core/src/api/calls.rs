@@ -96,6 +96,9 @@ impl AgentClient {
     pub async fn remove_virtual_display(&self, id: &str) -> Result<()> {
         self.delete(&format!("/api/video/virtual_displays/{}", segment(id))).await
     }
+    pub async fn set_virtual_display_primary(&self, id: &str, primary: bool) -> Result<()> {
+        self.act(&format!("/api/video/virtual_displays/{}/primary", segment(id)), &json!({"primary": primary})).await
+    }
     pub async fn set_monitor_enabled(&self, monitor_id: &str, enabled: bool) -> Result<()> {
         self.act("/api/video/monitors/enabled", &json!({"monitor_id": monitor_id, "enabled": enabled})).await
     }
@@ -249,8 +252,12 @@ impl AgentClient {
     pub async fn edid(&self) -> Result<EdidStatus> {
         self.get("/api/device/edid?async=1").await
     }
-    pub async fn set_edid(&self, id: &str) -> Result<()> {
-        self.act("/api/device/edid?async=1", &json!({"id": id})).await
+    pub async fn set_edid(&self, id: &str, high_refresh: bool) -> Result<()> {
+        let mut body = json!({"id": id});
+        if high_refresh {
+            body["high_refresh"] = true.into();
+        }
+        self.act("/api/device/edid?async=1", &body).await
     }
     pub async fn set_usb_identity(&self, keyboard: &str, audio: &str, profile: &str) -> Result<()> {
         let mut body = json!({"kbm": keyboard, "audio": audio});

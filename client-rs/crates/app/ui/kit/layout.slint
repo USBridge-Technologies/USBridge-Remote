@@ -22,14 +22,15 @@ export component PageHeader inherits GridLayout {
     padding-right: Viewport.margin;
     padding-top: Viewport.compact ? Space.lg : 28px;
     padding-bottom: Space.lg;
-    spacing: Space.md;
+    spacing-horizontal: Space.md;
+    spacing-vertical: root.title == "" ? 0px : Space.md;
     VerticalLayout {
         row: 0;
         col: 0;
         alignment: center;
         spacing: Space.sm;
         horizontal-stretch: 1;
-        HorizontalLayout {
+        if root.title != "": HorizontalLayout {
             spacing: Space.md;
             alignment: start;
             Headline { text: root.title; font-size: Viewport.compact ? Type.headline-compact : Type.headline; }
@@ -74,9 +75,9 @@ export component Section inherits VerticalLayout {
     in property <string> note;
     spacing: Space.xs;
     max-width: Size.readable;
-    Title { text: root.title; }
+    if root.title != "": Title { text: root.title; }
     if root.note != "": Small { text: root.note; wrap: word-wrap; }
-    Rectangle { height: Space.sm; }
+    if root.title != "": Rectangle { height: Space.sm; }
     Card { @children }
 }
 

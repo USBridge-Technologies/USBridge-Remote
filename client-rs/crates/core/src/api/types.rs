@@ -1,6 +1,8 @@
 //! What the agent sends and takes. Missing fields read as defaults, since
 //! agents of every age answer these.
 
+use std::collections::HashMap;
+
 use serde::{Deserialize, Deserializer, Serialize};
 
 macro_rules! model {
@@ -14,8 +16,8 @@ macro_rules! model {
     };
 }
 
-/// Go sends `null` for an empty slice.
-fn list<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Vec<T>, D::Error> {
+/// Go sends `null` for an empty slice or map.
+fn list<'de, D: Deserializer<'de>, T: Deserialize<'de> + Default>(d: D) -> Result<T, D::Error> {
     Ok(Option::deserialize(d)?.unwrap_or_default())
 }
 
@@ -59,11 +61,33 @@ model! {
         agent_display: String,
         agent_protocol: String,
         usb_broker: bool,
+        /// The KVM's network card can also be its USB setup network.
+        setup_network: bool,
         usb_endpoints: Option<UsbEndpoints>,
     }
-    Device { id: i64, device: String, status: String, product_name: String, #[serde(rename = "type")] kind: String, name: String, drive_mode: String, }
+    Device {
+        id: i64,
+        device: String,
+        status: String,
+        vendor_id: String,
+        product_id: String,
+        product_name: String,
+        manufacturer: String,
+        server: String,
+        port: u16,
+        #[serde(rename = "type")] kind: String,
+        name: String,
+        drive_mode: String,
+    }
     EndpointCount { #[serde(rename = "in")] input: u32, #[serde(rename = "out")] output: u32, }
-    UsbEndpoints { budget: EndpointCount, used: EndpointCount, }
+    EndpointUse { kind: String, name: String, #[serde(rename = "in")] input: u32, #[serde(rename = "out")] output: u32, }
+    /// What a KVM's USB port can carry. `costs` is by kind of device.
+    UsbEndpoints {
+        budget: EndpointCount,
+        used: EndpointCount,
+        #[serde(deserialize_with = "list")] functions: Vec<EndpointUse>,
+        #[serde(deserialize_with = "list")] costs: HashMap<String, EndpointCount>,
+    }
     DeviceStart {
         device: String,
         #[serde(rename = "type", skip_serializing_if = "String::is_empty")] kind: String,
@@ -148,15 +172,16 @@ model! {
         format_allowed: bool,
         format_blocked_by: String,
         formatting: bool,
+        format_step: String,
         format_error: String,
         snapshots: SnapshotTiming,
     }
     PowerStep { value: i64, label: String, }
-    PowerRow { key: String, label: String, #[serde(deserialize_with = "list")] steps: Vec<PowerStep>, value: i64, }
+    PowerRow { key: String, label: String, #[serde(deserialize_with = "list")] steps: Vec<PowerStep>, value: i64, #[serde(rename = "default")] stock: i64, }
     PowerSettings { available: bool, #[serde(deserialize_with = "list")] rows: Vec<PowerRow>, }
-    EdidPreset { id: String, label: String, max_res: String, max_hz: u32, }
-    EdidStatus { supported: bool, #[serde(deserialize_with = "list")] presets: Vec<EdidPreset>, selected: String, writing: bool, progress: u32, error: String, }
-    UsbIdentity { id: String, label: String, audio: bool, }
+    EdidPreset { id: String, label: String, max_res: String, max_hz: u32, audio: bool, }
+    EdidStatus { supported: bool, #[serde(deserialize_with = "list")] presets: Vec<EdidPreset>, selected: String, chip: String, writing: bool, pending: String, progress: u32, error: String, }
+    UsbIdentity { id: String, label: String, audio: bool, absolute: bool, }
     UsbIdentityStatus { #[serde(deserialize_with = "list")] identities: Vec<UsbIdentity>, kbm: String, audio: String, profile: String, }
     MenuSection { id: String, title: String, kind: String, }
     InfoRow { label: String, value: String, level: String, }

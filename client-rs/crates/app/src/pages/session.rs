@@ -12,7 +12,7 @@ use crate::{
     model,
     platform::{self, KeyGrab, MouseCapture, WindowEvent, window_handle},
     session::{self, News, Screen, Target, VirtualScreen, choices, keyboard::Hotkey, touch::{Finger, Touch}},
-    ui::{AppWindow, Dialog, Session, SessionMenu, SessionPhase, Shell, TouchPhase},
+    ui::{AppWindow, Dialog, Host, HostPage, Session, SessionMenu, SessionPhase, Shell, TouchPhase},
 };
 
 const STATS_INTERVAL: Duration = Duration::from_secs(1);
@@ -103,6 +103,7 @@ fn show_switches(app: &App, window: &AppWindow) {
     let (global, settings) = (window.global::<Session>(), app.settings());
     global.set_muted(settings.audio_muted);
     global.set_remote_cursor(settings.show_remote_cursor);
+    global.set_can_capture(!cfg!(target_os = "android"));
 }
 
 fn show(window: &AppWindow, phase: SessionPhase, status: impl Into<SharedString>) {
@@ -136,7 +137,8 @@ pub fn open(app: &Arc<App>, window: &AppWindow, connection: SavedConnection) {
 }
 
 /// Asks how to stream.
-fn offer(app: &App, window: &AppWindow, target: &Target) {
+fn offer(app: &Arc<App>, window: &AppWindow, target: &Target) {
+    super::host::meet(app, window);
     let global = window.global::<Session>();
     let can = |capability| target.agent.as_ref().is_some_and(|a| a.can(capability));
     global.set_can_virtual(target.info.as_ref().is_some_and(|i| i.virtual_display_supported) && can(Capability::Display));
@@ -158,6 +160,23 @@ fn stream(app: &Arc<App>, window: &AppWindow, screen: Screen) {
     release_mouse(app, window);
     show(window, SessionPhase::Connecting, "Connecting…");
     session::stream(app, target, screen, parent, report);
+}
+
+/// Another screen was selected: the stream has to start anew to show it.
+pub fn start_over(app: &Arc<App>, window: &AppWindow) {
+    if window.global::<Session>().get_phase() == SessionPhase::Live {
+        stream(app, window, Screen::Current);
+    }
+}
+
+/// A page about the machine covers the picture, or no longer does.
+pub fn page_opened(app: &App, window: &AppWindow, picture: bool) {
+    if !picture {
+        release_mouse(app, window);
+        if let Some(media) = app.remote.media() {
+            media.release_keys();
+        }
+    }
 }
 
 /// Comes from any thread.
@@ -221,6 +240,7 @@ fn disconnect(app: &Arc<App>, window: &AppWindow) {
     if global.get_phase() == SessionPhase::Live {
         app.record(Entry::user(Category::Connection, "Disconnected", global.get_machine().as_str()));
     }
+    super::host::leave(app, window);
     session::close(app);
     show(window, SessionPhase::Closed, "");
 }
@@ -326,7 +346,7 @@ fn on_window_event(app: &Arc<App>, window: &AppWindow, event: WindowEvent) -> bo
     let Some(media) = app.remote.media() else { return false };
     match event {
         WindowEvent::Key { key, pressed } => {
-            let busy = window.global::<Shell>().get_dialog() != Dialog::None || window.global::<Session>().get_menu() != SessionMenu::None;
+            let busy = window.global::<Shell>().get_dialog() != Dialog::None || window.global::<Session>().get_menu() != SessionMenu::None || window.global::<Host>().get_page() != HostPage::Control;
             if busy && pressed {
                 return false;
             }
@@ -425,6 +445,16 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
     on!(app, window, Session, on_toggle_capture, |app, w| toggle_capture(app, w));
     on!(app, window, Session, on_toggle_fullscreen, |app, w| set_fullscreen(app, w, !w.window().is_fullscreen()));
     on!(app, window, Session, on_type_clipboard, |app, _w| type_clipboard(app));
+    on!(app, window, Session, on_typed, |app, _w, text| {
+        if let Some(media) = app.remote.media() {
+            match text.strip_prefix(' ') {
+                Some("\n") => media.press_together(&[0x0D]),
+                Some(typed) => media.text(typed),
+                // The space that is always there was erased.
+                None => media.press_together(&[0x08]),
+            }
+        }
+    });
     on!(app, window, Session, on_touch, |app, w, finger, x, y| {
         if let Some(media) = app.remote.media() {
             let finger = match finger {

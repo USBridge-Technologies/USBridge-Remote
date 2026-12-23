@@ -142,6 +142,22 @@ export component Toggle inherits Rectangle {
     }
 }
 
+// The mark of the one choice that applies.
+export component RadioDot inherits Rectangle {
+    in property <bool> checked;
+    width: 16px;
+    height: 16px;
+    border-radius: 8px;
+    border-width: 2px;
+    border-color: root.checked ? Palette.accent : Palette.text-muted;
+    if root.checked: Rectangle {
+        width: 8px;
+        height: 8px;
+        border-radius: 4px;
+        background: Palette.accent;
+    }
+}
+
 // One of several choices, with a label and an address or note beside it.
 export component Radio inherits Rectangle {
     in property <string> text;
@@ -157,19 +173,7 @@ export component Radio inherits Rectangle {
         spacing: Space.sm;
         VerticalLayout {
             alignment: center;
-            Rectangle {
-                width: 16px;
-                height: 16px;
-                border-radius: 8px;
-                border-width: 2px;
-                border-color: root.checked ? Palette.accent : Palette.text-muted;
-                if root.checked: Rectangle {
-                    width: 8px;
-                    height: 8px;
-                    border-radius: 4px;
-                    background: Palette.accent;
-                }
-            }
+            RadioDot { checked: root.checked; }
         }
         Small {
             width: 32px;
@@ -330,6 +334,7 @@ export component MenuPanel inherits Rectangle {
 export component Select inherits Rectangle {
     in property <[string]> options;
     in property <int> index;
+    in property <bool> enabled: true;
     in property <length> menu-width: max(self.width, 160px);
     callback selected(int);
     // As wide as a form, and no wider than usual in a row.
@@ -341,6 +346,7 @@ export component Select inherits Rectangle {
         width: 100%;
         align: left;
         opens: true;
+        enabled: root.enabled;
         text: root.index >= 0 && root.index < root.options.length ? root.options[root.index] : "";
         clicked => { menu.show(); }
     }
@@ -459,5 +465,80 @@ export component SwitchLine inherits HorizontalLayout {
     VerticalLayout {
         alignment: center;
         Toggle { label: root.text; checked: root.checked; enabled: root.enabled; toggled(on) => { root.toggled(on); } }
+    }
+}
+
+// An entry of a side menu.
+export component NavRow inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> current;
+    // A row of an open group: indented, with a marker on the group's line.
+    in property <bool> nested;
+    in property <bool> group;
+    in property <bool> open;
+    callback clicked;
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-item-selected: root.current;
+    accessible-action-default => { root.clicked(); }
+    height: Size.nav-row;
+    border-radius: Size.radius;
+    background: root.current ? Palette.control : touch.has-hover ? Palette.control.with-alpha(0.7) : transparent;
+    animate background { duration: Motion.state; easing: ease-out; }
+    if root.nested && root.current: Rectangle {
+        x: 23px;
+        width: 3px;
+        height: 16px;
+        border-radius: 1.5px;
+        background: Palette.text;
+    }
+    HorizontalLayout {
+        padding-left: root.nested ? 46px : Space.lg;
+        padding-right: Space.lg;
+        spacing: 14px;
+        if !root.nested: VerticalLayout {
+            alignment: center;
+            Icon { source: root.icon; tint: root.current ? Palette.text : Palette.text-secondary; }
+        }
+        Label {
+            text: root.text;
+            color: root.current || touch.has-hover ? Palette.text : Palette.text-secondary;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        if root.group: VerticalLayout {
+            alignment: center;
+            Icon { source: root.open ? Icons.chevron-down : Icons.chevron-right; size: 14px; }
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Brings the phone's keyboard up and passes on what is typed. It holds one
+// space, so that erasing is noticed too: `typed` gets everything it holds.
+export component KeyCatcher inherits Rectangle {
+    callback typed(string);
+    out property <bool> active: input.has-focus;
+    public function open() { input.focus(); input.set-selection-offsets(1, 1); }
+    public function close() { input.clear-focus(); }
+    width: 1px;
+    height: 1px;
+    clip: true;
+    opacity: 0;
+    input := TextInput {
+        text: " ";
+        single-line: true;
+        // Keyboards do not hold words back in a password.
+        input-type: InputType.password;
+        edited => {
+            root.typed(self.text);
+            self.text = " ";
+            self.set-selection-offsets(1, 1);
+        }
+        accepted => { root.typed(" \n"); }
     }
 }

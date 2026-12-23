@@ -103,8 +103,9 @@ component MachineItem inherits ListRow {
 
 export component ConnectionsScreen inherits VerticalLayout {
     PageHeader {
-        title: @tr("Connections");
-        badge: Machines.count;
+        // On a phone the buttons need the room.
+        title: Viewport.compact ? "" : @tr("Connections");
+        badge: Viewport.compact ? "" : Machines.count;
         HorizontalLayout {
             spacing: 10px;
             padding-right: Space.sm;

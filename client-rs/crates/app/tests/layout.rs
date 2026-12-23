@@ -69,6 +69,15 @@ fn nothing_sticks_out() {
             session.set_phase(phase);
             check(name);
         }
+        let host = window.global::<Host>();
+        for page in [HostPage::Overview, HostPage::SdCard] {
+            host.set_page(page);
+            check("session-host");
+        }
+        host.set_page(HostPage::Control);
+        host.set_drawer(true);
+        check("session-drawer");
+        host.set_drawer(false);
         for (dialog, name) in sample::SESSION_DIALOGS {
             shell.set_dialog(dialog);
             check(name);

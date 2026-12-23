@@ -303,7 +303,9 @@ async fn prepare(agent: &AgentClient, info: Option<&VideoInfo>, screen: Screen, 
         Screen::Physical | Screen::Current => {}
     }
     // An agent without these still streams.
-    let (session, input) = tokio::join!(timeout(PREPARE, agent.begin_video_session()), timeout(PREPARE, connect_input(agent)));
+    // Starting the stream over leaves devices as the user has set them since.
+    let input = async { if screen == Screen::Current { Ok(()) } else { connect_input(agent).await } };
+    let (session, input) = tokio::join!(timeout(PREPARE, agent.begin_video_session()), timeout(PREPARE, input));
     if let Ok(Err(error)) = session {
         tracing::info!(target: "video", %error, "the agent was not told of the session");
     }

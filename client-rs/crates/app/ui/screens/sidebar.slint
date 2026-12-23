@@ -1,54 +1,5 @@
-import { Palette, Type, Space, Size, Motion, Icons, Icon, Label, Body, Mono, Divider, MenuItem, MenuPanel, Viewport } from "../kit.slint";
+import { Palette, Type, Space, Size, Icons, Label, Body, Mono, Divider, MenuItem, MenuPanel, NavRow } from "../kit.slint";
 import { Shell, Page, User } from "../state.slint";
-
-component NavRow inherits Rectangle {
-    in property <string> text;
-    in property <image> icon;
-    in property <bool> current;
-    // A row of an open group: indented, with a marker on the group's line.
-    in property <bool> nested;
-    in property <bool> group;
-    in property <bool> open;
-    callback clicked;
-    accessible-role: tab;
-    accessible-label: root.text;
-    accessible-item-selected: root.current;
-    accessible-action-default => { root.clicked(); }
-    height: Size.nav-row;
-    border-radius: Size.radius;
-    background: root.current ? Palette.control : touch.has-hover ? Palette.control.with-alpha(0.7) : transparent;
-    animate background { duration: Motion.state; easing: ease-out; }
-    if root.nested && root.current: Rectangle {
-        x: 23px;
-        width: 3px;
-        height: 16px;
-        border-radius: 1.5px;
-        background: Palette.text;
-    }
-    HorizontalLayout {
-        padding-left: root.nested ? 46px : Space.lg;
-        padding-right: Space.lg;
-        spacing: 14px;
-        if !root.nested: VerticalLayout {
-            alignment: center;
-            Icon { source: root.icon; tint: root.current ? Palette.text : Palette.text-secondary; }
-        }
-        Label {
-            text: root.text;
-            color: root.current || touch.has-hover ? Palette.text : Palette.text-secondary;
-            horizontal-stretch: 1;
-            overflow: elide;
-        }
-        if root.group: VerticalLayout {
-            alignment: center;
-            Icon { source: root.open ? Icons.chevron-down : Icons.chevron-right; size: 14px; }
-        }
-    }
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-}
 
 export component Sidebar inherits Rectangle {
     // A page was picked; a drawer closes on it.

@@ -78,6 +78,9 @@ impl SyncState {
 struct Inner {
     rows: Vec<SavedConnection>,
     state: SyncState,
+    /// The account's rows are not kept on disk. Until they have been fetched,
+    /// the version in `state` says nothing, and a push would delete them.
+    fetched: bool,
     /// Counts edits, so a push knows whether more arrived while it ran.
     edits: u64,
 }
@@ -99,7 +102,7 @@ impl ConnectionBook {
     pub fn load(storage: Storage) -> Self {
         let rows = connection::clean_loaded(storage.load(connection::FILE));
         let state = storage.load(STATE_FILE);
-        Self { storage, inner: Mutex::new(Inner { rows, state, edits: 0 }) }
+        Self { storage, inner: Mutex::new(Inner { rows, state, fetched: false, edits: 0 }) }
     }
 
     fn lock(&self) -> MutexGuard<'_, Inner> {
@@ -128,6 +131,12 @@ impl ConnectionBook {
 
     pub fn get(&self, index: usize) -> Option<SavedConnection> {
         self.lock().rows.get(index).cloned()
+    }
+
+    /// Whether the account's rows, as of `version`, are among `rows`.
+    pub fn is_current(&self, version: i64) -> bool {
+        let inner = self.lock();
+        inner.fetched && inner.state.version == version
     }
 
     pub fn state(&self) -> SyncState {
@@ -213,6 +222,7 @@ impl ConnectionBook {
     pub fn sign_out(&self) {
         let mut inner = self.lock();
         inner.rows.retain(|r| r.origin == Origin::Local);
+        inner.fetched = false;
         self.save(&inner);
     }
 
@@ -222,6 +232,7 @@ impl ConnectionBook {
         let mut inner = self.lock();
         if inner.state.account_email != email {
             inner.state = SyncState { account_email: email, ..Default::default() };
+            inner.fetched = false;
             self.save(&inner);
         }
     }
@@ -229,6 +240,7 @@ impl ConnectionBook {
     /// Applies the server's copy, `None` when the account has no data yet.
     pub fn apply_remote(&self, remote: Option<(&[SavedConnection], i64)>) {
         let mut inner = self.lock();
+        inner.fetched = true;
         let Inner { rows, state, .. } = &mut *inner;
         rows.retain(|r| r.origin == Origin::Local);
         let Some((remote, version)) = remote else {

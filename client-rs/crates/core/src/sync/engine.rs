@@ -53,7 +53,7 @@ impl SyncEngine {
         self.book.use_account(&self.account.email().unwrap_or_default());
         let cloud = &self.account.cloud;
         let version = self.account.authorized(|t| async move { cloud.vault_version(&t).await }).await?;
-        if version != self.book.state().version {
+        if !self.book.is_current(version) {
             match self.fetch().await? {
                 Some(record) => self.book.apply_remote(Some((&decode(&key, &record)?, record.version))),
                 None => self.book.apply_remote(None),
@@ -108,6 +108,8 @@ impl SyncEngine {
     /// Forgotten passphrase: replaces the account's data with what this device
     /// has. Data that only the old passphrase could open is lost.
     pub async fn reset_passphrase(&self, passphrase: &str) -> Result<(), SyncError> {
+        // The account's rows are part of what this device has, if it can read them.
+        let _ = self.sync().await;
         let key = self.key_for(passphrase).await?;
         let _one = self.running.lock().await;
         let cloud = &self.account.cloud;
@@ -172,9 +174,15 @@ mod tests {
     fn device(base: &str, token: &str) -> (tempfile::TempDir, SyncEngine) {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("account.json"), format!(r#"{{"email":"a@b.c","account_token":"{token}"}}"#)).unwrap();
-        let storage = Storage::open(dir.path()).unwrap();
+        let engine = start(base, dir.path());
+        (dir, engine)
+    }
+
+    /// The client starting with what is on disk.
+    fn start(base: &str, dir: &std::path::Path) -> SyncEngine {
+        let storage = Storage::open(dir).unwrap();
         let account = Arc::new(Account::load(storage.clone(), Cloud::new(base)));
-        (dir, SyncEngine::new(account, Arc::new(ConnectionBook::load(storage))))
+        SyncEngine::new(account, Arc::new(ConnectionBook::load(storage)))
     }
 
     fn row(key: &str) -> SavedConnection {
@@ -206,6 +214,35 @@ mod tests {
         two.sync().await.unwrap();
         one.sync().await.unwrap();
         assert_eq!(hosts(&one), ["host-2"]);
+    }
+
+    #[tokio::test]
+    async fn a_restart_brings_the_accounts_rows_back_and_deletes_none() {
+        let base = backend().await;
+        let ((_a, one), (dir, two)) = (device(&base, "good"), device(&base, "good"));
+        one.set_passphrase("p").await.unwrap();
+        one.book.add(row("1"), true);
+        one.sync().await.unwrap();
+        two.set_passphrase("p").await.unwrap();
+        drop(two);
+
+        let two = start(&base, dir.path());
+        two.sync().await.unwrap();
+        assert_eq!(hosts(&two), ["host-1"], "nothing changed on the server, and still");
+        drop(two);
+
+        // Added before the first sync, which then has something to push.
+        let two = start(&base, dir.path());
+        two.book.add(row("2"), true);
+        two.sync().await.unwrap();
+        one.sync().await.unwrap();
+        assert_eq!(hosts(&one), ["host-1", "host-2"]);
+        drop(two);
+
+        let two = start(&base, dir.path());
+        two.reset_passphrase("new").await.unwrap();
+        one.set_passphrase("new").await.unwrap();
+        assert_eq!(hosts(&one), ["host-1", "host-2"]);
     }
 
     #[tokio::test]

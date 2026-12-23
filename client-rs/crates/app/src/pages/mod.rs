@@ -4,6 +4,7 @@
 mod account;
 mod activity;
 mod fleet;
+mod host;
 mod log;
 mod machines;
 mod preferences;
@@ -43,6 +44,7 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
     preferences::bind(app, window);
     account::bind(app, window);
     session::bind(app, window);
+    host::bind(app, window);
     refresh(app, window);
 }
 

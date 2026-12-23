@@ -1,0 +1,238 @@
+import { Palette, Space, Size, Icons, Icon, Title, Label, Small, Badge, Divider, Button, ButtonKind, IconButton, ToolValue, Toggle, RadioDot, Select, MenuItem, MenuPanel, NavRow, PageHeader, PageBody, Section, EmptyState, Viewport } from "../kit.slint";
+import { Session, SessionPhase, Host, HostPage, HostRow, Sign, Control } from "../state.slint";
+
+global Pages {
+    out property <bool> about-kvm: Host.page == HostPage.network || Host.page == HostPage.system || Host.page == HostPage.sd-card || Host.page == HostPage.events || Host.page == HostPage.power;
+    pure public function title(page: HostPage) -> string {
+        page == HostPage.overview ? @tr("Overview")
+            : page == HostPage.storage ? @tr("Storage & Backups")
+            : page == HostPage.profile ? @tr("Device Profile")
+            : page == HostPage.network ? @tr("Network")
+            : page == HostPage.system ? @tr("System")
+            : page == HostPage.sd-card ? @tr("Storage (SD Card)")
+            : page == HostPage.events ? @tr("Event Log")
+            : page == HostPage.power ? @tr("Power") : @tr("Control")
+    }
+}
+
+component PageRow inherits NavRow {
+    in property <HostPage> page;
+    text: Pages.title(root.page);
+    current: Host.page == root.page;
+    clicked => {
+        Host.drawer = false;
+        Host.open(root.page);
+    }
+}
+
+component DeviceRows inherits VerticalLayout {
+    spacing: Space.xs;
+    PageRow { page: HostPage.overview; icon: Icons.layout-grid; }
+    if Host.kvm: PageRow { page: HostPage.storage; icon: Icons.hard-drive; }
+    if Host.kvm: PageRow { page: HostPage.profile; icon: Icons.cpu; }
+}
+
+component KvmRows inherits VerticalLayout {
+    spacing: Space.xs;
+    PageRow { page: HostPage.network; icon: Icons.globe; }
+    PageRow { page: HostPage.system; icon: Icons.settings; }
+    PageRow { page: HostPage.sd-card; icon: Icons.hard-drive; }
+    PageRow { page: HostPage.events; icon: Icons.list; }
+    PageRow { page: HostPage.power; icon: Icons.zap; }
+}
+
+component Tab inherits Button {
+    in property <bool> current;
+    kind: root.current ? ButtonKind.secondary : ButtonKind.ghost;
+}
+
+export component HostTabs inherits HorizontalLayout {
+    spacing: Space.xs;
+    VerticalLayout { alignment: center; Tab { text: @tr("Control"); current: Host.page == HostPage.control; clicked => { Host.open(HostPage.control); } } }
+    VerticalLayout { alignment: center; Tab { text: @tr("Devices"); current: Host.page != HostPage.control && !Pages.about-kvm; clicked => { Host.open(HostPage.overview); } } }
+    if Host.kvm: VerticalLayout { alignment: center; Tab { text: @tr("KVM"); current: Pages.about-kvm; clicked => { Host.open(HostPage.network); } } }
+}
+
+export component HostSide inherits Rectangle {
+    width: Size.sidebar;
+    background: Palette.sidebar;
+    Rectangle { x: parent.width - 1px; width: 1px; background: Palette.divider; }
+    VerticalLayout {
+        padding: Space.lg;
+        spacing: Space.lg;
+        alignment: start;
+        Title { text: Pages.about-kvm ? @tr("KVM Settings") : @tr("Devices"); }
+        if !Pages.about-kvm: DeviceRows { }
+        if Pages.about-kvm: KvmRows { }
+    }
+}
+
+component Group inherits Small {
+    color: Palette.text-muted;
+    font-weight: 500;
+}
+
+// The session's menu on a phone.
+export component HostDrawer inherits Rectangle {
+    background: Palette.dimming;
+    TouchArea { clicked => { Host.drawer = false; } }
+    Rectangle {
+        x: 0;
+        width: min(parent.width, 400px);
+        background: Palette.sidebar;
+        TouchArea { }
+        VerticalLayout {
+            HorizontalLayout {
+                height: 64px;
+                padding-left: Space.xl;
+                padding-right: Space.sm;
+                spacing: Space.md;
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    Label { text: Session.machine; overflow: elide; }
+                    Small { text: Session.route; color: Palette.text-muted; }
+                }
+                VerticalLayout { alignment: center; IconButton { icon: Icons.x; label: @tr("Close"); clicked => { Host.drawer = false; } } }
+            }
+            Divider { }
+            Flickable {
+                vertical-stretch: 1;
+                content-height: rows.preferred-height;
+                rows := VerticalLayout {
+                    width: parent.width;
+                    padding: Space.lg;
+                    spacing: Space.sm;
+                    alignment: start;
+                    PageRow { page: HostPage.control; icon: Icons.monitor; }
+                    if Host.available: Group { text: @tr("Devices"); }
+                    if Host.available: DeviceRows { }
+                    if Host.available && Host.kvm: Group { text: @tr("KVM Settings"); }
+                    if Host.available && Host.kvm: KvmRows { }
+                    if !Host.available: Small { text: @tr("Devices and settings need the USBridge agent on the machine."); color: Palette.text-muted; wrap: word-wrap; }
+                }
+            }
+            Divider { }
+            VerticalLayout {
+                padding: Space.lg;
+                NavRow { text: @tr("Disconnect"); icon: Icons.log-out; clicked => { Session.disconnect(); } }
+            }
+        }
+    }
+}
+
+component Choice inherits Select {
+    in property <HostRow> item;
+    options: root.item.options;
+    index: root.item.choice;
+    enabled: !root.item.locked && !Host.busy;
+    selected(i) => { Host.choose(root.item.id, i); }
+}
+
+// A device or a setting: its sign, name and state, and what can be done.
+component EquipmentRow inherits Rectangle {
+    in property <HostRow> item;
+    in property <bool> first;
+    private property <bool> usable: !root.item.locked && !Host.busy;
+    if !root.first: Divider { y: 0; }
+    VerticalLayout {
+        padding: Space.lg;
+        spacing: Space.md;
+        HorizontalLayout {
+            spacing: Space.md;
+            if root.item.sign != Sign.none: VerticalLayout {
+                alignment: center;
+                Icon {
+                    source: root.item.sign == Sign.keyboard ? Icons.keyboard
+                        : root.item.sign == Sign.mouse ? Icons.mouse
+                        : root.item.sign == Sign.monitor ? Icons.monitor
+                        : root.item.sign == Sign.sound ? Icons.volume-2
+                        : root.item.sign == Sign.network ? Icons.network
+                        : root.item.sign == Sign.drive ? Icons.hard-drive
+                        : root.item.sign == Sign.chip ? Icons.cpu : Icons.power;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: Space.xs;
+                horizontal-stretch: 1;
+                Label { text: root.item.title; wrap: word-wrap; }
+                if root.item.note != "": Small { text: root.item.note; wrap: word-wrap; }
+            }
+            if root.item.badge != "": VerticalLayout { alignment: center; Badge { text: root.item.badge; } }
+            if root.item.options.length > 0 && !Viewport.compact: VerticalLayout { alignment: center; Choice { item: root.item; } }
+            if root.item.menu.length > 0: VerticalLayout {
+                alignment: center;
+                IconButton { icon: Icons.ellipsis; label: @tr("More"); enabled: !Host.busy; clicked => { menu.show(); } }
+            }
+            if root.item.control == Control.switch: VerticalLayout {
+                alignment: center;
+                Toggle { label: root.item.title; checked: root.item.on; enabled: root.usable; toggled => { Host.activate(root.item.id); } }
+            }
+            if root.item.control == Control.radio: VerticalLayout {
+                alignment: center;
+                RadioDot { checked: root.item.on; opacity: root.usable || root.item.on ? 1 : 0.4; }
+            }
+            if root.item.control == Control.button || root.item.control == Control.danger: VerticalLayout {
+                alignment: center;
+                Button {
+                    kind: root.item.control == Control.danger ? ButtonKind.danger : ButtonKind.secondary;
+                    text: root.item.action;
+                    enabled: root.usable;
+                    clicked => { Host.activate(root.item.id); }
+                }
+            }
+        }
+        if root.item.options.length > 0 && Viewport.compact: Choice { item: root.item; }
+    }
+    // The whole row is easier to hit than the mark, but not over the rest.
+    if root.item.control == Control.radio: TouchArea {
+        x: root.width - 48px;
+        width: 48px;
+        height: min(root.height, 56px);
+        y: Viewport.compact && root.item.options.length > 0 ? 0 : (root.height - self.height) / 2;
+        enabled: root.usable && !root.item.on;
+        mouse-cursor: self.enabled ? pointer : default;
+        accessible-role: radio-button;
+        accessible-label: root.item.title;
+        accessible-checked: root.item.on;
+        accessible-action-default => { if self.enabled { Host.activate(root.item.id); } }
+        clicked => { Host.activate(root.item.id); }
+    }
+    menu := PopupWindow {
+        x: root.width - self.width - Space.lg;
+        y: root.height / 2 + 20px;
+        width: 224px;
+        height: root.item.menu.length * 32px + 10px;
+        MenuPanel {
+            for entry[i] in root.item.menu: MenuItem { text: entry; clicked => { Host.pick(root.item.id, i); } }
+        }
+    }
+}
+
+export component HostContent inherits VerticalLayout {
+    PageHeader { title: Pages.title(Host.page); badge: Host.busy ? @tr("Working…") : Host.loading ? @tr("Loading…") : ""; }
+    if Host.problem != "": HorizontalLayout {
+        padding-left: Viewport.margin;
+        padding-right: Viewport.margin;
+        padding-bottom: Space.lg;
+        Small { text: Host.problem; color: Palette.danger; wrap: word-wrap; }
+    }
+    PageBody {
+        if Host.sections.length == 0 && !Host.loading && Host.problem == "": EmptyState {
+            icon: Icons.info;
+            title: @tr("Nothing here");
+            note: @tr("This machine has nothing to show or set on this page.");
+        }
+        for section in Host.sections: Section {
+            title: section.title;
+            note: section.note;
+            for row[i] in section.rows: EquipmentRow { item: row; first: i == 0; }
+        }
+    }
+    if Viewport.compact: Rectangle {
+        height: Size.top-bar;
+        background: Palette.sidebar;
+        Button { height: 100%; width: 100%; kind: ButtonKind.ghost; icon: Icons.arrow-left; text: @tr("To Control"); clicked => { Host.open(HostPage.control); } }
+    }
+}

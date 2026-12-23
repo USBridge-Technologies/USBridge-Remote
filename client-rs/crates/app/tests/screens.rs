@@ -60,6 +60,15 @@ fn every_page_draws_at_both_widths() {
         session.set_menu(SessionMenu::Size);
         shot("session-menu");
         session.set_menu(SessionMenu::None);
+        let host = window.global::<Host>();
+        host.set_page(HostPage::Overview);
+        shot("session-devices");
+        host.set_page(HostPage::Network);
+        shot("session-kvm");
+        host.set_page(HostPage::Control);
+        host.set_drawer(true);
+        shot("session-drawer");
+        host.set_drawer(false);
         for (dialog, name) in sample::SESSION_DIALOGS {
             shell.set_dialog(dialog);
             shot(name);

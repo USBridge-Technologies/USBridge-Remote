@@ -226,6 +226,10 @@ impl Runner {
     async fn run(&mut self) -> Result<(), ts_derp::Error> {
         loop {
             let pending = self.wait_for_activity().await;
+            // USBridge: a node that stopped is done (upstream: reconnects in a loop).
+            if pending.is_none() && self.from_dataplane.lock().await.is_closed() {
+                return Ok(());
+            }
             let transport = self.connect(pending).await?;
             self.run_transport(transport).await?;
         }

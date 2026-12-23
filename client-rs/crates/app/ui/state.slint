@@ -2,7 +2,7 @@
 // the callbacks; screens never keep state of their own that matters.
 
 export enum Page { connections, general, user-manager, fleet, activity, application, software-agent, kvm, resource-hub }
-export enum Dialog { none, machine, paste-link, delete-machine, share, passphrase, reset-passphrase, delete-account, start-stream, video-settings }
+export enum Dialog { none, machine, paste-link, delete-machine, share, passphrase, reset-passphrase, delete-account, start-stream, video-settings, host }
 export enum Os { unknown, windows, macos, linux, kvm }
 export enum Presence { checking, online, high-load, offline }
 export enum Level { info, warn, error }
@@ -171,6 +171,58 @@ export global User {
     callback load-licenses;
 }
 
+// The machine itself: what is connected to it, and how a KVM is set up.
+// Every page is a list of the same rows; Rust knows them by their ids.
+export enum HostPage { control, overview, storage, profile, network, system, sd-card, events, power }
+export enum Sign { none, keyboard, mouse, monitor, sound, network, drive, chip, power }
+export enum Control { none, switch, radio, button, danger }
+export enum Asked { text, password, choice, switch }
+
+export struct HostRow {
+    id: string,
+    sign: Sign,
+    title: string,
+    note: string,
+    badge: string,
+    control: Control,
+    // On a button.
+    action: string,
+    on: bool,
+    locked: bool,
+    options: [string],
+    choice: int,
+    menu: [string],
+}
+export struct HostSection { title: string, note: string, rows: [HostRow] }
+export struct HostField { index: int, name: string, hint: string, value: string, asked: Asked, options: [string], choice: int }
+
+export global Host {
+    // An agent answers, so there is more than the picture.
+    in property <bool> available;
+    in property <bool> kvm;
+    in-out property <HostPage> page;
+    in-out property <bool> drawer;
+    in property <bool> loading;
+    in property <bool> busy;
+    in property <string> problem;
+    in property <[HostSection]> sections;
+
+    in property <string> form-title;
+    in property <string> form-note;
+    in property <string> form-confirm;
+    in property <bool> form-dangerous;
+    in property <[HostField]> fields;
+
+    callback open(HostPage);
+    // The row's switch, radio button or button.
+    callback activate(string);
+    callback choose(string, int);
+    callback pick(string, int);
+    callback edit(int, string);
+    callback submit;
+    callback dismiss;
+}
+
 export enum TouchPhase { down, moved, up, lost }
 
 export global Session {
@@ -186,6 +238,7 @@ export global Session {
     in property <bool> muted;
     in property <bool> remote-cursor;
     in property <bool> mouse-captured;
+    in property <bool> can-capture: true;
 
     // Kept in the window, not in popups: the video leaves a gap for them.
     in-out property <SessionMenu> menu;
@@ -234,6 +287,8 @@ export global Session {
     callback toggle-capture;
     callback toggle-fullscreen;
     callback type-clipboard;
+    // From the phone's keyboard, see KeyCatcher.
+    callback typed(string);
     // A finger on the picture, at a place in the window.
     callback touch(TouchPhase, length, length);
     // Where video may be drawn, and the menu in front of it.

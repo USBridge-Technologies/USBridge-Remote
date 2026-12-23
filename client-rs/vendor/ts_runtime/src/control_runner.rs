@@ -109,16 +109,29 @@ impl kameo::Actor for ControlRunner {
     type Error = ControlRunnerError;
 
     async fn on_start(params: Params, slf: ActorRef<Self>) -> Result<Self, Self::Error> {
-        let client = params
-            .env
-            .ask::<DialerActor, _>(
-                None,
-                DialNext {
-                    url: params.config.server_url.clone(),
-                },
-                true,
-            )
-            .await?;
+        // USBridge: waits for a network (upstream: fails, and the node ends for
+        // good after a few failures, or never finishes starting).
+        let mut wait = std::time::Duration::from_millis(500);
+        let client = loop {
+            let dialed = params
+                .env
+                .ask::<DialerActor, _>(
+                    None,
+                    DialNext {
+                        url: params.config.server_url.clone(),
+                    },
+                    true,
+                )
+                .await;
+            match dialed {
+                Ok(client) => break client,
+                // The dialer itself is gone, and with it the node.
+                Err(e) if e.kind != crate::error::ErrorKind::ReplyErr => return Err(e.into()),
+                Err(e) => tracing::debug!(error = %e, "dialing control failed, trying again"),
+            }
+            tokio::time::sleep(wait).await;
+            wait = (wait * 2).min(std::time::Duration::from_secs(4));
+        };
 
         Task::supervise_with(&slf, {
             let aref = slf.downgrade();

@@ -1,7 +1,7 @@
 //! Tailscale for this app: the system's when it has one, a node of our own
 //! otherwise.
 
-use std::{collections::HashMap, net::{IpAddr, SocketAddr}, path::PathBuf, sync::{Arc, Mutex}, time::Duration};
+use std::{collections::HashMap, net::{IpAddr, SocketAddr}, path::PathBuf, sync::{Arc, Mutex}, time::{Duration, Instant}};
 
 use futures_util::future::{BoxFuture, FutureExt};
 use sha2::{Digest, Sha256};
@@ -13,7 +13,10 @@ use usbridge_tailnet::{Forward, Node, NodeConfig, NodeError, NodeState, system_i
 use crate::app::lock;
 
 const SIGN_IN_POLL: Duration = Duration::from_secs(2);
-const READY_POLL: Duration = Duration::from_secs(30);
+const READY_POLL: Duration = Duration::from_secs(5);
+/// Between attempts to bring a node that stopped up again.
+const RETRY: Duration = Duration::from_secs(1);
+const RETRY_AT_MOST: Duration = Duration::from_secs(10);
 const LOOPBACK: &str = "127.0.0.1";
 const RTSP_PORT: u16 = 48010;
 
@@ -24,6 +27,8 @@ pub enum Status {
     /// The system's own Tailscale is up, and ours is not needed.
     System,
     Starting,
+    /// The node stopped, and a new one is on its way.
+    Reconnecting,
     SignIn(Url),
     Ready,
     Failed(String),
@@ -110,9 +115,23 @@ impl Tailnet {
                 return set(Status::System);
             }
             set(Status::Starting);
-            if let Err(error) = this.run(config, generation, &set).await {
-                tracing::error!(target: "tailnet", %error, "Tailscale stopped");
-                set(Status::Failed(error.to_string()));
+            // tailscale-rs ends its node for good after a few seconds without
+            // a network. A phone cuts it off whenever another app is in
+            // front, the browser of a sign-in among them.
+            let mut wait = RETRY;
+            loop {
+                let lived = Instant::now();
+                let Err(error) = this.run(&config, generation, &set).await else { return };
+                tracing::warn!(target: "tailnet", %error, "Tailscale stopped");
+                if !error.is_temporary() {
+                    return set(Status::Failed(error.to_string()));
+                }
+                if !this.drop_node(generation).await {
+                    return;
+                }
+                set(Status::Reconnecting);
+                wait = if lived.elapsed() > RETRY_AT_MOST { RETRY } else { (wait * 2).min(RETRY_AT_MOST) };
+                tokio::time::sleep(wait).await;
             }
         });
         let mut state = lock(&self.state);
@@ -121,7 +140,7 @@ impl Tailnet {
         }
     }
 
-    async fn run(&self, config: NodeConfig, generation: u64, set: &(impl Fn(Status) + Sync)) -> Result<(), NodeError> {
+    async fn run(&self, config: &NodeConfig, generation: u64, set: &(impl Fn(Status) + Sync)) -> Result<(), NodeError> {
         let node = Node::start(config).await?;
         {
             let mut state = lock(&self.state);
@@ -144,6 +163,24 @@ impl Tailnet {
             };
             tokio::time::sleep(wait).await;
         }
+    }
+
+    /// Clears away a node that stopped. Returns whether it was still wanted.
+    async fn drop_node(&self, generation: u64) -> bool {
+        let node = {
+            let mut state = lock(&self.state);
+            if state.generation != generation {
+                return false;
+            }
+            // They lead through the old node.
+            state.forwards.clear();
+            state.node.take()
+        };
+        if let Some(node) = node {
+            // One whose parts are gone may never answer.
+            let _ = tokio::time::timeout(RETRY_AT_MOST, node.stop()).await;
+        }
+        true
     }
 
     /// Forgets the running node and starts a new generation.

@@ -84,6 +84,7 @@ pub fn refresh(app: &Arc<App>, window: &AppWindow) {
             Status::Off | Status::SignIn(_) => String::new(),
             Status::System | Status::Ready => "Connected".into(),
             Status::Starting => "Starting…".into(),
+            Status::Reconnecting => "Reconnecting…".into(),
             Status::Failed(reason) => reason,
         }
         .into(),

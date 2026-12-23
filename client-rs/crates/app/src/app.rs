@@ -15,7 +15,7 @@ use usbridge_core::{
     sync::{ConnectionBook, SyncEngine, cloud::Cloud},
 };
 
-use crate::{pages, session::Remote, tailnet::Tailnet, ui::{AppWindow, Dialog, Shell}};
+use crate::{host::Host, pages, session::Remote, tailnet::Tailnet, ui::{AppWindow, Dialog, Shell}};
 
 const CLOUD_URL: &str = "https://billing.usbridge.io";
 
@@ -32,6 +32,7 @@ pub struct App {
     pub(crate) draft: Mutex<Option<VideoPreferences>>,
     /// The connection a session was last opened for.
     pub(crate) opened: Mutex<Option<SavedConnection>>,
+    pub(crate) host: Mutex<Host>,
     me: Weak<Self>,
     settings: Mutex<Settings>,
     activity: Mutex<ActivityLog>,
@@ -52,6 +53,7 @@ impl App {
             me: me.clone(),
             draft: Mutex::default(),
             opened: Mutex::default(),
+            host: Mutex::default(),
             sync: SyncEngine::new(account, book),
             fleet: Fleet::load(storage.clone()),
             tailnet: Arc::new(Tailnet::new(storage.path("tailnet"), runtime.clone())),
