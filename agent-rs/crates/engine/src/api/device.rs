@@ -90,6 +90,10 @@ pub(super) async fn stop(State(api): State<Arc<Api>>) -> Response {
 }
 
 pub(super) async fn info(State(api): State<Arc<Api>>) -> Response {
+    ok("device_info", about(&api))
+}
+
+pub(super) fn about(api: &Api) -> Value {
     let devices: Vec<Value> = lock(&api.engine.devices).iter().enumerate().map(|(n, device)| {
         let mut shown = json!(device);
         shown["id"] = (n + 1).into();
@@ -97,7 +101,7 @@ pub(super) async fn info(State(api): State<Arc<Api>>) -> Response {
         shown["name"] = device.name().into();
         shown
     }).collect();
-    ok("device_info", json!({ "count": devices.len(), "devices": devices, "agent_os": about_system(), "agent_display": display(), "agent_protocol": api.engine.protocol() }))
+    json!({ "count": devices.len(), "devices": devices, "agent_os": about_system(), "agent_display": display(), "agent_protocol": api.engine.protocol() })
 }
 
 pub(super) async fn status(State(api): State<Arc<Api>>) -> Response {

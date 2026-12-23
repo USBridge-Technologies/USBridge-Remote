@@ -56,20 +56,22 @@ fn failed(code: &str, error: &io::Error) -> Response {
 
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
-enum Keys {
+pub(super) enum Keys {
     Key { key_code: u8 },
     Combo { modifiers: u8, key_code: u8 },
     Text { text: String },
 }
 
-pub(super) async fn keyboard(State(api): State<Arc<Api>>, body: Bytes) -> Result<Response, Response> {
-    let keys: Keys = parse(&body)?;
-    let pressed = api.engine.act(move |input| match keys {
+pub(super) async fn press(engine: &Arc<Engine>, keys: Keys) -> io::Result<()> {
+    engine.act(move |input| match keys {
         Keys::Key { key_code } => input.key(key_code),
         Keys::Combo { modifiers, key_code } => input.combination(modifiers, key_code),
         Keys::Text { text } => input.text(&text),
-    });
-    pressed.await.map_err(|e| failed("keyboard_failed", &e))?;
+    }).await
+}
+
+pub(super) async fn keyboard(State(api): State<Arc<Api>>, body: Bytes) -> Result<Response, Response> {
+    press(&api.engine, parse(&body)?).await.map_err(|e| failed("keyboard_failed", &e))?;
     Ok(ok("keyboard_ok", ()))
 }
 
@@ -94,7 +96,7 @@ pub(super) async fn layout(method: Method, body: Bytes) -> Result<Response, Resp
 
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
-struct Mouse {
+pub(super) struct Mouse {
     action: String,
     dx: i32,
     dy: i32,
@@ -106,6 +108,11 @@ struct Mouse {
 }
 
 impl Mouse {
+    /// There, with these buttons held.
+    pub(super) fn at((x, y): (i64, i64), button_state: u8) -> Self {
+        Self { action: "absolute".into(), x, y, button_state, ..Self::default() }
+    }
+
     /// Says where the pointer is and what is held, not what has changed.
     fn is_absolute(&self) -> bool {
         matches!(self.action.as_str(), "touch" | "touch_position" | "absolute_event" | "absolute")
@@ -133,21 +140,26 @@ impl Mouse {
     }
 }
 
-pub(super) async fn mouse(State(api): State<Arc<Api>>, body: Bytes) -> Result<Response, Response> {
-    let mouse: Mouse = parse(&body)?;
+/// One action by itself. Nobody watches whether its buttons are let go.
+pub(super) async fn use_mouse(engine: &Arc<Engine>, mouse: Mouse) -> io::Result<()> {
     let (by, holds) = (new_owner(), mouse.is_absolute() && mouse.button_state != 0);
-    if mouse.is_absolute() && api.engine.display.streamed().is_none() {
-        api.engine.find_streamed().await;
+    if mouse.is_absolute() && engine.display.streamed().is_none() {
+        engine.find_streamed().await;
     }
-    let on = api.engine.display.streamed();
-    api.engine.act(move |input| mouse.act(by, on, input)).await.map_err(|e| failed("mouse_failed", &e))?;
+    let on = engine.display.streamed();
+    engine.act(move |input| mouse.act(by, on, input)).await?;
     if holds {
-        let engine = api.engine.clone();
+        let engine = engine.clone();
         tokio::spawn(async move {
             sleep(HELD_ALONE).await;
             engine.let_go(Some(by), HELD_ALONE).await;
         });
     }
+    Ok(())
+}
+
+pub(super) async fn mouse(State(api): State<Arc<Api>>, body: Bytes) -> Result<Response, Response> {
+    use_mouse(&api.engine, parse(&body)?).await.map_err(|e| failed("mouse_failed", &e))?;
     Ok(ok("mouse_ok", json!({})))
 }
 

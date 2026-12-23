@@ -114,6 +114,38 @@ pub trait Screens: Maker + Send {
     fn picture(&self, of: Option<Area>) -> Result<Picture>;
 }
 
+impl Picture {
+    /// Every fourth pixel in both directions says enough: how bright it is.
+    fn sample(&self) -> Result<(u32, u32, Vec<i32>)> {
+        let failed = |e| ScreenError::from("a picture cannot be read", e);
+        let mut decoder = png::Decoder::new(self.png.as_slice());
+        decoder.set_transformations(png::Transformations::normalize_to_color8());
+        let mut reader = decoder.read_info().map_err(failed)?;
+        let mut pixels = vec![0; reader.output_buffer_size()];
+        let info = reader.next_frame(&mut pixels).map_err(failed)?;
+        let size = info.color_type.samples();
+        let bright = |pixel: &[u8]| match pixel {
+            [r, g, b, ..] => (299 * i32::from(*r) + 587 * i32::from(*g) + 114 * i32::from(*b)) / 1000,
+            [gray, ..] => i32::from(*gray),
+            [] => 0,
+        };
+        let samples = pixels[..info.buffer_size()].chunks_exact(info.line_size).step_by(4).flat_map(|line| line.chunks_exact(size).step_by(4).map(bright)).collect();
+        Ok((info.width, info.height, samples))
+    }
+
+    /// How much of it looks different on the other one, in percent.
+    pub fn changed(&self, other: &Self) -> Result<f64> {
+        /// Less than this is noise.
+        const NOISE: i32 = 12;
+        let ((width, height, one), (w, h, two)) = (self.sample()?, other.sample()?);
+        if (width, height) != (w, h) {
+            return Ok(100.0);
+        }
+        let changed = one.iter().zip(&two).filter(|(a, b)| (*a - *b).abs() > NOISE).count();
+        Ok(changed as f64 * 100.0 / one.len().max(1) as f64)
+    }
+}
+
 /// From blue, green, red and nothing for each pixel.
 #[cfg(windows)]
 fn encode(width: u32, height: u32, pixels: &[u8]) -> Result<Picture> {
@@ -258,6 +290,22 @@ mod tests {
         assert_eq!(title("DELL U2720Q", r"\\.\DISPLAY1"), "DELL U2720Q");
         assert_eq!(title(r"\\.\DISPLAY2", r"\\.\DISPLAY2"), "Display 2");
         assert_eq!(title("", ""), "Display");
+    }
+
+    #[test]
+    fn sees_what_changed() {
+        let picture = |width: u32, white: usize| {
+            let mut png = Vec::new();
+            let mut encoder = png::Encoder::new(&mut png, width, 16);
+            encoder.set_color(png::ColorType::Rgb);
+            let pixels: Vec<u8> = (0..width as usize * 16).flat_map(|n| [if n < white { 255 } else { 0 }; 3]).collect();
+            encoder.write_header().unwrap().write_image_data(&pixels).unwrap();
+            Picture { width, height: 16, png }
+        };
+        assert_eq!(picture(16, 0).changed(&picture(16, 0)).unwrap(), 0.0);
+        assert_eq!(picture(16, 0).changed(&picture(16, 128)).unwrap(), 50.0);
+        assert_eq!(picture(16, 0).changed(&picture(8, 0)).unwrap(), 100.0);
+        assert!(Picture::default().changed(&picture(8, 0)).is_err());
     }
 
     /// Looks only.

@@ -9,11 +9,13 @@ mod guard;
 mod guests;
 mod input;
 mod limit;
+mod mcp;
 mod reply;
 mod sync;
 mod tailnet;
 mod usb;
 mod video;
+mod web;
 
 use std::{sync::Arc, time::Duration};
 
@@ -53,6 +55,7 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route("/api/keyboard/layout", get(input::layout).post(input::layout))
         .route("/api/keyboard/text_mode", get(usb::text_mode).post(usb::text_mode))
         .route("/api/mouse", post(input::mouse))
+        .route("/api/mcp", post(mcp::answer))
         .route("/api/usb/passthrough/status", any(usb::status))
         .route("/api/usb/passthrough/install", post(usb::install))
         .route("/api/usb/passthrough/session", post(usb::session))
@@ -75,7 +78,7 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route("/webtransport/info", get(browser::pass))
         .merge(picture_and_sound())
         .merge(only_a_kvm_has())
-        .fallback(async || fail(StatusCode::NOT_FOUND, "not_found", ""))
+        .fallback(web::page)
         .layer(middleware::from_fn_with_state(api.clone(), guard))
         .layer(middleware::from_fn(cors))
         .with_state(api)

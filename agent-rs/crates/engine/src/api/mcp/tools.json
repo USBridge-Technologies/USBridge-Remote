@@ -1,0 +1,48 @@
+[
+  {
+    "name": "screen.get_image",
+    "description": "The screen now, as a PNG picture, plus a text block {\"width\":...,\"height\":...}.",
+    "inputSchema": { "type": "object", "properties": {} }
+  },
+  {
+    "name": "keyboard.send",
+    "description": "Press keys. action \"key\": key_code, a USB HID code. \"combo\": modifiers and key_code. \"text\": text to type.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": { "type": "string", "enum": ["key", "combo", "text"] },
+        "key_code": { "type": "integer" },
+        "modifiers": { "type": "integer" },
+        "text": { "type": "string" }
+      },
+      "required": ["action"]
+    }
+  },
+  {
+    "name": "mouse.action",
+    "description": "Use the mouse. move_to, click_at and double_click_at go straight to x/y, given in pixels of a picture (a bbox of ui.parse, or screen.get_image) together with that picture's screen_width and screen_height: prefer these. A click answers with JSON {status, screen_changed_pct, screen_visibly_changed}, from pictures taken before and after it. A click that is accepted may still have hit nothing, so go by screen_visibly_changed; if it is true there is no need for another screenshot. move_to with capture_after_ms (1-5000) waits that long and adds a picture to the answer, for things that show only under the pointer. move, click, scroll and action are relative to where the pointer happens to be. absolute (x, y on an axis of 0..32767, and button_state) holds buttons down, for dragging.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": { "type": "string", "enum": ["move", "click", "scroll", "action", "absolute", "move_to", "click_at", "double_click_at"] },
+        "dx": { "type": "integer" },
+        "dy": { "type": "integer" },
+        "button": { "type": "integer", "description": "click_at, double_click_at: 1 left (default), 2 right, 3 middle" },
+        "scroll": { "type": "integer" },
+        "x": { "type": "integer", "description": "in pixels; for absolute 0..32767" },
+        "y": { "type": "integer", "description": "in pixels; for absolute 0..32767" },
+        "screen_width": { "type": "integer", "description": "width of the picture x and y are from" },
+        "screen_height": { "type": "integer", "description": "height of the picture x and y are from" },
+        "confirm": { "type": "boolean", "description": "click_at, double_click_at: false does not compare pictures, which is faster. Default true" },
+        "capture_after_ms": { "type": "integer", "minimum": 1, "maximum": 5000, "description": "move_to: add a picture taken this much later" },
+        "button_state": { "type": "integer", "description": "absolute: 1 left, 2 right, 4 middle, added up" }
+      },
+      "required": ["action"]
+    }
+  },
+  {
+    "name": "device.info",
+    "description": "The system of this computer, and the devices clients plugged in.",
+    "inputSchema": { "type": "object", "properties": {} }
+  }
+]
