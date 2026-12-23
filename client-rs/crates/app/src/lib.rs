@@ -3,6 +3,7 @@
 pub mod app;
 mod model;
 mod pages;
+mod tailnet;
 
 pub mod ui {
     slint::include_modules!();

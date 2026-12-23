@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::{sync::{Notify, Semaphore}, time::Instant};
 
-use crate::{api::{AgentClient, ApiError, types::HostMetrics}, connection::SavedConnection, storage::Storage};
+use crate::{api::{AgentClient, ApiError, types::HostMetrics}, connection::SavedConnection, route::Router, storage::Storage};
 
 const FILE: &str = "last_seen.json";
 pub const INTERVAL: Duration = Duration::from_secs(10);
@@ -159,10 +159,10 @@ impl Fleet {
     }
 
     /// Probes the machines `list` names, forever. `changed` runs after a round.
-    pub async fn watch(&self, list: impl Fn() -> Vec<SavedConnection>, changed: impl Fn()) {
+    pub async fn watch(&self, router: &dyn Router, list: impl Fn() -> Vec<SavedConnection>, changed: impl Fn()) {
         loop {
             let started = Instant::now();
-            self.round(&list()).await;
+            self.round(router, &list()).await;
             changed();
             tokio::select! {
                 () = tokio::time::sleep_until(started + INTERVAL) => {}
@@ -171,11 +171,11 @@ impl Fleet {
         }
     }
 
-    pub async fn round(&self, connections: &[SavedConnection]) {
+    pub async fn round(&self, router: &dyn Router, connections: &[SavedConnection]) {
         let limit = Semaphore::new(CONCURRENCY);
         let probes = connections.iter().map(|connection| async {
             let _permit = limit.acquire().await;
-            (machine_id(connection), probe(connection).await)
+            (machine_id(connection), probe(router, connection).await)
         });
         let results = futures_util::future::join_all(probes).await;
         let now = Utc::now();
@@ -200,8 +200,9 @@ impl Fleet {
     }
 }
 
-async fn probe(connection: &SavedConnection) -> Option<Probe> {
-    let client = AgentClient::new(connection.dial_host()?, &connection.master_key);
+async fn probe(router: &dyn Router, connection: &SavedConnection) -> Option<Probe> {
+    let host = router.route(connection.dial_host()?).await?;
+    let client = AgentClient::new(&host, &connection.master_key);
     let ping = client.ping().await.ok()?;
     let (metrics, guests) = tokio::join!(client.metrics(), client.guests());
     let metrics_unavailable = matches!(metrics, Err(ApiError::Unsupported | ApiError::Unauthorized | ApiError::Refused { .. }));
@@ -213,7 +214,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::testing::{Reply, serve};
+    use crate::{route::Direct, testing::{Reply, serve}};
 
     fn probe_with(cpu: f32) -> Option<Probe> {
         let metrics = HostMetrics { cpu_percent: Some(cpu), mem_used: 1, mem_total: 4, ..Default::default() };
@@ -271,7 +272,7 @@ mod tests {
         let (up, down) = (row(base.trim_start_matches("http://"), "a"), row("127.0.0.1:1", "b"));
         let dir = tempfile::tempdir().unwrap();
         let fleet = Fleet::load(Storage::open(dir.path()).unwrap());
-        fleet.round(&[row("127.0.0.1:1", "a"), up.clone(), down.clone()]).await;
+        fleet.round(&Direct, &[row("127.0.0.1:1", "a"), up.clone(), down.clone()]).await;
         let machine = fleet.machine(&machine_id(&up));
         assert_eq!((machine.presence, machine.guests, machine.metrics_unavailable), (Presence::Online, 3, true));
         assert_eq!(fleet.machine(&machine_id(&down)).presence, Presence::Offline);

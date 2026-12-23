@@ -108,7 +108,9 @@ export component ConnectionsScreen inherits VerticalLayout {
         HorizontalLayout {
             spacing: 10px;
             padding-right: Space.sm;
-            Small { text: "Tailscale"; color: Palette.text; font-weight: 500; }
+            if Machines.tailscale-needs-sign-in: Button { kind: ghost; icon: Icons.external-link; text: @tr("Sign in to Tailscale"); clicked => { Machines.tailscale-sign-in(); } }
+            if !Viewport.compact && Machines.tailscale-status != "": Small { text: Machines.tailscale-status; max-width: 260px; overflow: elide; }
+            if !Machines.tailscale-needs-sign-in: Small { text: "Tailscale"; color: Palette.text; font-weight: 500; }
             VerticalLayout { alignment: center; Toggle { label: "Tailscale"; checked: Machines.tailscale-on; toggled(on) => { Machines.set-tailscale(on); } } }
         }
         Button {

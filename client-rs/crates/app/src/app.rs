@@ -15,7 +15,7 @@ use usbridge_core::{
     sync::{ConnectionBook, SyncEngine, cloud::Cloud},
 };
 
-use crate::{pages, ui::{AppWindow, Dialog, Shell}};
+use crate::{pages, tailnet::Tailnet, ui::{AppWindow, Dialog, Shell}};
 
 const CLOUD_URL: &str = "https://billing.usbridge.io";
 
@@ -26,6 +26,7 @@ pub struct App {
     pub(crate) window: slint::Weak<AppWindow>,
     pub(crate) sync: SyncEngine,
     pub(crate) fleet: Fleet,
+    pub(crate) tailnet: Arc<Tailnet>,
     settings: Mutex<Settings>,
     activity: Mutex<ActivityLog>,
     /// The machines on screen, in order. The list can change under an open
@@ -44,6 +45,7 @@ impl App {
         let app = Arc::new(Self {
             sync: SyncEngine::new(account, book),
             fleet: Fleet::load(storage.clone()),
+            tailnet: Arc::new(Tailnet::new(storage.path("tailnet"), runtime.clone())),
             settings: Mutex::new(storage.load(settings::FILE)),
             activity: Mutex::new(storage.load(activity::FILE)),
             shown: Mutex::default(),

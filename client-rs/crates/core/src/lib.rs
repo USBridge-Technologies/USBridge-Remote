@@ -14,6 +14,7 @@ pub mod format;
 pub mod gamestream;
 pub mod logs;
 pub mod redact;
+pub mod route;
 pub mod settings;
 pub mod storage;
 pub mod sync;

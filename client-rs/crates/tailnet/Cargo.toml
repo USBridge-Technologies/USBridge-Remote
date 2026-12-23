@@ -1,0 +1,25 @@
+[package]
+name = "usbridge-tailnet"
+description = "The client's own Tailscale node, and forwarding into the tailnet"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+socket2.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+url.workspace = true
+
+# The platforms tailscale-rs supports. Elsewhere only the forwarding builds.
+[target.'cfg(any(windows, target_os = "linux", target_os = "macos"))'.dependencies]
+tailscale.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

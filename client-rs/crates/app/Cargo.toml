@@ -9,14 +9,19 @@ publish.workspace = true
 
 [dependencies]
 usbridge-core.workspace = true
+usbridge-tailnet.workspace = true
 arboard.workspace = true
 chrono.workspace = true
 dirs.workspace = true
+futures-util.workspace = true
+hex.workspace = true
 open.workspace = true
 serde.workspace = true
+sha2.workspace = true
 slint.workspace = true
 tokio.workspace = true
 tracing.workspace = true
+url.workspace = true
 
 [dev-dependencies]
 i-slint-backend-testing.workspace = true

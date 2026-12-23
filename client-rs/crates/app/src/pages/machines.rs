@@ -10,7 +10,7 @@ use usbridge_core::{
 };
 
 use super::{close_dialog, copy, on, open_dialog};
-use crate::{app::{App, lock}, model, ui::{self, AppWindow, Dialog, MachineRow, Machines, Os, Shell}};
+use crate::{app::{App, lock}, model, tailnet::{self, Status}, ui::{self, AppWindow, Dialog, MachineRow, Machines, Os, Shell}};
 
 pub fn os(connection: &SavedConnection) -> Os {
     let os = connection.remote_os.to_lowercase();
@@ -77,7 +77,48 @@ pub fn refresh(app: &Arc<App>, window: &AppWindow) {
     global.set_count(if rows.len() == 1 { "1 machine".into() } else { format!("{} machines", rows.len()).into() });
     global.set_rows(model::update(global.get_rows(), rows));
     global.set_tailscale_on(app.settings().tailscale_enabled);
+    let status = app.tailnet.status();
+    global.set_tailscale_needs_sign_in(matches!(status, Status::SignIn(_)));
+    global.set_tailscale_status(
+        match status {
+            Status::Off | Status::SignIn(_) => String::new(),
+            Status::System | Status::Ready => "Connected".into(),
+            Status::Starting => "Starting…".into(),
+            Status::Failed(reason) => reason,
+        }
+        .into(),
+    );
     *lock(&app.shown) = shown;
+}
+
+fn turn_tailscale_on(app: &Arc<App>) {
+    let control = tailnet::control_url(&app.settings().control_url).unwrap_or_default();
+    // Weak: the app owns the tailnet that keeps this callback.
+    let this = Arc::downgrade(app);
+    app.tailnet.turn_on(control, move |status| {
+        let Some(app) = this.upgrade() else { return };
+        if matches!(status, Status::Ready | Status::System) {
+            app.fleet.refresh();
+        }
+        app.on_ui(refresh);
+    });
+}
+
+/// After a start, without asking anyone to sign in.
+pub fn resume_tailscale(app: &Arc<App>) {
+    let settings = app.settings();
+    let control = tailnet::control_url(&settings.control_url).unwrap_or_default();
+    if settings.tailscale_enabled && app.tailnet.can_start_quietly(control.as_ref()) {
+        turn_tailscale_on(app);
+    }
+}
+
+/// Starts over with the control server now in the settings.
+pub fn restart_tailscale(app: &Arc<App>) {
+    app.tailnet.turn_off();
+    if app.settings().tailscale_enabled {
+        turn_tailscale_on(app);
+    }
 }
 
 /// The machine shown at `row`, and where the book has it now.
@@ -169,7 +210,13 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
     on!(app, window, Machines, on_set_tailscale, |app, w, on| {
         app.change_settings(|s| s.tailscale_enabled = on);
         app.record(Entry::user(Category::Settings, if on { "Turned Tailscale on" } else { "Turned Tailscale off" }, "This client"));
+        restart_tailscale(app);
         super::refresh(app, w);
+    });
+    on!(app, window, Machines, on_tailscale_sign_in, |app, _w| {
+        if let Status::SignIn(url) = app.tailnet.status() {
+            super::open_url(app, url.as_str());
+        }
     });
     on!(app, window, Machines, on_connect, |app, _w, _row| {
         app.notify("Remote sessions are not part of this preview yet. Use the current client to connect.");

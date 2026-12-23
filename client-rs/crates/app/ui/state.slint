@@ -61,6 +61,8 @@ export global Machines {
     in property <string> count;
     in property <int> filter;
     in property <bool> tailscale-on;
+    in property <bool> tailscale-needs-sign-in;
+    in property <string> tailscale-status;
     // The row a dialog is about, -1 for a new one.
     in-out property <int> current: -1;
 
@@ -74,6 +76,7 @@ export global Machines {
 
     callback set-filter(int);
     callback set-tailscale(bool);
+    callback tailscale-sign-in();
     callback connect(int);
     callback set-route(int, bool);
     callback toggle-sync(int);
@@ -136,6 +139,9 @@ export global Preferences {
     in property <bool> sync-frames;
     in property <bool> swap-win-alt;
     in property <int> channel;
+    in property <string> control-url;
+    in property <string> control-error;
+    callback save-control-url(string);
     callback set-language(int);
     callback set-renderer(int);
     callback set-sync-frames(bool);

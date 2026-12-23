@@ -32,6 +32,8 @@ pub struct Settings {
     pub swap_win_alt: bool,
     pub update_channel: UpdateChannel,
     pub tailscale_enabled: bool,
+    /// A Headscale server; empty for Tailscale itself.
+    pub control_url: String,
     pub auto_sync_new_connections: bool,
     pub clipboard_sync: bool,
     pub show_remote_cursor: bool,
@@ -47,6 +49,7 @@ impl Default for Settings {
             swap_win_alt: false,
             update_channel: UpdateChannel::Release,
             tailscale_enabled: true,
+            control_url: String::new(),
             auto_sync_new_connections: true,
             clipboard_sync: true,
             show_remote_cursor: false,

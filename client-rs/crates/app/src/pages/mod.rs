@@ -54,6 +54,7 @@ pub fn refresh(app: &Arc<App>, window: &AppWindow) {
 }
 
 pub fn start(app: &Arc<App>) {
+    machines::resume_tailscale(app);
     let fleet = app.clone();
     app.runtime.spawn(async move {
         let list = || fleet.sync.book.rows();
@@ -63,7 +64,7 @@ pub fn start(app: &Arc<App>) {
                 fleet::refresh(app, window);
             });
         };
-        fleet.fleet.watch(list, changed).await;
+        fleet.fleet.watch(&*fleet.tailnet, list, changed).await;
     });
     let sync = app.clone();
     app.runtime.spawn(async move {

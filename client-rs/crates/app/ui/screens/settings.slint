@@ -1,4 +1,4 @@
-import { Palette, Type, Space, Size, Icons, Icon, Label, Small, Mono, Badge, Button, ButtonKind, Toggle, Select, PageHeader, PageBody, Section, SettingRow, Viewport } from "../kit.slint";
+import { Palette, Type, Space, Size, Icons, Icon, Label, Small, Mono, Badge, Button, ButtonKind, Toggle, Select, TextField, PageHeader, PageBody, Section, SettingRow, Viewport } from "../kit.slint";
 import { Preferences, Shell, Dialog, User, License } from "../state.slint";
 
 export component GeneralScreen inherits VerticalLayout {
@@ -15,6 +15,17 @@ export component GeneralScreen inherits VerticalLayout {
             SettingRow { first: true; wide: true; title: @tr("Video renderer"); note: @tr("Applies after restarting the client."); Select { options: [@tr("Auto"), "Vulkan", "Direct3D 11", @tr("Software")]; index: Preferences.renderer; selected(i) => { Preferences.set-renderer(i); } } }
             SettingRow { title: @tr("Sync frames to this display"); note: @tr("Lower latency: the host times each frame to arrive just before this screen refreshes. Works when the host has a fast source, such as a virtual display at 240 Hz or more. No effect with VSync off or on Linux X11."); Toggle { checked: Preferences.sync-frames; toggled(on) => { Preferences.set-sync-frames(on); } } }
             SettingRow { title: @tr("Swap Win and Alt"); note: @tr("Win acts as Alt on the host, and Alt as Win. For a PC keyboard on a Mac host this puts Command (Win) next to the space bar, as on a Mac keyboard."); Toggle { checked: Preferences.swap-win-alt; toggled(on) => { Preferences.set-swap-win-alt(on); } } }
+        }
+        Section {
+            title: @tr("Tailscale");
+            note: @tr("Reaches your machines from anywhere, without installing Tailscale on this computer.");
+            SettingRow {
+                first: true;
+                wide: true;
+                title: @tr("Control server");
+                note: Preferences.control-error != "" ? Preferences.control-error : @tr("Leave empty for Tailscale, or enter your own Headscale server and press Enter.");
+                control := TextField { width: 224px; mono: true; placeholder: "https://"; text: Preferences.control-url; accepted => { Preferences.save-control-url(control.text); } }
+            }
         }
         Section {
             title: @tr("Updates");
