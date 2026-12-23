@@ -1,0 +1,28 @@
+//! UI-independent logic of the USBridge client.
+//!
+//! Wire and file formats match the Go client (`client/internal`), so both can
+//! talk to the same agents and share one encrypted connections vault.
+
+pub mod account;
+pub mod activity;
+pub mod api;
+pub mod connection;
+pub mod crypto;
+pub mod deeplink;
+pub mod fleet;
+pub mod format;
+pub mod gamestream;
+pub mod logs;
+pub mod redact;
+pub mod settings;
+pub mod storage;
+pub mod sync;
+
+#[cfg(test)]
+mod testing;
+
+/// Installs the process-wide TLS provider. Call once before any networking;
+/// later calls are no-ops.
+pub fn init_tls() {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+}

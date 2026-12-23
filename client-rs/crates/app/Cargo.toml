@@ -1,0 +1,22 @@
+[package]
+name = "usbridge-client"
+description = "USBridge Remote desktop client"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+usbridge-core.workspace = true
+chrono.workspace = true
+serde_json.workspace = true
+slint.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true
+
+[lints]
+workspace = true

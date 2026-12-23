@@ -1,0 +1,41 @@
+[package]
+name = "usbridge-core"
+description = "UI-independent logic of the USBridge client"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+aes.workspace = true
+aes-gcm.workspace = true
+argon2.workspace = true
+base64.workspace = true
+chrono.workspace = true
+dirs.workspace = true
+futures-util.workspace = true
+hex.workspace = true
+hmac.workspace = true
+rand.workspace = true
+rcgen.workspace = true
+regex.workspace = true
+reqwest.workspace = true
+roxmltree.workspace = true
+rsa.workspace = true
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+url.workspace = true
+x509-parser.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

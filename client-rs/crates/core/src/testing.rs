@@ -1,0 +1,64 @@
+//! A tiny HTTP/1.1 server for tests.
+
+use std::{collections::HashMap, sync::Arc};
+
+use tokio::{io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader}, net::TcpListener};
+
+pub struct Request {
+    pub method: String,
+    pub path: String,
+    pub headers: HashMap<String, String>,
+    pub body: Vec<u8>,
+}
+
+impl Request {
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers.get(name).map(String::as_str)
+    }
+}
+
+pub struct Reply(u16, String);
+
+impl Reply {
+    pub fn json(status: u16, body: serde_json::Value) -> Self {
+        Self(status, body.to_string())
+    }
+
+    pub fn text(status: u16, body: impl Into<String>) -> Self {
+        Self(status, body.into())
+    }
+}
+
+/// Serves on a free local port until the test's runtime ends. Returns the base URL.
+pub async fn serve(handler: impl Fn(Request) -> Reply + Send + Sync + 'static) -> String {
+    crate::init_tls();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let handler = Arc::new(handler);
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            let handler = handler.clone();
+            tokio::spawn(async move {
+                let mut stream = BufReader::new(stream);
+                let mut line = String::new();
+                stream.read_line(&mut line).await.unwrap();
+                let mut first = line.split_whitespace().map(str::to_owned);
+                let (Some(method), Some(path)) = (first.next(), first.next()) else { return };
+                let mut headers = HashMap::new();
+                loop {
+                    line.clear();
+                    stream.read_line(&mut line).await.unwrap();
+                    let Some((name, value)) = line.trim().split_once(':') else { break };
+                    headers.insert(name.to_lowercase(), value.trim().to_owned());
+                }
+                let length = headers.get("content-length").and_then(|v| v.parse().ok()).unwrap_or(0);
+                let mut body = vec![0; length];
+                stream.read_exact(&mut body).await.unwrap();
+                let Reply(status, text) = handler(Request { method, path, headers, body });
+                let head = format!("HTTP/1.1 {status} X\r\ncontent-length: {}\r\nconnection: close\r\n\r\n", text.len());
+                let _ = stream.write_all((head + &text).as_bytes()).await;
+            });
+        }
+    });
+    base
+}

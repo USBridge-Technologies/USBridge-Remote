@@ -1,0 +1,229 @@
+use std::{sync::Arc, time::Duration};
+
+use rand::RngCore;
+use roxmltree::{Document, Node};
+
+use super::{GameStreamError, Identity};
+
+const HTTP_PORT: u16 = 47989;
+const HTTPS_PORT: u16 = 47984;
+const TIMEOUT: Duration = Duration::from_secs(10);
+
+pub struct GameStreamClient {
+    pub(super) identity: Arc<Identity>,
+    host: String,
+    http_port: u16,
+    https_port: u16,
+    http: reqwest::Client,
+    https: reqwest::Client,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ServerInfo {
+    pub app_version: String,
+    pub gfe_version: String,
+    pub paired: bool,
+    /// Bit set of codecs (`SCM_*` in Limelight.h).
+    pub codec_modes: u32,
+    pub mac: String,
+    /// 0 when nothing runs.
+    pub current_game: u32,
+    pub virtual_display: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct App {
+    pub id: u32,
+    pub title: String,
+    pub hdr: bool,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct LaunchOptions {
+    pub app_id: u32,
+    pub width: u32,
+    pub height: u32,
+    pub fps: u32,
+    pub show_cursor: Option<bool>,
+    /// Extra parameters some streamers take, such as `virtualDisplay`.
+    pub extra: Vec<(String, String)>,
+}
+
+/// What moonlight-common-c needs to connect.
+pub struct Session {
+    /// `host:port` of the RTSP handshake.
+    pub rtsp_url: String,
+    pub key: [u8; 16],
+    pub key_id: i32,
+    /// An app was already running; its video mode stays as it was.
+    pub resumed: bool,
+}
+
+pub(super) struct Xml(String);
+
+impl Xml {
+    fn read<T>(&self, f: impl FnOnce(Node) -> T) -> Result<T, GameStreamError> {
+        let document = Document::parse(&self.0).map_err(|_| GameStreamError::Malformed)?;
+        Ok(f(document.root_element()))
+    }
+
+    pub(super) fn text(&self, tag: &str) -> Result<String, GameStreamError> {
+        self.read(|root| child(root, tag))
+    }
+
+    fn check(self) -> Result<Self, GameStreamError> {
+        let (status, message) = self.read(|root| {
+            let get = |name| root.attribute(name).unwrap_or_default().to_owned();
+            (get("status_code"), get("status_message"))
+        })?;
+        match status.as_str() {
+            "" | "200" => Ok(self),
+            // Sunshine's forks answer HTTP 200 with the real status inside.
+            "401" => Err(GameStreamError::NotPaired),
+            _ => Err(GameStreamError::Refused(if message.is_empty() { format!("status {status}") } else { message })),
+        }
+    }
+}
+
+fn child(node: Node, tag: &str) -> String {
+    node.children().find(|n| n.has_tag_name(tag)).and_then(|n| n.text()).unwrap_or_default().trim().to_owned()
+}
+
+fn flag(text: &str) -> bool {
+    text == "1" || text.eq_ignore_ascii_case("true")
+}
+
+impl GameStreamClient {
+    pub fn new(host: &str, http_port: Option<u16>, identity: Arc<Identity>) -> Result<Self, GameStreamError> {
+        let http_port = http_port.unwrap_or(HTTP_PORT);
+        let builder = || reqwest::Client::builder().no_proxy().timeout(TIMEOUT);
+        let build = |b: reqwest::ClientBuilder| b.build().map_err(|e| GameStreamError::Identity(e.to_string()));
+        Ok(Self {
+            http: build(builder())?,
+            // Streamers sign their own certificate; pairing is what proves it.
+            https: build(builder().identity(identity.tls()?).danger_accept_invalid_certs(true))?,
+            host: if host.contains(':') { format!("[{host}]") } else { host.to_owned() },
+            http_port,
+            https_port: http_port - (HTTP_PORT - HTTPS_PORT),
+            identity,
+        })
+    }
+
+    pub(super) async fn call(&self, secure: bool, path: &str, params: &[(&str, &str)], timeout: Duration) -> Result<Xml, GameStreamError> {
+        let (client, scheme, port) = if secure { (&self.https, "https", self.https_port) } else { (&self.http, "http", self.http_port) };
+        let response = client
+            .get(format!("{scheme}://{}:{port}{path}", self.host))
+            .query(&[("uniqueid", self.identity.client_id.as_str())])
+            .query(params)
+            .timeout(timeout)
+            .send()
+            .await
+            // The query holds pairing secrets and the stream key.
+            .map_err(|e| GameStreamError::Unreachable(e.without_url().to_string()))?;
+        if response.status() == reqwest::StatusCode::UNAUTHORIZED {
+            return Err(GameStreamError::NotPaired);
+        }
+        let text = response.text().await.map_err(|e| GameStreamError::Unreachable(e.without_url().to_string()))?;
+        Xml(text).check()
+    }
+
+    /// Asks as a paired client first; only that answer says `paired`.
+    pub async fn server_info(&self) -> Result<ServerInfo, GameStreamError> {
+        let xml = match self.call(true, "/serverinfo", &[], TIMEOUT).await {
+            Ok(xml) => xml,
+            Err(_) => self.call(false, "/serverinfo", &[], TIMEOUT).await?,
+        };
+        xml.read(|root| ServerInfo {
+            app_version: child(root, "appversion"),
+            gfe_version: child(root, "GfeVersion"),
+            paired: child(root, "PairStatus") == "1",
+            codec_modes: child(root, "ServerCodecModeSupport").parse().unwrap_or(0),
+            mac: child(root, "mac"),
+            current_game: child(root, "currentgame").parse().unwrap_or(0),
+            virtual_display: flag(&child(root, "VirtualDisplayCapable")) && flag(&child(root, "VirtualDisplayDriverReady")),
+        })
+    }
+
+    pub async fn apps(&self) -> Result<Vec<App>, GameStreamError> {
+        self.call(true, "/applist", &[], TIMEOUT).await?.read(|root| {
+            root.children()
+                .filter(|n| n.has_tag_name("App"))
+                .filter_map(|n| Some(App { id: child(n, "ID").parse().ok()?, title: child(n, "AppTitle"), hdr: flag(&child(n, "IsHdrSupported")) }))
+                .collect()
+        })
+    }
+
+    /// Starts an app, or joins the one already running.
+    pub async fn launch(&self, options: &LaunchOptions) -> Result<Session, GameStreamError> {
+        let mut key = [0; 16];
+        rand::thread_rng().fill_bytes(&mut key);
+        let (mode, rikey) = (format!("{}x{}x{}", options.width, options.height, options.fps), hex::encode(key));
+        let mut params = vec![
+            ("mode", mode.as_str()),
+            ("additionalContentType", "1"),
+            ("sops", "0"),
+            ("rikey", &rikey),
+            ("rikeyid", "1"),
+            ("gc", "1"),
+            ("localAudioPlayMode", "2"),
+            ("surroundAudioInfo", "196610"),
+        ];
+        if let Some(show) = options.show_cursor {
+            params.push(("usbridgeDisplayCursor", if show { "1" } else { "0" }));
+        }
+        params.extend(options.extra.iter().map(|(k, v)| (k.as_str(), v.as_str())));
+        let app_id = options.app_id.to_string();
+        let launch: Vec<_> = params.iter().copied().chain([("appid", app_id.as_str())]).collect();
+
+        let (rtsp_url, resumed) = match self.start("/launch", &launch).await {
+            Ok(url) => (url, false),
+            Err(refused @ GameStreamError::Refused(_)) => {
+                tracing::warn!(target: "video", %refused, "launch refused, resuming the running session");
+                (self.start("/resume", &params).await?, true)
+            }
+            Err(error) => return Err(error),
+        };
+        Ok(Session { rtsp_url, key, key_id: 1, resumed })
+    }
+
+    async fn start(&self, path: &str, params: &[(&str, &str)]) -> Result<String, GameStreamError> {
+        let url = self.call(true, path, params, TIMEOUT).await?.text("sessionUrl0")?;
+        match url.trim_start_matches("rtsp://") {
+            "" => Err(GameStreamError::Refused("no session address".into())),
+            url => Ok(url.to_owned()),
+        }
+    }
+
+    /// Ends the running app, so the next launch starts a fresh session.
+    pub async fn quit(&self) -> Result<(), GameStreamError> {
+        self.call(true, "/cancel", &[], TIMEOUT).await.map(drop)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::{Reply, serve};
+
+    #[tokio::test]
+    async fn unpaired_info_comes_over_http() {
+        let base = serve(|r| {
+            assert!(r.path.starts_with("/serverinfo?uniqueid="));
+            Reply::text(200, r#"<?xml version="1.0"?><root status_code="200"><appversion>7.1.431.-1</appversion><PairStatus>0</PairStatus><currentgame>5</currentgame><VirtualDisplayCapable>true</VirtualDisplayCapable></root>"#)
+        })
+        .await;
+        let port = base.rsplit(':').next().unwrap().parse().unwrap();
+        let client = GameStreamClient::new("127.0.0.1", Some(port), Arc::new(Identity::generate().unwrap())).unwrap();
+        let info = client.server_info().await.unwrap();
+        assert_eq!((info.app_version.as_str(), info.paired, info.current_game, info.virtual_display), ("7.1.431.-1", false, 5, false));
+    }
+
+    #[test]
+    fn status_inside_the_body_counts() {
+        let check = |xml: &str| Xml(xml.into()).check().map(drop);
+        assert!(matches!(check(r#"<root status_code="401"/>"#), Err(GameStreamError::NotPaired)));
+        assert!(matches!(check(r#"<root status_code="503" status_message="busy"/>"#), Err(GameStreamError::Refused(m)) if m == "busy"));
+        assert!(matches!(check("junk"), Err(GameStreamError::Malformed)));
+        assert!(check("<root/>").is_ok());
+    }
+}

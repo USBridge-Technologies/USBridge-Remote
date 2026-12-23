@@ -1,0 +1,260 @@
+//! The agent's HTTP API, the same on the software agent and the KVM.
+
+mod calls;
+pub mod types;
+
+use std::{sync::{Arc, atomic::{AtomicU32, Ordering}}, time::Duration};
+
+use reqwest::{Method, StatusCode};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde_json::Value;
+
+use crate::{connection::{DEFAULT_PORT, split_host_port}, crypto};
+
+const TIMEOUT: Duration = Duration::from_secs(15);
+const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
+
+#[derive(Debug, thiserror::Error)]
+pub enum ApiError {
+    #[error("The machine cannot be reached: {0}")]
+    Unreachable(String),
+    #[error("Access denied. The token may have changed on the machine.")]
+    Unauthorized,
+    /// Older agents and the KVM lack some endpoints.
+    #[error("This agent does not support that.")]
+    Unsupported,
+    #[error("{message}")]
+    Refused { status: u16, message: String },
+    #[error("The agent sent an answer this client cannot read: {0}")]
+    Malformed(String),
+}
+
+impl From<reqwest::Error> for ApiError {
+    fn from(error: reqwest::Error) -> Self {
+        let reason = if error.is_timeout() { "timed out".into() } else { root_cause(&error) };
+        Self::Unreachable(reason)
+    }
+}
+
+fn root_cause(error: &dyn std::error::Error) -> String {
+    let mut cause = error;
+    while let Some(next) = cause.source() {
+        cause = next;
+    }
+    cause.to_string()
+}
+
+/// What a scoped token may do (`agent/internal/guestauth/caps.go`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u32)]
+pub enum Capability {
+    Display = 1 << 10,
+    DisplayMain = 1 << 12,
+    DisplayExclusive = 1 << 13,
+}
+
+/// The access token: the machine's master key, or a scoped
+/// `usbloc1.<id>.<secret>` token.
+struct Credentials {
+    token_id: Option<String>,
+    secret: Vec<u8>,
+}
+
+impl Credentials {
+    fn parse(token: &str) -> Self {
+        let token = token.trim();
+        let parts: Vec<_> = token.split('.').collect();
+        match parts[..] {
+            ["usbloc1", id, secret] if !id.is_empty() && secret.len() >= 32 => {
+                Self { token_id: Some(id.to_owned()), secret: secret.into() }
+            }
+            _ => Self { token_id: None, secret: token.into() },
+        }
+    }
+}
+
+struct Inner {
+    http: reqwest::Client,
+    base: String,
+    credentials: Credentials,
+    capabilities: AtomicU32,
+}
+
+/// Cheap to clone; clones share one connection pool.
+#[derive(Clone)]
+pub struct AgentClient(Arc<Inner>);
+
+#[derive(Deserialize)]
+struct Envelope {
+    #[serde(default)]
+    success: bool,
+    #[serde(default)]
+    message: String,
+    #[serde(default)]
+    error: String,
+    #[serde(default)]
+    data: Value,
+}
+
+impl AgentClient {
+    /// `host` may carry a port. `token` is the machine's access token.
+    pub fn new(host: &str, token: &str) -> Self {
+        let (name, port) = split_host_port(host);
+        let name = if name.contains(':') { format!("[{name}]") } else { name.to_owned() };
+        let credentials = Credentials::parse(token);
+        // Until the agent says otherwise, a scoped token holds nothing.
+        let capabilities = if credentials.token_id.is_some() { 0 } else { u32::MAX };
+        let http = reqwest::Client::builder().timeout(TIMEOUT).no_proxy().build().expect("TLS provider is installed");
+        Self(Arc::new(Inner {
+            http,
+            base: format!("http://{name}:{}", port.unwrap_or(DEFAULT_PORT)),
+            credentials,
+            capabilities: capabilities.into(),
+        }))
+    }
+
+    pub fn can(&self, capability: Capability) -> bool {
+        self.0.capabilities.load(Ordering::Relaxed) & capability as u32 != 0
+    }
+
+    fn request(&self, method: Method, uri: &str, body: Vec<u8>) -> reqwest::RequestBuilder {
+        let Credentials { token_id, secret } = &self.0.credentials;
+        let timestamp = chrono::Utc::now().timestamp().to_string();
+        let mut request = self.0.http.request(method.clone(), format!("{}{uri}", self.0.base));
+        if !secret.is_empty() {
+            request = request
+                .header("X-Auth-Signature", crypto::sign_request(secret, method.as_str(), uri, &timestamp, &body))
+                .header("X-Auth-Timestamp", timestamp);
+        }
+        if let Some(id) = token_id {
+            request = request.header("X-Access-Token-ID", id);
+        }
+        request.header("Content-Type", "application/json").body(body)
+    }
+
+    async fn send<T: DeserializeOwned>(&self, request: reqwest::RequestBuilder) -> Result<T, ApiError> {
+        let response = request.send().await?;
+        let status = response.status();
+        let body = response.bytes().await?;
+        let envelope = serde_json::from_slice::<Envelope>(&body);
+        match status {
+            StatusCode::NOT_FOUND | StatusCode::NOT_IMPLEMENTED => return Err(ApiError::Unsupported),
+            StatusCode::UNAUTHORIZED => return Err(ApiError::Unauthorized),
+            _ => {}
+        }
+        let envelope = match envelope {
+            Ok(envelope) => envelope,
+            Err(error) if status.is_success() => return Err(ApiError::Malformed(error.to_string())),
+            Err(_) => return Err(ApiError::Refused { status: status.as_u16(), message: format!("The agent answered HTTP {}.", status.as_u16()) }),
+        };
+        if !status.is_success() || !envelope.success {
+            let text = [envelope.message, envelope.error].into_iter().find(|t| !t.is_empty());
+            let message = text.unwrap_or_else(|| format!("The agent answered HTTP {}.", status.as_u16()));
+            return Err(ApiError::Refused { status: status.as_u16(), message });
+        }
+        serde_json::from_value(envelope.data).map_err(|e| ApiError::Malformed(e.to_string()))
+    }
+
+    async fn get<T: DeserializeOwned>(&self, uri: &str) -> Result<T, ApiError> {
+        self.send(self.request(Method::GET, uri, Vec::new())).await
+    }
+
+    async fn post<T: DeserializeOwned>(&self, uri: &str, body: &impl Serialize) -> Result<T, ApiError> {
+        let body = serde_json::to_vec(body).map_err(|e| ApiError::Malformed(e.to_string()))?;
+        self.send(self.request(Method::POST, uri, body)).await
+    }
+
+    /// A call whose answer carries nothing of interest.
+    async fn act(&self, uri: &str, body: &impl Serialize) -> Result<(), ApiError> {
+        self.post::<Value>(uri, body).await.map(drop)
+    }
+
+    async fn delete(&self, uri: &str) -> Result<(), ApiError> {
+        self.send::<Value>(self.request(Method::DELETE, uri, Vec::new())).await.map(drop)
+    }
+
+    /// Round trip to the unauthenticated health check.
+    pub async fn ping(&self) -> Result<Duration, ApiError> {
+        let start = std::time::Instant::now();
+        let request = self.0.http.get(format!("{}/api/healthz", self.0.base)).timeout(PROBE_TIMEOUT);
+        let status = request.send().await?.status();
+        if status.is_success() { Ok(start.elapsed()) } else { Err(ApiError::Refused { status: status.as_u16(), message: "Not a USBridge agent.".into() }) }
+    }
+}
+
+/// Query strings are signed exactly as sent, so they are built in one place.
+fn with_query(path: &str, pairs: &[(&str, &str)]) -> String {
+    let query: String = url::form_urlencoded::Serializer::new(String::new()).extend_pairs(pairs).finish();
+    format!("{path}?{query}")
+}
+
+/// One path segment, percent-encoded.
+fn segment(text: &str) -> String {
+    let mut url = url::Url::parse("http://x").expect("constant URL");
+    url.path_segments_mut().expect("http has a path").push(text);
+    url.path().trim_start_matches('/').to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::testing::{Reply, serve};
+
+    fn client(base: &str, token: &str) -> AgentClient {
+        AgentClient::new(base.trim_start_matches("http://"), token)
+    }
+
+    #[tokio::test]
+    async fn requests_are_signed_over_what_is_sent() {
+        let base = serve(|r| {
+            let signed = crypto::sign_request(b"key", &r.method, &r.path, r.header("x-auth-timestamp").unwrap(), &r.body);
+            Reply::json(if r.header("x-auth-signature") == Some(&signed) { 200 } else { 401 }, json!({"success": true, "data": "body"}))
+        })
+        .await;
+        client(&base, "key").save_script("a b/ü.py", "text").await.unwrap();
+        assert_eq!(client(&base, "key").script_content("a b/ü.py").await.unwrap(), "body");
+        assert!(matches!(client(&base, "other").act("/api/x", &()).await, Err(ApiError::Unauthorized)));
+    }
+
+    #[tokio::test]
+    async fn scoped_tokens_send_their_id_and_start_without_rights() {
+        let secret = "s".repeat(32);
+        let base = serve(|r| {
+            assert_eq!(r.header("x-access-token-id"), Some("share1"));
+            Reply::json(200, json!({"success": true, "data": {"access_caps": 1 << 10}}))
+        })
+        .await;
+        let scoped = client(&base, &format!("usbloc1.share1.{secret}"));
+        assert!(!scoped.can(Capability::Display));
+        scoped.sync(&types::SyncRequest::default()).await.unwrap();
+        assert!(scoped.can(Capability::Display) && !scoped.can(Capability::DisplayMain));
+        assert!(client(&base, "master").can(Capability::DisplayMain));
+    }
+
+    #[tokio::test]
+    async fn failures_are_told_apart() {
+        let base = serve(|r| match r.path.as_str() {
+            "/missing" => Reply::text(404, "nope"),
+            "/refused" => Reply::json(200, json!({"success": false, "message": "busy"})),
+            "/conflict" => Reply::json(409, json!({"success": false, "error": "in use"})),
+            _ => Reply::text(200, "<html>"),
+        })
+        .await;
+        let c = client(&base, "k");
+        assert!(matches!(c.get::<Value>("/missing").await, Err(ApiError::Unsupported)));
+        assert_eq!(c.get::<Value>("/refused").await.unwrap_err().to_string(), "busy");
+        assert_eq!(c.get::<Value>("/conflict").await.unwrap_err().to_string(), "in use");
+        assert!(matches!(c.get::<Value>("/html").await, Err(ApiError::Malformed(_))));
+        assert!(matches!(client("http://127.0.0.1:1", "k").ping().await, Err(ApiError::Unreachable(_))));
+    }
+
+    #[test]
+    fn addresses_and_segments() {
+        crate::init_tls();
+        assert_eq!(AgentClient::new("10.0.0.1", "").0.base, "http://10.0.0.1:8080");
+        assert_eq!(AgentClient::new("[::1]:81", "").0.base, "http://[::1]:81");
+        assert_eq!(segment("a/b c"), "a%2Fb%20c");
+    }
+}

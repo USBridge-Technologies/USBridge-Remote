@@ -1,0 +1,269 @@
+//! One method per endpoint.
+
+use std::{sync::atomic::Ordering, time::Duration};
+
+use reqwest::Method;
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use super::{AgentClient, ApiError, segment, types::*, with_query};
+use crate::crypto;
+
+type Result<T> = std::result::Result<T, ApiError>;
+
+const SCAN_TIMEOUT: Duration = Duration::from_secs(40);
+/// The agent answers an invitation after bringing up the guest network.
+const INVITE_TIMEOUT: Duration = Duration::from_secs(90);
+
+#[derive(Deserialize)]
+struct Devices {
+    #[serde(default)]
+    devices: Option<Vec<SystemDevice>>,
+}
+
+impl AgentClient {
+    /// Introduces this client. The payload can hold a PIN and a Tailscale key,
+    /// so it is encrypted with the access token.
+    pub async fn sync(&self, payload: &SyncRequest) -> Result<SyncResponse> {
+        let key = crypto::derive_agent_key(&self.0.credentials.secret);
+        let sealed = crypto::seal(&key, &serde_json::to_vec(payload).expect("plain data"));
+        let body = json!({"payload": sealed.ciphertext, "iv": sealed.nonce, "timestamp": chrono::Utc::now().timestamp()});
+        let response: SyncResponse = self.post("/api/auth/sync", &body).await?;
+        if response.access_caps != 0 {
+            self.0.capabilities.store(response.access_caps, Ordering::Relaxed);
+        }
+        Ok(response)
+    }
+
+    pub async fn metrics(&self) -> Result<HostMetrics> {
+        self.get("/api/host/metrics").await
+    }
+
+    // Devices
+    pub async fn device_info(&self) -> Result<DeviceInfo> {
+        self.get("/api/device/info").await
+    }
+    /// Makes `devices` the machine's whole device set; anything left out stops.
+    pub async fn replace_devices(&self, devices: &[DeviceStart]) -> Result<()> {
+        self.act("/api/device/start", &devices).await
+    }
+    pub async fn stop_all_devices(&self) -> Result<()> {
+        self.send::<Value>(self.request(Method::POST, "/api/device/stop", Vec::new())).await.map(drop)
+    }
+    pub async fn passthrough_status(&self) -> Result<PassthroughStatus> {
+        self.get("/api/usb/passthrough/status").await
+    }
+    pub async fn install_passthrough(&self) -> Result<()> {
+        self.act("/api/usb/passthrough/install", &json!({})).await
+    }
+
+    // Video and sound
+    pub async fn video_info(&self) -> Result<VideoInfo> {
+        self.get("/api/video/info").await
+    }
+    pub async fn monitors(&self) -> Result<Vec<SystemDevice>> {
+        Ok(self.get::<Devices>("/api/video/devices").await?.devices.unwrap_or_default())
+    }
+    pub async fn select_monitor(&self, path: &str) -> Result<()> {
+        self.act("/api/video/set_device", &json!({"device": path, "pixel_format": ""})).await
+    }
+    pub async fn set_fec(&self, percent: u8, auto: bool) -> Result<()> {
+        self.act("/api/video/fec", &json!({"percent": percent, "auto": auto})).await
+    }
+    pub async fn begin_video_session(&self) -> Result<()> {
+        self.act("/api/video/session_start", &json!({})).await
+    }
+    pub async fn end_video_session(&self) -> Result<()> {
+        self.act("/api/video/session_end", &json!({})).await
+    }
+    pub async fn add_virtual_display(&self, display: &VirtualDisplay) -> Result<()> {
+        self.act("/api/video/virtual_displays", display).await
+    }
+    pub async fn remove_virtual_display(&self, id: &str) -> Result<()> {
+        self.delete(&format!("/api/video/virtual_displays/{}", segment(id))).await
+    }
+    pub async fn set_monitor_enabled(&self, monitor_id: &str, enabled: bool) -> Result<()> {
+        self.act("/api/video/monitors/enabled", &json!({"monitor_id": monitor_id, "enabled": enabled})).await
+    }
+    pub async fn set_monitor_primary(&self, monitor_id: &str) -> Result<()> {
+        self.act("/api/video/monitors/primary", &json!({"monitor_id": monitor_id})).await
+    }
+    pub async fn audio_info(&self) -> Result<AudioInfo> {
+        self.get("/api/audio/info").await
+    }
+    pub async fn audio_devices(&self) -> Result<Vec<SystemDevice>> {
+        Ok(self.get::<Devices>("/api/audio/devices").await?.devices.unwrap_or_default())
+    }
+    pub async fn select_audio(&self, path: &str) -> Result<()> {
+        self.act("/api/audio/start", &json!({"device_path": path})).await
+    }
+
+    // Storage
+    pub async fn drives(&self) -> Result<DriveList> {
+        self.get("/api/drives/local").await
+    }
+    pub async fn delete_image(&self, name: &str) -> Result<()> {
+        self.act("/api/iso/delete", &json!({"filename": name})).await
+    }
+    pub async fn snapshots(&self) -> Result<Vec<Snapshot>> {
+        #[derive(Deserialize)]
+        struct Snapshots {
+            #[serde(default)]
+            snapshots: Option<Vec<Snapshot>>,
+        }
+        Ok(self.post::<Snapshots>("/api/backup/get_snapshots", &json!({})).await?.snapshots.unwrap_or_default())
+    }
+
+    // Front panel
+    pub async fn leds(&self) -> Result<Leds> {
+        self.get("/api/pcpanel/leds").await
+    }
+    /// Zero holds the button for the agent's default short press.
+    pub async fn press(&self, button: PanelButton, hold: Duration) -> Result<()> {
+        self.act("/api/pcpanel/button", &json!({"button": button, "duration_ms": hold.as_millis() as u64})).await
+    }
+
+    // Scripts
+    pub async fn scripts(&self) -> Result<Vec<Script>> {
+        Ok(self.get::<Option<_>>("/api/scripts/list").await?.unwrap_or_default())
+    }
+    pub async fn script_statuses(&self) -> Result<Vec<ScriptStatus>> {
+        Ok(self.get::<Option<_>>("/api/scripts/status").await?.unwrap_or_default())
+    }
+    /// Output lines from `offset` on.
+    pub async fn script_log(&self, path: &str, offset: usize) -> Result<ScriptLog> {
+        self.get(&with_query("/api/scripts/log", &[("path", path), ("offset", &offset.to_string())])).await
+    }
+    pub async fn script_content(&self, path: &str) -> Result<String> {
+        match self.get(&with_query("/api/scripts/read", &[("path", path)])).await? {
+            Value::String(text) => Ok(text),
+            Value::Object(map) if map["content"].is_string() => Ok(map["content"].as_str().unwrap_or_default().to_owned()),
+            _ => Err(ApiError::Malformed("no script text".into())),
+        }
+    }
+    pub async fn save_script(&self, path: &str, content: &str) -> Result<()> {
+        self.act("/api/scripts/write", &json!({"path": path, "content": content})).await
+    }
+    pub async fn run_script(&self, path: &str) -> Result<()> {
+        self.act("/api/scripts/run", &json!({"path": path})).await
+    }
+    pub async fn stop_script(&self, path: &str) -> Result<()> {
+        self.act("/api/scripts/stop", &json!({"path": path})).await
+    }
+    pub async fn delete_script(&self, path: &str) -> Result<()> {
+        self.act("/api/scripts/delete", &json!({"path": path})).await
+    }
+
+    // KVM settings
+    pub async fn network(&self) -> Result<NetworkStatus> {
+        self.get("/api/network/status").await
+    }
+    pub async fn set_ip(&self, interface: Interface, config: &IpConfig) -> Result<()> {
+        let uri = match interface {
+            Interface::Ethernet => "/api/network/ethernet",
+            Interface::Wifi => "/api/network/wifi/ip",
+        };
+        self.act(uri, config).await
+    }
+    pub async fn scan_wifi(&self) -> Result<Vec<WifiNetwork>> {
+        let request = self.request(Method::POST, "/api/network/wifi/scan", b"{}".into()).timeout(SCAN_TIMEOUT);
+        Ok(self.send::<Option<_>>(request).await?.unwrap_or_default())
+    }
+    pub async fn join_wifi(&self, ssid: &str, password: &str) -> Result<()> {
+        self.act("/api/network/wifi/connect", &json!({"ssid": ssid, "password": password})).await
+    }
+    pub async fn leave_wifi(&self, forget: bool) -> Result<()> {
+        self.act("/api/network/wifi/disconnect", &json!({"forget": forget})).await
+    }
+    pub async fn events(&self, limit: u32) -> Result<Vec<KvmEvent>> {
+        Ok(self.get::<Option<_>>(&with_query("/api/events", &[("limit", &limit.to_string())])).await?.unwrap_or_default())
+    }
+    pub async fn sd_card(&self) -> Result<SdCard> {
+        self.get("/api/settings/sdcard").await
+    }
+    pub async fn format_sd_card(&self) -> Result<()> {
+        self.act("/api/settings/sdcard/format", &json!({"confirm": "FORMAT"})).await
+    }
+    pub async fn set_snapshot_timing(&self, timing: &SnapshotTiming) -> Result<()> {
+        self.act("/api/settings/sdcard/snapshots", timing).await
+    }
+    pub async fn power_settings(&self) -> Result<PowerSettings> {
+        self.get("/api/settings/power").await
+    }
+    pub async fn set_power_setting(&self, key: &str, value: i64) -> Result<()> {
+        self.act("/api/settings/power", &json!({"key": key, "value": value})).await
+    }
+    pub async fn settings_menu(&self) -> Result<Vec<MenuSection>> {
+        #[derive(Deserialize)]
+        struct Menu {
+            #[serde(default)]
+            sections: Option<Vec<MenuSection>>,
+        }
+        Ok(self.get::<Menu>("/api/settings/menu").await?.sections.unwrap_or_default())
+    }
+    pub async fn settings_rows(&self, section: &str) -> Result<Vec<InfoRow>> {
+        #[derive(Deserialize)]
+        struct Rows {
+            #[serde(default)]
+            rows: Option<Vec<InfoRow>>,
+        }
+        Ok(self.get::<Rows>(&with_query("/api/settings/section", &[("id", section)])).await?.rows.unwrap_or_default())
+    }
+    pub async fn update_status(&self) -> Result<UpdateStatus> {
+        self.get("/api/settings/update").await
+    }
+    pub async fn check_update(&self) -> Result<()> {
+        self.act("/api/settings/update/check", &json!({})).await
+    }
+    pub async fn reboot(&self) -> Result<()> {
+        self.act("/api/settings/reboot", &json!({})).await
+    }
+    pub async fn commit_update(&self) -> Result<()> {
+        self.act("/api/settings/update/commit", &json!({})).await
+    }
+    /// Without an auth key the answer carries the login page to open.
+    pub async fn tailscale_sign_in(&self, auth_key: &str) -> Result<TailscaleStatus> {
+        let token = String::from_utf8_lossy(&self.0.credentials.secret);
+        self.post("/api/auth/tailscale/register", &json!({"device_token": token, "auth_key": auth_key})).await
+    }
+    pub async fn tailscale_sign_out(&self) -> Result<()> {
+        self.act("/api/auth/tailscale/logout", &json!({})).await
+    }
+    pub async fn tailscale(&self) -> Result<TailscaleStatus> {
+        self.get("/api/auth/tailscale/status").await
+    }
+    pub async fn edid(&self) -> Result<EdidStatus> {
+        self.get("/api/device/edid?async=1").await
+    }
+    pub async fn set_edid(&self, id: &str) -> Result<()> {
+        self.act("/api/device/edid?async=1", &json!({"id": id})).await
+    }
+    pub async fn set_usb_identity(&self, keyboard: &str, audio: &str, profile: &str) -> Result<()> {
+        let mut body = json!({"kbm": keyboard, "audio": audio});
+        if !profile.is_empty() {
+            body["profile"] = profile.into();
+        }
+        self.act("/api/device/usb_identity", &body).await
+    }
+    pub async fn usb_identity(&self) -> Result<UsbIdentityStatus> {
+        self.get("/api/device/usb_identity").await
+    }
+
+    // Sharing
+    pub async fn guests(&self) -> Result<GuestList> {
+        self.get("/api/guests").await
+    }
+    pub async fn invite(&self, invite: &GuestInvite) -> Result<InviteResult> {
+        let body = serde_json::to_vec(invite).expect("plain data");
+        self.send(self.request(Method::POST, "/api/guests", body).timeout(INVITE_TIMEOUT)).await
+    }
+    pub async fn revoke_guest(&self, id: &str) -> Result<()> {
+        self.delete(&format!("/api/guests/{}", segment(id))).await
+    }
+    pub async fn end_guest_session(&self, id: &str) -> Result<()> {
+        self.act(&format!("/api/guests/{}/end", segment(id)), &json!({})).await
+    }
+    pub async fn answer_guest(&self, id: &str, allow: bool) -> Result<()> {
+        self.act(&format!("/api/guests/{}/decide", segment(id)), &json!({"allow": allow})).await
+    }
+}
