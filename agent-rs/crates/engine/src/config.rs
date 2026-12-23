@@ -16,6 +16,9 @@ pub enum ConfigError {
     Format(#[from] serde_yaml_ng::Error),
 }
 
+/// What the NVIDIA driver can be told about saving power.
+pub const POWER_MODES: [&str; 5] = ["max", "consistent", "adaptive", "optimal", "driver"];
+
 /// What is not set has its default, which later versions may change: such
 /// settings are options, with a method that gives the value in effect.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -195,7 +198,7 @@ impl Config {
 
     pub fn power_mode(&self) -> &str {
         match self.nvidia_power_mode.as_str() {
-            mode @ ("max" | "consistent" | "adaptive" | "optimal" | "driver") => mode,
+            mode if POWER_MODES.contains(&mode) => mode,
             _ if self.nvidia_max_performance == Some(false) => "driver",
             _ => "max",
         }

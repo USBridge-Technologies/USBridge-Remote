@@ -11,6 +11,14 @@ fn or_default<'de, D: Deserializer<'de>, T: DeserializeOwned + Default>(from: D)
     Ok(Option::<T>::deserialize(from)?.unwrap_or_default())
 }
 
+/// Sunshine's page writes numbers and flags as text.
+fn or_text<'de, D: Deserializer<'de>, T: DeserializeOwned + std::str::FromStr>(from: D) -> Result<T, D::Error> {
+    match Value::deserialize(from)? {
+        Value::String(text) => text.trim().to_lowercase().parse().map_err(|_| serde::de::Error::custom("neither a number nor a flag")),
+        value => T::deserialize(value).map_err(serde::de::Error::custom),
+    }
+}
+
 /// Go writes "never" as the year 1.
 fn real_time<'de, D: Deserializer<'de>>(from: D) -> Result<Option<DateTime<Utc>>, D::Error> {
     Ok(Option::<DateTime<Utc>>::deserialize(from)?.filter(|t| t.year() > 1))
@@ -382,6 +390,7 @@ pub struct Step {
     #[serde(rename = "do")]
     pub start: String,
     pub undo: String,
+    #[serde(deserialize_with = "or_text")]
     pub elevated: bool,
 }
 
@@ -400,10 +409,15 @@ pub struct HostApp {
     pub detached: Vec<String>,
     #[serde(deserialize_with = "or_default", skip_serializing_if = "Vec::is_empty")]
     pub prep_cmd: Vec<Step>,
+    #[serde(deserialize_with = "or_text")]
     pub elevated: bool,
+    #[serde(deserialize_with = "or_text")]
     pub auto_detach: bool,
+    #[serde(deserialize_with = "or_text")]
     pub wait_all: bool,
+    #[serde(deserialize_with = "or_text")]
     pub exit_timeout: u32,
+    #[serde(deserialize_with = "or_text")]
     pub exclude_global_prep_cmd: bool,
     #[serde(flatten)]
     pub other: BTreeMap<String, Value>,

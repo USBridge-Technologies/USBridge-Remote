@@ -33,6 +33,33 @@ fn is_virtual(name: &str) -> bool {
     ["docker", "veth", "br-", "virbr", "vmnet", "vethernet", "virtualbox", "vmware", "hyper-v", "wsl", "tun", "tap", "utun", "tailscale", "wg", "zt"].iter().any(|v| name.contains(v))
 }
 
+/// Somebody listens on this port of this computer. Windows tries a closed one
+/// for two seconds, but whoever is there answers at once.
+pub async fn is_open(port: u16) -> bool {
+    let connect = tokio::net::TcpStream::connect((Ipv4Addr::LOCALHOST, port));
+    matches!(tokio::time::timeout(std::time::Duration::from_millis(250), connect).await, Ok(Ok(_)))
+}
+
+/// What this computer calls itself.
+#[cfg(windows)]
+pub fn host_name() -> String {
+    use windows_sys::Win32::System::SystemInformation::{ComputerNamePhysicalDnsHostname, GetComputerNameExW};
+    let mut name = [0u16; 256];
+    let mut length = name.len() as u32;
+    // SAFETY: `length` is how much the buffer holds.
+    let known = unsafe { GetComputerNameExW(ComputerNamePhysicalDnsHostname, name.as_mut_ptr(), &raw mut length) };
+    if known == 0 { "USBridge".into() } else { String::from_utf16_lossy(&name[..length as usize]) }
+}
+
+#[cfg(unix)]
+pub fn host_name() -> String {
+    let mut name = [0u8; 256];
+    // SAFETY: the last byte is left out, so the name ends with zero.
+    let known = unsafe { libc::gethostname(name.as_mut_ptr().cast(), name.len() - 1) };
+    let length = name.iter().position(|b| *b == 0).unwrap_or(0);
+    if known != 0 || length == 0 { "USBridge".into() } else { String::from_utf8_lossy(&name[..length]).into_owned() }
+}
+
 /// The port is said only when it is not the usual one.
 pub fn with_port(host: &str, port: u16) -> String {
     if host.is_empty() || port == 8080 { host.to_owned() } else { format!("{host}:{port}") }

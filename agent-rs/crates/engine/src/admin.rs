@@ -1,14 +1,14 @@
 //! Answers the agent's window, on this computer only: a named pipe on
 //! Windows, a socket elsewhere.
 
-use std::{io, path::{Path, PathBuf}, sync::Arc};
+use std::{fmt::Display, io, path::{Path, PathBuf}, sync::Arc};
 
-use axum::{Json, Router, body::Bytes, extract::State, http::StatusCode, response::{IntoResponse, Response}, routing::{get, post}};
+use axum::{Json, Router, body::Bytes, extract::{Query, State}, http::StatusCode, response::{IntoResponse, Response}, routing::{get, post}};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
-use usbridge_agent_admin::types::{Account, AgentUpdate, Certificate, Entitlement, Policy, Tailscale, Usb};
+use usbridge_agent_admin::types::{Account, AgentUpdate, Certificate, HostApp, Policy, Tailscale, Usb};
 
-use crate::{Engine, engine::EngineError, serve};
+use crate::{Engine, config::POWER_MODES, engine::EngineError, serve};
 
 fn refuse(status: StatusCode, why: &str) -> Response {
     (status, Json(json!({ "error": why }))).into_response()
@@ -27,6 +27,11 @@ async fn work<T: Serialize + Send + 'static>(engine: Arc<Engine>, work: impl FnO
     }
 }
 
+/// The same for what waits rather than works.
+fn told<T: Serialize>(result: Result<T, impl Display>) -> Result<Response, Response> {
+    result.map(|answer| Json(answer).into_response()).map_err(|error| refuse(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()))
+}
+
 /// What calls that only do something give back.
 #[derive(Serialize)]
 struct Done {}
@@ -39,6 +44,7 @@ pub fn router(engine: Arc<Engine>) -> Router {
     Router::new()
         .merge(machine())
         .merge(access())
+        .merge(streamer())
         .merge(not_there_yet())
         .fallback(async || refuse(StatusCode::NOT_IMPLEMENTED, "This engine cannot do that yet."))
         .with_state(engine)
@@ -57,14 +63,10 @@ fn machine() -> Routes {
     struct Switch {
         value: bool,
     }
-    #[derive(Deserialize)]
-    struct Pin {
-        pin: String,
-    }
     Router::new()
         .route("/ping", get(async || Json(json!({}))))
         .route("/config", get(async |State(e): Engined| Json(e.config().for_window())))
-        .route("/token/regenerate-master-key", post(async |State(e): Engined| work(e, |e| Ok(e.regenerate_key()?.for_window())).await))
+        .route("/token/regenerate-master-key", post(async |State(e): Engined| told(e.regenerate_key().await.map(|c| c.for_window()))))
         .route("/token/listen-addr", post(async |State(e): Engined, body: Bytes| {
             let Address { host, port } = parse(&body)?;
             work(e, move |e| Ok(e.listen_on(&host, port)?.for_window())).await
@@ -73,15 +75,103 @@ fn machine() -> Routes {
             let Switch { value } = parse(&body)?;
             work(e, move |e| done(e.change(|c| c.remote_window_lock = Some(value)).map(drop))).await
         }))
-        .route("/token/pin", post(async |State(e): Engined, body: Bytes| {
-            let Pin { pin } = parse(&body)?;
-            e.streamer.submit_pin(pin.trim()).await.map(|()| Json(json!({}))).map_err(|error| refuse(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()))
-        }))
-        .route("/token/streamer-name", get(async |State(e): Engined| Json(json!({ "value": e.streamer.name() }))))
-        .route("/token/session-active", get(async |State(e): Engined| Json(json!({ "value": e.streamer.in_session() }))))
         .route("/engine/relinquish", post(async |State(e): Engined| {
             e.stop();
             Json(json!({}))
+        }))
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Stream {
+    value: String,
+    kind: String,
+    mode: String,
+    channel: String,
+    enabled: bool,
+    host: String,
+    port: u16,
+    stream_port: u16,
+    pin: String,
+    unique_id: String,
+}
+
+fn streamer() -> Routes {
+    #[derive(Deserialize)]
+    struct Switch {
+        value: bool,
+    }
+    Router::new()
+        .route("/token/streamer-name", get(async |State(e): Engined| Json(json!({ "value": e.streamer.name() }))))
+        .route("/token/streamer-running", get(async |State(e): Engined| Json(json!({ "value": e.streamer.running() }))))
+        .route("/token/session-active", get(async |State(e): Engined| Json(json!({ "value": e.streamer.in_session() }))))
+        .route("/token/entitlement-status", get(async |State(e): Engined| Json(e.streamers())))
+        .route("/token/restart-sunshine", post(async |State(e): Engined| told(done(e.restart_streamer().await))))
+        .route("/token/set-stream-backend", post(async |State(e): Engined, body: Bytes| {
+            let to: Stream = parse(&body)?;
+            told(done(e.switch_streamer(&to.kind).await))
+        }))
+        .route("/token/clients", get(async |State(e): Engined| Json(e.streamer.clients().await)))
+        .route("/token/unpair", post(async |State(e): Engined, body: Bytes| {
+            let who: Stream = parse(&body)?;
+            told(done(e.streamer.unpair(&who.unique_id).await))
+        }))
+        .route("/token/pin", post(async |State(e): Engined, body: Bytes| {
+            let who: Stream = parse(&body)?;
+            told(done(e.streamer.submit_pin(who.pin.trim()).await))
+        }))
+        .route("/token/admin-credentials", get(async |State(e): Engined| {
+            let (user, pass) = e.streamer.login();
+            Json(json!({ "user": user, "pass": pass }))
+        }))
+        .route("/token/apps", get(async |State(e): Engined| told(e.streamer.apps())).post(async |State(e): Engined, body: Bytes| {
+            let list: Vec<HostApp> = parse(&body)?;
+            told(e.streamer.set_apps(list).map(|pending| json!({ "pending": pending })))
+        }))
+        .route("/token/sunshine-port", post(async |State(e): Engined, body: Bytes| {
+            let to: Stream = parse(&body)?;
+            told(e.streamer_port(to.port).await.map(|c| c.for_window()))
+        }))
+        .route("/token/sunshine-stream-host", get(async |State(e): Engined| Json(json!({ "value": e.streamer.setting("external_ip") }))))
+        .route("/token/sunshine-stream-addr", post(async |State(e): Engined, body: Bytes| {
+            let to: Stream = parse(&body)?;
+            told(e.streamer_address(&to.host, to.stream_port).await.map(|c| c.for_window()))
+        }))
+        .route("/token/set-rustshine-webrtc-enabled", post(async |State(e): Engined, body: Bytes| {
+            let to: Stream = parse(&body)?;
+            told(done(e.change_streamer(|c| c.rustshine_webrtc_disabled = !to.enabled).await.map(drop)))
+        }))
+        .route("/token/set-rustshine-webtransport-enabled", post(async |State(e): Engined, body: Bytes| {
+            let to: Stream = parse(&body)?;
+            told(done(e.change_streamer(|c| c.rustshine_webtransport_disabled = !to.enabled).await.map(drop)))
+        }))
+        .route("/token/streamer-auto-update", get(async |State(e): Engined| Json(json!({ "value": e.config().auto_update() }))).post(async |State(e): Engined, body: Bytes| {
+            let Switch { value } = parse(&body)?;
+            told(done(e.change(|c| c.streamer_auto_update = Some(value)).map(drop)))
+        }))
+        .route("/token/streamer-channel", get(async |State(e): Engined, Query(of): Query<Stream>| Json(json!({ "channel": e.channel(&of.kind) }))))
+        .route("/token/set-streamer-channel", post(async |State(e): Engined, body: Bytes| {
+            let to: Stream = parse(&body)?;
+            told(done(e.set_channel(&to.kind, &to.channel)))
+        }))
+        .route("/token/stream-capture-mode", post(async |State(e): Engined, body: Bytes| {
+            let of: Stream = parse(&body)?;
+            told(e.capture(&of.kind))
+        }))
+        .route("/token/set-stream-capture-mode", post(async |State(e): Engined, body: Bytes| {
+            let to: Stream = parse(&body)?;
+            told(done(e.set_capture(&to.kind, &to.mode).await))
+        }))
+        .route("/token/nvenc-two-pass", get(async |State(e): Engined| Json(json!({ "value": e.config().two_pass() }))).post(async |State(e): Engined, body: Bytes| {
+            let Switch { value } = parse(&body)?;
+            told(done(e.change_streamer(|c| c.nvenc_two_pass = Some(value)).await.map(drop)))
+        }))
+        .route("/token/nvidia-power-mode", get(async |State(e): Engined| Json(json!({ "value": e.config().power_mode() }))).post(async |State(e): Engined, body: Bytes| {
+            let to: Stream = parse(&body)?;
+            if !POWER_MODES.contains(&to.value.as_str()) {
+                return Err(refuse(StatusCode::BAD_REQUEST, "there is no such power mode"));
+            }
+            told(done(e.change_streamer(|c| c.nvidia_power_mode = to.value).await.map(drop)))
         }))
 }
 
@@ -174,18 +264,8 @@ fn not_there_yet() -> Routes {
     let off = json!({ "value": false });
     let none = json!({ "value": "" });
     [
-        ("/token/streamer-running", off.clone()),
-        ("/token/entitlement-status", of(Entitlement::default())),
-        ("/token/streamer-auto-update", off.clone()),
-        ("/token/streamer-channel", json!({ "channel": "release" })),
-        ("/token/sunshine-stream-host", none.clone()),
-        ("/token/admin-credentials", json!({ "user": "", "pass": "" })),
-        ("/token/clients", json!([])),
-        ("/token/apps", json!([])),
         ("/token/gpus", json!([])),
         ("/token/nvidia-power-prefs-supported", off.clone()),
-        ("/token/nvidia-power-mode", none.clone()),
-        ("/token/nvenc-two-pass", off.clone()),
         ("/token/awdl-disable-supported", off.clone()),
         ("/token/kms-granted", off.clone()),
         ("/token/usb-driver-status", of(Usb::default())),
@@ -336,11 +416,11 @@ mod tests {
         let (_engine, admin) = start(folder.path(), "pages").await;
         let (a, b, c, d) = tokio::join!(admin.entitlement(), admin.usb(), admin.tailscale(), admin.account());
         assert!(a.is_ok() && b.is_ok() && c.is_ok() && d.is_ok());
-        assert!(admin.certificate().await.is_ok() && admin.update_status().await.is_ok() && admin.apps().await.unwrap().is_empty());
+        assert!(admin.certificate().await.is_ok() && admin.update_status().await.is_ok() && admin.apps().await.unwrap()[0].name == "Desktop");
         assert!(!admin.streamer_running().await.unwrap());
         admin.lock_window(true).await.unwrap();
         assert!(admin.window_locked().await.unwrap());
-        for refused in [admin.restart_streamer().await, admin.set_streamer_auto_update(true).await, admin.moonlight_pin("1234").await] {
+        for refused in [admin.restart_streamer().await, admin.set_capture("sunshine", "none").await, admin.moonlight_pin("1234").await] {
             assert!(matches!(refused, Err(Error::Refused(_))), "{refused:?}");
         }
     }

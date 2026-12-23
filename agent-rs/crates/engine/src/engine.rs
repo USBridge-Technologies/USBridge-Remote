@@ -6,7 +6,7 @@ use rand::RngCore;
 use tokio::sync::{Notify, watch};
 use usbridge_agent_admin::types::{Budget, Policy, Security, Share};
 
-use crate::{access::{Access, AccessError, Session, verify::{BACKEND_KEY, Verifier}}, admin, config::{Config, ConfigError}, hwid, lock::{self, EngineLock}, net, pin, serve, streamer::{Streamer, StreamerError}};
+use crate::{access::{Access, AccessError, Session, verify::{BACKEND_KEY, Verifier}}, admin, config::{Config, ConfigError}, hwid, lock::{self, EngineLock}, net, pin, serve, streamer::{Streamer, StreamerError, kind::Places}};
 
 const SWEEP: Duration = Duration::from_secs(15);
 
@@ -58,7 +58,7 @@ fn usable(folder: &Path) -> std::io::Result<()> {
     fs::remove_file(probe)
 }
 
-fn new_key() -> String {
+pub(crate) fn new_key() -> String {
     let mut key = [0; 32];
     rand::thread_rng().fill_bytes(&mut key);
     hex::encode(key)
@@ -66,6 +66,11 @@ fn new_key() -> String {
 
 impl Engine {
     pub fn open(config_path: &Path) -> Result<Arc<Self>> {
+        Self::open_with(config_path, Places::new)
+    }
+
+    /// With its streamers somewhere else.
+    pub fn open_with(config_path: &Path, places: impl FnOnce(&Path) -> Places) -> Result<Arc<Self>> {
         usbridge_core::init_tls();
         let mut config = Config::load(config_path)?;
         if let Err(error) = usable(&config.state_dir) {
@@ -82,7 +87,7 @@ impl Engine {
             config.master_key = new_key();
             config.save(config_path)?;
         }
-        let streamer = Arc::new(Streamer);
+        let streamer = Arc::new(Streamer::new(places(&config.state_dir), &config));
         let ended = {
             let streamer = streamer.clone();
             move |share: &str| streamer.kick(share)
@@ -108,8 +113,10 @@ impl Engine {
             () = window.run(admin::router(self.clone())) => {}
             () = serve::api(self.clone()) => {}
             () = self.look_after_guests() => {}
+            () = self.streamer.look_after(|| self.config()) => {}
             () = self.stop.notified() => tracing::info!(target: "engine", "another engine takes over"),
         }
+        self.streamer.stop().await;
         Ok(())
     }
 
@@ -118,7 +125,8 @@ impl Engine {
         loop {
             tick.tick().await;
             for (share, certificate) in self.access.sweep() {
-                if self.streamer.unpair(&certificate).await.is_ok()
+                let gone = self.streamer.unpair(&certificate).await;
+                if matches!(gone, Ok(()) | Err(StreamerError::NoSuchClient))
                     && let Err(error) = self.access.forget_certificate(&share, &certificate)
                 {
                     tracing::warn!(target: "engine", %error, "a certificate stays on the list");
@@ -177,11 +185,6 @@ impl Engine {
         })?;
         self.address.send_replace((config.listen_host().to_owned(), port));
         Ok(config)
-    }
-
-    /// Whoever used the old key has to be paired again.
-    pub fn regenerate_key(&self) -> Result<Config> {
-        self.change(|c| c.master_key = new_key())
     }
 
     /// The link a client connects with. It holds the main token.
@@ -306,8 +309,8 @@ pub(crate) mod tests {
         Engine::open(&path).unwrap()
     }
 
-    #[test]
-    fn makes_its_key_once_and_works_alone() {
+    #[tokio::test]
+    async fn makes_its_key_once_and_works_alone() {
         let folder = tempfile::tempdir().unwrap();
         let first = engine(folder.path());
         let key = first.config().master_key;
@@ -317,7 +320,7 @@ pub(crate) mod tests {
         drop(first);
         let again = Engine::open(&path).unwrap();
         assert_eq!(again.config().master_key, key);
-        assert_ne!(again.regenerate_key().unwrap().master_key, key);
+        assert_ne!(again.regenerate_key().await.unwrap().master_key, key);
     }
 
     #[test]

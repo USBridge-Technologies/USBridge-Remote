@@ -22,21 +22,33 @@ hyper.workspace = true
 hyper-util.workspace = true
 if-addrs.workspace = true
 rand.workspace = true
+rcgen.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serde_yaml_ng.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["process"] }
 tower.workspace = true
 tracing.workspace = true
 url.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Registry"] }
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_JobObjects", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading"] }
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+tokio-rustls.workspace = true
+
+# Plays the streamer too, so it needs a `main` of its own.
+[[test]]
+name = "streamer"
+harness = false
 
 [lints]
 workspace = true

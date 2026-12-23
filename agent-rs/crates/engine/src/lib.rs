@@ -13,5 +13,6 @@ pub mod net;
 pub mod pin;
 pub mod serve;
 pub mod streamer;
+mod streaming;
 
 pub use engine::Engine;

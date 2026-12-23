@@ -1,0 +1,230 @@
+//! What the engine does with the streamer: the rules between it, the
+//! settings and the guests.
+
+use std::{collections::BTreeMap, sync::Arc, time::Duration};
+
+use chrono::Utc;
+use usbridge_agent_admin::types::{Capture, Caps, Entitlement, Policy};
+
+use crate::{Engine, config::Config, engine::EngineError, streamer::{StreamerError, kind::Kind, rights}};
+
+type Result<T, E = EngineError> = std::result::Result<T, E>;
+
+/// Rights in the streamer's own numbers.
+fn limits(policy: &Policy) -> u32 {
+    let of = [
+        (Caps::VIEW, rights::LIST | rights::VIEW | rights::LAUNCH),
+        (Caps::INPUT, rights::MOUSE | rights::KEYBOARD | rights::TOUCH),
+        (Caps::PEN, rights::PEN),
+        (Caps::GAMEPAD, rights::GAMEPAD),
+        (Caps::CLIPBOARD_IN, rights::CLIPBOARD_IN),
+        (Caps::CLIPBOARD_OUT, rights::CLIPBOARD_OUT),
+        (Caps::FILES, rights::FILES),
+    ];
+    of.into_iter().filter(|(cap, _)| policy.caps.contains(*cap)).fold(0, |all, (_, right)| all | right)
+}
+
+fn known(kind: &str) -> Result<Kind> {
+    Kind::parse(kind).ok_or(EngineError::Invalid("there is no such streamer"))
+}
+
+fn capture_modes(kind: Kind) -> &'static [&'static str] {
+    match kind {
+        Kind::Sunshine if cfg!(target_os = "linux") => &["", "kms", "portal", "x11"],
+        Kind::Vibepollo if cfg!(target_os = "linux") => &["", "kms", "kwin", "portal", "x11"],
+        _ => &[],
+    }
+}
+
+impl Engine {
+    pub async fn restart_streamer(&self) -> Result<()> {
+        Ok(self.streamer.restart(&self.config()).await?)
+    }
+
+    /// Saves a change a running streamer notices only at its start.
+    pub async fn change_streamer(&self, change: impl FnOnce(&mut Config)) -> Result<Config> {
+        let old = self.config();
+        let new = self.change(change)?;
+        if new != old && self.streamer.running() {
+            self.streamer.restart(&new).await?;
+        }
+        Ok(new)
+    }
+
+    pub async fn switch_streamer(&self, kind: &str) -> Result<()> {
+        let kind = known(kind)?;
+        self.streamer.switch(kind, &self.config()).await?;
+        self.change(|c| c.preferred_backend = kind.id().to_owned())?;
+        if !self.streamer.can_limit() {
+            self.unpair_watchers().await;
+        }
+        Ok(())
+    }
+
+    /// This streamer lets everybody it knows use the mouse and keyboard.
+    async fn unpair_watchers(&self) {
+        for share in self.access.list().into_iter().filter(|s| !s.rights().caps.contains(Caps::INPUT)) {
+            for certificate in &share.fingerprints {
+                if let Err(error) = self.streamer.unpair(certificate).await {
+                    tracing::warn!(target: "engine", %error, share = share.name(), "a guest who may only watch stays paired");
+                }
+            }
+        }
+    }
+
+    pub async fn streamer_port(&self, port: u16) -> Result<Config> {
+        // The others are counted from it.
+        if !(1030..=65500).contains(&port) {
+            return Err(EngineError::Invalid("the port must be from 1030 to 65500"));
+        }
+        self.change_streamer(|c| c.sunshine_port = port).await
+    }
+
+    /// The address the streamer tells its clients, and its port.
+    pub async fn streamer_address(&self, host: &str, port: u16) -> Result<Config> {
+        let host = if host.trim() == "0.0.0.0" { "" } else { host.trim() };
+        if !host.is_empty() && host.parse::<std::net::IpAddr>().is_err() {
+            return Err(EngineError::Invalid("this is no IP address"));
+        }
+        let moved = self.streamer.set(&[("external_ip", host), ("bind_address", host)])?;
+        let config = self.config();
+        if config.sunshine_port != port.saturating_add(1) {
+            return self.streamer_port(port.saturating_add(1)).await;
+        }
+        if moved && self.streamer.running() {
+            self.restart_streamer().await?;
+        }
+        Ok(config)
+    }
+
+    pub fn capture(&self, kind: &str) -> Result<Capture> {
+        let kind = known(kind)?;
+        let choices = capture_modes(kind).iter().map(|m| (*m).to_owned()).collect();
+        Ok(Capture { kind: kind.id().into(), mode: self.config().capture_modes.get(kind.id()).cloned().unwrap_or_default(), choices })
+    }
+
+    pub async fn set_capture(&self, kind: &str, mode: &str) -> Result<()> {
+        let kind = known(kind)?;
+        if !capture_modes(kind).contains(&mode) {
+            return Err(EngineError::Invalid("this streamer cannot capture that way"));
+        }
+        if self.streamer.kind() == kind {
+            self.streamer.set(&[("capture", mode)])?;
+        }
+        self.change_streamer(|c| pick(&mut c.capture_modes, kind, mode)).await.map(drop)
+    }
+
+    pub fn channel(&self, kind: &str) -> &'static str {
+        if self.config().test_channel(kind) { "test" } else { "release" }
+    }
+
+    pub fn set_channel(&self, kind: &str, channel: &str) -> Result<()> {
+        let kind = known(kind)?;
+        self.change(|c| pick(&mut c.streamer_channels, kind, if channel == "test" { "test" } else { "" })).map(drop)
+    }
+
+    /// Whoever used the old key has to be paired again.
+    pub async fn regenerate_key(&self) -> Result<Config> {
+        let config = self.change(|c| c.master_key = crate::engine::new_key())?;
+        for client in self.streamer.clients().await {
+            if let Err(error) = self.streamer.unpair(&client.uuid).await {
+                tracing::warn!(target: "engine", %error, "a client stays paired");
+            }
+        }
+        if self.streamer.running() {
+            self.restart_streamer().await?;
+        }
+        Ok(config)
+    }
+
+    pub fn streamers(&self) -> Entitlement {
+        let config = self.config();
+        let places = &self.streamer.places;
+        let here = |kind| (places.is_downloaded(kind), places.version(kind));
+        let (rustshine_staged, rustshine_version) = here(Kind::Usbridge);
+        let (vibepollo_staged, vibepollo_version) = here(Kind::Vibepollo);
+        let (rubylight_staged, rubylight_version) = here(Kind::Rubylight);
+        let (punktfunk_staged, punktfunk_version) = here(Kind::Punktfunk);
+        Entitlement {
+            active_backend: self.streamer.kind().id().into(),
+            rustshine_staged,
+            rustshine_version,
+            vibepollo_available: vibepollo_staged,
+            vibepollo_staged,
+            vibepollo_version,
+            rubylight_available: rubylight_staged,
+            rubylight_staged,
+            rubylight_version,
+            punktfunk_available: places.program(Kind::Punktfunk).is_some(),
+            punktfunk_staged,
+            punktfunk_version,
+            sunshine_version: places.version(Kind::Sunshine),
+            webrtc_enabled: !config.rustshine_webrtc_disabled,
+            webtransport_enabled: !config.rustshine_webtransport_disabled,
+            last_error: self.streamer.trouble(),
+            ..Default::default()
+        }
+    }
+
+    /// Pairs a guest's Moonlight. The certificate ends with the share.
+    pub async fn pair_guest(self: &Arc<Self>, share: &str, certificate: &str, pin: &str) -> Result<()> {
+        let rights = self.access.get(share).ok_or(EngineError::Invalid("there is no such access"))?.rights();
+        let limited = self.streamer.can_limit();
+        if !limited && !rights.caps.contains(Caps::INPUT) {
+            return Err(EngineError::Invalid("this streamer cannot keep a guest from the mouse and keyboard; use the browser"));
+        }
+        // First, so that ending the share meanwhile ends the certificate too.
+        self.access.bind_certificate(share, certificate)?;
+        if let Err(error) = self.streamer.submit_pin(pin).await {
+            self.access.forget_certificate(share, certificate)?;
+            return Err(error.into());
+        }
+        let (engine, share, certificate) = (self.clone(), share.to_owned(), certificate.to_owned());
+        tokio::spawn(async move { engine.watch_pairing(&share, &certificate, limited).await });
+        Ok(())
+    }
+
+    async fn watch_pairing(&self, share: &str, certificate: &str, limited: bool) {
+        for _ in 0..240 {
+            if !self.streamer.is_paired(certificate) {
+                tokio::time::sleep(Duration::from_millis(500)).await;
+                continue;
+            }
+            let now = self.access.get(share).filter(|s| s.live(Utc::now().timestamp()));
+            let done = match now {
+                Some(share) if limited => self.streamer.limit(certificate, limits(&share.rights())).await,
+                Some(_) => Ok(()),
+                None => Err(StreamerError::NoSuchClient),
+            };
+            if let Err(error) = done {
+                tracing::warn!(target: "engine", %error, share, "the guest is not let in");
+                if let Err(error) = self.streamer.unpair(certificate).await {
+                    tracing::error!(target: "engine", %error, share, "a guest stays paired");
+                }
+            }
+            return;
+        }
+        let _ = self.access.forget_certificate(share, certificate);
+    }
+}
+
+/// An empty value is what a kind has by itself.
+fn pick(map: &mut BTreeMap<String, String>, kind: Kind, value: &str) {
+    if value.is_empty() {
+        map.remove(kind.id());
+    } else {
+        map.insert(kind.id().into(), value.into());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_guest_gets_only_what_was_given() {
+        assert_eq!(limits(&Policy::viewer()), 0x0700_0000);
+        assert_eq!(limits(&Policy::operator()), 0x0700_0000 | 0x1a00 | 0x3_0000);
+        assert_eq!(limits(&Policy::default()), 0);
+    }
+}

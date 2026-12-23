@@ -1,5 +1,6 @@
 //! The API clients use, over the network.
 
+mod browser;
 mod guard;
 mod guests;
 mod limit;
@@ -38,6 +39,10 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route("/api/guests/{id}/end", post(guests::end))
         .route("/api/guest/hello", post(guests::hello))
         .route("/api/guest/me", get(guests::me))
+        .route("/api/guest/wt-grant", post(browser::grant))
+        .route("/api/guest/moonlight-pair", post(browser::pair))
+        .route("/webrtc/{*path}", any(browser::pass))
+        .route("/webtransport/info", get(browser::pass))
         .merge(only_a_kvm_has())
         .fallback(async || fail(StatusCode::NOT_FOUND, "not_found", ""))
         .layer(middleware::from_fn_with_state(api.clone(), guard))
@@ -169,7 +174,7 @@ mod tests {
         assert!(matches!(stranger.scripts().await, Err(ApiError::Unauthorized)));
         assert!(matches!(stranger.sync(&SyncRequest::default()).await, Err(ApiError::Unauthorized)));
         // A new key counts at once.
-        engine.regenerate_key().unwrap();
+        engine.regenerate_key().await.unwrap();
         assert!(matches!(owner.scripts().await, Err(ApiError::Unauthorized)));
     }
 
