@@ -353,10 +353,13 @@ impl Admin {
     // The system.
 
     pub async fn permissions(&self) -> Permissions {
-        let (input, screen, priority) = tokio::join!(self.is("/perms/accessibility"), self.is("/perms/screen-recording"), self.is("/perms/priority"));
-        Permissions { input: input.unwrap_or(false), screen: screen.unwrap_or(false), priority: priority.unwrap_or(false) }
+        // Older engines do not know all of them.
+        let of = async |what: &str| self.get::<Is<Option<bool>>>(&format!("/perms/{what}")).await.ok().and_then(|is| is.value);
+        let (input, screen, priority, virtual_display, firewall) = tokio::join!(of("accessibility"), of("screen-recording"), of("priority"), of("virtual-display"), of("firewall"));
+        Permissions { input: input.unwrap_or(false), screen: screen.unwrap_or(false), priority, virtual_display, firewall }
     }
-    /// `what` is `accessibility`, `screen-recording` or `priority`.
+    /// `what` is `accessibility`, `screen-recording`, `priority`,
+    /// `virtual-display` or `firewall`.
     pub async fn request_permission(&self, what: &str) -> Result<bool> {
         Ok(self.post::<Is<bool>>(&format!("/perms/request-{what}"), json!({})).await?.value)
     }

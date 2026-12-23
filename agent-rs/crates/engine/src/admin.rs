@@ -5,9 +5,9 @@ use std::{fmt::Display, io, path::{Path, PathBuf}, sync::Arc};
 
 use axum::{Json, Router, body::Bytes, extract::{Query, Request, State}, http::StatusCode, middleware::{self, Next}, response::{IntoResponse, Response}, routing::{get, post}};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use serde_json::{Value, json};
+use serde_json::json;
 use usbridge_agent_admin::types::{AgentUpdate, HostApp, Policy};
-use usbridge_agent_host::usbip;
+use usbridge_agent_host::{usbip, wifi};
 
 use crate::{Engine, config::POWER_MODES, engine::EngineError, serve, streamer::kind::Kind};
 
@@ -48,6 +48,7 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .merge(streamer())
         .merge(account())
         .merge(usb())
+        .merge(permits())
         .merge(not_there_yet())
         .fallback(async || refuse(StatusCode::NOT_IMPLEMENTED, "This engine cannot do that yet."))
         // A window that closes must not leave a streamer half exchanged.
@@ -352,25 +353,47 @@ fn access() -> Routes {
         }))
 }
 
+/// What the system has to allow. The answer to a request comes when the user
+/// has decided.
+fn permits() -> Routes {
+    #[derive(Deserialize)]
+    struct Switch {
+        value: bool,
+    }
+    let known = ["accessibility", "screen-recording", "priority", "virtual-display", "firewall"];
+    known.into_iter().fold(Router::new(), |routes: Routes, name| {
+        routes
+            .route(&format!("/perms/{name}"), get(async move |State(e): Engined| {
+                let permit = e.permit(name).expect("it is known");
+                Json(json!({ "value": e.holds(permit).await }))
+            }))
+            .route(&format!("/perms/request-{name}"), post(async move |State(e): Engined| {
+                let permit = e.permit(name).expect("it is known");
+                told(e.ask_for(permit).await.map(|now| json!({ "value": now })))
+            }))
+    })
+        .route("/token/kms-granted", get(async |State(e): Engined| Json(json!({ "value": e.captures_directly().await }))))
+        .route("/token/request-kms", post(async |State(e): Engined| {
+            let Some(permit) = e.permit("direct-capture") else { return Err(refuse(StatusCode::CONFLICT, "this streamer does not read the graphics card")) };
+            told(e.ask_for(permit).await.map(|now| json!({ "value": now })))
+        }))
+        .route("/token/awdl-disable-supported", get(async || Json(json!({ "value": wifi::IS_THERE }))))
+        .route("/token/awdl-disable-enabled", get(async |State(e): Engined| Json(json!({ "value": e.config().disable_awdl_during_streaming }))).post(async |State(e): Engined, body: Bytes| {
+            let Switch { value } = parse(&body)?;
+            told(done(e.keep_wifi_quiet(value).await))
+        }))
+        .route("/token/gpus", get(async |State(e): Engined| Json(e.gpus().await)))
+        .route("/token/nvidia-power-prefs-supported", get(async || Json(json!({ "value": cfg!(not(target_os = "macos")) }))))
+        // Names under device.usbridge.io are given to nobody.
+        .route("/token/device-hostname", get(async || Json(json!({ "value": "" }))))
+}
+
 /// The window asks for the state of every part. Of those this engine lacks,
 /// it says truthfully that nothing runs; to change them is refused.
 fn not_there_yet() -> Routes {
-    fn of(value: impl Serialize) -> Value {
-        serde_json::to_value(value).expect("plain data")
-    }
-    let off = json!({ "value": false });
-    let none = json!({ "value": "" });
     [
-        ("/token/gpus", json!([])),
-        ("/token/nvidia-power-prefs-supported", off.clone()),
-        ("/token/awdl-disable-supported", off.clone()),
-        ("/token/kms-granted", off.clone()),
-        ("/token/device-hostname", none),
-        ("/perms/accessibility", off.clone()),
-        ("/perms/screen-recording", off.clone()),
-        ("/perms/priority", off),
         ("/agent-update/channel", json!({ "test": false })),
-        ("/agent-update/status", of(AgentUpdate::default())),
+        ("/agent-update/status", serde_json::to_value(AgentUpdate::default()).expect("plain data")),
         ("/agent-update/releases", json!([])),
     ]
     .into_iter()

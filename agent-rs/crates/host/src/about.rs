@@ -21,6 +21,11 @@ fn tidy(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(120).collect()
 }
 
+/// The names of the graphics cards. As slow as `about`.
+pub fn graphics() -> Vec<String> {
+    system::gpus().iter().map(|g| tidy(g)).filter(|g| !g.is_empty()).collect()
+}
+
 /// Reads files and may start programs: not for the async threads.
 pub fn about() -> About {
     // As Go names them, which the server knows.
@@ -33,7 +38,7 @@ pub fn about() -> About {
         "aarch64" => "arm64",
         arch => arch,
     };
-    let gpus: Vec<String> = system::gpus().iter().map(|g| tidy(g)).filter(|g| !g.is_empty()).take(2).collect();
+    let gpus: Vec<String> = graphics().into_iter().take(2).collect();
     About { os, arch, cpu: tidy(&system::cpu()), cores: std::thread::available_parallelism().map_or(0, usize::from), gpu: tidy(&gpus.join(" + ")), ram_mb: system::memory() >> 20 }
 }
 

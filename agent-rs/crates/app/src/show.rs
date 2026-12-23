@@ -106,8 +106,15 @@ fn permission_rows(s: &Snapshot) -> Vec<Row> {
         of("accessibility", "Mouse and keyboard", p.input, "Clients can control this computer.", "Clients can only watch until this is allowed."),
         of("screen-recording", "Screen", p.screen, "The screen can be captured.", "Nothing can be shown until this is allowed."),
     ];
-    if cfg!(target_os = "linux") {
-        rows.push(of("priority", "Priority", p.priority, "Streaming goes before other work.", "Streaming may stutter while this computer is busy."));
+    if let Some(granted) = p.firewall {
+        rows.push(of("firewall", "Firewall", granted, "Clients in your network get through.", "It may keep clients out."));
+    }
+    if let Some(granted) = p.virtual_display {
+        // One can do without it.
+        rows.push(Row { action: if granted { "" } else { "Install" }.into(), ..row("virtual-display", "Virtual display", "Clients can have a desktop of their own size, even without a monitor.", if granted { Sign::Good } else { Sign::Off }) });
+    }
+    if let Some(granted) = p.priority.filter(|_| cfg!(target_os = "linux")) {
+        rows.push(of("priority", "Priority", granted, "Streaming goes before other work.", "Streaming may stutter while this computer is busy."));
     }
     if let Some(granted) = s.slow.direct_capture {
         rows.push(of("kms", "Direct capture", granted, "The screen is read straight from the graphics card, the login screen included.", "Shows the login screen, too, and never asks what to share."));

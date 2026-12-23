@@ -25,6 +25,10 @@ fn id(what: &str) -> io::Result<String> {
     Ok(String::from_utf8_lossy(&Command::new("id").arg(what).output()?.stdout).trim().to_owned())
 }
 
+pub(crate) fn user() -> io::Result<String> {
+    id("-un")
+}
+
 /// Runs a script as the administrator; the system asks for the password.
 pub(crate) fn as_root(script: &str, args: &[&str], input: &str) -> io::Result<()> {
     if !in_path("pkexec") {
@@ -50,7 +54,7 @@ impl Rule {
         if self.holds() {
             return Ok(());
         }
-        as_root(INSTALL, &[&id("-un")?, self.group, self.file], self.text)?;
+        as_root(INSTALL, &[&user()?, self.group, self.file], self.text)?;
         // A session keeps the groups it began with.
         if self.holds() { Ok(()) } else { Err(io::Error::other("it is allowed now, but counts only after you log out and in again")) }
     }

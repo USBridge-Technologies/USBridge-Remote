@@ -159,7 +159,7 @@ type Asked = Option<(Instant, Kind, Arc<Outputs>)>;
 
 pub struct Display {
     pub screens: Arc<Mutex<Box<dyn Screens>>>,
-    asked: tokio::sync::Mutex<Asked>,
+    pub(crate) asked: tokio::sync::Mutex<Asked>,
     streamed: Mutex<Option<Area>>,
     /// The virtual monitor clients can pick, before one does.
     pub offered: Mutex<Option<Shape>>,

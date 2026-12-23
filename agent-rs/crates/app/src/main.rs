@@ -5,7 +5,7 @@ use std::process::ExitCode;
 use slint::ComponentHandle;
 use usbridge_agent::{app::App, ui::AgentWindow};
 use usbridge_agent_admin::{Admin, transport};
-use usbridge_agent_engine::{Engine, config};
+use usbridge_agent_engine::{Engine, config, permits};
 
 fn main() -> ExitCode {
     match run() {
@@ -37,6 +37,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         // Opened inside the runtime: the engine starts work of its own.
         return runtime.block_on(async {
             let engine = Engine::open(&settings)?;
+            permits::settle();
             tokio::select! {
                 result = engine.run(&path) => result?,
                 _ = tokio::signal::ctrl_c() => {}

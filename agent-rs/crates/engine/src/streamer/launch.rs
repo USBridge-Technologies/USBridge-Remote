@@ -3,10 +3,10 @@
 use std::{fs, path::{Path, PathBuf}, time::Duration};
 
 use rand::RngCore;
-use usbridge_agent_host::screens::made::Named;
+use usbridge_agent_host::{launcher, screens::made::Named};
 
 use super::{StreamerError, apps, conf, kind::{Family, Kind, Places}, outputs::{self, VIRTUAL}, process::{Plan, command}, trust::{self, Trust}, web::Web};
-use crate::{config::Config, files, hwid, net, usb};
+use crate::{Engine, config::Config, files, hwid, net, permits, usb};
 
 /// Where a streamer finds the part that makes USB devices.
 const USB_CONTROL: &str = "USBRIDGE_USB_BROKER_CONTROL";
@@ -39,6 +39,9 @@ pub async fn prepare(kind: Kind, places: &Places, trust: &Trust, config: &Config
         conf::set(&path, &own.iter().map(|(k, v)| (*k, v.as_str())).collect::<Vec<_>>())?;
         let missing: Vec<_> = at_first(kind).iter().copied().filter(|(key, _)| conf::get(&path, key).is_empty()).collect();
         conf::set(&path, &missing)?;
+        if cfg!(target_os = "linux") && kind == Kind::Usbridge && conf::get(&path, "adapter_name").is_empty() {
+            conf::set(&path, &[("adapter_name", &card())])?;
+        }
     }
     outputs::translate(places, kind)?;
     outputs::tell_of_virtual(places, kind, made)?;
@@ -112,6 +115,9 @@ fn settings(kind: Kind, places: &Places, config: &Config) -> Vec<(&'static str, 
     let two_pass = if config.two_pass() { "quarter_res" } else { "disabled" };
     let fast = if config.power_mode() == "max" { "enabled" } else { "disabled" };
     let mut settings = vec![("nvenc_twopass", two_pass.to_owned()), ("nvenc_latency_over_power", fast.to_owned())];
+    if cfg!(target_os = "linux") && let Some(mode) = capture_mode(kind, config) {
+        settings.push(("capture", mode));
+    }
     if kind == Kind::Usbridge {
         settings.extend([("nvidia_power_mode", config.power_mode().to_owned()), ("file_apps", text(&places.apps()))]);
         return settings;
@@ -135,6 +141,54 @@ fn settings(kind: Kind, places: &Places, config: &Config) -> Vec<(&'static str, 
         ]);
     }
     settings
+}
+
+/// How it captures the screen (Linux), unless that is its own business.
+fn capture_mode(kind: Kind, config: &Config) -> Option<String> {
+    let chosen = config.capture_modes.get(kind.id()).filter(|m| !m.is_empty()).cloned();
+    match kind {
+        // Without a graphics card it falls back to X11 by itself.
+        Kind::Usbridge => Some("kms".into()),
+        Kind::Sunshine | Kind::Vibepollo => Some(chosen.unwrap_or_else(|| permits::best_capture().into())),
+        Kind::Rubylight | Kind::Punktfunk => None,
+    }
+}
+
+pub fn captures_directly(kind: Kind, config: &Config) -> bool {
+    capture_mode(kind, config).is_some_and(|mode| mode == "kms")
+}
+
+/// Through the program that gives it the right to read the graphics card, if
+/// that is installed.
+pub fn with_rights(kind: Kind, places: &Places, config: &Config, plan: &mut Plan) {
+    if cfg!(not(target_os = "linux")) || !captures_directly(kind, config) {
+        return;
+    }
+    Engine::refresh_launcher(kind, places);
+    let start = permits::launched(kind, places).and_then(|streamer| launcher::start(&streamer));
+    match start {
+        Some((program, mut args)) => {
+            args.append(&mut plan.args);
+            (plan.program, plan.args) = (program, args);
+        }
+        // KWin's own way needs no rights, and other desktops would ask.
+        None if kind == Kind::Vibepollo && !config.capture_modes.contains_key(kind.id()) && permits::is_kde_on_wayland() => {
+            if let Some(Err(error)) = places.config(kind).map(|path| conf::set(&path, &[("capture", "kwin")])) {
+                tracing::warn!(target: "streamer", %error, "its settings cannot be written");
+            }
+        }
+        None => {}
+    }
+}
+
+/// The first graphics card with a monitor. A path is needed even without one,
+/// or the streamer looks for a capture card.
+fn card() -> String {
+    let plugs = fs::read_dir("/sys/class/drm").into_iter().flatten().flatten();
+    let connected = plugs.filter(|p| fs::read_to_string(p.path().join("status")).is_ok_and(|s| s.trim() == "connected"));
+    let mut cards: Vec<_> = connected.filter_map(|p| Some(p.file_name().to_str()?.split_once('-')?.0.to_owned())).collect();
+    cards.sort_unstable();
+    format!("/dev/dri/{}", cards.first().map_or("card0", String::as_str))
 }
 
 /// What a streamer starts with, if nobody chose anything else.

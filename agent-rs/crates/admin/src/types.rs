@@ -475,7 +475,10 @@ pub struct Release {
 pub struct Permissions {
     pub input: bool,
     pub screen: bool,
-    pub priority: bool,
+    /// `None` where there is nothing to allow.
+    pub priority: Option<bool>,
+    pub virtual_display: Option<bool>,
+    pub firewall: Option<bool>,
 }
 
 #[cfg(test)]

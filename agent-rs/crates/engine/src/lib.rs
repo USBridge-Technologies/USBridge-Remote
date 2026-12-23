@@ -16,6 +16,7 @@ pub mod hwid;
 mod invite;
 pub mod lock;
 pub mod net;
+pub mod permits;
 pub mod pin;
 mod relay;
 pub mod serve;

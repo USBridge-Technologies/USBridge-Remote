@@ -4,7 +4,7 @@
 pub mod apps;
 mod conf;
 pub mod kind;
-mod launch;
+pub(crate) mod launch;
 pub mod outputs;
 pub mod picture;
 pub(crate) mod process;
@@ -267,6 +267,13 @@ impl Streamer {
         let made = self.virtual_monitor().await;
         let (plan, web) = launch::prepare(kind, &self.places, &self.trust, config, &self.http, made).await?;
         let raw_pen = kind == Kind::Usbridge || launch::has_usb_bridge(kind, &plan).await;
+        let plan = {
+            let (mut plan, places, config) = (plan, self.places.clone(), config.clone());
+            tokio::task::spawn_blocking(move || {
+                launch::with_rights(kind, &places, &config, &mut plan);
+                plan
+            }).await.map_err(io::Error::other)?
+        };
         let log = Follow::from_end(&plan.log);
         let process = Process::start(&plan).await?;
         *lock(&self.live) = Some(Live { process, web, secret: config.master_key.clone(), raw_pen, log, codecs: None, silent_since: None });

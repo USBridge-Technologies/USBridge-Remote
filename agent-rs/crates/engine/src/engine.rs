@@ -9,7 +9,7 @@ use usbridge_agent_host::{input::{Input, Notes}, screens::{self, ScreenError, Sc
 use usbridge_tailnet::NodeError;
 use usbridge_clipboard::{Clipboard, Memory};
 
-use crate::{access::{Access, AccessError, Session, verify::Verifier}, account::Account, admin, api::{clipboard::Shared, device::{Device, Meters}}, cloud::{Claims, Cloud, CloudError, Sources}, config::{Config, ConfigError}, display::Display, download, https::Certificates, hwid, invite::Invitations, lock::{self, EngineLock}, net, pin, serve::{self, Door}, streamer::{Streamer, StreamerError, kind::Places}, supply::{Supply, SupplyError}, tailnet::Tailnet, usb::{self, Usb}, virtual_monitor::Session as Looking};
+use crate::{access::{Access, AccessError, Session, verify::Verifier}, account::Account, admin, api::{clipboard::Shared, device::{Device, Meters}}, cloud::{Claims, Cloud, CloudError, Sources}, config::{Config, ConfigError}, display::Display, download, https::Certificates, hwid, invite::Invitations, lock::{self, EngineLock}, net, permits::{self, Permits}, pin, serve::{self, Door}, streamer::{Streamer, StreamerError, kind::Places}, supply::{Supply, SupplyError}, tailnet::Tailnet, usb::{self, Usb}, virtual_monitor::Session as Looking};
 
 const SWEEP: Duration = Duration::from_secs(15);
 
@@ -37,6 +37,8 @@ pub enum EngineError {
     Tailscale(#[from] NodeError),
     #[error(transparent)]
     Screens(#[from] ScreenError),
+    #[error("it is still not allowed: {0}")]
+    NotAllowed(std::io::Error),
     #[error("the sound cannot be switched: {0}")]
     Sound(std::io::Error),
     #[error("the administrator PIN is needed, or it is wrong")]
@@ -55,18 +57,19 @@ pub struct Desk {
     pub clipboard: Box<dyn Clipboard>,
     pub screens: Box<dyn Screens>,
     pub sound: Box<dyn Sound>,
+    pub permits: Arc<dyn Permits>,
     /// Where the program for USB devices listens to the agent.
     pub usb_control: SocketAddr,
 }
 
 impl Desk {
     pub fn real() -> Self {
-        Self { input: Input::real(), clipboard: usbridge_clipboard::real(), screens: screens::real(), sound: sound::real(), usb_control: usb::CONTROL }
+        Self { input: Input::real(), clipboard: usbridge_clipboard::real(), screens: screens::real(), sound: sound::real(), permits: Arc::new(permits::System), usb_control: usb::CONTROL }
     }
 
     /// Only pretends, for tests.
     pub fn none() -> Self {
-        Self { input: Input::new(Box::new(Notes::default())), clipboard: Box::new(Memory::default()), screens: Box::new(Stage::default()), sound: Box::new(Silence::default()), usb_control: ([127, 0, 0, 1], 0).into() }
+        Self { input: Input::new(Box::new(Notes::default())), clipboard: Box::new(Memory::default()), screens: Box::new(Stage::default()), sound: Box::new(Silence::default()), permits: Arc::new(permits::Granted::default()), usb_control: ([127, 0, 0, 1], 0).into() }
     }
 }
 
@@ -93,6 +96,7 @@ pub struct Engine {
     pub(crate) session: tokio::sync::Mutex<Looking>,
     pub(crate) sound: Arc<Mutex<Box<dyn Sound>>>,
     pub usb: Usb,
+    pub(crate) permits: Arc<dyn Permits>,
     pub(crate) meters: Mutex<Meters>,
     pub(crate) devices: Mutex<Vec<Device>>,
     _lock: EngineLock,
@@ -167,6 +171,7 @@ impl Engine {
             session: tokio::sync::Mutex::default(),
             sound: Arc::new(Mutex::new(desk.sound)),
             usb: Usb::new(desk.usb_control),
+            permits: desk.permits,
             meters: Mutex::default(),
             devices: Mutex::default(),
             cloud: Cloud::new(sources),
@@ -188,6 +193,7 @@ impl Engine {
             () = self.streamer.look_after(|| self.config()) => {}
             () = self.look_after_choices() => {}
             () = self.look_after_virtual_monitor() => {}
+            () = self.look_after_wifi() => {}
             () = self.look_after_license() => {}
             () = self.look_after_supply() => {}
             () = self.look_after_turn() => {}
@@ -197,6 +203,7 @@ impl Engine {
         self.streamer.stop().await;
         self.usb.stop().await;
         self.leave_no_virtual_monitor().await;
+        self.wifi_as_before();
         self.leave_tailnet().await;
         self.leave_guest_network().await;
         Ok(())

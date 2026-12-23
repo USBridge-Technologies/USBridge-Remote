@@ -2,7 +2,11 @@
 //! Nothing here knows of clients, guests or the network.
 
 pub mod about;
+pub mod allowed;
+pub mod awake;
+pub mod firewall;
 pub mod input;
+pub mod launcher;
 pub mod load;
 #[cfg(windows)]
 mod pixels;
@@ -12,6 +16,7 @@ pub mod screens;
 pub mod sound;
 pub mod stats;
 pub mod usbip;
+pub mod wifi;
 
 #[cfg(target_os = "linux")]
 fn in_path(program: &str) -> bool {

@@ -4,6 +4,8 @@
 #[path = "linux_made.rs"]
 mod made;
 
+pub(super) use made::RULE;
+
 use std::{fs, path::Path, process::Command};
 
 use serde::Deserialize;

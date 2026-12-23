@@ -1,6 +1,7 @@
 //! The monitors of this computer: which there are, which are on, and what
 //! they show.
 
+pub mod driver;
 pub mod made;
 #[cfg_attr(windows, path = "windows.rs")]
 #[cfg_attr(target_os = "macos", path = "macos.rs")]

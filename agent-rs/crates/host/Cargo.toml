@@ -28,11 +28,12 @@ windows-sys = { workspace = true, features = ["Win32_Devices_Display", "Win32_Fo
 libc.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
+sha2.workspace = true
 zbus.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSGeometry", "NSString", "objc2-core-foundation"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSDictionary", "NSGeometry", "NSObject", "NSString", "NSValue", "objc2-core-foundation"] }
 
 [lints]
 workspace = true
