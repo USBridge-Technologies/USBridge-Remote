@@ -2903,6 +2903,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "if-addrs"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c0a05c691e1fae256cf7013d99dad472dc52d5543322761f83ec8d47eab40d2b"
+dependencies = [
+ "libc",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "image"
 version = "0.25.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7002,6 +7012,7 @@ dependencies = [
  "ts_tunnel",
  "ts_util",
  "url",
+ "usbridge-addrmon",
  "yoke",
  "zerocopy",
 ]
@@ -7244,6 +7255,17 @@ dependencies = [
  "percent-encoding",
  "serde",
  "serde_derive",
+]
+
+[[package]]
+name = "usbridge-addrmon"
+version = "4.0.0-alpha.1"
+dependencies = [
+ "futures-util",
+ "if-addrs",
+ "ipnet",
+ "tokio",
+ "ts_netmon",
 ]
 
 [[package]]

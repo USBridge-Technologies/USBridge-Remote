@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 exclude = ["vendor"]
-members = ["crates/core", "crates/tailnet", "crates/stream", "crates/app"]
+members = ["crates/core", "crates/addrmon", "crates/tailnet", "crates/stream", "crates/app"]
 
 [workspace.package]
 version = "4.0.0-alpha.1"
@@ -33,6 +33,9 @@ cc = "1"
 pkg-config = "0.3"
 windows-sys = "0.61"
 futures-util = "0.3"
+ts_netmon = "=0.8.1"
+ipnet = "2"
+if-addrs = "0.15"
 hex = "0.4"
 hmac = "0.12"
 i-slint-backend-testing = "=1.19.1"

@@ -104,7 +104,12 @@ impl kameo::Actor for Runtime {
             .spawn()
             .await;
 
-        if let Some(mon) = ts_netmon::platform_mon() {
+        // USBridge: phones do not let apps watch the network (upstream: no monitor).
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        let monitor = Some(usbridge_addrmon::AddressMonitor);
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        let monitor = ts_netmon::platform_mon();
+        if let Some(mon) = monitor {
             netmon::NetmonActor::supervise(&slf, (env.clone(), Arc::new(mon)))
                 .spawn()
                 .await;

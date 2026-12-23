@@ -137,6 +137,9 @@ version = "0.8.1"
 [dependencies.ts_netcheck]
 version = "0.8.1"
 
+[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies.usbridge-addrmon]
+path = "../../crates/addrmon"
+
 [dependencies.ts_netmon]
 version = "0.8.1"
 

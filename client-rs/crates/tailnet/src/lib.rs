@@ -3,7 +3,7 @@
 //! only use the system's sockets (the HTTP client, moonlight-common-c).
 
 mod forward;
-#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos", target_os = "android", target_os = "ios"))]
 mod node;
 mod rtsp;
 
@@ -12,7 +12,7 @@ use std::{future::Future, io, net::{Ipv4Addr, SocketAddr, UdpSocket}};
 use tokio::io::{AsyncRead, AsyncWrite};
 
 pub use forward::Forward;
-#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos", target_os = "android", target_os = "ios"))]
 pub use node::{Node, NodeConfig, NodeError, NodeState};
 
 /// Where forwarded traffic goes.
