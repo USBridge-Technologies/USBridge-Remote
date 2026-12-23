@@ -204,6 +204,16 @@ impl Config {
         }
     }
 
+    /// Where clients come to.
+    pub fn address(&self) -> (String, u16) {
+        (self.listen_host().to_owned(), self.http_port)
+    }
+
+    /// The same by HTTPS, if that is on.
+    pub fn secure_address(&self) -> Option<(String, u16)> {
+        self.https().then(|| (self.listen_host().to_owned(), self.tls_port))
+    }
+
     /// Empty means this computer only.
     pub fn listen_host(&self) -> &str {
         match self.listen_host.trim() {

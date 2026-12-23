@@ -220,7 +220,7 @@ impl Cloud {
         Self { http: http.build().expect("a client without files of its own"), sources }
     }
 
-    async fn ask<T: DeserializeOwned>(&self, method: Method, path: &str, bearer: &str, body: Option<Value>) -> Result<T> {
+    pub(crate) async fn ask<T: DeserializeOwned>(&self, method: Method, path: &str, bearer: &str, body: Option<Value>) -> Result<T> {
         let mut request = self.http.request(method, format!("{}{path}", self.sources.backend)).timeout(PATIENCE);
         if !bearer.is_empty() {
             request = request.bearer_auth(bearer);

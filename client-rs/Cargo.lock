@@ -7619,7 +7619,9 @@ dependencies = [
  "usbridge-agent-host",
  "usbridge-clipboard",
  "usbridge-core",
+ "usbridge-tailnet",
  "windows-sys 0.61.2",
+ "x509-parser",
  "zip",
 ]
 
@@ -7748,6 +7750,8 @@ dependencies = [
 name = "usbridge-tailnet"
 version = "4.0.0-alpha.1"
 dependencies = [
+ "base64 0.22.1",
+ "serde_json",
  "socket2",
  "tailscale",
  "tempfile",

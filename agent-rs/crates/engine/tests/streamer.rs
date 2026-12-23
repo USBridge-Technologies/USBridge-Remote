@@ -204,7 +204,7 @@ async fn until(what: &str, check: impl AsyncFn() -> bool) {
 async fn the_engine_looks_after_its_streamer() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("config.yaml");
-    let config = Config { state_dir: folder.path().join("state"), listen_host: "127.0.0.1".into(), http_port: 0, sunshine_port: free_port(), ..Default::default() };
+    let config = Config { state_dir: folder.path().join("state"), listen_host: "127.0.0.1".into(), http_port: 0, tls_port: 0, tailscale_enabled: false, sunshine_port: free_port(), ..Default::default() };
     config.save(&path).unwrap();
     let places = Places { state: config.state_dir.clone(), program: folder.path().join("program"), settings: folder.path().join("settings"), signalling: free_port() };
     let (internet, sources) = Internet::open().await;

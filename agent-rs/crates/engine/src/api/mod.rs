@@ -10,6 +10,7 @@ mod input;
 mod limit;
 mod reply;
 mod sync;
+mod tailnet;
 mod video;
 
 use std::{sync::Arc, time::Duration};
@@ -52,6 +53,8 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route("/api/mouse/ws", get(input::mouse_socket))
         .route("/api/clipboard/ws", get(clipboard::socket))
         .route("/api/clipboard/blob/{id}", get(clipboard::get).put(clipboard::put).layer(DefaultBodyLimit::disable()))
+        .route("/api/auth/tailscale/status", any(tailnet::status))
+        .route("/api/auth/tailscale/register", post(tailnet::register))
         .route("/api/guests", get(guests::list))
         .route("/api/guests/{id}", delete(guests::revoke))
         .route("/api/guests/{id}/decide", post(guests::decide))

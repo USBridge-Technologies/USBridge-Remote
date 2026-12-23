@@ -11,6 +11,7 @@ mod display;
 mod download;
 pub mod engine;
 pub mod files;
+mod https;
 pub mod hwid;
 pub mod lock;
 pub mod net;
@@ -21,6 +22,7 @@ mod sound;
 pub mod streamer;
 mod streaming;
 mod supply;
+pub mod tailnet;
 mod virtual_monitor;
 
 pub use engine::{Desk, Engine};

@@ -25,11 +25,16 @@ struct Envelope {
 #[serde(default)]
 struct Hello {
     moonlight_pin: String,
+    tailscale_key: String,
+    /// To sign in without a key: the client then opens the page.
+    tailscale_register: bool,
     hostname: String,
 }
 
 #[derive(Serialize)]
 struct Answer {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tailscale_status: Option<super::tailnet::Status>,
     sunshine_status: &'static str,
     raw_hid_supported: bool,
     access_caps: Caps,
@@ -67,7 +72,12 @@ pub async fn sync(State(api): State<Arc<Api>>, headers: HeaderMap, body: Bytes) 
             }
         },
     };
-    Ok(ok("sync_ok", Answer { sunshine_status, raw_hid_supported: raw_pen, access_caps: Caps::from_bits_retain(u32::MAX) }))
+    if (hello.tailscale_register || !hello.tailscale_key.trim().is_empty())
+        && let Err(error) = api.engine.join_tailnet(&hello.tailscale_key, &hello.hostname).await
+    {
+        tracing::warn!(target: "api", %error, "no Tailscale for this client");
+    }
+    Ok(ok("sync_ok", Answer { tailscale_status: Some(api.engine.tailnet.shown().into()), sunshine_status, raw_hid_supported: raw_pen, access_caps: Caps::from_bits_retain(u32::MAX) }))
 }
 
 /// Somebody with a token of their own: no PIN of theirs goes to the streamer
@@ -84,5 +94,5 @@ fn guest(api: &Api, envelope: Envelope, id: &str, raw_pen: bool) -> Result<Respo
         return refuse(StatusCode::FORBIDDEN, "consent_required");
     }
     let access_caps = share.rights().caps;
-    Ok(ok("sync_ok", Answer { sunshine_status: "no_pin", raw_hid_supported: raw_pen && access_caps.contains(Caps::PEN), access_caps }))
+    Ok(ok("sync_ok", Answer { tailscale_status: None, sunshine_status: "no_pin", raw_hid_supported: raw_pen && access_caps.contains(Caps::PEN), access_caps }))
 }

@@ -79,7 +79,7 @@ impl Forward {
     }
 }
 
-fn local_udp() -> io::Result<UdpSocket> {
+pub(crate) fn local_udp() -> io::Result<UdpSocket> {
     let socket = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))?;
     // The system may cap these; a smaller buffer still works.
     let _ = socket.set_recv_buffer_size(UDP_BUFFER);

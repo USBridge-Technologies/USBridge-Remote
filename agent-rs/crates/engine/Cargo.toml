@@ -13,6 +13,7 @@ usbridge-agent-admin.workspace = true
 usbridge-agent-host.workspace = true
 usbridge-clipboard.workspace = true
 usbridge-core.workspace = true
+usbridge-tailnet.workspace = true
 argon2.workspace = true
 aws-lc-rs.workspace = true
 axum.workspace = true
@@ -37,10 +38,12 @@ tar.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["process"] }
+tokio-rustls.workspace = true
 tokio-tungstenite.workspace = true
 tower.workspace = true
 tracing.workspace = true
 url.workspace = true
+x509-parser.workspace = true
 zip.workspace = true
 
 [target.'cfg(windows)'.dependencies]
@@ -48,9 +51,6 @@ windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Securit
 
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
-
-[dev-dependencies]
-tokio-rustls.workspace = true
 
 # Plays the streamer too, so it needs a `main` of its own.
 [[test]]

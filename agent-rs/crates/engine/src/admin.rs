@@ -6,7 +6,7 @@ use std::{fmt::Display, io, path::{Path, PathBuf}, sync::Arc};
 use axum::{Json, Router, body::Bytes, extract::{Query, Request, State}, http::StatusCode, middleware::{self, Next}, response::{IntoResponse, Response}, routing::{get, post}};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
-use usbridge_agent_admin::types::{AgentUpdate, Certificate, HostApp, Policy, Tailscale, Usb};
+use usbridge_agent_admin::types::{AgentUpdate, HostApp, Policy, Usb};
 
 use crate::{Engine, config::POWER_MODES, engine::EngineError, serve, streamer::kind::Kind};
 
@@ -65,6 +65,15 @@ fn machine() -> Routes {
         port: u16,
     }
     #[derive(Deserialize)]
+    struct Secure {
+        port: u16,
+        enabled: bool,
+    }
+    #[derive(Deserialize)]
+    struct Server {
+        url: String,
+    }
+    #[derive(Deserialize)]
     struct Switch {
         value: bool,
     }
@@ -76,6 +85,18 @@ fn machine() -> Routes {
             let Address { host, port } = parse(&body)?;
             work(e, move |e| Ok(e.listen_on(&host, port)?.for_window())).await
         }))
+        .route("/token/tls-addr", post(async |State(e): Engined, body: Bytes| {
+            let Secure { port, enabled } = parse(&body)?;
+            work(e, move |e| Ok(e.listen_securely(port, enabled)?.for_window())).await
+        }))
+        .route("/token/cert-status", get(async |State(e): Engined| Json(e.certificate())))
+        .route("/token/tailscale-control-url", post(async |State(e): Engined, body: Bytes| {
+            let Server { url } = parse(&body)?;
+            work(e, move |e| Ok(e.set_control_server(&url)?.for_window())).await
+        }))
+        .route("/ts/status", get(async |State(e): Engined| Json(e.tailnet.shown())))
+        .route("/ts/login", post(async |State(e): Engined| told(e.sign_in_to_tailnet().await.map(|url| json!({ "url": url })))))
+        .route("/ts/logout", post(async |State(e): Engined| told(done(e.sign_out_of_tailnet().await))))
         .route("/token/remote-window-lock", get(async |State(e): Engined| Json(json!({ "value": e.config().window_lock() }))).post(async |State(e): Engined, body: Bytes| {
             let Switch { value } = parse(&body)?;
             work(e, move |e| done(e.change(|c| c.remote_window_lock = Some(value)).map(drop))).await
@@ -323,12 +344,10 @@ fn not_there_yet() -> Routes {
         ("/token/awdl-disable-supported", off.clone()),
         ("/token/kms-granted", off.clone()),
         ("/token/usb-driver-status", of(Usb::default())),
-        ("/token/cert-status", of(Certificate::default())),
         ("/token/device-hostname", none),
         ("/perms/accessibility", off.clone()),
         ("/perms/screen-recording", off.clone()),
         ("/perms/priority", off),
-        ("/ts/status", of(Tailscale::default())),
         ("/agent-update/channel", json!({ "test": false })),
         ("/agent-update/status", of(AgentUpdate::default())),
         ("/agent-update/releases", json!([])),

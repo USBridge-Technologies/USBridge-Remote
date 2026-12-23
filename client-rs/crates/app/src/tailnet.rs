@@ -100,7 +100,7 @@ impl Tailnet {
     /// Brings the tailnet up in the background, telling `changed` each new status.
     pub fn turn_on(self: &Arc<Self>, control: Option<Url>, changed: impl Fn(Status) + Send + Sync + 'static) {
         let generation = self.reset();
-        let config = NodeConfig { key_file: self.key_file(control.as_ref()), control_url: control, hostname: "usbridge-client".into(), auth_key: None };
+        let config = NodeConfig { key_file: self.key_file(control.as_ref()), control_url: control, hostname: "usbridge-client".into(), auth_key: None, app: "usbridge-client", lasting: false };
         let this = self.clone();
         let task = self.runtime.spawn(async move {
             let set = |status: Status| {

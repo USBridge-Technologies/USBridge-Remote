@@ -6,9 +6,10 @@ use rand::RngCore;
 use tokio::sync::{Notify, watch};
 use usbridge_agent_admin::types::{Budget, Policy, Security, Share};
 use usbridge_agent_host::{input::{Input, Notes}, screens::{self, ScreenError, Screens, Stage}, sound::{self, Silence, Sound}};
+use usbridge_tailnet::NodeError;
 use usbridge_clipboard::{Clipboard, Memory};
 
-use crate::{access::{Access, AccessError, Session, verify::Verifier}, account::Account, admin, api::{clipboard::Shared, device::{Device, Meters}}, cloud::{Claims, Cloud, CloudError, Sources}, config::{Config, ConfigError}, display::Display, download, hwid, lock::{self, EngineLock}, net, pin, serve, streamer::{Streamer, StreamerError, kind::Places}, supply::{Supply, SupplyError}, virtual_monitor::Session as Looking};
+use crate::{access::{Access, AccessError, Session, verify::Verifier}, account::Account, admin, api::{clipboard::Shared, device::{Device, Meters}}, cloud::{Claims, Cloud, CloudError, Sources}, config::{Config, ConfigError}, display::Display, download, https::Certificates, hwid, lock::{self, EngineLock}, net, pin, serve::{self, Door}, streamer::{Streamer, StreamerError, kind::Places}, supply::{Supply, SupplyError}, tailnet::Tailnet, virtual_monitor::Session as Looking};
 
 const SWEEP: Duration = Duration::from_secs(15);
 
@@ -32,6 +33,8 @@ pub enum EngineError {
     Supply(#[from] SupplyError),
     #[error(transparent)]
     ShortPin(#[from] pin::TooShort),
+    #[error(transparent)]
+    Tailscale(#[from] NodeError),
     #[error(transparent)]
     Screens(#[from] ScreenError),
     #[error("the sound cannot be switched: {0}")]
@@ -70,8 +73,10 @@ type Result<T, E = EngineError> = std::result::Result<T, E>;
 pub struct Engine {
     config_path: PathBuf,
     config: Mutex<Config>,
-    address: watch::Sender<(String, u16)>,
-    bound: watch::Sender<Option<SocketAddr>>,
+    pub(crate) door: Door,
+    pub(crate) secure_door: Door,
+    pub(crate) certificates: Arc<Certificates>,
+    pub(crate) tailnet: Tailnet,
     stop: Notify,
     started: Instant,
     pub access: Access,
@@ -140,9 +145,11 @@ impl Engine {
         let clipboard_limit = config.clipboard_max_bytes;
         Ok(Arc::new(Self {
             config_path: config_path.to_owned(),
-            address: watch::Sender::new((config.listen_host().to_owned(), config.http_port)),
+            door: Door::new(Some(config.address())),
+            secure_door: Door::new(config.secure_address()),
+            certificates: Arc::new(Certificates::new(config.state_dir.join("web-tls"))),
+            tailnet: Tailnet::default(),
             config: Mutex::new(config),
-            bound: watch::Sender::new(None),
             stop: Notify::new(),
             started: Instant::now(),
             access,
@@ -168,6 +175,8 @@ impl Engine {
             () = window.run(admin::router(self.clone())) => {}
             () = serve::api(self.clone()) => {}
             () = self.look_after_guests() => {}
+            () = self.look_after_certificate() => {}
+            () = self.clone().look_after_tailnet() => {}
             () = self.streamer.look_after(|| self.config()) => {}
             () = self.look_after_choices() => {}
             () = self.look_after_virtual_monitor() => {}
@@ -179,6 +188,7 @@ impl Engine {
         }
         self.streamer.stop().await;
         self.leave_no_virtual_monitor().await;
+        self.leave_tailnet().await;
         Ok(())
     }
 
@@ -230,31 +240,41 @@ impl Engine {
         Ok(next)
     }
 
-    pub fn address(&self) -> watch::Receiver<(String, u16)> {
-        self.address.subscribe()
-    }
-
     /// Where clients can connect now, if they can.
     pub fn bound(&self) -> watch::Receiver<Option<SocketAddr>> {
-        self.bound.subscribe()
+        self.door.bound()
     }
 
-    pub(crate) fn set_bound(&self, address: Option<SocketAddr>) {
-        if let Some(address) = address {
-            tracing::info!(target: "engine", %address, "clients can connect");
-        }
-        self.bound.send_replace(address);
+    /// The same by HTTPS.
+    pub fn secure_bound(&self) -> watch::Receiver<Option<SocketAddr>> {
+        self.secure_door.bound()
     }
 
     pub fn listen_on(&self, host: &str, port: u16) -> Result<Config> {
+        self.listen(port, |c| {
+            c.listen_host = host.trim().to_owned();
+            c.http_port = port;
+        })
+    }
+
+    pub fn listen_securely(&self, port: u16, on: bool) -> Result<Config> {
+        self.listen(port, |c| {
+            c.tls_port = port;
+            c.tls_enabled = Some(on);
+        })
+    }
+
+    fn listen(&self, port: u16, change: impl FnOnce(&mut Config)) -> Result<Config> {
         if port == 0 {
             return Err(EngineError::Invalid("the port must be from 1 to 65535"));
         }
-        let config = self.change(|c| {
-            c.listen_host = host.trim().to_owned();
-            c.http_port = port;
-        })?;
-        self.address.send_replace((config.listen_host().to_owned(), port));
+        let config = self.change(change)?;
+        if config.https() {
+            self.renew_certificate();
+        }
+        self.door.move_to(Some(config.address()));
+        self.secure_door.move_to(config.secure_address());
+        self.tailnet.look_again();
         Ok(config)
     }
 
@@ -266,7 +286,13 @@ impl Engine {
             return String::new();
         }
         let mut link = url::Url::parse("usbridge://connect").expect("constant URL");
-        link.query_pairs_mut().append_pair("internal_host", &host).append_pair("master_key", config.master_key.trim());
+        link.query_pairs_mut().append_pair("internal_host", &host);
+        if let Some(me) = self.tailnet.me() {
+            // The name stays if the address changes.
+            let host = if me.name.contains('.') { me.name } else { me.address.to_string() };
+            link.query_pairs_mut().append_pair("tailscale_host", &net::with_port(&host, config.http_port));
+        }
+        link.query_pairs_mut().append_pair("master_key", config.master_key.trim());
         if !hwid::get().is_empty() {
             link.query_pairs_mut().append_pair("hw_id", hwid::get());
         }
@@ -374,7 +400,7 @@ pub(crate) mod tests {
 
     pub fn engine_with(folder: &Path, desk: Desk) -> Arc<Engine> {
         let path = folder.join("config.yaml");
-        let config = Config { state_dir: folder.join("state"), listen_host: "127.0.0.1".into(), http_port: 0, ..Default::default() };
+        let config = Config { state_dir: folder.join("state"), listen_host: "127.0.0.1".into(), http_port: 0, tls_port: 0, tailscale_enabled: false, ..Default::default() };
         config.save(&path).unwrap();
         Engine::open_with(&path, Places::new, Sources::none(), desk).unwrap()
     }
