@@ -4,12 +4,13 @@
 mod common;
 mod sample;
 
-use std::time::{Duration, Instant};
+use std::{sync::Arc, time::{Duration, Instant}};
 
 use serde_json::json;
 use slint::{ComponentHandle, Model};
 use usbridge_agent::{app::App, ui::*};
 use usbridge_agent_admin::{Admin, fake::Fake};
+use usbridge_agent_host::autostart::Pretend;
 
 fn until(what: &str, done: impl Fn() -> bool) {
     let start = Instant::now();
@@ -29,7 +30,7 @@ fn a_day_at_the_agent() {
     sample::fill(&engine);
     sample::waiting(&engine);
     let window = AgentWindow::new().unwrap();
-    let app = App::new(Admin::new(engine.path().to_owned()), runtime.handle().clone(), &window);
+    let app = App::new(Admin::new(engine.path().to_owned()), Arc::new(Pretend::default()), runtime.handle().clone(), &window);
     window.show().unwrap();
     common::draw(&surface, 1080, 720);
     app.start();
@@ -42,6 +43,11 @@ fn a_day_at_the_agent() {
     overview.invoke_decide("b2".into(), true);
     until("the answer", || engine.get("/token/guest-decide").is_some());
     assert_eq!(engine.get("/token/guest-decide").unwrap()["allow"], true);
+
+    let settings = window.global::<Preferences>();
+    assert!(!settings.get_autostart());
+    settings.invoke_set_autostart(true);
+    until("starting with the computer", || settings.get_autostart() && !settings.get_autostart_busy());
 
     // A token with one more right than the ready-made set.
     let before = access.get_shares().row_count();

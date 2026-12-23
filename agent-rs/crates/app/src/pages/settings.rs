@@ -2,10 +2,12 @@ use std::{sync::Arc, time::Duration};
 
 use slint::ComponentHandle;
 
+use usbridge_agent_host::autostart::State;
+
 use super::{on, tell};
 use crate::{app::{App, sentence}, show::list, ui::{AgentWindow, Preferences}};
 
-fn check(app: &Arc<App>, window: &AgentWindow) {
+pub fn check(app: &Arc<App>, window: &AgentWindow) {
     window.global::<Preferences>().set_update("Checking…".into());
     let app = app.clone();
     app.clone().spawn(async move {
@@ -20,6 +22,59 @@ fn check(app: &Arc<App>, window: &AgentWindow) {
             page.set_found(found.into());
             page.set_update(note.into());
         });
+    });
+}
+
+fn show_autostart(app: &Arc<App>, state: State) {
+    let place = app.autostart.place();
+    app.on_ui(move |app, window| {
+        let page = window.global::<Preferences>();
+        let note = match state {
+            State::Off => "Now it works only while this window or its icon is open.",
+            State::On => "It is there before anybody logs in.",
+            State::Later => "It works from the next start of the computer on.",
+        };
+        page.set_autostart(state != State::Off);
+        page.set_autostart_busy(false);
+        page.set_autostart_note(note.into());
+        page.set_autostart_place(place.into());
+        if let Some(tray) = app.tray() {
+            tray.set_autostart(state != State::Off);
+            tray.set_autostart_busy(false);
+        }
+    });
+}
+
+pub fn look_at_autostart(app: &Arc<App>) {
+    let app = app.clone();
+    app.clone().spawn(async move {
+        let _ = tokio::task::spawn_blocking(move || show_autostart(&app, app.autostart.state())).await;
+    });
+}
+
+/// The system may ask for the password first.
+pub fn set_autostart(app: &Arc<App>, on: bool) {
+    app.on_ui(|app, window| {
+        window.global::<Preferences>().set_autostart_busy(true);
+        if let Some(tray) = app.tray() {
+            tray.set_autostart_busy(true);
+        }
+    });
+    let app = app.clone();
+    app.clone().spawn(async move {
+        let me = app.clone();
+        let done = tokio::task::spawn_blocking(move || {
+            let done = me.autostart.set(on);
+            let state = me.autostart.state();
+            show_autostart(&me, state);
+            done.map(|()| state)
+        }).await;
+        match done {
+            // The engine the system started needs the place of this one.
+            Ok(Ok(State::On)) if on && cfg!(not(windows)) => drop(app.admin.make_room().await),
+            Ok(Err(error)) => app.notify(sentence(&error.to_string())),
+            _ => {}
+        }
     });
 }
 
@@ -45,6 +100,7 @@ async fn follow(app: Arc<App>) {
 
 pub fn bind(app: &Arc<App>, window: &AgentWindow) {
     tell!(app, window, Preferences, on_set_window_lock, |admin, on| admin.lock_window(on));
+    on!(app, window, Preferences, on_set_autostart, |app, _w, on| set_autostart(app, on));
     tell!(app, window, Preferences, on_set_channel, |admin, index| admin.set_test_channel(index == 1));
     on!(app, window, Preferences, on_check, |app, w| check(app, w));
     on!(app, window, Preferences, on_install, |app, _w| {

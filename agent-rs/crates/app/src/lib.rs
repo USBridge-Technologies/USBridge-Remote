@@ -2,10 +2,13 @@
 //! which keeps running without the window.
 
 pub mod app;
+pub mod local;
+pub mod logs;
 mod pages;
-mod remote_lock;
 pub mod show;
+pub mod single;
 pub mod snapshot;
+pub mod tray;
 
 pub mod ui {
     slint::include_modules!();

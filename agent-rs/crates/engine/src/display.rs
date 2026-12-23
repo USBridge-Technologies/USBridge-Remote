@@ -191,13 +191,21 @@ impl Engine {
     }
 
     async fn monitors_as_of(&self, age: Duration) -> Vec<Device> {
-        let kind = self.streamer.kind();
+        let devices = self.monitors_for(self.streamer.kind(), age).await;
+        let pin = self.streamer.pin();
+        let streamed = devices.iter().find(|d| d.pin.as_ref() == Some(&pin)).or_else(|| devices.iter().find(|d| d.monitor_primary == Some(true)));
+        *lock(&self.display.streamed) = streamed.and_then(|d| d.area);
+        devices
+    }
+
+    /// As that streamer calls them, though another may be running.
+    pub(crate) async fn monitors_for(&self, kind: Kind, age: Duration) -> Vec<Device> {
         let outputs = {
             let mut asked = self.display.asked.lock().await;
             match &*asked {
                 Some((when, of, outputs)) if *of == kind && when.elapsed() < age => outputs.clone(),
                 _ => {
-                    let outputs = self.streamer.outputs().await.unwrap_or_else(|error| {
+                    let outputs = self.streamer.outputs(kind).await.unwrap_or_else(|error| {
                         tracing::debug!(target: "display", %error, "the streamer tells no monitors");
                         Outputs::Listed(Vec::new())
                     });
@@ -216,9 +224,6 @@ impl Engine {
         for (index, device) in devices.iter_mut().enumerate() {
             device.index = index;
         }
-        let pin = self.streamer.pin();
-        let streamed = devices.iter().find(|d| d.pin.as_ref() == Some(&pin)).or_else(|| devices.iter().find(|d| d.monitor_primary == Some(true)));
-        *lock(&self.display.streamed) = streamed.and_then(|d| d.area);
         devices
     }
 

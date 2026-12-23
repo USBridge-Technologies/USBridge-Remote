@@ -5,9 +5,11 @@ pub mod about;
 #[cfg(windows)]
 pub mod administrator;
 pub mod allowed;
+pub mod autostart;
 pub mod awake;
 pub mod firewall;
 pub mod input;
+pub mod kwin;
 pub mod launcher;
 pub mod load;
 #[cfg(windows)]
@@ -15,10 +17,14 @@ mod pixels;
 #[cfg(target_os = "linux")]
 pub mod polkit;
 pub mod screens;
+pub mod service;
 pub mod sound;
 pub mod stats;
 pub mod usbip;
 pub mod wifi;
+pub mod window_lock;
+#[cfg(target_os = "linux")]
+pub mod x11;
 
 #[cfg(target_os = "linux")]
 fn in_path(program: &str) -> bool {

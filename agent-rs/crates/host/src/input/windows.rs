@@ -1,8 +1,8 @@
-//! Windows: `SendInput`. It reaches only the desktop this program is on.
+//! Windows: `SendInput`. It reaches only the desktop its thread is on.
 
-use std::io;
+use std::{cell::Cell, io, ptr};
 
-use windows_sys::Win32::UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN, SetCursorPos, WHEEL_DELTA}};
+use windows_sys::Win32::{Foundation::GENERIC_ALL, System::{StationsAndDesktops::{CloseDesktop, GetThreadDesktop, GetUserObjectInformationW, HDESK, OpenInputDesktop, SetThreadDesktop, UOI_NAME}, Threading::GetCurrentThreadId}, UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN, SetCursorPos, WHEEL_DELTA}}};
 
 use super::{Area, Button, Hand, Key};
 use crate::pixels;
@@ -10,7 +10,32 @@ use crate::pixels;
 #[derive(Default)]
 pub struct System {}
 
+/// The service's engine works on the login screen, too, which is another
+/// desktop. Everybody else stays on the one they are on.
+fn follow_desktop() {
+    thread_local!(static OWN: Cell<HDESK> = const { Cell::new(ptr::null_mut()) });
+    let name = |desk: HDESK| {
+        let mut name = [0_u16; 64];
+        // SAFETY: the name has the size told.
+        unsafe { GetUserObjectInformationW(desk, UOI_NAME, name.as_mut_ptr().cast(), size_of_val(&name) as u32, ptr::null_mut()) };
+        name
+    };
+    // SAFETY: a handle is closed only if this function opened it and the
+    // thread does not use it.
+    unsafe {
+        let shown = OpenInputDesktop(0, 0, GENERIC_ALL);
+        if shown.is_null() {
+            return;
+        }
+        let unused = if name(shown) != name(GetThreadDesktop(GetCurrentThreadId())) && SetThreadDesktop(shown) != 0 { OWN.replace(shown) } else { shown };
+        if !unused.is_null() {
+            CloseDesktop(unused);
+        }
+    }
+}
+
 fn send(events: &[INPUT]) -> io::Result<()> {
+    follow_desktop();
     // SAFETY: the events and their number and size belong together.
     let sent = unsafe { SendInput(events.len() as u32, events.as_ptr(), size_of::<INPUT>() as i32) };
     if sent as usize == events.len() { Ok(()) } else { Err(io::Error::last_os_error()) }

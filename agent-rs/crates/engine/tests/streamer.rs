@@ -12,6 +12,7 @@ use sha2::{Digest, Sha256};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio_rustls::TlsAcceptor;
 use usbridge_agent_admin::{Admin, types::{HostApp, Policy}};
+use usbridge_agent_host::screens::{Monitor, Stage as Screens};
 use usbridge_agent_engine::{Desk, Engine, cloud::Sources, config::Config, hwid, net, streamer::kind::{Kind, Places}, usb::TextMode};
 
 fn main() {
@@ -19,6 +20,14 @@ fn main() {
     let after = |name: &str| args.iter().skip_while(|a| *a != name).nth(1).cloned();
     if let Some(at) = args.iter().position(|a| a == "--creds") {
         fs::write(after("--credentials-path").unwrap(), format!("{}:{}", args[at + 1], args[at + 2])).unwrap();
+        return;
+    }
+    if args.first().is_some_and(|a| a == "bench-render") {
+        assert_eq!(args[1..], ["-fps", "144", "-plate", "USBRIDGE"]);
+        println!("0,0,1920,1080");
+        return std::thread::sleep(Duration::from_secs(60));
+    }
+    if args.iter().any(|a| a == "--list-capture-devices") {
         return;
     }
     let runtime = tokio::runtime::Runtime::new().unwrap();
@@ -234,7 +243,9 @@ async fn the_engine_looks_after_its_streamer() {
     let places = Places { state: config.state_dir.clone(), program: folder.path().join("program"), settings: folder.path().join("settings"), signalling: free_port() };
     let (internet, sources) = Internet::open().await;
 
-    let engine = Engine::open_with(&path, |_| places.clone(), sources, Desk { usb_control: ([127, 0, 0, 1], free_port()).into(), ..Desk::none() }).unwrap();
+    let stage = Screens::with(&["DELL"]);
+    stage.0.lock().unwrap().push(Monitor { id: "id-VDD".into(), ours: true, ..Default::default() });
+    let engine = Engine::open_with(&path, |_| places.clone(), sources, Desk { screens: Box::new(stage), usb_control: ([127, 0, 0, 1], free_port()).into(), ..Desk::none() }).unwrap();
     let socket: PathBuf = if cfg!(windows) { format!(r"\\.\pipe\usbridge-streamer-test-{}", std::process::id()).into() } else { folder.path().join("admin.sock") };
     let running = tokio::spawn({
         let (engine, socket) = (engine.clone(), socket.clone());
@@ -302,6 +313,17 @@ async fn the_engine_looks_after_its_streamer() {
     admin.check_streamer_update("rustshine").await.unwrap();
     until("the look", async || !admin.entitlement().await.unwrap().rustshine_update_in_progress).await;
     assert_eq!(admin.entitlement().await.unwrap().rustshine_version, "v1.2.4", "never back");
+
+    // The benchmark: a picture, and another monitor for every streamer.
+    let shown = engine.bench_picture(144).await.unwrap();
+    assert_eq!((shown.monitor.as_str(), shown.content.as_str()), ("id-DELL", "a drive at 144 fps"));
+    assert!(engine.bench_status().await.video.playing);
+    engine.bench_monitor("virtual:1280x720@60", true).await.unwrap();
+    let switched = engine.bench_streamer("rustshine").await.unwrap();
+    assert_eq!((switched.stopped, engine.bench_status().await.video.playing), (Some(Kind::Usbridge), false));
+    assert_eq!(engine.bench_streamer("rustshine").await.unwrap(), Default::default(), "it runs as it should");
+    engine.bench_monitor("", false).await.unwrap();
+    assert!(net::is_open(port).await && !engine.streamer.pin().starts_with("virtual:"));
 
     // Browsers from afar: guests may, and with a paid plan the owner.
     assert_eq!(admin.buy("pro").await.unwrap(), "https://pay.example/1");

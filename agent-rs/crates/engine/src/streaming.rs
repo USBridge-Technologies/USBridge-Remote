@@ -6,7 +6,7 @@ use std::{collections::BTreeMap, sync::Arc, time::Duration};
 use chrono::Utc;
 use usbridge_agent_admin::types::{Capture, Caps, Entitlement, Policy};
 
-use crate::{Engine, account::end_of, config::Config, engine::EngineError, supply::can_download, streamer::{StreamerError, kind::Kind, rights}};
+use crate::{Engine, account::end_of, config::Config, engine::EngineError, supply::can_download, streamer::{StreamerError, Switched, kind::Kind, rights}};
 
 type Result<T, E = EngineError> = std::result::Result<T, E>;
 
@@ -38,7 +38,7 @@ fn capture_modes(kind: Kind) -> &'static [&'static str] {
 
 impl Engine {
     pub async fn restart_streamer(&self) -> Result<()> {
-        Ok(self.streamer.restart(&self.config()).await?)
+        Ok(self.streamer.restart(&self.config()).await.map(drop)?)
     }
 
     /// Saves a change a running streamer notices only at its start.
@@ -55,10 +55,15 @@ impl Engine {
         let kind = known(kind)?;
         let _work = self.supply.work.lock().await;
         self.bring_if_missing(kind).await?;
-        self.streamer.switch(kind, &self.config()).await?;
+        self.take_streamer(kind).await.map(drop)
+    }
+
+    /// `supply.work` has to be held.
+    pub(crate) async fn take_streamer(&self, kind: Kind) -> Result<Switched> {
+        let switched = self.streamer.switch(kind, &self.config()).await?;
         self.change(|c| c.preferred_backend = kind.id().to_owned())?;
         self.unpair_who_cannot_be_limited().await;
-        Ok(())
+        Ok(switched)
     }
 
     /// Some streamers let everybody they know use the mouse and keyboard.

@@ -312,7 +312,10 @@ mod tests {
     #[test]
     fn this_computer_can_be_asked() {
         if let Ok(monitors) = real().list() {
-            assert!(monitors.iter().filter(|m| m.primary).count() <= 1, "{monitors:?}");
+            // Two may show the same picture.
+            let mut main = monitors.iter().filter(|m| m.primary).map(|m| m.area);
+            let first = main.next();
+            assert!(main.all(|area| Some(area) == first), "{monitors:?}");
             assert!(monitors.iter().all(|m| !m.id.is_empty() && (!m.on || m.area.width > 0)), "{monitors:?}");
         }
     }

@@ -53,6 +53,10 @@ pub async fn prepare(kind: Kind, places: &Places, trust: &Trust, config: &Config
         env: vec![(USB_CONTROL, usb::CONTROL.to_string())],
         ..Default::default()
     };
+    if cfg!(windows) {
+        // Without it Windows tells some streamers a smaller screen than there is.
+        plan.env.push(("__COMPAT_LAYER", "HIGHDPIAWARE".into()));
+    }
     let password = match family {
         Family::Usbridge => {
             let file = places.config(kind).expect("it has settings").with_file_name("rustshine_server_credentials");

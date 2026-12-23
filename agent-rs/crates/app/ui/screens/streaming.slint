@@ -64,9 +64,20 @@ export component StreamingScreen inherits VerticalLayout {
         }
         if Streaming.own: Section {
             title: @tr("USBridge Streamer");
-            SettingRow { first: true; title: @tr("Browser access"); note: @tr("Lets the web client show this computer, without an app (WebRTC)."); Toggle { label: @tr("Browser access"); checked: Streaming.webrtc; toggled(on) => { Streaming.set-webrtc(on); } } }
+            if Streaming.offered: SettingRow {
+                wide: true;
+                first: true;
+                title: @tr("Version {} is available.", Streaming.update);
+                note: @tr("Updating ends a running session.");
+                HorizontalLayout {
+                    spacing: Space.sm;
+                    Button { text: @tr("Skip"); clicked => { Streaming.skip-update(); } }
+                    Button { kind: primary; icon: Icons.download; text: @tr("Update"); enabled: Streaming.work == ""; clicked => { Streaming.check("rustshine"); } }
+                }
+            }
+            SettingRow { first: !Streaming.offered; title: @tr("Browser access"); note: @tr("Lets the web client show this computer, without an app (WebRTC)."); Toggle { label: @tr("Browser access"); checked: Streaming.webrtc; toggled(on) => { Streaming.set-webrtc(on); } } }
             SettingRow { title: @tr("Faster browser streaming"); note: @tr("Uses WebTransport where the browser has it."); Toggle { label: @tr("Faster browser streaming"); enabled: Streaming.webrtc; checked: Streaming.webtransport; toggled(on) => { Streaming.set-webtransport(on); } } }
-            SettingRow { title: @tr("Update by itself"); note: Streaming.update != "" ? @tr("Version {} is available.", Streaming.update) : @tr("Installs new versions while nobody is connected."); Toggle { label: @tr("Update by itself"); checked: Streaming.auto-update; toggled(on) => { Streaming.set-auto-update(on); } } }
+            SettingRow { title: @tr("Update by itself"); note: @tr("Installs new versions while nobody is connected."); Toggle { label: @tr("Update by itself"); checked: Streaming.auto-update; toggled(on) => { Streaming.set-auto-update(on); } } }
         }
         if Streaming.gpus.length > 0: Section {
             title: @tr("Graphics");

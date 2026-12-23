@@ -1,20 +1,85 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::{path::Path, process::{Command, ExitCode}, time::Duration};
+use std::{env, future::pending, path::{Path, PathBuf}, process::{Command, ExitCode}, sync::Arc, time::{Duration, Instant}};
 
 use slint::ComponentHandle;
-use usbridge_agent::{app::App, ui::AgentWindow};
+use tokio::{runtime::Runtime, sync::watch, time::sleep};
+use usbridge_agent::{app::App, local, logs, single::{self, Single}, tray, ui::{AgentTray, AgentWindow}};
 use usbridge_agent_admin::{Admin, transport};
-use usbridge_agent_engine::{Engine, config, permits, renew};
+use usbridge_agent_engine::{Engine, config, engine::EngineError, permits, renew};
+use usbridge_agent_host::{about, autostart, service};
+
+type Result<T, E = Box<dyn std::error::Error>> = std::result::Result<T, E>;
+
+/// Whoever had the lock may be about to end.
+const PATIENCE: Duration = Duration::from_secs(30);
 
 fn main() -> ExitCode {
-    match run() {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(error) => {
-            eprintln!("{error}");
-            ExitCode::FAILURE
+    run().unwrap_or_else(|error| {
+        tracing::error!(target: "agent", %error, "it ends");
+        eprintln!("{error}");
+        ExitCode::FAILURE
+    })
+}
+
+struct Options {
+    /// The engine's address.
+    socket: PathBuf,
+    settings: PathBuf,
+    /// Only the engine, for a computer without a screen or a service.
+    headless: bool,
+    /// Started by our own service, which tells it when to end.
+    in_session: bool,
+    /// Only the icon at first.
+    tray: bool,
+}
+
+/// None if there was only something to do.
+fn options() -> Result<Option<Options>> {
+    let mut options = Options { socket: transport::default_path(), settings: config::default_path(), headless: false, in_session: false, tray: false };
+    let mut arguments = env::args().skip(1);
+    while let Some(argument) = arguments.next() {
+        let mut value = || arguments.next().ok_or(format!("{argument} needs a value"));
+        match argument.as_str() {
+            "--attach" => options.socket = value()?.into(),
+            "--config" => options.settings = value()?.into(),
+            "--headless" => options.headless = true,
+            service::ENGINE => options.in_session = true,
+            "--tray" => options.tray = true,
+            // A new version is put in place by the old one with more rights.
+            "--put-update" => return if renew::put_from(value()?.as_ref()) { Ok(None) } else { Err("the update is not installed".into()) },
+            #[cfg(windows)]
+            "--install-service" => return Ok(service::install().map(|()| None)?),
+            #[cfg(windows)]
+            "--uninstall-service" => return Ok(service::remove().map(|()| None)?),
+            other => return Err(format!("unknown argument {other:?}").into()),
         }
     }
+    Ok(Some(options))
+}
+
+fn run() -> Result<ExitCode> {
+    // The agent draws the picture of the benchmark itself.
+    if env::args().nth(1).is_some_and(|a| a == usbridge_bench::NAME) {
+        usbridge_bench::run(usbridge_bench::Options::parse(env::args().skip(2))?)?;
+        return Ok(ExitCode::SUCCESS);
+    }
+    let Some(options) = options()? else { return Ok(ExitCode::SUCCESS) };
+    let folder = options.settings.parent().unwrap_or(Path::new(".")).to_owned();
+    if !options.headless {
+        logs::start(&folder, "window");
+        return with_window(options, &folder);
+    }
+    #[cfg(windows)]
+    if !options.in_session {
+        logs::start(&folder, "service");
+        if service::run()? {
+            return Ok(ExitCode::SUCCESS);
+        }
+        return headless(&options);
+    }
+    logs::start(&folder, "engine");
+    headless(&options)
 }
 
 /// Starts the new version the way this one was started.
@@ -26,51 +91,137 @@ fn follow(program: &Path) -> std::io::Result<()> {
     } else {
         Command::new(program)
     };
-    command.args(std::env::args_os().skip(1)).spawn().map(drop)
+    command.args(env::args_os().skip(1)).spawn().map(drop)
 }
 
-fn run() -> Result<(), Box<dyn std::error::Error>> {
-    tracing_subscriber::fmt().with_max_level(tracing::Level::INFO).init();
-    let mut arguments = std::env::args().skip(1);
-    let mut path = transport::default_path();
-    let mut settings = config::default_path();
-    let mut headless = false;
-    while let Some(argument) = arguments.next() {
-        match argument.as_str() {
-            "--attach" => path = arguments.next().ok_or("--attach needs the engine's address")?.into(),
-            // Only the engine, for a computer without a screen or a service.
-            "--headless" => headless = true,
-            // A new version is put in place by the old one with more rights.
-            "--put-update" => {
-                let folder = arguments.next().ok_or("--put-update needs a folder")?;
-                return if renew::put_from(folder.as_ref()) { Ok(()) } else { Err("the update is not installed".into()) };
-            }
-            "--config" => settings = arguments.next().ok_or("--config needs a file")?.into(),
-            other => return Err(format!("unknown argument {other:?}").into()),
-        }
+/// Until whoever started it wants it to end.
+async fn told_to_end(in_session: bool) {
+    #[cfg(windows)]
+    if in_session {
+        let (tell, told) = tokio::sync::oneshot::channel();
+        std::thread::spawn(move || {
+            let _ = tell.send(service::wait_for_stop());
+        });
+        return match told.await {
+            Ok(Ok(())) => {}
+            // It is ended the hard way, then.
+            _ => pending().await,
+        };
     }
-    let runtime = tokio::runtime::Runtime::new()?;
-    if headless {
-        // Opened inside the runtime: the engine starts work of its own.
-        let successor = runtime.block_on(async {
-            let engine = Engine::open(&settings)?;
-            permits::settle();
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        let _ = in_session;
+        if let Ok(mut end) = signal(SignalKind::terminate()) {
             tokio::select! {
-                result = engine.clone().run(&path) => result?,
-                _ = tokio::signal::ctrl_c() => {}
+                _ = end.recv() => return,
+                _ = tokio::signal::ctrl_c() => return,
             }
-            Ok::<_, Box<dyn std::error::Error>>(engine.successor())
-        })?;
-        // The runtime ends what still works, and with it the lock.
-        runtime.shutdown_timeout(Duration::from_secs(5));
-        if let Some(program) = successor {
-            follow(&program)?;
         }
-        return Ok(());
     }
+    if tokio::signal::ctrl_c().await.is_err() {
+        pending::<()>().await;
+    }
+}
+
+async fn open_soon(settings: &Path) -> Result<Arc<Engine>, EngineError> {
+    let start = Instant::now();
+    loop {
+        match Engine::open(settings) {
+            Err(EngineError::Busy) if start.elapsed() < PATIENCE => sleep(Duration::from_secs(1)).await,
+            done => return done,
+        }
+    }
+}
+
+/// Whether the system starts the program again if it fails.
+fn is_looked_after(options: &Options) -> bool {
+    options.in_session || env::var("SYSTEMD_EXEC_PID").is_ok_and(|id| id == std::process::id().to_string())
+}
+
+fn headless(options: &Options) -> Result<ExitCode> {
+    let runtime = Runtime::new()?;
+    // Opened inside the runtime: the engine starts work of its own.
+    let successor = runtime.block_on(async {
+        let engine = open_soon(&options.settings).await?;
+        permits::settle();
+        local::work(engine.clone(), &options.socket, told_to_end(options.in_session)).await?;
+        Ok::<_, EngineError>(engine.successor())
+    })?;
+    // The runtime ends what still works, and with it the lock.
+    runtime.shutdown_timeout(Duration::from_secs(5));
+    match successor {
+        Some(_) if is_looked_after(options) => Ok(service::RENEWED.into()),
+        Some(program) => follow(&program).map(|()| ExitCode::SUCCESS).map_err(Into::into),
+        None => Ok(ExitCode::SUCCESS),
+    }
+}
+
+/// Whether made up input could reach the window now.
+#[cfg(target_os = "linux")]
+fn tell_the_lock(window: &AgentWindow) {
+    use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
+    use usbridge_agent_host::window_lock::{focused, under_pointer};
+    window.window().on_winit_window_event(|_, event| {
+        match event {
+            WindowEvent::CursorEntered { .. } | WindowEvent::CursorMoved { .. } => under_pointer(true),
+            WindowEvent::CursorLeft { .. } => under_pointer(false),
+            WindowEvent::Focused(is) => focused(*is),
+            // A hidden window may not hear that the pointer is gone.
+            WindowEvent::CloseRequested | WindowEvent::Destroyed => {
+                under_pointer(false);
+                focused(false);
+            }
+            _ => {}
+        }
+        EventResult::Propagate
+    });
+}
+
+fn with_window(options: Options, folder: &Path) -> Result<ExitCode> {
+    // The icon alone must not wait for, or disturb, a window that is there.
+    let patience = if options.tray { Duration::ZERO } else { Duration::from_millis(500) };
+    let Some(single) = Single::take(folder, patience) else {
+        if !options.tray {
+            single::call(folder);
+        }
+        return Ok(ExitCode::SUCCESS);
+    };
+    let runtime = Runtime::new()?;
     let window = AgentWindow::new()?;
-    let app = App::new(Admin::new(path), runtime.handle().clone(), &window);
+    #[cfg(target_os = "linux")]
+    tell_the_lock(&window);
+    let app = App::new(Admin::new(options.socket.clone()), Arc::new(autostart::System), runtime.handle().clone(), &window);
+    let icon = if about::has_tray() { Some(AgentTray::new()?) } else { None };
+    if let Some(icon) = &icon {
+        tray::bind(&app, &window, icon);
+        icon.show()?;
+    }
     app.start();
-    window.run()?;
-    Ok(())
+    let single = Arc::new(single);
+    runtime.spawn(single.clone().listen(app.clone()));
+    let (quit, quitting) = watch::channel(false);
+    let settings = options.settings.clone();
+    let engine = runtime.spawn(async move {
+        let successor = local::look_after(app, options.socket, quitting, service::is_active, || Engine::open(&settings).inspect(|_| permits::settle())).await;
+        if successor.is_some() {
+            let _ = slint::quit_event_loop();
+        }
+        successor
+    });
+    // Without an icon a window nobody sees could never be opened again.
+    if !options.tray || icon.is_none() {
+        window.show()?;
+    }
+    slint::run_event_loop()?;
+    let _ = window.hide();
+    drop(icon);
+    let _ = quit.send(true);
+    let successor = runtime.block_on(engine)?;
+    runtime.shutdown_timeout(Duration::from_secs(5));
+    drop(single);
+    if let Some(program) = successor {
+        follow(&program)?;
+    }
+    Ok(ExitCode::SUCCESS)
 }

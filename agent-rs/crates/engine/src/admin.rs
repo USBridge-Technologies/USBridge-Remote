@@ -104,6 +104,7 @@ fn machine() -> Routes {
             let Switch { value } = parse(&body)?;
             work(e, move |e| done(e.change(|c| c.remote_window_lock = Some(value)).map(drop))).await
         }))
+        .route("/token/send-sas", post(async || told(done(usbridge_agent_host::service::ask_for_attention()))))
         .route("/engine/relinquish", post(async |State(e): Engined| {
             e.stop();
             Json(json!({}))
@@ -360,7 +361,7 @@ fn permits() -> Routes {
     struct Switch {
         value: bool,
     }
-    let known = ["accessibility", "screen-recording", "priority", "virtual-display", "firewall"];
+    let known = ["accessibility", "screen-recording", "priority", "virtual-display", "one-picture", "firewall"];
     known.into_iter().fold(Router::new(), |routes: Routes, name| {
         routes
             .route(&format!("/perms/{name}"), get(async move |State(e): Engined| {

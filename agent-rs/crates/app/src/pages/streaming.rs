@@ -42,6 +42,12 @@ pub fn bind(app: &Arc<App>, window: &AgentWindow) {
     tell!(app, window, Streaming, on_set_webrtc, |admin, on| admin.set_webrtc(on));
     tell!(app, window, Streaming, on_set_webtransport, |admin, on| admin.set_webtransport(on));
     tell!(app, window, Streaming, on_set_auto_update, |admin, on| admin.set_streamer_auto_update(on));
+    on!(app, window, Streaming, on_skip_update, |app, _w| {
+        if let Some(s) = app.snapshot() {
+            let admin = app.admin.clone();
+            app.run(async move { admin.skip_streamer_update(&s.entitlement.rustshine_available_version).await });
+        }
+    });
     tell!(app, window, Streaming, on_set_power, |admin, index| admin.set_power_mode(POWER_MODES[index.clamp(0, 4) as usize]));
     tell!(app, window, Streaming, on_set_two_pass, |admin, on| admin.set_two_pass(on));
 }

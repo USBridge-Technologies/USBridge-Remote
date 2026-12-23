@@ -108,6 +108,8 @@ export global Streaming {
     in property <percent> progress: -1%;
     in property <string> trouble;
     in property <string> update;
+    // The new version waits for an answer.
+    in property <bool> offered;
     in property <bool> own;
     in property <bool> webrtc;
     in property <bool> webtransport;
@@ -123,6 +125,7 @@ export global Streaming {
     callback set-webrtc(bool);
     callback set-webtransport(bool);
     callback set-auto-update(bool);
+    callback skip-update;
     callback set-power(int);
     callback set-two-pass(bool);
 }
@@ -211,9 +214,12 @@ export global Account {
 
 export global Preferences {
     // This window can tell a remote click from a real one.
-    in property <bool> can-lock;
     in property <bool> window-lock;
     in property <int> channel;
+    in property <bool> autostart;
+    in property <bool> autostart-busy;
+    in property <string> autostart-note;
+    in property <string> autostart-place;
     in property <string> update;
     in property <bool> updating;
     in property <percent> progress;
@@ -222,6 +228,7 @@ export global Preferences {
     in-out property <int> release;
     callback set-window-lock(bool);
     callback set-channel(int);
+    callback set-autostart(bool);
     callback check;
     callback install;
     callback list-releases;

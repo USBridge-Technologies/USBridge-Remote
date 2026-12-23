@@ -4,7 +4,7 @@
 use std::{collections::BTreeMap, env, fs, io, path::PathBuf, time::Duration};
 
 use usbridge_agent_admin::types::Gpu;
-use usbridge_agent_host::{about, allowed, awake, firewall::{self, Ports, State}, launcher::{self, Streamer as Launched}, screens::driver, wifi};
+use usbridge_agent_host::{about, allowed, awake, firewall::{self, Ports, State}, kwin, launcher::{self, Streamer as Launched}, screens::driver, wifi};
 
 use crate::{Engine, config::Config, engine::EngineError, files, streamer::{kind::{Kind, Places}, launch, outputs::Outputs}};
 
@@ -20,6 +20,8 @@ pub enum Permit {
     /// To read the screen from the graphics card.
     DirectCapture(Launched),
     VirtualMonitor,
+    /// KDE shows everything as one picture, from the next login.
+    OnePicture,
     /// To let clients through the firewall.
     Firewall(Ports),
 }
@@ -41,6 +43,7 @@ impl Permits for System {
             Permit::Priority => cfg!(target_os = "linux").then(launcher::has_priority),
             Permit::DirectCapture(streamer) => cfg!(target_os = "linux").then(|| launcher::is_ready(streamer)),
             Permit::VirtualMonitor => cfg!(not(target_os = "macos")).then(driver::is_ready),
+            Permit::OnePicture => if cfg!(target_os = "linux") { kwin::is_single_plane() } else { None },
             Permit::Firewall(ports) => match firewall::state(ports) {
                 State::Open => Some(true),
                 State::Closed(_) => Some(false),
@@ -59,6 +62,7 @@ impl Permits for System {
             }
             Permit::DirectCapture(streamer) => launcher::allow(streamer),
             Permit::VirtualMonitor => driver::install(),
+            Permit::OnePicture => kwin::make_single_plane(),
             Permit::Firewall(ports) => firewall::open(ports),
         }
     }
@@ -150,6 +154,7 @@ impl Engine {
             "priority" => Permit::Priority,
             "direct-capture" => Permit::DirectCapture(launched(self.streamer.kind(), &self.streamer.places)?),
             "virtual-display" => Permit::VirtualMonitor,
+            "one-picture" => Permit::OnePicture,
             "firewall" => Permit::Firewall(ports(&self.config(), &self.streamer.places)),
             _ => return None,
         })

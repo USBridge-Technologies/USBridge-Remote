@@ -131,6 +131,11 @@ impl Admin {
 
     // The machine.
 
+    /// The engine ends, so that another one can work.
+    pub async fn make_room(&self) -> Result<()> {
+        self.tell("/engine/relinquish", json!({})).await
+    }
+
     pub async fn config(&self) -> Result<Config> {
         self.get("/config").await
     }
@@ -227,6 +232,10 @@ impl Admin {
     }
     pub async fn set_streamer_auto_update(&self, on: bool) -> Result<()> {
         self.tell("/token/streamer-auto-update", json!({ "value": on })).await
+    }
+    /// Not to be offered this version again.
+    pub async fn skip_streamer_update(&self, version: &str) -> Result<()> {
+        self.tell("/token/snooze-streamer-update", json!({ "value": version })).await
     }
     pub async fn set_streamer_port(&self, port: u16) -> Result<Config> {
         self.post("/token/sunshine-port", json!({ "port": port })).await
@@ -355,11 +364,11 @@ impl Admin {
     pub async fn permissions(&self) -> Permissions {
         // Older engines do not know all of them.
         let of = async |what: &str| self.get::<Is<Option<bool>>>(&format!("/perms/{what}")).await.ok().and_then(|is| is.value);
-        let (input, screen, priority, virtual_display, firewall) = tokio::join!(of("accessibility"), of("screen-recording"), of("priority"), of("virtual-display"), of("firewall"));
-        Permissions { input: input.unwrap_or(false), screen: screen.unwrap_or(false), priority, virtual_display, firewall }
+        let (input, screen, priority, virtual_display, one_picture, firewall) = tokio::join!(of("accessibility"), of("screen-recording"), of("priority"), of("virtual-display"), of("one-picture"), of("firewall"));
+        Permissions { input: input.unwrap_or(false), screen: screen.unwrap_or(false), priority, virtual_display, one_picture, firewall }
     }
     /// `what` is `accessibility`, `screen-recording`, `priority`,
-    /// `virtual-display` or `firewall`.
+    /// `virtual-display`, `one-picture` or `firewall`.
     pub async fn request_permission(&self, what: &str) -> Result<bool> {
         Ok(self.post::<Is<bool>>(&format!("/perms/request-{what}"), json!({})).await?.value)
     }

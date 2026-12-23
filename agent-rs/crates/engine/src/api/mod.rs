@@ -1,6 +1,7 @@
 //! The API clients use, over the network.
 
 mod audio;
+mod bench;
 pub(crate) mod bridge;
 pub(crate) mod browser;
 pub(crate) mod clipboard;
@@ -107,6 +108,15 @@ fn picture_and_sound() -> Router<Arc<Api>> {
         .route("/api/audio/devices", get(audio::devices))
         .route("/api/audio/start", post(audio::start))
         .route("/api/audio/stop", any(audio::stop))
+        .route("/api/bench/time", get(bench::time))
+        .route("/api/bench/status", get(bench::status))
+        .route("/api/bench/monitor", post(bench::monitor))
+        .route("/api/bench/backend", post(bench::backend))
+        .route("/api/bench/prepare", post(bench::prepare))
+        .route("/api/bench/video/start", post(bench::start))
+        .route("/api/bench/video/stop", post(bench::stop))
+        .route("/api/bench/load/start", post(bench::start_load))
+        .route("/api/bench/load/stop", post(bench::stop_load))
         .layer(middleware::from_fn(whole))
 }
 

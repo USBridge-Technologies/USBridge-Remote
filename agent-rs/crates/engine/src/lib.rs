@@ -3,6 +3,7 @@
 
 pub mod access;
 mod account;
+pub mod bench;
 pub mod admin;
 pub mod api;
 pub mod cloud;

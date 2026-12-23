@@ -478,6 +478,8 @@ pub struct Permissions {
     /// `None` where there is nothing to allow.
     pub priority: Option<bool>,
     pub virtual_display: Option<bool>,
+    /// KDE.
+    pub one_picture: Option<bool>,
     pub firewall: Option<bool>,
 }
 

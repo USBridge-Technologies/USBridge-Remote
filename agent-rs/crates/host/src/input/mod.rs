@@ -1,5 +1,7 @@
 //! Presses keys and moves the mouse for somebody far away.
 
+#[cfg(target_os = "linux")]
+pub(crate) mod device;
 mod keys;
 #[cfg_attr(windows, path = "windows.rs")]
 #[cfg_attr(target_os = "macos", path = "macos.rs")]
@@ -12,6 +14,7 @@ pub use keys::{ENTER, Key, TAB, find};
 pub use platform::{layout, set_layout};
 
 pub use crate::screens::{Area, FAR};
+use crate::service;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Button {
@@ -27,6 +30,10 @@ impl Button {
         1 << self as u8
     }
 }
+
+const CONTROL: u8 = 0x11;
+const ALT: u8 = 0x44;
+const DELETE: u8 = 76;
 
 /// How the system is told.
 pub trait Hand: Send {
@@ -77,6 +84,9 @@ impl Input {
 
     /// `modifiers` are the bits of a USB keyboard's first byte.
     pub fn combination(&mut self, modifiers: u8, code: u8) -> io::Result<()> {
+        if modifiers & CONTROL != 0 && modifiers & ALT != 0 && code == DELETE && service::ask_for_attention().is_ok() {
+            return Ok(());
+        }
         let held: Vec<&Key> = (0..8).filter(|bit| modifiers & (1 << bit) != 0).filter_map(|bit| find(224 + bit)).collect();
         let pressed = held.iter().try_for_each(|key| self.hand.key(key, true)).and_then(|()| self.key(code));
         // Whatever went wrong, no key stays down.

@@ -116,6 +116,19 @@ mod system {
     }
 }
 
+/// Whether the desktop shows icons beside the clock. Some on Linux do not, and
+/// a window that hides there would be lost.
+#[cfg(target_os = "linux")]
+pub fn has_tray() -> bool {
+    let bus = zbus::blocking::Connection::session().and_then(|c| zbus::blocking::fdo::DBusProxy::new(&c));
+    bus.is_ok_and(|bus| "org.kde.StatusNotifierWatcher".try_into().is_ok_and(|name| bus.name_has_owner(name).unwrap_or(false)))
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn has_tray() -> bool {
+    true
+}
+
 /// The card in a line of `lspci -mm`: `01:00.0 "class" "vendor" "device" …`.
 #[cfg_attr(any(windows, target_os = "macos"), allow(dead_code))]
 fn gpu(line: &str) -> Option<String> {

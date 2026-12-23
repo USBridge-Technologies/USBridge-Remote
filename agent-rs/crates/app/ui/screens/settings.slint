@@ -71,7 +71,12 @@ export component AccountScreen inherits VerticalLayout {
 export component SettingsScreen inherits VerticalLayout {
     PageHeader { title: @tr("Settings"); subtitle: @tr("The agent itself."); }
     PageBody {
-        if Preferences.can-lock: Section {
+        Section {
+            title: @tr("Start");
+            SettingRow { first: true; title: @tr("Start with the computer"); note: Preferences.autostart-note; Toggle { label: @tr("Start with the computer"); enabled: !Preferences.autostart-busy; checked: Preferences.autostart; toggled(on) => { Preferences.set-autostart(on); } } }
+            if Preferences.autostart: SettingRow { title: @tr("Kept in"); note: Preferences.autostart-place; }
+        }
+        Section {
             title: @tr("Safety");
             SettingRow { first: true; title: @tr("Block remote control of this window"); note: @tr("Somebody connected to this computer cannot click here."); Toggle { label: @tr("Block remote control of this window"); checked: Preferences.window-lock; toggled(on) => { Preferences.set-window-lock(on); } } }
         }

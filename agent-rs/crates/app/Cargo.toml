@@ -11,18 +11,24 @@ publish.workspace = true
 [dependencies]
 usbridge-agent-admin.workspace = true
 usbridge-agent-engine.workspace = true
+usbridge-agent-host.workspace = true
+usbridge-bench.workspace = true
 usbridge-core.workspace = true
 arboard.workspace = true
 chrono.workspace = true
 open.workspace = true
 qrcodegen.workspace = true
-slint = { workspace = true, features = ["backend-winit", "renderer-femtovg", "renderer-software"] }
+slint = { workspace = true, features = ["backend-winit", "renderer-femtovg", "renderer-software", "system-tray"] }
 tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
+
+# To hear where the pointer is, which on Wayland only the window knows.
+[target.'cfg(target_os = "linux")'.dependencies]
+slint = { workspace = true, features = ["unstable-winit-030"] }
 
 [dev-dependencies]
 usbridge-agent-admin = { workspace = true, features = ["fake"] }
@@ -30,6 +36,7 @@ i-slint-backend-testing.workspace = true
 png.workspace = true
 regex.workspace = true
 serde_json.workspace = true
+tempfile.workspace = true
 
 [build-dependencies]
 slint-build.workspace = true

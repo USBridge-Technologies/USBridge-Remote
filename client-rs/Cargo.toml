@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 exclude = ["vendor"]
-members = ["crates/core", "crates/addrmon", "crates/clipboard", "crates/tailnet", "crates/stream", "crates/usbip", "crates/app", "crates/android", "../agent-rs/crates/admin", "../agent-rs/crates/app", "../agent-rs/crates/engine", "../agent-rs/crates/host"]
+members = ["crates/core", "crates/addrmon", "crates/clipboard", "crates/tailnet", "crates/stream", "crates/usbip", "crates/app", "crates/android", "../agent-rs/crates/admin", "../agent-rs/crates/app", "../agent-rs/crates/bench", "../agent-rs/crates/engine", "../agent-rs/crates/host"]
 
 [workspace.package]
 version = "4.0.0-alpha.1"
@@ -19,6 +19,7 @@ all = { level = "warn", priority = -1 }
 
 [workspace.dependencies]
 usbridge-agent-admin = { path = "../agent-rs/crates/admin" }
+usbridge-bench = { path = "../agent-rs/crates/bench" }
 usbridge-agent-engine = { path = "../agent-rs/crates/engine" }
 usbridge-clipboard = { path = "crates/clipboard" }
 usbridge-agent-host = { path = "../agent-rs/crates/host" }

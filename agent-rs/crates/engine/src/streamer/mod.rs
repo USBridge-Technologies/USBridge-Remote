@@ -83,6 +83,14 @@ struct Live {
     silent_since: Option<Instant>,
 }
 
+/// How long it took to come to another streamer.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Switched {
+    pub stopped: Option<Kind>,
+    pub stop: Duration,
+    pub start: Duration,
+}
+
 pub struct Streamer {
     pub places: Places,
     screens: Arc<Mutex<Box<dyn Screens>>>,
@@ -336,11 +344,21 @@ impl Streamer {
         self.halt().await;
     }
 
-    pub async fn restart(&self, config: &Config) -> Result<()> {
+    pub async fn restart(&self, config: &Config) -> Result<Switched> {
         let _work = self.work.lock().await;
+        self.come_to(self.kind(), config).await
+    }
+
+    /// `work` has to be held.
+    async fn come_to(&self, kind: Kind, config: &Config) -> Result<Switched> {
+        let begin = Instant::now();
+        let stopped = self.running().then(|| self.kind());
         self.halt().await;
+        let stop = begin.elapsed();
+        *lock(&self.kind) = kind;
         self.start(config).await?;
-        self.wait_ready().await
+        self.wait_ready().await?;
+        Ok(Switched { stopped, stop, start: begin.elapsed() - stop })
     }
 
     /// Restarts it now, or as soon as nobody uses it. Tells if it has to wait.
@@ -354,18 +372,15 @@ impl Streamer {
     }
 
     /// Takes another streamer. What ran before goes on if that one is missing.
-    pub async fn switch(&self, kind: Kind, config: &Config) -> Result<()> {
+    pub async fn switch(&self, kind: Kind, config: &Config) -> Result<Switched> {
         if self.places.program(kind).is_none() {
             return Err(StreamerError::NotInstalled(kind.title()));
         }
         let _work = self.work.lock().await;
         if self.kind() == kind && self.running() {
-            return Ok(());
+            return Ok(Switched::default());
         }
-        self.halt().await;
-        *lock(&self.kind) = kind;
-        self.start(config).await?;
-        self.wait_ready().await
+        self.come_to(kind, config).await
     }
 
     /// Puts another version in its place, and goes on with that one.

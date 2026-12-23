@@ -2,10 +2,13 @@
 
 mod sample;
 
+use std::sync::Arc;
+
 use i_slint_backend_testing::{ElementHandle, ElementQuery};
 use slint::{ComponentHandle, LogicalSize};
 use usbridge_agent::{app::App, show, snapshot::Snapshot, ui::*};
 use usbridge_agent_admin::{Admin, fake::Fake};
+use usbridge_agent_host::autostart::Pretend;
 
 const WIDTHS: [f32; 6] = [360.0, 390.0, 600.0, 999.0, 1080.0, 1920.0];
 const ROUNDING: f32 = 0.6;
@@ -39,7 +42,7 @@ fn nothing_sticks_out() {
     sample::waiting(&engine);
     let window = AgentWindow::new().unwrap();
     let admin = Admin::new(engine.path().to_owned());
-    let app = App::new(admin.clone(), runtime.handle().clone(), &window);
+    let app = App::new(admin.clone(), Arc::new(Pretend::default()), runtime.handle().clone(), &window);
     let snapshot = runtime.block_on(Snapshot::read(&admin, None)).unwrap();
     app.show(&window, snapshot.clone());
     window.show().unwrap();

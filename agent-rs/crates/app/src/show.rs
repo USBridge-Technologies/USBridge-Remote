@@ -91,7 +91,6 @@ pub fn snapshot(window: &AgentWindow, old: Option<&Snapshot>, s: &Snapshot) {
     account(window, s);
     let preferences = window.global::<ui::Preferences>();
     preferences.set_channel(s.slow.test_channel.into());
-    preferences.set_can_lock(crate::remote_lock::SUPPORTED);
     preferences.set_window_lock(s.slow.window_lock);
     shell.set_connected(true);
 }
@@ -116,6 +115,10 @@ fn permission_rows(s: &Snapshot) -> Vec<Row> {
     if let Some(granted) = p.priority.filter(|_| cfg!(target_os = "linux")) {
         rows.push(of("priority", "Priority", granted, "Streaming goes before other work.", "Streaming may stutter while this computer is busy."));
     }
+    if let Some(done) = p.one_picture {
+        let note = if done { "KDE shows the screen as one picture, from the next login on." } else { "KDE may split the screen into layers. The stream can flicker while windows move." };
+        rows.push(Row { action: if done { "" } else { "Turn off layers" }.into(), ..row("one-picture", "Layers of the desktop", note, if done { Sign::Good } else { Sign::Off }) });
+    }
     if let Some(granted) = s.slow.direct_capture {
         rows.push(of("kms", "Direct capture", granted, "The screen is read straight from the graphics card, the login screen included.", "Shows the login screen, too, and never asks what to share."));
     }
@@ -127,6 +130,11 @@ fn permission_rows(s: &Snapshot) -> Vec<Row> {
         });
     }
     rows
+}
+
+/// Something the agent needs is not allowed yet.
+pub(crate) fn needs_attention(s: &Snapshot) -> bool {
+    permission_rows(s).iter().any(|r| r.sign == Sign::Attention)
 }
 
 fn overview(window: &AgentWindow, old: Option<&Snapshot>, s: &Snapshot) {
@@ -309,6 +317,7 @@ fn streaming(window: &AgentWindow, s: &Snapshot) {
     page.set_progress(100.0 * e.progress as f32);
     page.set_trouble(sentence(&e.last_error));
     page.set_update(e.rustshine_available_version.as_str().into());
+    page.set_offered(e.rustshine_update_offer);
     page.set_own(e.active_backend == "rustshine");
     page.set_webrtc(e.webrtc_enabled);
     page.set_webtransport(e.webtransport_enabled);

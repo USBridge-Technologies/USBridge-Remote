@@ -1,0 +1,37 @@
+import { Palette } from "@usbridge/kit.slint";
+
+// The icon beside the clock. It shares no globals with the window.
+export component AgentTray inherits SystemTrayIcon {
+    in property <string> status: "USBridge Agent";
+    in property <string> details;
+    in property <bool> connected;
+    in property <bool> autostart;
+    in property <bool> autostart-busy;
+    out property <image> plain: @image-url("tray.png");
+    in property <image> shown: root.plain;
+    out property <color> good: Palette.positive;
+    out property <color> attention: Palette.danger;
+    callback open;
+    callback restart-streamer;
+    callback look-for-updates;
+    callback set-autostart(bool);
+    callback quit;
+
+    icon: root.shown;
+    title: "USBridge Agent";
+    tooltip: root.status;
+    clicked => { root.open(); }
+
+    Menu {
+        MenuItem { title: root.status; enabled: false; }
+        if root.details != "": MenuItem { title: root.details; enabled: false; }
+        MenuSeparator { }
+        MenuItem { title: @tr("Open USBridge Agent"); activated => { root.open(); } }
+        MenuItem { title: @tr("Restart streaming"); enabled: root.connected; activated => { root.restart-streamer(); } }
+        MenuItem { title: @tr("Check for updates"); enabled: root.connected; activated => { root.look-for-updates(); } }
+        MenuSeparator { }
+        MenuItem { title: @tr("Start with the computer"); checkable: true; checked: root.autostart; enabled: !root.autostart-busy; activated => { root.set-autostart(!root.autostart); } }
+        MenuSeparator { }
+        MenuItem { title: @tr("Quit"); activated => { root.quit(); } }
+    }
+}

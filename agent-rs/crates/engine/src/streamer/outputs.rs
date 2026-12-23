@@ -261,18 +261,25 @@ fn set_pin(places: &Places, kind: Kind, pin: &str) -> io::Result<bool> {
 impl Streamer {
     /// What it is told to capture. Empty is the main monitor.
     pub fn pin(&self) -> String {
-        pin(&self.places, self.kind())
+        self.pin_of(self.kind())
+    }
+
+    pub fn pin_of(&self, kind: Kind) -> String {
+        pin(&self.places, kind)
     }
 
     /// Tells if it has to start anew to notice.
     pub fn set_pin(&self, pin: &str) -> Result<bool> {
-        Ok(set_pin(&self.places, self.kind(), pin.trim())?)
+        self.set_pin_of(self.kind(), pin)
+    }
+
+    pub fn set_pin_of(&self, kind: Kind, pin: &str) -> Result<bool> {
+        Ok(set_pin(&self.places, kind, pin.trim())?)
     }
 
     /// Which monitors it knows. Asking may start its program, but not while
     /// that is being replaced.
-    pub async fn outputs(&self) -> Result<Outputs> {
-        let kind = self.kind();
+    pub async fn outputs(&self, kind: Kind) -> Result<Outputs> {
         let as_the_system = match kind.family() {
             Family::Sunshine => kind == Kind::Rubylight || cfg!(target_os = "macos"),
             Family::Usbridge => cfg!(target_os = "macos"),

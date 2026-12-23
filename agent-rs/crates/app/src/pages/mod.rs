@@ -6,6 +6,8 @@ mod network;
 mod settings;
 mod streaming;
 
+pub(crate) use settings::{check as look_for_updates, look_at_autostart, set_autostart};
+
 use std::sync::Arc;
 
 use slint::ComponentHandle;

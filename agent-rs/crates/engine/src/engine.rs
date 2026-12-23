@@ -9,7 +9,7 @@ use usbridge_agent_host::{input::{Input, Notes}, screens::{self, ScreenError, Sc
 use usbridge_tailnet::NodeError;
 use usbridge_clipboard::{Clipboard, Memory};
 
-use crate::{access::{Access, AccessError, Session, verify::Verifier}, account::Account, admin, api::{self, clipboard::Shared, device::{Device, Meters}}, cloud::{Claims, Cloud, CloudError, Sources}, config::{Config, ConfigError}, display::Display, download, https::Certificates, hwid, invite::Invitations, lock::{self, EngineLock}, net, permits::{self, Permits}, pin, renew::{Home, Renewal}, serve::{self, Door}, streamer::{Streamer, StreamerError, kind::Places}, supply::{Supply, SupplyError}, tailnet::Tailnet, usb::{self, Usb}, virtual_monitor::Session as Looking};
+use crate::{bench::Bench, access::{Access, AccessError, Session, verify::Verifier}, account::Account, admin, api::{self, clipboard::Shared, device::{Device, Meters}}, cloud::{Claims, Cloud, CloudError, Sources}, config::{Config, ConfigError}, display::Display, download, https::Certificates, hwid, invite::Invitations, lock::{self, EngineLock}, net, permits::{self, Permits}, pin, renew::{Home, Renewal}, serve::{self, Door}, streamer::{Streamer, StreamerError, kind::Places}, supply::{Supply, SupplyError}, tailnet::Tailnet, usb::{self, Usb}, virtual_monitor::Session as Looking};
 
 const SWEEP: Duration = Duration::from_secs(15);
 
@@ -39,6 +39,8 @@ pub enum EngineError {
     Screens(#[from] ScreenError),
     #[error("it is still not allowed: {0}")]
     NotAllowed(std::io::Error),
+    #[error("the picture for the benchmark does not come: {0}")]
+    Picture(String),
     #[error("the sound cannot be switched: {0}")]
     Sound(std::io::Error),
     #[error("the administrator PIN is needed, or it is wrong")]
@@ -101,6 +103,7 @@ pub struct Engine {
     pub renewal: Renewal,
     pub(crate) meters: Mutex<Meters>,
     pub(crate) devices: Mutex<Vec<Device>>,
+    pub(crate) bench: Bench,
     _lock: EngineLock,
 }
 
@@ -116,6 +119,18 @@ pub(crate) fn new_key() -> String {
     let mut key = [0; 32];
     rand::thread_rng().fill_bytes(&mut key);
     hex::encode(key)
+}
+
+/// On Linux an agent that was there before the desktop helps it along.
+async fn look_after_desktop() {
+    #[cfg(target_os = "linux")]
+    if usbridge_agent_host::x11::is_needed() {
+        loop {
+            let _ = tokio::task::spawn_blocking(usbridge_agent_host::x11::follow).await;
+            tokio::time::sleep(Duration::from_secs(2)).await;
+        }
+    }
+    std::future::pending().await
 }
 
 impl Engine {
@@ -177,6 +192,7 @@ impl Engine {
             renewal: Renewal::new(desk.home),
             meters: Mutex::default(),
             devices: Mutex::default(),
+            bench: Bench::default(),
             cloud: Cloud::new(sources),
             _lock,
         }))
@@ -200,6 +216,7 @@ impl Engine {
             () = self.look_after_choices() => {}
             () = self.look_after_virtual_monitor() => {}
             () = self.look_after_wifi() => {}
+            () = look_after_desktop() => {}
             () = self.look_after_agent() => {}
             () = self.look_after_license() => {}
             () = self.look_after_supply() => {}
@@ -207,6 +224,7 @@ impl Engine {
             () = self.clone().look_after_relay() => {}
             () = self.stop.notified() => tracing::info!(target: "engine", "it was told to stop"),
         }
+        self.end_bench().await;
         self.streamer.stop().await;
         self.usb.stop().await;
         self.leave_no_virtual_monitor().await;

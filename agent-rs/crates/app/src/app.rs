@@ -5,8 +5,9 @@ use std::{future::Future, pin::Pin, sync::{Arc, Mutex, MutexGuard, PoisonError},
 use slint::ComponentHandle;
 use tokio::{runtime::Handle, sync::Notify, time::timeout};
 use usbridge_agent_admin::{Admin, Result, types::{HostApp, Policy, Share}};
+use usbridge_agent_host::{autostart::Autostart, window_lock};
 
-use crate::{pages, remote_lock, show, snapshot::Snapshot, ui::{AgentWindow, Dialog, Shell}};
+use crate::{pages, show, snapshot::Snapshot, tray, ui::{AgentTray, AgentWindow, Dialog, Shell}};
 
 const REFRESH: Duration = Duration::from_secs(2);
 /// Every so many refreshes the rarely changing part is read, too.
@@ -33,6 +34,10 @@ pub(crate) struct Forms {
 
 pub struct App {
     pub(crate) admin: Admin,
+    pub(crate) autostart: Arc<dyn Autostart>,
+    tray: Mutex<Option<slint::Weak<AgentTray>>>,
+    /// Why there is no engine, if this program could not start one.
+    trouble: Mutex<Option<String>>,
     pub(crate) window: slint::Weak<AgentWindow>,
     pub(crate) forms: Mutex<Forms>,
     runtime: Handle,
@@ -53,10 +58,17 @@ pub(crate) fn sentence(text: &str) -> String {
     letters.next().map(|first| first.to_uppercase().chain(letters).collect()).unwrap_or_default()
 }
 
+fn sentence_of_trouble(why: &str) -> String {
+    format!("{}.", sentence(why).trim_end_matches('.'))
+}
+
 impl App {
-    pub fn new(admin: Admin, runtime: Handle, window: &AgentWindow) -> Arc<Self> {
+    pub fn new(admin: Admin, autostart: Arc<dyn Autostart>, runtime: Handle, window: &AgentWindow) -> Arc<Self> {
         let app = Arc::new(Self {
             admin,
+            autostart,
+            tray: Mutex::default(),
+            trouble: Mutex::default(),
             runtime,
             window: window.as_weak(),
             forms: Mutex::default(),
@@ -71,6 +83,7 @@ impl App {
     }
 
     pub fn start(self: &Arc<Self>) {
+        pages::look_at_autostart(self);
         let app = self.clone();
         self.runtime.spawn(async move {
             let mut count = 0;
@@ -89,10 +102,14 @@ impl App {
         let known = self.snapshot().filter(|_| !everything).map(|s| s.slow.clone());
         let result = Snapshot::read(&self.admin, known).await;
         self.on_ui(move |app, window| match result {
-            Ok(new) => app.show(window, new),
+            Ok(new) => {
+                tray::update(app, Some(&new));
+                app.show(window, new);
+            }
             Err(error) => {
                 *lock(&app.snapshot) = None;
-                show::disconnected(window, &error.to_string());
+                tray::update(app, None);
+                show::disconnected(window, &lock(&app.trouble).as_deref().map_or_else(|| error.to_string(), sentence_of_trouble));
             }
         });
     }
@@ -102,12 +119,24 @@ impl App {
         let mut unlocked = lock(&self.unlocked);
         *unlocked &= !new.guests.is_empty();
         let locked = show::locked(window, &new, *unlocked);
-        remote_lock::set(locked || new.slow.window_lock);
+        window_lock::set(locked || new.slow.window_lock);
         drop(unlocked);
         // An unchanged list keeps its rows, and what the mouse is over.
         if old.as_deref() != Some(&new) {
             show::snapshot(window, old.as_deref(), &new);
         }
+    }
+
+    pub(crate) fn set_trouble(&self, why: Option<String>) {
+        *lock(&self.trouble) = why;
+    }
+
+    pub(crate) fn set_tray(&self, tray: &AgentTray) {
+        *lock(&self.tray) = Some(tray.as_weak());
+    }
+
+    pub(crate) fn tray(&self) -> Option<AgentTray> {
+        lock(&self.tray).as_ref()?.upgrade()
     }
 
     pub(crate) fn snapshot(&self) -> Option<Arc<Snapshot>> {

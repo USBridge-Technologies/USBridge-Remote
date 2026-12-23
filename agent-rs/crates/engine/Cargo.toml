@@ -11,6 +11,7 @@ publish.workspace = true
 [dependencies]
 usbridge-agent-admin.workspace = true
 usbridge-agent-host.workspace = true
+usbridge-bench.workspace = true
 usbridge-clipboard.workspace = true
 usbridge-core.workspace = true
 usbridge-tailnet.workspace = true
