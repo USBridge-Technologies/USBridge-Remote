@@ -1,0 +1,231 @@
+import { ScrollView } from "std-widgets.slint";
+import { Palette, Type, Space, Size, Motion } from "../tokens.slint";
+import { Icons } from "../icons.slint";
+import { Headline, Title, Label, Body, Small, Divider, Icon, Badge } from "basics.slint";
+import { IconButton, Button, ButtonKind } from "controls.slint";
+
+export global Viewport {
+    in-out property <length> width;
+    out property <bool> compact: self.width < Size.compact-below;
+    out property <length> margin: self.compact ? Space.lg : 40px;
+}
+
+// Title, subtitle and actions, the same on every page. Actions move below
+// the title when the window is narrow.
+export component PageHeader inherits GridLayout {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <string> badge;
+    vertical-stretch: 0;
+    padding-left: Viewport.margin;
+    padding-right: Viewport.margin;
+    padding-top: Viewport.compact ? Space.lg : 28px;
+    padding-bottom: Space.lg;
+    spacing: Space.md;
+    VerticalLayout {
+        row: 0;
+        col: 0;
+        alignment: center;
+        spacing: Space.sm;
+        horizontal-stretch: 1;
+        HorizontalLayout {
+            spacing: Space.md;
+            alignment: start;
+            Headline { text: root.title; font-size: Viewport.compact ? Type.headline-compact : Type.headline; }
+            if root.badge != "": VerticalLayout { alignment: center; Badge { text: root.badge; } }
+        }
+        if root.subtitle != "": Body { text: root.subtitle; wrap: word-wrap; }
+    }
+    HorizontalLayout {
+        row: Viewport.compact ? 1 : 0;
+        col: Viewport.compact ? 0 : 1;
+        alignment: end;
+        spacing: 10px;
+        @children
+    }
+}
+
+// The scrolling part of a page.
+export component PageBody inherits ScrollView {
+    vertical-stretch: 1;
+    VerticalLayout {
+        padding-left: Viewport.margin;
+        padding-right: Viewport.margin;
+        padding-bottom: Space.section;
+        spacing: Space.section;
+        alignment: start;
+        @children
+    }
+}
+
+export component Card inherits Rectangle {
+    border-radius: Size.radius-lg;
+    border-width: 1px;
+    border-color: Palette.divider;
+    vertical-stretch: 0;
+    clip: true;
+    VerticalLayout { @children }
+}
+
+// A titled group of rows on one card.
+export component Section inherits VerticalLayout {
+    in property <string> title;
+    in property <string> note;
+    spacing: Space.xs;
+    max-width: Size.readable;
+    Title { text: root.title; }
+    if root.note != "": Small { text: root.note; wrap: word-wrap; }
+    Rectangle { height: Space.sm; }
+    Card { @children }
+}
+
+// A name and an explanation, with a control at the end. A `wide` control
+// moves below the text when the window is narrow.
+export component SettingRow inherits Rectangle {
+    in property <string> title;
+    in property <string> note;
+    in property <bool> wide;
+    // The first row of a card has no line above it.
+    in property <bool> first;
+    private property <bool> stacked: root.wide && Viewport.compact;
+    if !root.first: Divider { y: 0; }
+    GridLayout {
+        padding: 20px;
+        spacing-horizontal: Space.xl;
+        spacing-vertical: Space.md;
+        VerticalLayout {
+            row: 0;
+            col: 0;
+            alignment: center;
+            spacing: Space.xs;
+            horizontal-stretch: 1;
+            Label { text: root.title; wrap: word-wrap; }
+            if root.note != "": Small { text: root.note; wrap: word-wrap; }
+        }
+        HorizontalLayout {
+            row: root.stacked ? 1 : 0;
+            col: root.stacked ? 0 : 1;
+            alignment: root.stacked ? start : end;
+            VerticalLayout {
+                alignment: center;
+                @children
+            }
+        }
+    }
+}
+
+export component ColumnTitle inherits Small {
+    font-weight: 500;
+    letter-spacing: 0.4px;
+}
+
+// Every list row: hover, line below, optional click.
+export component ListRow inherits Rectangle {
+    in property <bool> clickable;
+    in property <bool> dimmed;
+    callback clicked;
+    vertical-stretch: 0;
+    background: root.clickable && touch.has-hover ? Palette.control.with-alpha(0.5) : transparent;
+    touch := TouchArea {
+        enabled: root.clickable;
+        mouse-cursor: root.clickable ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+    VerticalLayout {
+        Rectangle {
+            opacity: root.dimmed ? 0.55 : 1;
+            VerticalLayout { @children }
+        }
+        Divider { }
+    }
+}
+
+export component EmptyState inherits VerticalLayout {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> note;
+    padding: 64px;
+    spacing: Space.sm;
+    alignment: center;
+    HorizontalLayout {
+        alignment: center;
+        Icon { source: root.icon; size: 28px; tint: Palette.text-muted; }
+    }
+    Title { text: root.title; horizontal-alignment: center; }
+    Body { text: root.note; horizontal-alignment: center; wrap: word-wrap; }
+}
+
+// Dims the window and centres a card with a title, a body and buttons.
+export component Modal inherits Rectangle {
+    in property <string> title;
+    in property <string> note;
+    in property <string> confirm: @tr("Save");
+    in property <bool> confirm-enabled: true;
+    in property <bool> dangerous;
+    in property <bool> busy;
+    in property <string> error;
+    in property <length> card-width: 460px;
+    callback confirmed;
+    callback dismissed;
+    background: Palette.dimming;
+    TouchArea { }
+    keys := FocusScope {
+        init => { self.focus(); }
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                root.dismissed();
+                return accept;
+            }
+            reject
+        }
+    }
+    Rectangle {
+        width: min(root.width - 2 * Space.lg, root.card-width);
+        height: min(root.height - 2 * Space.lg, card.preferred-height);
+        border-radius: Size.radius-lg;
+        border-width: 1px;
+        border-color: Palette.outline;
+        background: Palette.surface;
+        drop-shadow-blur: 32px;
+        drop-shadow-color: Palette.shadow;
+        card := VerticalLayout {
+            padding: Space.xl;
+            spacing: Space.lg;
+            HorizontalLayout {
+                VerticalLayout {
+                    spacing: Space.xs;
+                    horizontal-stretch: 1;
+                    Title { text: root.title; wrap: word-wrap; }
+                    if root.note != "": Small { text: root.note; wrap: word-wrap; }
+                }
+                VerticalLayout {
+                    alignment: start;
+                    IconButton { icon: Icons.x; label: @tr("Close"); clicked => { root.dismissed(); } }
+                }
+            }
+            @children
+            if root.error != "": Small { text: root.error; color: Palette.danger; wrap: word-wrap; }
+            HorizontalLayout {
+                alignment: end;
+                spacing: Space.sm;
+                Button { kind: ghost; text: @tr("Cancel"); clicked => { root.dismissed(); } }
+                if root.confirm != "": Button {
+                    kind: root.dangerous ? ButtonKind.danger : ButtonKind.primary;
+                    text: root.busy ? @tr("Working…") : root.confirm;
+                    enabled: root.confirm-enabled && !root.busy;
+                    clicked => { root.confirmed(); }
+                }
+            }
+        }
+    }
+}
+
+// A form field with its name above.
+export component Field inherits VerticalLayout {
+    in property <string> name;
+    in property <string> hint;
+    spacing: 6px;
+    Small { text: root.name; font-weight: 500; }
+    @children
+    if root.hint != "": Small { text: root.hint; color: Palette.text-muted; wrap: word-wrap; }
+}

@@ -1,0 +1,77 @@
+import { Palette, Space, Small, Body, Toggle, TextField, Button, Icons, Modal, Field } from "../kit.slint";
+import { Shell, Dialog, Machines, User } from "../state.slint";
+
+component SwitchLine inherits HorizontalLayout {
+    in property <string> text;
+    in-out property <bool> checked;
+    Small { text: root.text; color: Palette.text; horizontal-stretch: 1; wrap: word-wrap; }
+    VerticalLayout { alignment: center; Toggle { label: root.text; checked: root.checked; toggled(on) => { root.checked = on; } } }
+}
+
+component AppModal inherits Modal {
+    width: 100%;
+    height: 100%;
+    error: Shell.dialog-error;
+    busy: Shell.dialog-busy;
+    dismissed => { Shell.dialog = Dialog.none; }
+}
+
+export component Dialogs inherits Rectangle {
+    if Shell.dialog == Dialog.machine: AppModal {
+        title: Machines.current < 0 ? @tr("Add connection") : @tr("Edit connection");
+        confirm: Machines.current < 0 ? @tr("Add") : @tr("Save");
+        confirm-enabled: (Machines.form-lan != "" || Machines.form-tailscale != "") && Machines.form-token != "";
+        confirmed => { Machines.save(); }
+        Field { name: @tr("Name"); TextField { text <=> Machines.form-name; placeholder: @tr("Chosen for you if empty"); } }
+        Field { name: @tr("LAN address"); TextField { text <=> Machines.form-lan; mono: true; placeholder: "192.168.1.20"; } }
+        Field { name: @tr("Tailscale address"); TextField { text <=> Machines.form-tailscale; mono: true; placeholder: "100.64.0.1"; } }
+        Field { name: @tr("Access token"); hint: @tr("Shown in the agent, or on the KVM's screen."); TextField { text <=> Machines.form-token; mono: true; password: true; } }
+        if User.sync-ready: SwitchLine { text: @tr("Sync to my account"); checked <=> Machines.form-sync; }
+        SwitchLine { text: @tr("Register the machine in my tailnet"); checked <=> Machines.form-register; }
+    }
+    if Shell.dialog == Dialog.paste-link: AppModal {
+        title: @tr("Paste link");
+        note: @tr("Use the connect link from the agent, or one shared with you.");
+        confirm: @tr("Add");
+        confirm-enabled: Machines.link != "";
+        confirmed => { Machines.import-link(); }
+        TextField { text <=> Machines.link; mono: true; placeholder: "usbridge://connect?…"; accepted => { Machines.import-link(); } }
+    }
+    if Shell.dialog == Dialog.delete-machine: AppModal {
+        title: @tr("Delete {}?", Machines.form-name);
+        note: @tr("Removes the saved connection. Nothing changes on the machine itself.");
+        confirm: @tr("Delete");
+        dangerous: true;
+        confirmed => { Machines.delete(); }
+    }
+    if Shell.dialog == Dialog.share: AppModal {
+        title: @tr("Share {}", Machines.form-name);
+        note: @tr("Anyone with this link has full control of the machine until its access token is changed.");
+        confirm: @tr("Copy link");
+        confirmed => { Machines.copy-link(); }
+    }
+    if Shell.dialog == Dialog.passphrase: AppModal {
+        title: @tr("Sync passphrase");
+        note: @tr("Use the same passphrase on every device. It cannot be recovered.");
+        confirm: @tr("Turn on sync");
+        confirm-enabled: User.passphrase != "";
+        confirmed => { User.save-passphrase(); }
+        TextField { text <=> User.passphrase; password: true; placeholder: @tr("Passphrase"); accepted => { User.save-passphrase(); } }
+    }
+    if Shell.dialog == Dialog.reset-passphrase: AppModal {
+        title: @tr("Reset passphrase");
+        note: @tr("Connections that exist only in the synced data are lost. Those on this device are uploaded with the new passphrase.");
+        confirm: @tr("Reset");
+        dangerous: true;
+        confirm-enabled: User.passphrase != "";
+        confirmed => { User.reset-passphrase(); }
+        TextField { text <=> User.passphrase; password: true; placeholder: @tr("New passphrase"); }
+    }
+    if Shell.dialog == Dialog.delete-account: AppModal {
+        title: @tr("Delete account?");
+        note: @tr("Your account, licenses and synced connections are deleted for good. Connections saved on this device stay.");
+        confirm: @tr("Delete account");
+        dangerous: true;
+        confirmed => { User.delete-account(); }
+    }
+}

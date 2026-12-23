@@ -1,0 +1,235 @@
+use std::sync::Arc;
+
+use slint::ComponentHandle;
+use usbridge_core::{
+    activity::{Category, Entry},
+    connection::{AgentKind, Route, SavedConnection},
+    deeplink::{self, DeepLink},
+    fleet::{self, Machine, Presence},
+    format,
+};
+
+use super::{close_dialog, copy, on, open_dialog};
+use crate::{app::{App, lock}, model, ui::{self, AppWindow, Dialog, MachineRow, Machines, Os, Shell}};
+
+pub fn os(connection: &SavedConnection) -> Os {
+    let os = connection.remote_os.to_lowercase();
+    match () {
+        () if connection.kind() == AgentKind::Kvm => Os::Kvm,
+        () if os.contains("windows") => Os::Windows,
+        () if os.contains("darwin") || os.contains("mac") => Os::Macos,
+        () if os.contains("linux") => Os::Linux,
+        () => Os::Unknown,
+    }
+}
+
+pub fn presence(presence: Presence) -> ui::Presence {
+    match presence {
+        Presence::Checking => ui::Presence::Checking,
+        Presence::Online => ui::Presence::Online,
+        Presence::HighLoad => ui::Presence::HighLoad,
+        Presence::Offline => ui::Presence::Offline,
+    }
+}
+
+fn status(machine: &Machine) -> String {
+    match (machine.presence, machine.last_seen) {
+        (Presence::Checking, _) => "Checking…".into(),
+        (Presence::Online | Presence::HighLoad, _) => "Online".into(),
+        (Presence::Offline, None) => "Offline".into(),
+        (Presence::Offline, Some(at)) => format!("Offline · {}", format::ago((chrono::Utc::now() - at).to_std().unwrap_or_default())),
+    }
+}
+
+fn wanted(filter: i32, connection: &SavedConnection, machine: &Machine) -> bool {
+    match filter {
+        1 => connection.kind() == AgentKind::Software,
+        2 => connection.kind() == AgentKind::Kvm,
+        3 => machine.presence.is_online(),
+        _ => true,
+    }
+}
+
+pub fn refresh(app: &Arc<App>, window: &AppWindow) {
+    let global = window.global::<Machines>();
+    let filter = global.get_filter();
+    let (mut rows, mut shown) = (Vec::new(), Vec::new());
+    for (index, connection) in app.sync.book.rows().into_iter().enumerate() {
+        let machine = app.fleet.machine(&fleet::machine_id(&connection));
+        if !wanted(filter, &connection, &machine) {
+            continue;
+        }
+        rows.push(MachineRow {
+            name: connection.name.as_str().into(),
+            os: os(&connection),
+            presence: presence(machine.presence),
+            status: status(&machine).into(),
+            kind: if connection.kind() == AgentKind::Kvm { "KVM" } else { "Agent" }.into(),
+            guests: machine.guests as i32,
+            lan: connection.internal_host.as_str().into(),
+            tailscale: connection.tailscale_host.as_str().into(),
+            via_tailscale: connection.effective_route() == Route::Tailscale,
+            synced: app.sync.book.is_synced(index),
+            auto_register: connection.tailscale_register,
+        });
+        shown.push(connection);
+    }
+    global.set_count(if rows.len() == 1 { "1 machine".into() } else { format!("{} machines", rows.len()).into() });
+    global.set_rows(model::update(global.get_rows(), rows));
+    global.set_tailscale_on(app.settings().tailscale_enabled);
+    *lock(&app.shown) = shown;
+}
+
+/// The machine shown at `row`, and where the book has it now.
+fn find(app: &App, row: i32) -> Option<(usize, SavedConnection)> {
+    let connection = lock(&app.shown).get(usize::try_from(row).ok()?)?.clone();
+    let index = app.sync.book.rows().iter().position(|r| *r == connection)?;
+    Some((index, connection))
+}
+
+/// Shows the change now and sends it to the account in the background.
+fn changed(app: &Arc<App>, window: &AppWindow) {
+    super::refresh(app, window);
+    app.fleet.refresh();
+    let app = app.clone();
+    app.runtime.clone().spawn(async move { super::account::sync(&app).await });
+}
+
+fn fill_form(app: &App, window: &AppWindow, row: i32, connection: &SavedConnection, synced: bool) {
+    let global = window.global::<Machines>();
+    global.set_current(row);
+    global.set_form_name(connection.name.as_str().into());
+    global.set_form_lan(connection.internal_host.as_str().into());
+    global.set_form_tailscale(connection.tailscale_host.as_str().into());
+    global.set_form_token(connection.master_key.as_str().into());
+    global.set_form_register(connection.tailscale_register);
+    global.set_form_sync(synced && app.sync.enabled());
+}
+
+fn open_about(app: &App, window: &AppWindow, row: i32, dialog: Dialog) {
+    if let Some((_, connection)) = find(app, row) {
+        fill_form(app, window, row, &connection, false);
+        open_dialog(window, dialog);
+    }
+}
+
+fn save(app: &Arc<App>, window: &AppWindow) {
+    let global = window.global::<Machines>();
+    let row = global.get_current();
+    let old = find(app, row);
+    if row >= 0 && old.is_none() {
+        // Another device changed or deleted it while the form was open.
+        window.global::<Shell>().set_dialog_error("This connection changed on another device. Close this form and try again.".into());
+        return;
+    }
+    let mut connection = old.as_ref().map(|(_, c)| c.clone()).unwrap_or_default();
+    connection.name = global.get_form_name().trim().into();
+    connection.internal_host = global.get_form_lan().trim().into();
+    connection.tailscale_host = global.get_form_tailscale().trim().into();
+    connection.host.clear();
+    connection.master_key = global.get_form_token().trim().into();
+    connection.tailscale_register = global.get_form_register();
+    let sync = global.get_form_sync();
+    let (index, action) = match old {
+        Some((index, _)) => {
+            app.sync.book.update(index, connection);
+            if app.sync.enabled() && app.sync.book.is_synced(index) != sync {
+                app.sync.book.set_synced(index, sync);
+            }
+            (index, "Edited connection")
+        }
+        None => (app.sync.book.add(connection, sync), "Added connection"),
+    };
+    let name = app.sync.book.get(index).map(|c| c.name).unwrap_or_default();
+    app.record(Entry::user(Category::Connection, action, name));
+    close_dialog(window);
+    changed(app, window);
+}
+
+fn import_link(app: &Arc<App>, window: &AppWindow) {
+    match deeplink::parse(window.global::<Machines>().get_link().trim()) {
+        Ok(DeepLink::Connect(link)) => {
+            let sync = app.sync.enabled() && app.settings().auto_sync_new_connections;
+            let index = app.sync.book.add(link.connection, sync);
+            let name = app.sync.book.get(index).map(|c| c.name).unwrap_or_default();
+            app.record(Entry::user(Category::Connection, "Added connection from a link", name));
+            close_dialog(window);
+            changed(app, window);
+        }
+        Ok(_) => window.global::<Shell>().set_dialog_error("Guest invitations cannot be opened by this version yet.".into()),
+        Err(error) => window.global::<Shell>().set_dialog_error(error.to_string().into()),
+    }
+}
+
+pub fn bind(app: &Arc<App>, window: &AppWindow) {
+    on!(app, window, Machines, on_set_filter, |app, w, filter| {
+        w.global::<Machines>().set_filter(filter);
+        refresh(app, w);
+    });
+    on!(app, window, Machines, on_set_tailscale, |app, w, on| {
+        app.change_settings(|s| s.tailscale_enabled = on);
+        app.record(Entry::user(Category::Settings, if on { "Turned Tailscale on" } else { "Turned Tailscale off" }, "This client"));
+        super::refresh(app, w);
+    });
+    on!(app, window, Machines, on_connect, |app, _w, _row| {
+        app.notify("Remote sessions are not part of this preview yet. Use the current client to connect.");
+    });
+    on!(app, window, Machines, on_set_route, |app, w, row, tailscale| {
+        if let Some((index, mut connection)) = find(app, row) {
+            let (route, name) = if tailscale { (Route::Tailscale, "Tailscale") } else { (Route::Direct, "LAN") };
+            app.record(Entry::user(Category::Connection, format!("Switched route to {name}"), connection.name.clone()));
+            connection.route = route;
+            app.sync.book.update(index, connection);
+            changed(app, w);
+        }
+    });
+    on!(app, window, Machines, on_toggle_sync, |app, w, row| {
+        if !app.sync.enabled() {
+            app.notify("Sign in and set a sync passphrase in User Manager first.");
+        } else if let Some((index, connection)) = find(app, row) {
+            let sync = !app.sync.book.is_synced(index);
+            app.sync.book.set_synced(index, sync);
+            app.record(Entry::user(Category::Connection, if sync { "Turned sync on" } else { "Turned sync off" }, connection.name));
+            changed(app, w);
+        }
+    });
+    on!(app, window, Machines, on_toggle_register, |app, w, row| {
+        if let Some((index, mut connection)) = find(app, row) {
+            connection.tailscale_register = !connection.tailscale_register;
+            app.sync.book.update(index, connection);
+            changed(app, w);
+        }
+    });
+    on!(app, window, Machines, on_add, |app, w| {
+        let sync = app.settings().auto_sync_new_connections;
+        fill_form(app, w, -1, &SavedConnection::default(), sync);
+        open_dialog(w, Dialog::Machine);
+    });
+    on!(app, window, Machines, on_edit, |app, w, row| {
+        if let Some((index, connection)) = find(app, row) {
+            fill_form(app, w, row, &connection, app.sync.book.is_synced(index));
+            open_dialog(w, Dialog::Machine);
+        }
+    });
+    on!(app, window, Machines, on_ask_delete, |app, w, row| open_about(app, w, row, Dialog::DeleteMachine));
+    on!(app, window, Machines, on_share, |app, w, row| open_about(app, w, row, Dialog::Share));
+    on!(app, window, Machines, on_save, |app, w| save(app, w));
+    on!(app, window, Machines, on_delete, |app, w| {
+        if let Some((index, _)) = find(app, w.global::<Machines>().get_current())
+            && let Some(removed) = app.sync.book.remove(index)
+        {
+            app.record(Entry::user(Category::Connection, "Deleted connection", removed.name));
+        }
+        close_dialog(w);
+        changed(app, w);
+    });
+    on!(app, window, Machines, on_import_link, |app, w| import_link(app, w));
+    on!(app, window, Machines, on_copy_link, |app, w| {
+        if let Some((_, connection)) = find(app, w.global::<Machines>().get_current()) {
+            copy(app, deeplink::connect_link(&connection), "Link copied");
+            app.record(Entry::user(Category::Connection, "Copied connect link", connection.name));
+            super::activity::refresh(app, w);
+        }
+        close_dialog(w);
+    });
+}

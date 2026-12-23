@@ -1,0 +1,163 @@
+// What Rust and the screens exchange. Rust fills the properties and answers
+// the callbacks; screens never keep state of their own that matters.
+
+export enum Page { connections, general, user-manager, fleet, activity, application, software-agent, kvm, resource-hub }
+export enum Dialog { none, machine, paste-link, delete-machine, share, passphrase, reset-passphrase, delete-account }
+export enum Os { unknown, windows, macos, linux, kvm }
+export enum Presence { checking, online, high-load, offline }
+export enum Level { info, warn, error }
+
+export struct MachineRow {
+    name: string,
+    os: Os,
+    presence: Presence,
+    status: string,
+    kind: string,
+    guests: int,
+    lan: string,
+    tailscale: string,
+    via-tailscale: bool,
+    synced: bool,
+    auto-register: bool,
+}
+
+export struct Gauge { known: bool, share: percent, text: string }
+
+export struct FleetRow {
+    id: string,
+    name: string,
+    presence: Presence,
+    status: string,
+    version: string,
+    cpu: Gauge,
+    memory: Gauge,
+    encoder: Gauge,
+    disk: Gauge,
+    uptime: string,
+    ping: string,
+    note: string,
+}
+
+export struct Chart { title: string, summary: string, values: [float] }
+export struct Detail { name: string, value: string }
+export struct ActivityRow { time: string, action: string, category: string, actor: string, target: string, details: [Detail] }
+export struct LogRow { time: string, level: Level, tag: string, module: string, text: string }
+export struct License { name: string, status: string, key: string }
+
+export global Shell {
+    in-out property <Page> page: connections;
+    in-out property <Dialog> dialog;
+    in property <string> dialog-error;
+    in property <bool> dialog-busy;
+    in property <string> version;
+    // A short note at the bottom of the window; empty hides it.
+    in property <string> notice;
+    callback open-url(string);
+    callback dismiss-notice;
+}
+
+export global Machines {
+    in property <[MachineRow]> rows;
+    in property <string> count;
+    in property <int> filter;
+    in property <bool> tailscale-on;
+    // The row a dialog is about, -1 for a new one.
+    in-out property <int> current: -1;
+
+    in-out property <string> form-name;
+    in-out property <string> form-lan;
+    in-out property <string> form-tailscale;
+    in-out property <string> form-token;
+    in-out property <bool> form-sync;
+    in-out property <bool> form-register;
+    in-out property <string> link;
+
+    callback set-filter(int);
+    callback set-tailscale(bool);
+    callback connect(int);
+    callback set-route(int, bool);
+    callback toggle-sync(int);
+    callback toggle-register(int);
+    callback add;
+    callback edit(int);
+    callback ask-delete(int);
+    callback share(int);
+    callback save;
+    callback delete;
+    callback import-link;
+    callback copy-link;
+}
+
+export global Fleet {
+    in property <[FleetRow]> rows;
+    in property <string> summary;
+    in property <bool> trouble;
+    in property <string> expanded;
+    in property <[Chart]> charts;
+    in-out property <string> search;
+    in-out property <int> status-filter;
+    in-out property <int> window;
+    callback changed;
+    callback refresh;
+    callback expand(string);
+}
+
+export global Activity {
+    in property <[ActivityRow]> rows;
+    in property <[string]> targets;
+    in property <int> expanded: -1;
+    in-out property <string> search;
+    in-out property <int> period;
+    in-out property <int> category;
+    in-out property <int> actor;
+    in-out property <int> target;
+    callback changed;
+    callback expand(int);
+    callback export;
+}
+
+export global AppLog {
+    in property <[LogRow]> rows;
+    in property <[string]> modules;
+    in-out property <string> search;
+    in-out property <int> level;
+    in-out property <int> module;
+    in-out property <bool> follow: true;
+    callback changed;
+    callback copy;
+    callback save;
+    callback clear;
+}
+
+export global Preferences {
+    in property <[string]> languages;
+    in property <int> language;
+    in property <int> renderer;
+    in property <bool> sync-frames;
+    in property <bool> swap-win-alt;
+    in property <int> channel;
+    callback set-language(int);
+    callback set-renderer(int);
+    callback set-sync-frames(bool);
+    callback set-swap-win-alt(bool);
+    callback set-channel(int);
+}
+
+export global User {
+    in property <string> email;
+    in property <bool> signing-in;
+    in property <bool> expired;
+    in property <bool> sync-ready;
+    in property <string> sync-status;
+    in property <bool> auto-sync;
+    in property <[License]> licenses;
+    in-out property <string> passphrase;
+    callback sign-in;
+    callback sign-out;
+    callback sync-now;
+    callback set-auto-sync(bool);
+    callback save-passphrase;
+    callback reset-passphrase;
+    callback delete-account;
+    callback load-licenses;
+}

@@ -180,9 +180,9 @@ mod tests {
     #[test]
     fn local_only_rows_do_not_come_back_or_go_up() {
         let r = row("x", "a", "1");
-        assert!(adopt(&[r.clone()], &[], &Keys::new(), &keys(&["1"])).is_empty());
-        assert!(payload(&[r.clone()], &keys(&["1"]), &keys(&["1"])).is_empty());
-        assert!(payload(&[r.clone()], &Keys::new(), &Keys::new()).is_empty());
+        assert!(adopt(std::slice::from_ref(&r), &[], &Keys::new(), &keys(&["1"])).is_empty());
+        assert!(payload(std::slice::from_ref(&r), &keys(&["1"]), &keys(&["1"])).is_empty());
+        assert!(payload(std::slice::from_ref(&r), &Keys::new(), &Keys::new()).is_empty());
         let cloud = SavedConnection { origin: Origin::Cloud, ..r };
         assert_eq!(payload(&[cloud], &Keys::new(), &Keys::new())[0].origin, Origin::Local);
     }

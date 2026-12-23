@@ -1,0 +1,125 @@
+//! The services behind the window, shared by every page.
+
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use slint::ComponentHandle;
+use tokio::runtime::Handle;
+use usbridge_core::{
+    account::Account,
+    activity::{self, ActivityLog, Entry},
+    connection::SavedConnection,
+    fleet::Fleet,
+    logs::LogBuffer,
+    settings::{self, Settings},
+    storage::Storage,
+    sync::{ConnectionBook, SyncEngine, cloud::Cloud},
+};
+
+use crate::{pages, ui::{AppWindow, Dialog, Shell}};
+
+const CLOUD_URL: &str = "https://billing.usbridge.io";
+
+pub struct App {
+    pub(crate) storage: Storage,
+    pub(crate) log: LogBuffer,
+    pub(crate) runtime: Handle,
+    pub(crate) window: slint::Weak<AppWindow>,
+    pub(crate) sync: SyncEngine,
+    pub(crate) fleet: Fleet,
+    settings: Mutex<Settings>,
+    activity: Mutex<ActivityLog>,
+    /// The machines on screen, in order. The list can change under an open
+    /// menu, so an action finds its machine here and not by position.
+    pub(crate) shown: Mutex<Vec<SavedConnection>>,
+}
+
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl App {
+    pub fn new(storage: Storage, log: LogBuffer, runtime: Handle, window: &AppWindow) -> Arc<Self> {
+        let account = Arc::new(Account::load(storage.clone(), Cloud::new(CLOUD_URL)));
+        let book = Arc::new(ConnectionBook::load(storage.clone()));
+        let app = Arc::new(Self {
+            sync: SyncEngine::new(account, book),
+            fleet: Fleet::load(storage.clone()),
+            settings: Mutex::new(storage.load(settings::FILE)),
+            activity: Mutex::new(storage.load(activity::FILE)),
+            shown: Mutex::default(),
+            window: window.as_weak(),
+            storage,
+            log,
+            runtime,
+        });
+        pages::bind(&app, window);
+        app
+    }
+
+    /// Starts the background work: probing machines and syncing.
+    pub fn start(self: &Arc<Self>) {
+        pages::start(self);
+    }
+
+    pub(crate) fn settings(&self) -> Settings {
+        lock(&self.settings).clone()
+    }
+
+    pub(crate) fn change_settings(&self, change: impl FnOnce(&mut Settings)) {
+        let mut settings = lock(&self.settings);
+        change(&mut settings);
+        self.save(settings::FILE, &*settings);
+    }
+
+    pub(crate) fn activity(&self) -> MutexGuard<'_, ActivityLog> {
+        lock(&self.activity)
+    }
+
+    pub(crate) fn record(&self, entry: Entry) {
+        let mut activity = self.activity();
+        activity.record(entry);
+        self.save(activity::FILE, &*activity);
+    }
+
+    fn save(&self, file: &str, value: &impl serde::Serialize) {
+        if let Err(error) = self.storage.save(file, value) {
+            tracing::error!(target: "storage", %error, file, "could not save");
+        }
+    }
+
+    /// Runs `update` on the UI thread, from any thread.
+    pub(crate) fn on_ui(self: &Arc<Self>, update: impl FnOnce(&Arc<Self>, &AppWindow) + Send + 'static) {
+        let app = self.clone();
+        // Fails only once the window is gone, when there is nothing to update.
+        let _ = self.window.upgrade_in_event_loop(move |window| update(&app, &window));
+    }
+
+    pub(crate) fn notify(self: &Arc<Self>, text: impl Into<slint::SharedString> + Send + 'static) {
+        self.on_ui(move |_, window| window.global::<Shell>().set_notice(text.into()));
+    }
+
+    /// Runs what a dialog confirmed: it shows as busy, closes on success and
+    /// shows the error otherwise.
+    pub(crate) fn run_dialog<E: std::fmt::Display>(self: &Arc<Self>, work: impl Future<Output = Result<(), E>> + Send + 'static) {
+        let app = self.clone();
+        set_dialog(self, true, String::new());
+        self.runtime.spawn(async move {
+            let error = work.await.err().map(|e| e.to_string());
+            app.on_ui(|app, window| {
+                if error.is_none() {
+                    window.global::<Shell>().set_dialog(Dialog::None);
+                }
+                set_dialog(app, false, error.unwrap_or_default());
+                pages::refresh(app, window);
+            });
+        });
+    }
+}
+
+fn set_dialog(app: &Arc<App>, busy: bool, error: String) {
+    app.on_ui(move |_, window| {
+        let shell = window.global::<Shell>();
+        shell.set_dialog_busy(busy);
+        shell.set_dialog_error(error.into());
+    });
+}

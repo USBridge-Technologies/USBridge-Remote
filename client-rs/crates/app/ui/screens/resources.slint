@@ -1,0 +1,100 @@
+import { Palette, Space, Size, Icons, Icon, Label, Small, Body, Badge, Button, ButtonKind, Segmented, PageHeader, PageBody, Section, SettingRow } from "../kit.slint";
+import { Shell } from "../state.slint";
+
+component LinkRow inherits SettingRow {
+    in property <string> url;
+    in property <string> action: @tr("Open");
+    Button { icon: Icons.external-link; text: root.action; clicked => { Shell.open-url(root.url); } }
+}
+
+component Step inherits HorizontalLayout {
+    in property <string> number;
+    in property <string> text;
+    padding-left: 20px;
+    padding-right: 20px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    spacing: Space.md;
+    Badge { text: root.number; }
+    Body { text: root.text; wrap: word-wrap; horizontal-stretch: 1; }
+}
+
+export component SoftwareAgentScreen inherits VerticalLayout {
+    private property <int> os;
+    PageHeader { title: @tr("Software Agent"); subtitle: @tr("Install the agent on the computer you want to control."); }
+    PageBody {
+        Section {
+            title: @tr("Download");
+            SettingRow { first: true; wide: true; title: @tr("Operating system"); Segmented { options: ["Windows", "macOS", "Linux"]; index: root.os; selected(i) => { root.os = i; } } }
+            SettingRow {
+                wide: true;
+                title: root.os == 0 ? @tr("Agent for Windows") : root.os == 1 ? @tr("Agent for macOS") : @tr("Agent for Linux");
+                note: @tr("Free and open source.");
+                HorizontalLayout {
+                    spacing: Space.sm;
+                    Button { text: "GitHub"; icon: Icons.external-link; clicked => { Shell.open-url("https://github.com/USBridge-Technologies/USBridge-Remote"); } }
+                    Button { kind: primary; text: @tr("Download"); icon: Icons.download; clicked => { Shell.open-url("https://github.com/USBridge-Technologies/USBridge-Remote/releases/latest"); } }
+                }
+            }
+        }
+        Section {
+            title: @tr("Set up");
+            VerticalLayout {
+                padding-top: Space.sm;
+                padding-bottom: Space.sm;
+                Step { number: "1"; text: @tr("Install and start the agent on the computer you want to control."); }
+                Step { number: "2"; text: @tr("Pick a streamer in the agent and allow the permissions it asks for."); }
+                Step { number: "3"; text: @tr("Copy the connect link from the agent and choose Add, Paste link here."); }
+            }
+        }
+        Section {
+            title: @tr("Streamers");
+            note: @tr("The agent can stream with any of these. You can switch at any time.");
+            SettingRow { first: true; title: "USBridge Streamer"; note: @tr("Our own low-latency streamer. The Pro plan adds 4:4:4 colour."); Badge { text: @tr("Recommended"); tint: Palette.positive; } }
+            SettingRow { title: "Sunshine"; note: @tr("The widely used open-source GameStream host."); }
+            SettingRow { title: "Punktfunk"; note: @tr("Works with virtual displays on every platform."); }
+            SettingRow { title: "Vibepollo"; note: @tr("A Sunshine fork with built-in virtual displays."); }
+            SettingRow { title: "Rubylight"; note: @tr("A Sunshine fork for fast displays."); }
+        }
+    }
+}
+
+export component KvmScreen inherits VerticalLayout {
+    PageHeader { title: @tr("Hardware KVM"); subtitle: @tr("Control a computer from its BIOS up, with nothing installed on it."); }
+    PageBody {
+        Section {
+            title: "USBridge KVM 2.0";
+            LinkRow { first: true; title: @tr("Get one"); note: @tr("Video capture, USB emulation, storage and power control in one device."); url: "https://www.crowdsupply.com/usbridge-technologies/usbridge-kvm-2-0"; action: @tr("Order"); }
+            LinkRow { title: @tr("Documentation"); note: @tr("Wiring, first start and troubleshooting."); url: "https://github.com/USBridge-Technologies/USBridge-KVM-2.0/tree/main/docs"; }
+        }
+        Section {
+            title: @tr("Set up");
+            VerticalLayout {
+                padding-top: Space.sm;
+                padding-bottom: Space.sm;
+                Step { number: "1"; text: @tr("Connect HDMI and USB from the KVM to the computer, then power and network."); }
+                Step { number: "2"; text: @tr("Read the address and the access token from the KVM's screen."); }
+                Step { number: "3"; text: @tr("Choose Add on the Connections page and enter both."); }
+            }
+        }
+    }
+}
+
+export component ResourceHubScreen inherits VerticalLayout {
+    PageHeader { title: @tr("Resource Hub"); subtitle: @tr("Guides, documentation and the community."); }
+    PageBody {
+        Section {
+            title: @tr("Guides");
+            LinkRow { first: true; title: @tr("Quick start"); note: @tr("From unboxing to the first connection."); url: "https://www.usbridge.io/docs/getting-started/quick-start-guide/"; }
+            LinkRow { title: @tr("Hardware agent"); note: @tr("Everything the KVM can do."); url: "https://www.usbridge.io/hardware-agent/"; }
+            LinkRow { title: @tr("Software agent"); note: @tr("Streamers, displays and permissions."); url: "https://www.usbridge.io/software-agent"; }
+            LinkRow { title: "USBridge Remote"; note: @tr("This client on every platform."); url: "https://www.usbridge.io/usbridge-remote"; }
+        }
+        Section {
+            title: @tr("Community");
+            LinkRow { first: true; title: "Discord"; note: @tr("Ask questions and follow development."); url: "https://discord.gg/XwNpCrGfsB"; }
+            LinkRow { title: "Reddit"; note: "r/USBridge"; url: "https://www.reddit.com/r/USBridge/"; }
+            LinkRow { title: "GitHub"; note: @tr("Source code, releases and issues."); url: "https://github.com/USBridge-Technologies/USBridge-Remote"; }
+        }
+    }
+}

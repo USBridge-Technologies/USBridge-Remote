@@ -1,0 +1,59 @@
+//! Drives the real window through its accessibility tree.
+
+use i_slint_backend_testing::{AccessibleRole, ElementHandle};
+use slint::{ComponentHandle, Model};
+use usbridge_client::{app::App, ui::*};
+use usbridge_core::{logs::LogBuffer, storage::Storage};
+
+fn press(window: &AppWindow, label: &str) {
+    // The last match is on top: a dialog and the page can share a name.
+    let element = ElementHandle::find_by_accessible_label(window, label)
+        .filter(|e| e.accessible_role() != Some(AccessibleRole::Text))
+        .last()
+        .unwrap_or_else(|| panic!("no control named {label:?}"));
+    element.invoke_accessible_default_action();
+}
+
+#[test]
+fn adding_editing_and_deleting_a_machine() {
+    i_slint_backend_testing::init_no_event_loop();
+    usbridge_core::init_tls();
+    let data = tempfile::tempdir().unwrap();
+    let storage = Storage::open(data.path()).unwrap();
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let window = AppWindow::new().unwrap();
+    let _app = App::new(storage, LogBuffer::default(), runtime.handle().clone(), &window);
+    let (shell, machines) = (window.global::<Shell>(), window.global::<Machines>());
+
+    machines.invoke_add();
+    assert!(shell.get_dialog() == Dialog::Machine);
+    press(&window, "Add");
+    assert!(shell.get_dialog() == Dialog::Machine, "nothing is saved without an address and a token");
+    machines.set_form_lan("10.0.0.7".into());
+    machines.set_form_token("secret-token".into());
+    press(&window, "Add");
+    assert!(shell.get_dialog() == Dialog::None);
+    let row = machines.get_rows().row_data(0).unwrap();
+    assert_eq!((row.lan.as_str(), row.via_tailscale, row.synced), ("10.0.0.7", false, false));
+    assert_eq!(machines.get_count(), "1 machine");
+
+    machines.invoke_edit(0);
+    machines.set_form_name("Studio".into());
+    press(&window, "Save");
+    assert_eq!(machines.get_rows().row_data(0).unwrap().name, "Studio");
+
+    machines.set_link("https://example.com".into());
+    machines.invoke_import_link();
+    assert!(!shell.get_dialog_error().is_empty());
+
+    machines.invoke_ask_delete(0);
+    press(&window, "Delete");
+    assert_eq!(machines.get_rows().row_count(), 0);
+
+    press(&window, "Logs");
+    press(&window, "Activity");
+    let actions: Vec<String> = window.global::<Activity>().get_rows().iter().map(|r| r.action.into()).collect();
+    assert_eq!(actions, ["Deleted connection", "Edited connection", "Added connection"]);
+    let saved = std::fs::read_to_string(data.path().join("activity.json")).unwrap();
+    assert!(!saved.contains("secret-token"));
+}

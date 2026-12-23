@@ -1,0 +1,137 @@
+import { Palette, Type, Space, Size, Motion } from "../tokens.slint";
+
+export component Headline inherits Text {
+    font-family: Type.sans;
+    font-size: Type.headline;
+    font-weight: 700;
+    letter-spacing: -0.4px;
+    color: Palette.text;
+    overflow: elide;
+}
+
+export component Title inherits Text {
+    font-family: Type.sans;
+    font-size: Type.title;
+    font-weight: 600;
+    color: Palette.text;
+}
+
+export component Label inherits Text {
+    font-family: Type.sans;
+    font-size: Type.label;
+    font-weight: 600;
+    color: Palette.text;
+    vertical-alignment: center;
+}
+
+export component Body inherits Text {
+    font-family: Type.sans;
+    font-size: Type.body;
+    color: Palette.text-secondary;
+    vertical-alignment: center;
+}
+
+export component Small inherits Text {
+    font-family: Type.sans;
+    font-size: Type.small;
+    color: Palette.text-secondary;
+    vertical-alignment: center;
+}
+
+export component Mono inherits Text {
+    font-family: Type.mono;
+    font-size: Type.small;
+    color: Palette.text-secondary;
+    vertical-alignment: center;
+}
+
+export component Icon inherits Image {
+    in property <color> tint: Palette.text-secondary;
+    in property <length> size: Size.icon;
+    width: self.size;
+    height: self.size;
+    colorize: self.tint;
+    image-fit: contain;
+}
+
+export component Divider inherits Rectangle {
+    height: 1px;
+    background: Palette.divider;
+}
+
+export component Dot inherits Rectangle {
+    in property <color> tint: Palette.text-muted;
+    width: 6px;
+    height: 6px;
+    border-radius: 3px;
+    background: self.tint;
+}
+
+export component Badge inherits Rectangle {
+    in property <string> text;
+    in property <color> tint: Palette.text-secondary;
+    height: 24px;
+    min-width: layout.min-width;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: 12px;
+    background: Palette.control;
+    layout := HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        Small {
+            text: root.text;
+            color: root.tint;
+            font-weight: 500;
+        }
+    }
+}
+
+// A share of something, coloured when it runs high.
+export component Meter inherits Rectangle {
+    in property <percent> value;
+    in property <color> tint: self.value >= 80% ? Palette.danger : self.value >= 70% ? Palette.warning : Palette.accent;
+    width: 56px;
+    height: 6px;
+    border-radius: 3px;
+    background: Palette.control;
+    Rectangle {
+        x: 0;
+        width: parent.width * min(1, root.value / 100%);
+        border-radius: 3px;
+        background: root.tint;
+        animate width { duration: Motion.enter; easing: ease-out; }
+    }
+}
+
+// Draws a series. Slint cannot walk a list to build a path, so Rust does.
+export global Charts {
+    pure callback line([float], length, length) -> string;
+    pure callback area([float], length, length) -> string;
+}
+
+// Values from 0 to 1, oldest first.
+export component AreaChart inherits Rectangle {
+    in property <[float]> values;
+    in property <color> tint: Palette.positive;
+    height: 64px;
+    clip: true;
+    for i in 3: Rectangle {
+        y: i * parent.height / 3;
+        height: 1px;
+        background: Palette.divider.with-alpha(0.5);
+    }
+    Path {
+        viewbox-width: root.width / 1px;
+        viewbox-height: root.height / 1px;
+        commands: Charts.area(root.values, root.width, root.height);
+        fill: root.tint.with-alpha(0.16);
+    }
+    Path {
+        viewbox-width: root.width / 1px;
+        viewbox-height: root.height / 1px;
+        commands: Charts.line(root.values, root.width, root.height);
+        stroke: root.tint;
+        stroke-width: 1.5px;
+    }
+}

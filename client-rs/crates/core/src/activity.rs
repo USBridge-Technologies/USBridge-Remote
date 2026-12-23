@@ -111,7 +111,7 @@ pub fn to_csv<'a>(entries: impl Iterator<Item = &'a Entry>) -> String {
     for e in entries {
         let details = e.details.iter().map(|(k, v)| format!("{k}: {v}")).collect::<Vec<_>>().join("; ");
         let actor = if e.actor == Actor::User { "User" } else { "Agent" };
-        let cells = [&e.at.to_rfc3339(), &e.action, actor, &e.target, &details].map(|c| cell(c));
+        let cells = [&e.at.to_rfc3339(), &e.action, actor, &e.target, &details].map(cell);
         out.push_str(&cells.join(","));
         out.push_str("\r\n");
     }

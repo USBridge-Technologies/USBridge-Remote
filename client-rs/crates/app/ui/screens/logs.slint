@@ -1,0 +1,224 @@
+import { ListView } from "std-widgets.slint";
+import { Palette, Type, Space, Size, Icons, Icon, Label, Small, Mono, Body, Badge, Dot, Meter, AreaChart, Divider, Button, ButtonKind, IconButton, Toggle, TextField, Select, Segmented, PageHeader, PageBody, ListRow, ColumnTitle, EmptyState, Viewport } from "../kit.slint";
+import { Fleet, FleetRow, Gauge, Presence, Activity, ActivityRow, AppLog, LogRow, Level } from "../state.slint";
+
+component Toolbar inherits VerticalLayout {
+    Divider { }
+    HorizontalLayout {
+        padding-left: Viewport.margin;
+        padding-right: Viewport.margin;
+        padding-top: 14px;
+        padding-bottom: 14px;
+        spacing: 10px;
+        @children
+    }
+    Divider { }
+}
+
+component GaugeCell inherits HorizontalLayout {
+    in property <Gauge> gauge;
+    spacing: 10px;
+    alignment: start;
+    VerticalLayout { alignment: center; Meter { value: root.gauge.known ? root.gauge.share : 0%; } }
+    Mono { text: root.gauge.known ? root.gauge.text : "–"; }
+}
+
+component FleetItem inherits ListRow {
+    in property <FleetRow> machine;
+    private property <bool> open: Fleet.expanded == root.machine.id;
+    private property <bool> up: root.machine.presence == Presence.online || root.machine.presence == Presence.high-load;
+    private property <color> tint: root.machine.presence == Presence.online ? Palette.positive : root.machine.presence == Presence.high-load ? Palette.warning : Palette.text-muted;
+    clickable: true;
+    dimmed: root.machine.presence == Presence.offline;
+    clicked => { Fleet.expand(root.machine.id); }
+    HorizontalLayout {
+        height: Viewport.compact ? 72px : 53px;
+        spacing: Space.md;
+        VerticalLayout { alignment: center; Icon { source: root.open ? Icons.chevron-down : Icons.chevron-right; size: 14px; } }
+        HorizontalLayout {
+            horizontal-stretch: 3;
+            preferred-width: 280px;
+            spacing: Space.sm;
+            Label { text: root.machine.name; overflow: elide; }
+            VerticalLayout { alignment: center; Dot { tint: root.tint; } }
+            Small { text: root.machine.status; color: root.tint; }
+            if !Viewport.compact: Mono { text: root.machine.version; color: Palette.text-muted; overflow: elide; horizontal-stretch: 1; }
+        }
+        if !Viewport.compact: GaugeCell { gauge: root.machine.cpu; width: 110px; }
+        if !Viewport.compact: GaugeCell { gauge: root.machine.memory; width: 176px; }
+        if !Viewport.compact: GaugeCell { gauge: root.machine.encoder; width: 110px; }
+        if !Viewport.compact: GaugeCell { gauge: root.machine.disk; width: 110px; }
+        HorizontalLayout {
+            width: Viewport.compact ? 90px : 130px;
+            alignment: end;
+            spacing: 6px;
+            if !Viewport.compact && root.machine.uptime != "": Mono { text: root.machine.uptime + " ·"; }
+            Mono { text: root.up ? root.machine.ping : "–"; color: root.up ? Palette.text : Palette.text-muted; }
+        }
+    }
+    if root.open && root.machine.note != "": HorizontalLayout {
+        padding-left: 26px;
+        padding-bottom: Space.lg;
+        Small { text: root.machine.note; wrap: word-wrap; }
+    }
+    if root.open && root.machine.note == "": GridLayout {
+        padding-left: 26px;
+        padding-bottom: Space.lg;
+        spacing: Space.xl;
+        for chart[i] in Fleet.charts: VerticalLayout {
+            row: Viewport.compact ? i : 0;
+            col: Viewport.compact ? 0 : i;
+            spacing: Space.sm;
+            horizontal-stretch: 1;
+            preferred-width: 100px;
+            HorizontalLayout {
+                spacing: Space.sm;
+                Small { text: chart.title; color: Palette.text; font-weight: 500; horizontal-stretch: 1; overflow: elide; }
+                Mono { text: chart.summary; color: Palette.text-muted; }
+            }
+            AreaChart { values: chart.values; tint: i == 2 ? Palette.chart-alternate : Palette.positive; }
+            HorizontalLayout {
+                Mono { text: Fleet.window == 0 ? "−30m" : Fleet.window == 1 ? "−6h" : "−24h"; color: Palette.text-muted; horizontal-stretch: 1; }
+                Mono { text: @tr("now"); color: Palette.text-muted; }
+            }
+        }
+    }
+}
+
+export component FleetScreen inherits VerticalLayout {
+    PageHeader {
+        title: @tr("Fleet Status");
+        subtitle: @tr("Live agent telemetry, host resource utilization, and client ping latency.");
+        VerticalLayout { alignment: center; Dot { tint: Fleet.trouble ? Palette.warning : Palette.positive; } }
+        Mono { text: Fleet.summary; }
+        Button { kind: ghost; icon: Icons.refresh-cw; text: @tr("Refresh"); clicked => { Fleet.refresh(); } }
+    }
+    Toolbar {
+        TextField { icon: Icons.search; placeholder: @tr("Search machines or agent version…"); text <=> Fleet.search; edited => { Fleet.changed(); } }
+        Select { width: 132px; options: [@tr("All statuses"), @tr("Online"), @tr("High load"), @tr("Offline")]; index: Fleet.status-filter; selected(i) => { Fleet.status-filter = i; Fleet.changed(); } }
+        if !Viewport.compact: Select { width: 132px; options: [@tr("Last 30 min"), @tr("Last 6 hours"), @tr("Last 24 hours")]; index: Fleet.window; selected(i) => { Fleet.window = i; Fleet.changed(); } }
+    }
+    PageBody {
+        VerticalLayout {
+            if !Viewport.compact && Fleet.rows.length > 0: ListRow {
+                HorizontalLayout {
+                    height: 48px;
+                    spacing: Space.md;
+                    Rectangle { width: 14px; }
+                    ColumnTitle { text: @tr("MACHINE · STATUS"); horizontal-stretch: 3; preferred-width: 280px; }
+                    ColumnTitle { text: "CPU"; width: 110px; }
+                    ColumnTitle { text: "RAM"; width: 176px; }
+                    ColumnTitle { text: "GPU ENC"; width: 110px; }
+                    ColumnTitle { text: @tr("DISK"); width: 110px; }
+                    ColumnTitle { text: @tr("UPTIME / PING"); width: 130px; horizontal-alignment: right; }
+                }
+            }
+            for machine in Fleet.rows: FleetItem { machine: machine; }
+            if Fleet.rows.length == 0: EmptyState { icon: Icons.monitor; title: @tr("Nothing to show"); note: @tr("No machine matches, or none has been added yet."); }
+        }
+    }
+}
+
+component ActivityItem inherits ListRow {
+    in property <ActivityRow> entry;
+    in property <int> index;
+    private property <bool> open: Activity.expanded == root.index;
+    clickable: true;
+    clicked => { Activity.expand(root.index); }
+    HorizontalLayout {
+        height: Size.nav-row + 4px;
+        spacing: Space.md;
+        VerticalLayout { alignment: center; Icon { source: root.open ? Icons.chevron-down : Icons.chevron-right; size: 14px; } }
+        Mono { text: root.entry.time; width: 130px; }
+        Label { text: root.entry.action; horizontal-stretch: 2; preferred-width: 200px; overflow: elide; }
+        if !Viewport.compact: Small { text: root.entry.category; width: 90px; }
+        if !Viewport.compact: Small { text: root.entry.actor; width: 60px; }
+        Small { text: root.entry.target; color: Palette.text; horizontal-stretch: 1; preferred-width: 120px; overflow: elide; }
+    }
+    if root.open: VerticalLayout {
+        padding-left: 26px;
+        padding-bottom: Space.md;
+        spacing: Space.xs;
+        for detail in root.entry.details: HorizontalLayout {
+            Small { text: detail.name; color: Palette.text-muted; width: 130px; }
+            Mono { text: detail.value; color: Palette.text; wrap: word-wrap; horizontal-stretch: 1; }
+        }
+        if root.entry.details.length == 0: Small { text: @tr("No further details."); color: Palette.text-muted; }
+    }
+}
+
+export component ActivityScreen inherits VerticalLayout {
+    PageHeader {
+        title: @tr("Activity");
+        subtitle: @tr("What was done from this client, on which machine, and when.");
+        Button { icon: Icons.download; text: @tr("Export CSV"); enabled: Activity.rows.length > 0; clicked => { Activity.export(); } }
+    }
+    Toolbar {
+        TextField { icon: Icons.search; placeholder: @tr("Search activity…"); text <=> Activity.search; edited => { Activity.changed(); } }
+        if !Viewport.compact: Select { width: 128px; options: [@tr("Any time"), @tr("Last 24 hours"), @tr("Last 7 days"), @tr("Last 30 days")]; index: Activity.period; selected(i) => { Activity.period = i; Activity.changed(); } }
+        Select { width: 124px; options: [@tr("All actions"), @tr("Connection"), @tr("Video"), @tr("Storage"), @tr("Device"), @tr("Settings"), @tr("Account")]; index: Activity.category; selected(i) => { Activity.category = i; Activity.changed(); } }
+        if !Viewport.compact: Select { width: 112px; options: [@tr("All actors"), @tr("User"), @tr("Agent")]; index: Activity.actor; selected(i) => { Activity.actor = i; Activity.changed(); } }
+        if !Viewport.compact: Select { width: 128px; options: Activity.targets; index: Activity.target; selected(i) => { Activity.target = i; Activity.changed(); } }
+    }
+    if Activity.rows.length == 0: EmptyState { icon: Icons.clock; title: @tr("Nothing to show"); note: @tr("Connections, setting changes and device actions appear here."); vertical-stretch: 1; }
+    if Activity.rows.length > 0: HorizontalLayout {
+        padding-left: Viewport.margin;
+        padding-right: Viewport.margin;
+        vertical-stretch: 1;
+        ListView { for entry[i] in Activity.rows: ActivityItem { entry: entry; index: i; } }
+    }
+}
+
+export component ApplicationScreen inherits VerticalLayout {
+    PageHeader {
+        title: @tr("Application");
+        subtitle: @tr("This client's own log. Secrets are masked before they are written.");
+        Button { icon: Icons.copy; text: @tr("Copy all"); clicked => { AppLog.copy(); } }
+        Button { icon: Icons.download; text: @tr("Download .log"); clicked => { AppLog.save(); } }
+    }
+    Toolbar {
+        TextField { icon: Icons.search; mono: true; placeholder: @tr("Filter by text or regex…"); text <=> AppLog.search; edited => { AppLog.changed(); } }
+        if !Viewport.compact: Segmented { options: [@tr("All"), @tr("Info"), @tr("Warn"), @tr("Error")]; index: AppLog.level; selected(i) => { AppLog.level = i; AppLog.changed(); } }
+        Select { width: 132px; options: AppLog.modules; index: AppLog.module; selected(i) => { AppLog.module = i; AppLog.changed(); } }
+    }
+    HorizontalLayout {
+        padding-left: Viewport.margin;
+        padding-right: Viewport.margin;
+        padding-top: Space.sm;
+        padding-bottom: Space.sm;
+        spacing: 10px;
+        VerticalLayout { alignment: center; Toggle { label: @tr("Auto-scroll"); checked: AppLog.follow; toggled(on) => { AppLog.follow = on; } } }
+        Small { text: @tr("Auto-scroll"); horizontal-stretch: 1; }
+        Button { kind: ghost; icon: Icons.trash-2; text: @tr("Clear"); clicked => { AppLog.clear(); } }
+    }
+    HorizontalLayout {
+        padding-left: Viewport.margin;
+        padding-right: Viewport.margin;
+        padding-bottom: Space.xl;
+        vertical-stretch: 1;
+        Rectangle {
+            border-radius: Size.radius-lg;
+            border-width: 1px;
+            border-color: Palette.divider;
+            background: Palette.sidebar;
+            clip: true;
+            list := ListView {
+                x: Space.md;
+                y: Space.sm;
+                width: parent.width - 2 * Space.md;
+                height: parent.height - 2 * Space.sm;
+                // Follows new lines while asked to.
+                property <length> bottom: min(0px, self.visible-height - self.content-height);
+                changed bottom => { if AppLog.follow { self.content-y = self.bottom; } }
+                for line in AppLog.rows: HorizontalLayout {
+                    height: 20px;
+                    spacing: Space.md;
+                    Mono { text: line.time; color: Palette.text-muted; width: 92px; }
+                    Mono { text: line.tag; width: 44px; color: line.level == Level.error ? Palette.danger : line.level == Level.warn ? Palette.warning : Palette.positive; }
+                    if !Viewport.compact: Mono { text: line.module; width: 84px; overflow: elide; }
+                    Mono { text: line.text; color: Palette.text; horizontal-stretch: 1; overflow: elide; }
+                }
+            }
+        }
+    }
+}

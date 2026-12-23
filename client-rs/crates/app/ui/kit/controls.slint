@@ -1,0 +1,397 @@
+import { Palette, Type, Space, Size, Motion } from "../tokens.slint";
+import { Icons } from "../icons.slint";
+import { Icon, Label, Small, Mono, Divider } from "basics.slint";
+
+export enum ButtonKind { primary, secondary, ghost, danger }
+
+export component Button inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <ButtonKind> kind: secondary;
+    in property <bool> enabled: true;
+    // Shows a chevron: the button opens a menu.
+    in property <bool> opens;
+    in property <TextHorizontalAlignment> align: center;
+    callback clicked;
+
+    private property <bool> outlined: root.kind == ButtonKind.secondary || root.kind == ButtonKind.danger;
+    private property <bool> lit: root.enabled && (touch.has-hover || focus.has-focus);
+    private property <color> ink: root.kind == ButtonKind.danger ? (root.lit ? Palette.danger-hover : Palette.danger) : Palette.text;
+
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+
+    height: Size.control;
+    min-width: layout.min-width;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: Size.radius;
+    border-width: root.outlined || focus.has-focus ? 1px : 0;
+    border-color: focus.has-focus ? Palette.text-muted : Palette.outline;
+    opacity: root.enabled ? 1 : 0.4;
+    background: root.kind == ButtonKind.primary ? (root.lit ? Palette.accent-hover : Palette.accent)
+        : root.lit ? Palette.hover
+        : root.outlined ? Palette.control : transparent;
+    animate background { duration: Motion.state; easing: ease-out; }
+
+    layout := HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: Space.sm;
+        alignment: root.align == TextHorizontalAlignment.center ? center : stretch;
+        if root.icon.width > 0: VerticalLayout {
+            alignment: center;
+            Icon { source: root.icon; tint: root.ink; }
+        }
+        Label {
+            text: root.text;
+            color: root.ink;
+            font-size: Type.small;
+            horizontal-stretch: 1;
+        }
+        if root.opens: VerticalLayout {
+            alignment: center;
+            Icon { source: Icons.chevron-down; size: 14px; }
+        }
+    }
+    focus := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == " " {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component IconButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <color> tint: Palette.text-secondary;
+    in property <bool> enabled: true;
+    in property <bool> active;
+    callback clicked;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    width: 32px;
+    height: 32px;
+    border-radius: Size.radius-sm;
+    opacity: root.enabled ? 1 : 0.4;
+    background: root.active || (touch.has-hover && root.enabled) ? Palette.hover : transparent;
+    Icon { source: root.icon; tint: touch.has-hover || root.active ? Palette.text : root.tint; }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component Toggle inherits Rectangle {
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    in property <string> label;
+    // The owner applies the change, so a refused one does not stick.
+    callback toggled(bool);
+    accessible-role: switch;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-action-default => { if root.enabled { root.toggled(!root.checked); } }
+    width: 32px;
+    height: 18px;
+    border-radius: 9px;
+    border-width: focus.has-focus ? 1px : 0;
+    border-color: Palette.text-muted;
+    opacity: root.enabled ? 1 : 0.4;
+    background: root.checked ? Palette.accent : Palette.outline;
+    animate background { duration: Motion.state; easing: ease-out; }
+    Rectangle {
+        x: root.checked ? parent.width - self.width - 2px : 2px;
+        width: 14px;
+        height: 14px;
+        border-radius: 7px;
+        background: Palette.text;
+        animate x { duration: Motion.state; easing: ease-out; }
+    }
+    focus := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.toggled(!root.checked);
+                return accept;
+            }
+            reject
+        }
+    }
+    TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.toggled(!root.checked); }
+    }
+}
+
+// One of several choices, with a label and an address or note beside it.
+export component Radio inherits Rectangle {
+    in property <string> text;
+    in property <string> note;
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    callback selected;
+    accessible-role: radio-button;
+    accessible-label: root.text;
+    accessible-checked: root.checked;
+    height: 24px;
+    HorizontalLayout {
+        spacing: Space.sm;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 16px;
+                height: 16px;
+                border-radius: 8px;
+                border-width: 2px;
+                border-color: root.checked ? Palette.accent : Palette.text-muted;
+                if root.checked: Rectangle {
+                    width: 8px;
+                    height: 8px;
+                    border-radius: 4px;
+                    background: Palette.accent;
+                }
+            }
+        }
+        Small {
+            width: 32px;
+            text: root.text;
+            font-weight: 500;
+            color: root.checked ? Palette.text : Palette.text-secondary;
+        }
+        Mono {
+            text: root.note;
+            color: root.checked ? Palette.text : Palette.text-secondary;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+    }
+    TouchArea {
+        enabled: root.enabled && !root.checked;
+        mouse-cursor: self.enabled ? pointer : default;
+        clicked => { root.selected(); }
+    }
+}
+
+export component TextField inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> placeholder;
+    in property <image> icon;
+    in property <bool> password;
+    in property <bool> mono;
+    in property <bool> read-only;
+    in property <string> label;
+    callback edited(string);
+    callback accepted;
+    private property <bool> revealed;
+    public function take-focus() { input.focus(); }
+
+    height: Size.control;
+    horizontal-stretch: 1;
+    vertical-stretch: 0;
+    border-radius: Size.radius;
+    border-width: 1px;
+    border-color: input.has-focus ? Palette.text-muted : Palette.divider;
+    background: Palette.sidebar;
+    HorizontalLayout {
+        padding-left: Space.md;
+        padding-right: root.password ? Space.xs : Space.md;
+        spacing: 10px;
+        if root.icon.width > 0: VerticalLayout {
+            alignment: center;
+            Icon { source: root.icon; tint: Palette.text-muted; }
+        }
+        Rectangle {
+            clip: true;
+            if input.text == "": Small {
+                x: 0;
+                width: parent.width;
+                height: parent.height;
+                text: root.placeholder;
+                color: Palette.text-muted;
+                overflow: elide;
+            }
+            input := TextInput {
+                width: parent.width;
+                height: parent.height;
+                single-line: true;
+                read-only: root.read-only;
+                vertical-alignment: center;
+                font-family: root.mono ? Type.mono : Type.sans;
+                font-size: Type.small;
+                color: Palette.text;
+                selection-background-color: Palette.accent;
+                selection-foreground-color: Palette.text;
+                input-type: root.password && !root.revealed ? InputType.password : InputType.text;
+                accessible-role: text-input;
+                accessible-label: root.label != "" ? root.label : root.placeholder;
+                edited => { root.edited(self.text); }
+                accepted => { root.accepted(); }
+            }
+        }
+        if root.password: VerticalLayout {
+            alignment: center;
+            IconButton {
+                width: 26px;
+                height: 26px;
+                label: @tr("Show");
+                icon: root.revealed ? Icons.eye-off : Icons.eye;
+                clicked => { root.revealed = !root.revealed; }
+            }
+        }
+    }
+}
+
+export component MenuItem inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> selected;
+    in property <bool> danger;
+    in property <bool> enabled: true;
+    in property <bool> switchable;
+    in property <bool> checked;
+    callback clicked;
+    private property <color> ink: root.danger ? Palette.danger : Palette.text;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    height: 32px;
+    opacity: root.enabled ? 1 : 0.4;
+    background: root.enabled && touch.has-hover ? Palette.hover : transparent;
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 10px;
+        if root.icon.width > 0: VerticalLayout {
+            alignment: center;
+            Icon { source: root.icon; tint: root.danger ? Palette.danger : Palette.text-secondary; }
+        }
+        Small {
+            text: root.text;
+            color: root.ink;
+            font-weight: 500;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        if root.selected: VerticalLayout {
+            alignment: center;
+            Icon { source: Icons.check; size: 14px; tint: Palette.text; }
+        }
+        if root.switchable: VerticalLayout {
+            alignment: center;
+            Toggle {
+                checked: root.checked;
+                enabled: root.enabled;
+                toggled => { root.clicked(); }
+            }
+        }
+    }
+}
+
+// The panel every menu is drawn on.
+export component MenuPanel inherits Rectangle {
+    border-radius: Size.radius;
+    border-width: 1px;
+    border-color: Palette.outline;
+    background: Palette.control;
+    drop-shadow-blur: 24px;
+    drop-shadow-offset-y: 8px;
+    drop-shadow-color: Palette.shadow;
+    VerticalLayout {
+        padding-top: Space.xs;
+        padding-bottom: Space.xs;
+        @children
+    }
+}
+
+export component Select inherits Rectangle {
+    in property <[string]> options;
+    in property <int> index;
+    in property <length> menu-width: max(self.width, 160px);
+    callback selected(int);
+    width: 224px;
+    height: Size.control;
+    Button {
+        width: 100%;
+        align: left;
+        opens: true;
+        text: root.index >= 0 && root.index < root.options.length ? root.options[root.index] : "";
+        clicked => { menu.show(); }
+    }
+    menu := PopupWindow {
+        x: root.width - root.menu-width;
+        y: root.height + 6px;
+        width: root.menu-width;
+        height: min(root.options.length, 9) * 32px + 10px;
+        MenuPanel {
+            Flickable {
+                content-height: root.options.length * 32px;
+                VerticalLayout {
+                    for option[i] in root.options: MenuItem {
+                        text: option;
+                        selected: i == root.index;
+                        clicked => {
+                            menu.close();
+                            root.selected(i);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// A row of exclusive choices.
+export component Segmented inherits Rectangle {
+    in property <[string]> options;
+    in property <int> index;
+    callback selected(int);
+    height: Size.control;
+    horizontal-stretch: 0;
+    border-radius: Size.radius;
+    background: Palette.control;
+    HorizontalLayout {
+        padding: 3px;
+        spacing: 2px;
+        for option[i] in root.options: Rectangle {
+            border-radius: Size.radius-sm;
+            background: i == root.index ? Palette.outline : hover.has-hover ? Palette.hover : transparent;
+            HorizontalLayout {
+                padding-left: Space.md;
+                padding-right: Space.md;
+                Small {
+                    text: option;
+                    font-weight: 500;
+                    color: i == root.index ? Palette.text : Palette.text-secondary;
+                }
+            }
+            hover := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.selected(i); }
+            }
+        }
+    }
+}

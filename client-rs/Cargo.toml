@@ -20,6 +20,7 @@ all = { level = "warn", priority = -1 }
 usbridge-core = { path = "crates/core" }
 aes = "0.8"
 aes-gcm = "0.10"
+arboard = { version = "3", default-features = false }
 argon2 = "0.5"
 base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
@@ -27,13 +28,16 @@ dirs = "6"
 futures-util = "0.3"
 hex = "0.4"
 hmac = "0.12"
+i-slint-backend-testing = "=1.19.1"
+open = "5"
+png = "0.17"
 rand = "0.8"
-rcgen = { version = "0.14", default-features = false, features = ["pem", "ring"] }
+rcgen = { version = "0.14", default-features = false, features = ["pem", "aws_lc_rs"] }
 regex = "1"
 roxmltree = "0.21"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots-no-provider", "json", "stream", "multipart"] }
 rsa = { version = "0.9", features = ["sha2"] }
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"

@@ -1,0 +1,139 @@
+//! One controller per page: `refresh` fills the page's global, `bind`
+//! answers its callbacks.
+
+mod account;
+mod activity;
+mod fleet;
+mod log;
+mod machines;
+mod preferences;
+
+use std::{sync::Arc, time::Duration};
+
+use slint::ComponentHandle;
+
+use crate::{app::App, ui::{AppWindow, Charts, Dialog, Shell}};
+
+const SYNC_INTERVAL: Duration = Duration::from_secs(30);
+const LOG_INTERVAL: Duration = Duration::from_millis(500);
+
+pub fn bind(app: &Arc<App>, window: &AppWindow) {
+    let shell = window.global::<Shell>();
+    shell.set_version(env!("CARGO_PKG_VERSION").into());
+    shell.on_open_url({
+        let app = app.clone();
+        move |url| open_url(&app, &url)
+    });
+    shell.on_dismiss_notice({
+        let window = window.as_weak();
+        move || {
+            if let Some(window) = window.upgrade() {
+                window.global::<Shell>().set_notice(Default::default());
+            }
+        }
+    });
+    let charts = window.global::<Charts>();
+    charts.on_line(|values, width, height| fleet::path(values, width, height, false));
+    charts.on_area(|values, width, height| fleet::path(values, width, height, true));
+    machines::bind(app, window);
+    fleet::bind(app, window);
+    activity::bind(app, window);
+    log::bind(app, window);
+    preferences::bind(app, window);
+    account::bind(app, window);
+    refresh(app, window);
+}
+
+/// Everything but the application log, which refreshes itself.
+pub fn refresh(app: &Arc<App>, window: &AppWindow) {
+    machines::refresh(app, window);
+    fleet::refresh(app, window);
+    activity::refresh(app, window);
+    preferences::refresh(app, window);
+    account::refresh(app, window);
+}
+
+pub fn start(app: &Arc<App>) {
+    let fleet = app.clone();
+    app.runtime.spawn(async move {
+        let list = || fleet.sync.book.rows();
+        let changed = || {
+            fleet.on_ui(|app, window| {
+                machines::refresh(app, window);
+                fleet::refresh(app, window);
+            });
+        };
+        fleet.fleet.watch(list, changed).await;
+    });
+    let sync = app.clone();
+    app.runtime.spawn(async move {
+        loop {
+            account::sync(&sync).await;
+            tokio::time::sleep(SYNC_INTERVAL).await;
+        }
+    });
+    let log = app.clone();
+    app.runtime.spawn(async move {
+        let mut seen = u64::MAX;
+        loop {
+            let revision = log.log.revision();
+            if revision != seen {
+                seen = revision;
+                log.on_ui(log::refresh);
+            }
+            tokio::time::sleep(LOG_INTERVAL).await;
+        }
+    });
+}
+
+fn open_url(app: &Arc<App>, url: &str) {
+    if let Err(error) = open::that_detached(url) {
+        tracing::warn!(target: "app", %error, "could not open the browser");
+        app.notify(format!("Could not open {url}"));
+    }
+}
+
+fn close_dialog(window: &AppWindow) {
+    let shell = window.global::<Shell>();
+    shell.set_dialog(Dialog::None);
+    shell.set_dialog_error(Default::default());
+}
+
+fn open_dialog(window: &AppWindow, dialog: Dialog) {
+    let shell = window.global::<Shell>();
+    shell.set_dialog_error(Default::default());
+    shell.set_dialog_busy(false);
+    shell.set_dialog(dialog);
+}
+
+fn copy(app: &Arc<App>, text: String, done: &'static str) {
+    match arboard::Clipboard::new().and_then(|mut c| c.set_text(text)) {
+        Ok(()) => app.notify(done),
+        Err(error) => app.notify(format!("Could not copy: {error}")),
+    }
+}
+
+/// Writes an export to the downloads folder, never over an older one.
+fn export(app: &Arc<App>, name: &str, extension: &str, text: &str) {
+    let folder = dirs::download_dir().or_else(dirs::home_dir).unwrap_or_default();
+    let path = folder.join(format!("{name}-{}.{extension}", chrono::Local::now().format("%Y%m%d-%H%M%S")));
+    match std::fs::write(&path, text) {
+        Ok(()) => app.notify(format!("Saved to {}", path.display())),
+        Err(error) => app.notify(format!("Could not save: {error}")),
+    }
+}
+
+/// Registers a callback that gets the app and the window.
+macro_rules! on {
+    ($app:expr, $window:expr, $global:ty, $setter:ident, |$a:ident, $w:ident $(, $arg:ident)*| $body:expr) => {{
+        let app = $app.clone();
+        let weak = $window.as_weak();
+        $window.global::<$global>().$setter(move |$($arg),*| {
+            if let Some(window) = weak.upgrade() {
+                let ($a, $w) = (&app, &window);
+                $body
+            }
+        });
+    }};
+}
+use on;

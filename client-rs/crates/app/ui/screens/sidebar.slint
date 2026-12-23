@@ -1,0 +1,140 @@
+import { Palette, Type, Space, Size, Motion, Icons, Icon, Label, Body, Mono, Divider, MenuItem, MenuPanel, Viewport } from "../kit.slint";
+import { Shell, Page, User } from "../state.slint";
+
+component NavRow inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> current;
+    // A row of an open group: indented, with a marker on the group's line.
+    in property <bool> nested;
+    in property <bool> group;
+    in property <bool> open;
+    callback clicked;
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-item-selected: root.current;
+    accessible-action-default => { root.clicked(); }
+    height: Size.nav-row;
+    border-radius: Size.radius;
+    background: root.current ? Palette.control : touch.has-hover ? Palette.control.with-alpha(0.7) : transparent;
+    animate background { duration: Motion.state; easing: ease-out; }
+    if root.nested && root.current: Rectangle {
+        x: 23px;
+        width: 3px;
+        height: 16px;
+        border-radius: 1.5px;
+        background: Palette.text;
+    }
+    HorizontalLayout {
+        padding-left: root.nested ? 46px : Space.lg;
+        padding-right: Space.lg;
+        spacing: 14px;
+        if !root.nested: VerticalLayout {
+            alignment: center;
+            Icon { source: root.icon; tint: root.current ? Palette.text : Palette.text-secondary; }
+        }
+        Label {
+            text: root.text;
+            color: root.current || touch.has-hover ? Palette.text : Palette.text-secondary;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        if root.group: VerticalLayout {
+            alignment: center;
+            Icon { source: root.open ? Icons.chevron-down : Icons.chevron-right; size: 14px; }
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component Sidebar inherits Rectangle {
+    // A page was picked; a drawer closes on it.
+    callback navigated;
+    private property <bool> settings-page: Shell.page == Page.general || Shell.page == Page.user-manager;
+    private property <bool> logs-page: Shell.page == Page.fleet || Shell.page == Page.activity || Shell.page == Page.application;
+    in-out property <bool> settings-open: root.settings-page;
+    in-out property <bool> logs-open: root.logs-page;
+
+    function go(page: Page) {
+        Shell.page = page;
+        root.navigated();
+    }
+
+    width: Size.sidebar;
+    background: Palette.sidebar;
+    Rectangle { x: parent.width - 1px; width: 1px; background: Palette.divider; }
+
+    VerticalLayout {
+        Rectangle {
+            height: 69px;
+            HorizontalLayout {
+                padding-left: 20px;
+                padding-right: Space.lg;
+                spacing: Space.md;
+                VerticalLayout {
+                    alignment: center;
+                    Image { source: Icons.logo; width: 44px; height: 24px; image-fit: cover; }
+                }
+                Label {
+                    text: User.email != "" ? User.email : "USBridge";
+                    font-size: Type.title;
+                    font-weight: 500;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.go(Page.user-manager); }
+            }
+            Divider { y: parent.height - 1px; }
+        }
+        VerticalLayout {
+            padding: Space.lg;
+            spacing: Space.sm;
+            alignment: start;
+            NavRow { text: @tr("Connections"); icon: Icons.monitor; current: Shell.page == Page.connections; clicked => { root.go(Page.connections); } }
+            NavRow { text: @tr("Settings"); icon: Icons.settings; group: true; open: root.settings-open; clicked => { root.settings-open = !root.settings-open; } }
+            if root.settings-open: Rectangle {
+                Rectangle { x: 24px; width: 1px; background: Palette.divider; }
+                VerticalLayout {
+                    spacing: Space.xs;
+                    NavRow { nested: true; text: @tr("General"); current: Shell.page == Page.general; clicked => { root.go(Page.general); } }
+                    NavRow { nested: true; text: @tr("User Manager"); current: Shell.page == Page.user-manager; clicked => { root.go(Page.user-manager); } }
+                }
+            }
+            NavRow { text: @tr("Logs"); icon: Icons.file-text; group: true; open: root.logs-open; clicked => { root.logs-open = !root.logs-open; } }
+            if root.logs-open: Rectangle {
+                Rectangle { x: 24px; width: 1px; background: Palette.divider; }
+                VerticalLayout {
+                    spacing: Space.xs;
+                    NavRow { nested: true; text: @tr("Fleet Status"); current: Shell.page == Page.fleet; clicked => { root.go(Page.fleet); } }
+                    NavRow { nested: true; text: @tr("Activity"); current: Shell.page == Page.activity; clicked => { root.go(Page.activity); } }
+                    NavRow { nested: true; text: @tr("Application"); current: Shell.page == Page.application; clicked => { root.go(Page.application); } }
+                }
+            }
+            VerticalLayout { padding-top: Space.sm; padding-bottom: Space.sm; Divider { } }
+            NavRow { text: @tr("Software Agent"); icon: Icons.download; current: Shell.page == Page.software-agent; clicked => { root.go(Page.software-agent); } }
+            NavRow { text: @tr("KVM"); icon: Icons.cpu; current: Shell.page == Page.kvm; clicked => { root.go(Page.kvm); } }
+            NavRow { text: @tr("Resource Hub"); icon: Icons.book; current: Shell.page == Page.resource-hub; clicked => { root.go(Page.resource-hub); } }
+            help := NavRow { text: @tr("Help"); icon: Icons.circle-question-mark; clicked => { help-menu.show(); } }
+        }
+        Rectangle { vertical-stretch: 1; }
+        Mono { height: 60px; text: "v" + Shell.version; horizontal-alignment: center; }
+    }
+    help-menu := PopupWindow {
+        x: Space.lg;
+        y: help.absolute-position.y + help.height + Space.xs - root.absolute-position.y;
+        width: Size.sidebar - 2 * Space.lg;
+        height: 4 * 32px + 10px;
+        MenuPanel {
+            MenuItem { text: "Discord"; icon: Icons.message-circle; clicked => { Shell.open-url("https://discord.gg/XwNpCrGfsB"); } }
+            MenuItem { text: "Reddit"; icon: Icons.users; clicked => { Shell.open-url("https://www.reddit.com/r/USBridge/"); } }
+            MenuItem { text: "GitHub Issues"; icon: Icons.bug; clicked => { Shell.open-url("https://github.com/USBridge-Technologies/USBridge-Remote/issues"); } }
+            MenuItem { text: @tr("Email Support"); icon: Icons.mail; clicked => { Shell.open-url("mailto:support@usbridge.io"); } }
+        }
+    }
+}

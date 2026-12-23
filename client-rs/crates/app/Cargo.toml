@@ -9,14 +9,26 @@ publish.workspace = true
 
 [dependencies]
 usbridge-core.workspace = true
+arboard.workspace = true
 chrono.workspace = true
-serde_json.workspace = true
+dirs.workspace = true
+open.workspace = true
+serde.workspace = true
 slint.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 
+[dev-dependencies]
+i-slint-backend-testing.workspace = true
+png.workspace = true
+regex.workspace = true
+tempfile.workspace = true
+
 [build-dependencies]
 slint-build.workspace = true
+
+[lib]
+name = "usbridge_client"
 
 [lints]
 workspace = true

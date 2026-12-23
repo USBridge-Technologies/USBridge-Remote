@@ -1,0 +1,74 @@
+import { Palette, Type, Space, Size, Icons, Icon, Label, Small, Mono, Badge, Button, ButtonKind, Toggle, Select, PageHeader, PageBody, Section, SettingRow, Viewport } from "../kit.slint";
+import { Preferences, Shell, Dialog, User, License } from "../state.slint";
+
+export component GeneralScreen inherits VerticalLayout {
+    PageHeader { title: @tr("General"); subtitle: @tr("Manage client language, video rendering, display synchronization, and update preferences."); }
+    PageBody {
+        Section {
+            title: @tr("Client Preferences");
+            note: @tr("Display language for the client interface.");
+            SettingRow { first: true; wide: true; title: @tr("Language"); note: @tr("Display language for menus, labels, and dialogs."); Select { options: Preferences.languages; index: Preferences.language; selected(i) => { Preferences.set-language(i); } } }
+        }
+        Section {
+            title: @tr("Display & Input");
+            note: @tr("Graphics backend, frame pacing, and keyboard modifier mapping for active sessions.");
+            SettingRow { first: true; wide: true; title: @tr("Video renderer"); note: @tr("Applies after restarting the client."); Select { options: [@tr("Auto"), "Vulkan", "Direct3D 11", @tr("Software")]; index: Preferences.renderer; selected(i) => { Preferences.set-renderer(i); } } }
+            SettingRow { title: @tr("Sync frames to this display"); note: @tr("Lower latency: the host times each frame to arrive just before this screen refreshes. Works when the host has a fast source, such as a virtual display at 240 Hz or more. No effect with VSync off or on Linux X11."); Toggle { checked: Preferences.sync-frames; toggled(on) => { Preferences.set-sync-frames(on); } } }
+            SettingRow { title: @tr("Swap Win and Alt"); note: @tr("Win acts as Alt on the host, and Alt as Win. For a PC keyboard on a Mac host this puts Command (Win) next to the space bar, as on a Mac keyboard."); Toggle { checked: Preferences.swap-win-alt; toggled(on) => { Preferences.set-swap-win-alt(on); } } }
+        }
+        Section {
+            title: @tr("Updates");
+            note: @tr("Choose your release channel and check for client updates.");
+            SettingRow { first: true; wide: true; title: @tr("Update channel"); note: @tr("Select Release for stable builds or Test for early previews."); Select { options: [@tr("Release"), @tr("Test")]; index: Preferences.channel; selected(i) => { Preferences.set-channel(i); } } }
+            SettingRow { wide: true; title: "v" + Shell.version; note: @tr("Installed version"); Button { icon: Icons.external-link; text: @tr("View Full Changelog"); clicked => { Shell.open-url("https://github.com/USBridge-Technologies/USBridge-Remote/releases"); } } }
+        }
+    }
+}
+
+export component UserScreen inherits VerticalLayout {
+    PageHeader { title: @tr("User Manager"); subtitle: @tr("Your USBridge account, licenses, and how saved connections follow you between devices."); }
+    PageBody {
+        Section {
+            title: @tr("Account");
+            if User.email == "": SettingRow {
+                first: true;
+                title: User.signing-in ? @tr("Finish signing in with your browser") : @tr("Not signed in");
+                note: @tr("An account syncs your connections and holds your licenses. Everything else works without one.");
+                Button { kind: primary; text: User.signing-in ? @tr("Open again") : @tr("Sign in"); clicked => { User.sign-in(); } }
+            }
+            if User.email != "": SettingRow {
+                first: true;
+                title: User.email;
+                note: User.expired ? @tr("The sign-in has expired. Sign in again to keep syncing.") : @tr("Signed in on this device.");
+                HorizontalLayout {
+                    spacing: Space.sm;
+                    if User.expired: Button { kind: primary; text: @tr("Sign in"); clicked => { User.sign-in(); } }
+                    Button { icon: Icons.log-out; text: @tr("Log out"); clicked => { User.sign-out(); } }
+                }
+            }
+            if User.email != "": SettingRow { title: @tr("License Manager"); note: @tr("Plans, invoices and license keys."); Button { icon: Icons.external-link; text: @tr("Open billing"); clicked => { Shell.open-url("https://billing.usbridge.io/"); } } }
+            for license in User.licenses: SettingRow { title: license.name; note: license.key; Badge { text: license.status; } }
+        }
+        if User.email != "": Section {
+            title: @tr("Connection Sync");
+            note: @tr("Connections are encrypted on this device with your passphrase. USBridge cannot read them or recover the passphrase.");
+            SettingRow {
+                first: true;
+                wide: true;
+                title: User.sync-ready ? @tr("Sync is on") : @tr("Sync is off");
+                note: User.sync-status;
+                HorizontalLayout {
+                    spacing: Space.sm;
+                    if User.sync-ready: Button { icon: Icons.refresh-cw; text: @tr("Sync now"); clicked => { User.sync-now(); } }
+                    Button { kind: User.sync-ready ? ButtonKind.secondary : ButtonKind.primary; icon: Icons.key-round; text: @tr("Enter passphrase"); clicked => { User.passphrase = ""; Shell.dialog = Dialog.passphrase; } }
+                }
+            }
+            SettingRow { title: @tr("Sync new connections"); note: @tr("Connections you add go to your account unless you turn sync off for them."); Toggle { checked: User.auto-sync; toggled(on) => { User.set-auto-sync(on); } } }
+            SettingRow { title: @tr("Reset passphrase"); note: @tr("Replaces the synced data with the connections on this device."); Button { text: @tr("Reset…"); clicked => { User.passphrase = ""; Shell.dialog = Dialog.reset-passphrase; } } }
+        }
+        if User.email != "": Section {
+            title: @tr("Danger Zone");
+            SettingRow { first: true; title: @tr("Delete account"); note: @tr("Deletes the account and its synced data for good."); Button { kind: danger; text: @tr("Delete account…"); clicked => { Shell.dialog = Dialog.delete-account; } } }
+        }
+    }
+}

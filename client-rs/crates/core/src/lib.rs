@@ -24,5 +24,5 @@ mod testing;
 /// Installs the process-wide TLS provider. Call once before any networking;
 /// later calls are no-ops.
 pub fn init_tls() {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 }

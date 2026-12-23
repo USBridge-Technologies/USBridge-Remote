@@ -1,1 +1,25 @@
-fn main(){}
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use slint::ComponentHandle;
+use usbridge_client::{app::App, ui::AppWindow};
+use usbridge_core::{logs, storage::Storage};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    usbridge_core::init_tls();
+    let storage = Storage::open(Storage::default_root())?;
+    let log = logs::install(&storage.path("client.log"));
+    if let Some(legacy) = Storage::legacy_root() {
+        match storage.import_legacy(&legacy) {
+            Ok(files) if !files.is_empty() => tracing::info!(target: "storage", ?files, "took over the previous client's data"),
+            Ok(_) => {}
+            Err(error) => tracing::error!(target: "storage", %error, "could not take over the previous client's data"),
+        }
+    }
+
+    let runtime = tokio::runtime::Runtime::new()?;
+    let window = AppWindow::new()?;
+    let app = App::new(storage, log, runtime.handle().clone(), &window);
+    app.start();
+    window.run()?;
+    Ok(())
+}

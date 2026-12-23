@@ -33,6 +33,10 @@ impl Storage {
 
     /// Where the Go (Fyne) client kept its documents.
     pub fn legacy_root() -> Option<PathBuf> {
+        // A data folder of its own is meant to be separate from the real one.
+        if std::env::var_os("USBRIDGE_DATA_DIR").is_some() {
+            return None;
+        }
         let id = if cfg!(windows) { "io.usbridge.client" } else { "usbridge-client" };
         Some(dirs::config_dir()?.join("fyne").join(id).join("Documents"))
     }

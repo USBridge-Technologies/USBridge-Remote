@@ -27,13 +27,13 @@ impl PairCipher {
     fn encrypt(&self, data: &[u8]) -> Vec<u8> {
         let mut out = data.to_vec();
         out.resize(data.len().next_multiple_of(16), 0);
-        out.chunks_exact_mut(16).for_each(|b| self.0.encrypt_block(GenericArray::from_mut_slice(b)));
+        out.as_chunks_mut::<16>().0.iter_mut().for_each(|b| self.0.encrypt_block(GenericArray::from_mut_slice(b)));
         out
     }
 
     fn decrypt(&self, data: &[u8]) -> Vec<u8> {
         let mut out = data.to_vec();
-        out.chunks_exact_mut(16).for_each(|b| self.0.decrypt_block(GenericArray::from_mut_slice(b)));
+        out.as_chunks_mut::<16>().0.iter_mut().for_each(|b| self.0.decrypt_block(GenericArray::from_mut_slice(b)));
         out
     }
 }

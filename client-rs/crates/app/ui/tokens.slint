@@ -1,0 +1,72 @@
+// The design system's variables. Colours, sizes and timings are written here
+// and nowhere else; tests/design.rs enforces it for colours.
+
+import "fonts/Inter.ttf";
+import "fonts/SplineSansMono.ttf";
+
+export global Palette {
+    // Surfaces, darkest first.
+    out property <color> sidebar: #151515;
+    out property <color> surface: #1a1a1a;
+    out property <color> control: #242424;
+    out property <color> hover: #2c2c2c;
+    out property <color> divider: #2c2c2c;
+    out property <color> outline: #383838;
+    out property <color> dimming: #000000b8;
+    out property <color> shadow: #00000080;
+
+    out property <color> text: #ffffff;
+    out property <color> text-secondary: #9ca3af;
+    out property <color> text-muted: #6b7280;
+
+    // Primary actions and switches.
+    out property <color> accent: #18593d;
+    out property <color> accent-hover: #1f6b4a;
+    // Status and measurements; never on buttons.
+    out property <color> positive: #34d399;
+    out property <color> warning: #fcd34d;
+    out property <color> danger: #f87171;
+    out property <color> danger-hover: #fca5a5;
+    out property <color> chart-alternate: #60a5fa;
+    out property <color> endpoint: #c8f36e;
+}
+
+export global Type {
+    out property <string> sans: "Inter";
+    out property <string> mono: "Spline Sans Mono";
+    out property <length> headline: 24px;
+    out property <length> headline-compact: 20px;
+    out property <length> title: 15px;
+    out property <length> row-title: 14px;
+    out property <length> label: 13px;
+    out property <length> body: 13px;
+    out property <length> small: 12px;
+}
+
+export global Space {
+    out property <length> xs: 4px;
+    out property <length> sm: 8px;
+    out property <length> md: 12px;
+    out property <length> lg: 16px;
+    out property <length> xl: 24px;
+    out property <length> section: 32px;
+}
+
+export global Size {
+    out property <length> radius-sm: 6px;
+    out property <length> radius: 8px;
+    out property <length> radius-lg: 12px;
+    out property <length> control: 34px;
+    out property <length> nav-row: 40px;
+    out property <length> icon: 16px;
+    out property <length> sidebar: 240px;
+    // Forms and settings do not grow wider than this.
+    out property <length> readable: 768px;
+    // Below this the sidebar becomes a drawer and tables stack.
+    out property <length> compact-below: 760px;
+}
+
+export global Motion {
+    out property <duration> state: 120ms;
+    out property <duration> enter: 200ms;
+}
