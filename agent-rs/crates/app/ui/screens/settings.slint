@@ -79,6 +79,7 @@ export component SettingsScreen inherits VerticalLayout {
         Section {
             title: @tr("Window");
             SettingRow { first: true; wide: true; title: @tr("Language"); Select { options: Preferences.languages; index: Preferences.language; selected(i) => { Preferences.set-language(i); } } }
+            SettingRow { wide: true; title: @tr("Interface scale"); note: @tr("On top of what the system uses."); Select { options: Preferences.scales; index: Preferences.scale; selected(i) => { Preferences.set-scale(i); } } }
         }
         Section {
             title: @tr("Safety");

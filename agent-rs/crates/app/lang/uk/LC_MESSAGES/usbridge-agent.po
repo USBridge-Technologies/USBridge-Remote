@@ -1213,3 +1213,9 @@ msgstr "Що нового"
 
 msgid "What each version brought."
 msgstr "Що принесла кожна версія."
+
+msgid "Interface scale"
+msgstr "Масштаб інтерфейсу"
+
+msgid "On top of what the system uses."
+msgstr "Додатково до масштабу системи."

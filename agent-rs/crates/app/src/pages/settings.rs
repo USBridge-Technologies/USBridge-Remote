@@ -5,7 +5,7 @@ use usbridge_agent_admin::types::NewsPoint;
 use usbridge_agent_host::autostart::State;
 
 use super::{on, tell};
-use crate::{app::{App, lock, sentence}, show::list, ui::{AgentWindow, Dialog, Preferences, Row}, words::{self, tr}};
+use crate::{app::{App, lock, sentence}, scale, show::list, ui::{AgentWindow, Dialog, Preferences, Row}, words::{self, tr}};
 
 pub fn check(app: &Arc<App>, window: &AgentWindow) {
     window.global::<Preferences>().set_update(tr!("Checking…").into());
@@ -128,6 +128,13 @@ pub fn bind(app: &Arc<App>, window: &AgentWindow) {
         w.global::<Preferences>().set_update(Default::default());
         app.show_again(w);
         look_at_autostart(app);
+    });
+    page.set_scales(list(scale::SCALES.map(|s| format!("{s}%").into())));
+    on!(app, window, Preferences, on_set_scale, |app, w, index| {
+        if let Err(error) = scale::choose(index as usize, w.window()) {
+            app.notify(sentence(&error.to_string()));
+        }
+        w.global::<Preferences>().set_scale(scale::scale() as i32);
     });
     tell!(app, window, Preferences, on_set_window_lock, |admin, on| admin.lock_window(on));
     on!(app, window, Preferences, on_set_autostart, |app, _w, on| set_autostart(app, on));

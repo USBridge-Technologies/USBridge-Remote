@@ -2,9 +2,9 @@
 
 use std::{env, future::pending, path::{Path, PathBuf}, process::{Command, ExitCode}, sync::Arc, time::{Duration, Instant}};
 
-use slint::ComponentHandle;
+use slint::{ComponentHandle, winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent}};
 use tokio::{runtime::Runtime, sync::watch, time::sleep};
-use usbridge_agent::{app::App, local, logs, single::{self, Single}, tray, ui::{AgentTray, AgentWindow}, words};
+use usbridge_agent::{app::App, kept, local, logs, scale, single::{self, Single}, tray, ui::{AgentTray, AgentWindow}, words};
 use usbridge_agent_admin::{Admin, transport};
 use usbridge_agent_engine::{Engine, config, engine::EngineError, permits, renew, virtual_monitor};
 use usbridge_agent_host::{about, autostart, service};
@@ -158,25 +158,22 @@ fn headless(options: &Options) -> Result<ExitCode> {
     }
 }
 
-/// Whether made up input could reach the window now.
+/// Whether made up input could reach the window now. On Wayland only the
+/// window knows where the pointer is.
 #[cfg(target_os = "linux")]
-fn tell_the_lock(window: &AgentWindow) {
-    use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
+fn tell_the_lock(event: &WindowEvent) {
     use usbridge_agent_host::window_lock::{focused, under_pointer};
-    window.window().on_winit_window_event(|_, event| {
-        match event {
-            WindowEvent::CursorEntered { .. } | WindowEvent::CursorMoved { .. } => under_pointer(true),
-            WindowEvent::CursorLeft { .. } => under_pointer(false),
-            WindowEvent::Focused(is) => focused(*is),
-            // A hidden window may not hear that the pointer is gone.
-            WindowEvent::CloseRequested | WindowEvent::Destroyed => {
-                under_pointer(false);
-                focused(false);
-            }
-            _ => {}
+    match event {
+        WindowEvent::CursorEntered { .. } | WindowEvent::CursorMoved { .. } => under_pointer(true),
+        WindowEvent::CursorLeft { .. } => under_pointer(false),
+        WindowEvent::Focused(is) => focused(*is),
+        // A hidden window may not hear that the pointer is gone.
+        WindowEvent::CloseRequested | WindowEvent::Destroyed => {
+            under_pointer(false);
+            focused(false);
         }
-        EventResult::Propagate
-    });
+        _ => {}
+    }
 }
 
 fn with_window(options: Options, folder: &Path) -> Result<ExitCode> {
@@ -190,9 +187,14 @@ fn with_window(options: Options, folder: &Path) -> Result<ExitCode> {
     };
     let runtime = Runtime::new()?;
     let window = AgentWindow::new()?;
-    words::start(folder.join("window.json"));
-    #[cfg(target_os = "linux")]
-    tell_the_lock(&window);
+    kept::start(folder.join("window.json"));
+    words::start();
+    scale::start();
+    window.window().on_winit_window_event(|window, event: &WindowEvent| {
+        #[cfg(target_os = "linux")]
+        tell_the_lock(event);
+        if scale::hear(window, event) { EventResult::PreventDefault } else { EventResult::Propagate }
+    });
     let app = App::new(Admin::new(options.socket.clone()), Arc::new(autostart::System), runtime.handle().clone(), &window);
     let icon = if about::has_tray() { Some(AgentTray::new()?) } else { None };
     if let Some(icon) = &icon {

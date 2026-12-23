@@ -42,6 +42,15 @@ pub async fn prepare(kind: Kind, places: &Places, trust: &Trust, config: &Config
         if cfg!(target_os = "linux") && kind == Kind::Usbridge && conf::get(&path, "adapter_name").is_empty() {
             conf::set(&path, &[("adapter_name", &card())])?;
         }
+        if cfg!(target_os = "linux") && kind == Kind::Sunshine {
+            let needed = is_all_nvidia(&connected(), |card| fs::read_to_string(format!("/sys/class/drm/{card}/device/vendor")).unwrap_or_default());
+            // What the owner chose stays.
+            match conf::get(&path, "encoder").as_str() {
+                NVENC if !needed => conf::set(&path, &[("encoder", "")])?,
+                other if needed && other != NVENC => conf::set(&path, &[("encoder", NVENC)])?,
+                _ => false,
+            };
+        }
     }
     outputs::translate(places, kind)?;
     outputs::tell_of_virtual(places, kind, made)?;
@@ -191,14 +200,27 @@ pub fn with_rights(kind: Kind, places: &Places, config: &Config, plan: &mut Plan
     }
 }
 
+/// Where monitors are plugged in: `card1-HDMI-A-1`.
+fn connected() -> Vec<String> {
+    let plugs = fs::read_dir("/sys/class/drm").into_iter().flatten().flatten();
+    let connected = plugs.filter(|p| fs::read_to_string(p.path().join("status")).is_ok_and(|s| s.trim() == "connected"));
+    connected.filter_map(|p| p.file_name().into_string().ok()).collect()
+}
+
 /// The first graphics card with a monitor. A path is needed even without one,
 /// or the streamer looks for a capture card.
 fn card() -> String {
-    let plugs = fs::read_dir("/sys/class/drm").into_iter().flatten().flatten();
-    let connected = plugs.filter(|p| fs::read_to_string(p.path().join("status")).is_ok_and(|s| s.trim() == "connected"));
-    let mut cards: Vec<_> = connected.filter_map(|p| Some(p.file_name().to_str()?.split_once('-')?.0.to_owned())).collect();
-    cards.sort_unstable();
-    format!("/dev/dri/{}", cards.first().map_or("card0", String::as_str))
+    let connected = connected();
+    format!("/dev/dri/{}", connected.iter().filter_map(|plug| Some(plug.split_once('-')?.0)).min().unwrap_or("card0"))
+}
+
+const NVENC: &str = "nvenc";
+
+/// Then Sunshine has to be told so: left to find out itself, it miscounts the
+/// monitors if there was a virtual one, and takes an encoder that crashes.
+fn is_all_nvidia(connected: &[String], vendor: impl Fn(&str) -> String) -> bool {
+    let mut real = connected.iter().filter_map(|plug| plug.split_once('-')).filter(|(_, name)| !name.starts_with("Virtual-")).map(|(card, _)| card).peekable();
+    real.peek().is_some() && real.all(|card| vendor(card).trim() == "0x10de")
 }
 
 /// What a streamer starts with, if nobody chose anything else.
@@ -281,6 +303,14 @@ mod tests {
         assert_eq!(sunshine(Kind::Rubylight, &places()).len(), 3);
         let own = settings(Kind::Rubylight, &places(), &config);
         assert!(own.iter().any(|(k, v)| *k == "gamepad" && v == "none") && own.iter().any(|(k, _)| *k == "web_bind_address"));
+    }
+
+    #[test]
+    fn knows_when_there_is_only_nvidia() {
+        let vendor = |card: &str| match card { "card1" => "0x10de\n", "card2" => "0x8086\n", _ => "" }.to_owned();
+        let is = |plugs: &[&str]| is_all_nvidia(&plugs.iter().map(|&p| p.to_owned()).collect::<Vec<_>>(), vendor);
+        assert!(is(&["card1-HDMI-A-1"]) && is(&["card0-Virtual-1", "card1-HDMI-A-1"]));
+        assert!(!is(&["card1-HDMI-A-1", "card2-eDP-1"]) && !is(&["card2-eDP-1"]) && !is(&["card0-Virtual-1"]) && !is(&[]));
     }
 
     #[test]

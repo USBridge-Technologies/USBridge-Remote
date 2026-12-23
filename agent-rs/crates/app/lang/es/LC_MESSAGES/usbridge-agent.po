@@ -1213,3 +1213,9 @@ msgstr "Novedades"
 
 msgid "What each version brought."
 msgstr "Lo que trajo cada versión."
+
+msgid "Interface scale"
+msgstr "Escala de la interfaz"
+
+msgid "On top of what the system uses."
+msgstr "Además de la que usa el sistema."

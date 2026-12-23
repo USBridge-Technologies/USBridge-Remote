@@ -2,16 +2,14 @@
 //! are English; `lang` has the others, for the screens and for this code.
 //! What the engine reports stays English, as in its log.
 
-use std::{collections::HashMap, fmt::Display, fs, io, path::PathBuf, sync::{LazyLock, OnceLock, atomic::{AtomicUsize, Ordering::Relaxed}}};
+use std::{collections::HashMap, fmt::Display, io, sync::{LazyLock, atomic::{AtomicUsize, Ordering::Relaxed}}};
 
-use serde_json::{Value, json};
+use crate::kept;
 
 /// How they are called in the files, and by who speaks them.
 pub const LANGUAGES: [(&str, &str); 3] = [("en", "English"), ("es", "Español"), ("uk", "Українська")];
 
 static LANGUAGE: AtomicUsize = AtomicUsize::new(0);
-/// Where the choice is kept.
-static CHOICE: OnceLock<PathBuf> = OnceLock::new();
 static WORDS: LazyLock<[HashMap<String, String>; 2]> =
     LazyLock::new(|| [include_str!("../lang/es/LC_MESSAGES/usbridge-agent.po"), include_str!("../lang/uk/LC_MESSAGES/usbridge-agent.po")].map(read));
 
@@ -66,18 +64,16 @@ pub fn language() -> usize {
     LANGUAGE.load(Relaxed)
 }
 
-/// As chosen last time. `file` is where that is kept.
-pub fn start(file: PathBuf) {
-    let kept: Option<Value> = fs::read(&file).ok().and_then(|t| serde_json::from_slice(&t).ok());
-    let code = kept.as_ref().and_then(|k| k["language"].as_str()).unwrap_or_default();
-    speak(LANGUAGES.iter().position(|(c, _)| *c == code).unwrap_or(0));
-    let _ = CHOICE.set(file);
+/// As chosen last time.
+pub fn start() {
+    let kept = kept::get("language");
+    speak(LANGUAGES.iter().position(|(c, _)| kept == *c).unwrap_or(0));
 }
 
 pub fn choose(language: usize) -> io::Result<()> {
     let language = language.min(LANGUAGES.len() - 1);
     speak(language);
-    CHOICE.get().map_or(Ok(()), |file| fs::write(file, json!({ "language": LANGUAGES[language].0 }).to_string()))
+    kept::set("language", LANGUAGES[language].0)
 }
 
 #[cfg(test)]

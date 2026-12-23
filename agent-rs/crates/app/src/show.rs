@@ -6,7 +6,7 @@ use chrono::{DateTime, Local, Utc};
 use slint::{ComponentHandle, Image, Model, ModelRc, Rgb8Pixel, SharedPixelBuffer, SharedString, VecModel};
 use usbridge_agent_admin::types::*;
 
-use crate::{snapshot::Snapshot, ui::{self, AgentWindow, Row, Shell, Sign, Streamer}, words::{self, text, tr}};
+use crate::{scale, snapshot::Snapshot, ui::{self, AgentWindow, Row, Shell, Sign, Streamer}, words::{self, text, tr}};
 
 pub const POWER_MODES: [&str; 5] = ["max", "consistent", "adaptive", "optimal", "driver"];
 const RIGHTS: [(Caps, &str, &str); 14] = [
@@ -92,6 +92,7 @@ pub fn snapshot(window: &AgentWindow, old: Option<&Snapshot>, s: &Snapshot) {
     let preferences = window.global::<ui::Preferences>();
     preferences.set_channel(s.slow.test_channel.into());
     preferences.set_language(words::language() as i32);
+    preferences.set_scale(scale::scale() as i32);
     preferences.set_window_lock(s.slow.window_lock);
     shell.set_connected(true);
 }

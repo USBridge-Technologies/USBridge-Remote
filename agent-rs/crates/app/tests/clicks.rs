@@ -92,6 +92,9 @@ fn a_day_at_the_agent() {
     assert_eq!(settings.get_news().row_data(0).unwrap().title, "Your own Headscale");
     settings.invoke_set_language(0);
 
+    settings.invoke_set_scale(9);
+    assert_eq!((settings.get_scale(), settings.get_scales().row_data(3).unwrap().as_str()), (3, "175%"));
+
     // Nobody has to take a new streamer.
     window.global::<Streaming>().invoke_skip_update();
     until("skipping it", || engine.get("/token/snooze-streamer-update").is_some_and(|v| v["value"] == "v1.9.1"));

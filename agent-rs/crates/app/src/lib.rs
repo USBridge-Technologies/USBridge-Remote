@@ -2,9 +2,11 @@
 //! which keeps running without the window.
 
 pub mod app;
+pub mod kept;
 pub mod local;
 pub mod logs;
 mod pages;
+pub mod scale;
 pub mod show;
 pub mod single;
 pub mod snapshot;
