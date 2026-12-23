@@ -2,9 +2,10 @@
 
 use std::io;
 
-use windows_sys::Win32::{UI::{HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext}, Input::KeyboardAndMouse::*, WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN, SetCursorPos, WHEEL_DELTA}}};
+use windows_sys::Win32::UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN, SetCursorPos, WHEEL_DELTA}};
 
 use super::{Area, Button, Hand, Key};
+use crate::pixels;
 
 #[derive(Default)]
 pub struct System {}
@@ -21,18 +22,6 @@ fn key(scan: u16, flags: KEYBD_EVENT_FLAGS) -> INPUT {
 
 fn mouse(x: i32, y: i32, data: i32, flags: MOUSE_EVENT_FLAGS) -> INPUT {
     INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dx: x, dy: y, mouseData: data as u32, dwFlags: flags, time: 0, dwExtraInfo: 0 } } }
-}
-
-/// Windows gives this program scaled places otherwise.
-fn in_real_pixels<T>(work: impl FnOnce() -> T) -> T {
-    // SAFETY: only this thread changes, and it changes back.
-    let before = unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
-    let result = work();
-    if !before.is_null() {
-        // SAFETY: the same as above.
-        unsafe { SetThreadDpiAwarenessContext(before) };
-    }
-    result
 }
 
 impl Hand for System {
@@ -63,7 +52,7 @@ impl Hand for System {
     }
 
     fn move_to(&mut self, x: u16, y: u16, on: Option<Area>) -> io::Result<()> {
-        in_real_pixels(|| {
+        pixels::real(|| {
             // SAFETY: plain questions about the main screen.
             let main = || unsafe { Area { x: 0, y: 0, width: GetSystemMetrics(SM_CXSCREEN), height: GetSystemMetrics(SM_CYSCREEN) } };
             let (x, y) = on.unwrap_or_else(main).at(x, y);

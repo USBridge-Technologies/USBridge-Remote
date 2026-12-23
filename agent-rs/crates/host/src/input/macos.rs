@@ -4,6 +4,7 @@
 use std::{ffi::c_void, io, ptr};
 
 use super::{Area, Button, Hand, Key};
+use crate::screens::main_area;
 
 type Event = *mut c_void;
 
@@ -12,13 +13,6 @@ type Event = *mut c_void;
 struct Point {
     x: f64,
     y: f64,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct Rect {
-    origin: Point,
-    size: Point,
 }
 
 #[link(name = "ApplicationServices", kind = "framework")]
@@ -30,8 +24,6 @@ unsafe extern "C" {
     fn CGEventKeyboardSetUnicodeString(event: Event, length: usize, text: *const u16);
     fn CGEventGetLocation(event: Event) -> Point;
     fn CGEventPost(tap: u32, event: Event);
-    fn CGMainDisplayID() -> u32;
-    fn CGDisplayBounds(display: u32) -> Rect;
     fn CFRelease(what: *const c_void);
 }
 
@@ -124,11 +116,7 @@ impl Hand for System {
     }
 
     fn move_to(&mut self, x: u16, y: u16, on: Option<Area>) -> io::Result<()> {
-        let area = on.unwrap_or_else(|| {
-            // SAFETY: plain questions.
-            let main = unsafe { CGDisplayBounds(CGMainDisplayID()) };
-            Area { x: main.origin.x as i32, y: main.origin.y as i32, width: main.size.x as i32, height: main.size.y as i32 }
-        });
+        let area = on.unwrap_or_else(main_area);
         let (x, y) = area.at(x, y);
         self.moved(Point { x: x.into(), y: y.into() })
     }

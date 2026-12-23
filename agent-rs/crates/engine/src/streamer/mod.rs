@@ -5,6 +5,8 @@ pub mod apps;
 mod conf;
 pub mod kind;
 mod launch;
+pub mod outputs;
+pub mod picture;
 mod process;
 mod session;
 pub mod trust;
@@ -15,6 +17,7 @@ use std::{io, sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}}, time::{Duratio
 use chrono::Utc;
 use tokio::{net::UdpSocket, sync::Notify, time::sleep};
 use usbridge_agent_admin::types::{HostApp, Moonlight};
+use usbridge_agent_host::screens::{Screens, made::Named};
 use usbridge_core::crypto;
 
 use crate::{config::Config, engine::lock, net};
@@ -75,14 +78,17 @@ struct Live {
     secret: String,
     raw_pen: bool,
     log: Follow,
+    /// When it was asked, and what it said.
+    codecs: Option<(Instant, u32)>,
     silent_since: Option<Instant>,
 }
 
 pub struct Streamer {
     pub places: Places,
+    screens: Arc<Mutex<Box<dyn Screens>>>,
     trust: Arc<Trust>,
     http: reqwest::Client,
-    kind: Mutex<Kind>,
+    pub(crate) kind: Mutex<Kind>,
     live: Mutex<Option<Live>>,
     /// Whoever starts or stops it holds this until it is done.
     work: tokio::sync::Mutex<()>,
@@ -108,8 +114,9 @@ fn choose(config: &Config, places: &Places) -> Kind {
 }
 
 impl Streamer {
-    pub fn new(places: Places, config: &Config) -> Self {
+    pub fn new(places: Places, config: &Config, screens: Arc<Mutex<Box<dyn Screens>>>) -> Self {
         Self {
+            screens,
             trust: Arc::new(Trust::new(places.clone())),
             http: web::http(),
             kind: Mutex::new(choose(config, &places)),
@@ -257,14 +264,31 @@ impl Streamer {
         if config.sunshine_port < 6 || net::is_open(config.sunshine_port).await {
             return Err(StreamerError::PortTaken(config.sunshine_port));
         }
-        let (plan, web) = launch::prepare(kind, &self.places, &self.trust, config, &self.http).await?;
+        let made = self.virtual_monitor().await;
+        let (plan, web) = launch::prepare(kind, &self.places, &self.trust, config, &self.http, made).await?;
         let raw_pen = kind == Kind::Usbridge || launch::has_usb_bridge(kind, &plan).await;
         let log = Follow::from_end(&plan.log);
         let process = Process::start(&plan).await?;
-        *lock(&self.live) = Some(Live { process, web, secret: config.master_key.clone(), raw_pen, log, silent_since: None });
+        *lock(&self.live) = Some(Live { process, web, secret: config.master_key.clone(), raw_pen, log, codecs: None, silent_since: None });
         self.stale.store(false, Ordering::Relaxed);
         lock(&self.trouble).clear();
         Ok(())
+    }
+
+    /// What the virtual monitor will be called, if that is to be captured.
+    async fn virtual_monitor(&self) -> Option<Named> {
+        if !self.pin().starts_with(outputs::VIRTUAL) {
+            return None;
+        }
+        let screens = self.screens.clone();
+        match tokio::task::spawn_blocking(move || lock(&screens).named()).await.map_err(io::Error::other) {
+            Ok(Ok(named)) => Some(named),
+            Ok(Err(error)) => {
+                tracing::warn!(target: "streamer", %error, "it cannot be told of the virtual monitor");
+                None
+            }
+            Err(_) => None,
+        }
     }
 
     /// `work` has to be held.

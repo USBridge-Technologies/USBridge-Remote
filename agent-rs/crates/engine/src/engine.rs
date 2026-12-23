@@ -5,10 +5,10 @@ use std::{fs, net::SocketAddr, path::{Path, PathBuf}, sync::{Arc, Mutex, MutexGu
 use rand::RngCore;
 use tokio::sync::{Notify, watch};
 use usbridge_agent_admin::types::{Budget, Policy, Security, Share};
-use usbridge_agent_host::input::{Input, Notes};
+use usbridge_agent_host::{input::{Input, Notes}, screens::{self, ScreenError, Screens, Stage}, sound::{self, Silence, Sound}};
 use usbridge_clipboard::{Clipboard, Memory};
 
-use crate::{access::{Access, AccessError, Session, verify::Verifier}, account::Account, admin, api::{clipboard::Shared, device::{Device, Meters}}, cloud::{Claims, Cloud, CloudError, Sources}, config::{Config, ConfigError}, download, hwid, lock::{self, EngineLock}, net, pin, serve, streamer::{Streamer, StreamerError, kind::Places}, supply::{Supply, SupplyError}};
+use crate::{access::{Access, AccessError, Session, verify::Verifier}, account::Account, admin, api::{clipboard::Shared, device::{Device, Meters}}, cloud::{Claims, Cloud, CloudError, Sources}, config::{Config, ConfigError}, display::Display, download, hwid, lock::{self, EngineLock}, net, pin, serve, streamer::{Streamer, StreamerError, kind::Places}, supply::{Supply, SupplyError}, virtual_monitor::Session as Looking};
 
 const SWEEP: Duration = Duration::from_secs(15);
 
@@ -32,6 +32,10 @@ pub enum EngineError {
     Supply(#[from] SupplyError),
     #[error(transparent)]
     ShortPin(#[from] pin::TooShort),
+    #[error(transparent)]
+    Screens(#[from] ScreenError),
+    #[error("the sound cannot be switched: {0}")]
+    Sound(std::io::Error),
     #[error("the administrator PIN is needed, or it is wrong")]
     PinNeeded,
     #[error("{0}")]
@@ -46,16 +50,18 @@ pub enum EngineError {
 pub struct Desk {
     pub input: Input,
     pub clipboard: Box<dyn Clipboard>,
+    pub screens: Box<dyn Screens>,
+    pub sound: Box<dyn Sound>,
 }
 
 impl Desk {
     pub fn real() -> Self {
-        Self { input: Input::real(), clipboard: usbridge_clipboard::real() }
+        Self { input: Input::real(), clipboard: usbridge_clipboard::real(), screens: screens::real(), sound: sound::real() }
     }
 
     /// Only pretends, for tests.
     pub fn none() -> Self {
-        Self { input: Input::new(Box::new(Notes::default())), clipboard: Box::new(Memory::default()) }
+        Self { input: Input::new(Box::new(Notes::default())), clipboard: Box::new(Memory::default()), screens: Box::new(Stage::default()), sound: Box::new(Silence::default()) }
     }
 }
 
@@ -75,6 +81,9 @@ pub struct Engine {
     pub(crate) supply: Supply,
     pub(crate) input: Mutex<Input>,
     pub(crate) clipboard: Shared,
+    pub(crate) display: Display,
+    pub(crate) session: tokio::sync::Mutex<Looking>,
+    pub(crate) sound: Arc<Mutex<Box<dyn Sound>>>,
     pub(crate) meters: Mutex<Meters>,
     pub(crate) devices: Mutex<Vec<Device>>,
     _lock: EngineLock,
@@ -120,7 +129,8 @@ impl Engine {
         }
         let places = places(&config.state_dir);
         download::recover(&places);
-        let streamer = Arc::new(Streamer::new(places, &config));
+        let display = Display::new(desk.screens);
+        let streamer = Arc::new(Streamer::new(places, &config, display.screens.clone()));
         let license = Claims::read(&config.entitlement_token, &sources.backend_key, hwid::get());
         let ended = {
             let streamer = streamer.clone();
@@ -141,6 +151,9 @@ impl Engine {
             supply: Supply::default(),
             input: Mutex::new(desk.input),
             clipboard: Shared::new(desk.clipboard, clipboard_limit),
+            display,
+            session: tokio::sync::Mutex::default(),
+            sound: Arc::new(Mutex::new(desk.sound)),
             meters: Mutex::default(),
             devices: Mutex::default(),
             cloud: Cloud::new(sources),
@@ -156,6 +169,8 @@ impl Engine {
             () = serve::api(self.clone()) => {}
             () = self.look_after_guests() => {}
             () = self.streamer.look_after(|| self.config()) => {}
+            () = self.look_after_choices() => {}
+            () = self.look_after_virtual_monitor() => {}
             () = self.look_after_license() => {}
             () = self.look_after_supply() => {}
             () = self.look_after_turn() => {}
@@ -163,7 +178,17 @@ impl Engine {
             () = self.stop.notified() => tracing::info!(target: "engine", "another engine takes over"),
         }
         self.streamer.stop().await;
+        self.leave_no_virtual_monitor().await;
         Ok(())
+    }
+
+    /// Once, when the streamer had the time to find its monitors.
+    async fn look_after_choices(&self) {
+        tokio::time::sleep(SWEEP).await;
+        if let Err(error) = self.forget_what_is_gone().await {
+            tracing::warn!(target: "engine", %error, "a monitor or sound output that is gone stays chosen");
+        }
+        std::future::pending().await
     }
 
     async fn look_after_guests(&self) {

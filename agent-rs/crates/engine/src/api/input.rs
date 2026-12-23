@@ -7,7 +7,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::time::{MissedTickBehavior, interval, sleep};
 use usbridge_agent_admin::types::Caps;
-use usbridge_agent_host::input::{self as host, FAR, Input};
+use usbridge_agent_host::{input::{self as host, FAR, Input}, screens::Area};
 
 use super::{Api, guard::Caller, reply::{fail, ok, parse}};
 use crate::{Engine, engine::lock};
@@ -19,6 +19,9 @@ pub(super) const PING: Duration = Duration::from_secs(25);
 pub(super) const SILENCE: Duration = Duration::from_secs(90);
 /// The same for single requests, which have no connection to watch.
 const HELD_ALONE: Duration = Duration::from_secs(5);
+
+/// How soon to notice that a monitor has moved.
+const MOVES: Duration = Duration::from_secs(5);
 
 /// A number nobody else has.
 pub(super) fn new_owner() -> u64 {
@@ -33,7 +36,7 @@ impl Engine {
         tokio::task::spawn_blocking(move || work(&mut lock(&engine.input))).await.map_err(io::Error::other)?
     }
 
-    async fn let_go(self: &Arc<Self>, who: Option<u64>, for_at_least: Duration) {
+    pub(super) async fn let_go(self: &Arc<Self>, who: Option<u64>, for_at_least: Duration) {
         if let Err(error) = self.act(move |input| input.let_go(who, for_at_least)).await {
             tracing::warn!(target: "input", %error, "a mouse button may be stuck");
         }
@@ -108,7 +111,7 @@ impl Mouse {
         matches!(self.action.as_str(), "touch" | "touch_position" | "absolute_event" | "absolute")
     }
 
-    fn act(&self, by: u64, input: &mut Input) -> io::Result<()> {
+    fn act(&self, by: u64, on: Option<Area>, input: &mut Input) -> io::Result<()> {
         match self.action.as_str() {
             "move" => input.move_by(self.dx, self.dy),
             "click" => input.click(self.button),
@@ -122,7 +125,7 @@ impl Mouse {
             }
             _ if self.is_absolute() => {
                 let place = |at: i64| at.clamp(0, FAR.into()) as u16;
-                input.point(by, self.button_state, (place(self.x), place(self.y)), self.scroll, None)
+                input.point(by, self.button_state, (place(self.x), place(self.y)), self.scroll, on)
             }
             // Newer clients may know more.
             _ => Ok(()),
@@ -133,7 +136,11 @@ impl Mouse {
 pub(super) async fn mouse(State(api): State<Arc<Api>>, body: Bytes) -> Result<Response, Response> {
     let mouse: Mouse = parse(&body)?;
     let (by, holds) = (new_owner(), mouse.is_absolute() && mouse.button_state != 0);
-    api.engine.act(move |input| mouse.act(by, input)).await.map_err(|e| failed("mouse_failed", &e))?;
+    if mouse.is_absolute() && api.engine.display.streamed().is_none() {
+        api.engine.find_streamed().await;
+    }
+    let on = api.engine.display.streamed();
+    api.engine.act(move |input| mouse.act(by, on, input)).await.map_err(|e| failed("mouse_failed", &e))?;
     if holds {
         let engine = api.engine.clone();
         tokio::spawn(async move {
@@ -149,6 +156,7 @@ pub(super) async fn mouse_socket(State(api): State<Arc<Api>>, Extension(caller):
         let by = new_owner();
         // A client that comes back holds nothing any more.
         api.engine.let_go(None, Duration::ZERO).await;
+        api.engine.find_streamed().await;
         follow(&api.engine, &caller, by, socket).await;
         api.engine.let_go(Some(by), Duration::ZERO).await;
     })
@@ -158,7 +166,7 @@ pub(super) async fn mouse_socket(State(api): State<Arc<Api>>, Extension(caller):
 async fn follow(engine: &Arc<Engine>, caller: &Caller, by: u64, mut socket: WebSocket) {
     let mut tick = interval(HELD_PING);
     tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
-    let (mut seen, mut pinged) = (Instant::now(), Instant::now());
+    let (mut seen, mut pinged, mut looked) = (Instant::now(), Instant::now(), Instant::now());
     loop {
         tokio::select! {
             message = socket.recv() => {
@@ -169,7 +177,10 @@ async fn follow(engine: &Arc<Engine>, caller: &Caller, by: u64, mut socket: WebS
                     return;
                 }
                 let done = match serde_json::from_str::<Mouse>(&text) {
-                    Ok(mouse) => engine.act(move |input| mouse.act(by, input)).await,
+                    Ok(mouse) => {
+                        let on = engine.display.streamed();
+                        engine.act(move |input| mouse.act(by, on, input)).await
+                    }
                     Err(error) => Err(error.into()),
                 };
                 let answer: Value = match done {
@@ -184,6 +195,12 @@ async fn follow(engine: &Arc<Engine>, caller: &Caller, by: u64, mut socket: WebS
                 let holds = lock(&engine.input).holds(by);
                 if seen.elapsed() > if holds { HELD_SILENCE } else { SILENCE } || !caller.still_may(engine, Caps::INPUT) {
                     return;
+                }
+                // The monitor may have got another size or place.
+                if looked.elapsed() > MOVES && seen.elapsed() < MOVES {
+                    looked = Instant::now();
+                    let engine = engine.clone();
+                    tokio::spawn(async move { engine.find_streamed().await });
                 }
                 if holds || pinged.elapsed() >= PING {
                     pinged = Instant::now();
@@ -205,7 +222,7 @@ mod tests {
     fn act(json: Value) -> (io::Result<()>, Vec<String>) {
         let notes = Notes::default();
         let mouse: Mouse = serde_json::from_value(json).unwrap();
-        (mouse.act(1, &mut Input::new(Box::new(notes.clone()))), notes.take())
+        (mouse.act(1, None, &mut Input::new(Box::new(notes.clone()))), notes.take())
     }
 
     #[test]

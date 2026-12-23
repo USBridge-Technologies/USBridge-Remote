@@ -7,7 +7,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::time::{Instant, sleep};
 
-use super::{StreamerError, kind::{Family, Kind}};
+use super::{StreamerError, kind::{Family, Kind}, picture::Colors};
 use crate::net;
 
 type Result<T, E = StreamerError> = std::result::Result<T, E>;
@@ -114,6 +114,10 @@ impl Web {
             Family::Sunshine => self.get::<Value>("/api/session-status").await.ok()?["session_active"].as_bool(),
             Family::Punktfunk => Some(self.get::<Value>("/api/v1/status").await.ok()?["active_sessions"].as_u64()? > 0),
         }
+    }
+
+    pub async fn colors(&self) -> Result<Colors> {
+        self.get("/api/status").await
     }
 
     pub async fn clients(&self) -> Result<Vec<Paired>> {

@@ -7627,9 +7627,17 @@ dependencies = [
 name = "usbridge-agent-host"
 version = "4.0.0-alpha.1"
 dependencies = [
+ "base64 0.22.1",
  "libc",
+ "objc2 0.6.5",
+ "objc2-foundation 0.3.2",
+ "png 0.17.16",
  "serde",
+ "serde_json",
+ "thiserror 2.0.21",
  "tracing",
+ "windows 0.62.2",
+ "windows-core 0.62.2",
  "windows-sys 0.61.2",
  "zbus",
 ]

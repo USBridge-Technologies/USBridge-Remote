@@ -11,25 +11,7 @@ use std::{io, time::{Duration, Instant}};
 pub use keys::{ENTER, Key, TAB, find};
 pub use platform::{layout, set_layout};
 
-/// Places on a screen are told from 0 to this.
-pub const FAR: u16 = 32767;
-
-/// A screen among all of them, in real pixels.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Area {
-    pub x: i32,
-    pub y: i32,
-    pub width: i32,
-    pub height: i32,
-}
-
-impl Area {
-    /// The pixel at a place told from 0 to `FAR`.
-    pub fn at(self, x: u16, y: u16) -> (i32, i32) {
-        let along = |place: u16, length: i32| (i64::from(place.min(FAR)) * i64::from((length - 1).max(0)) / i64::from(FAR)) as i32;
-        (self.x + along(x, self.width), self.y + along(y, self.height))
-    }
-}
+pub use crate::screens::{Area, FAR};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Button {
@@ -62,6 +44,7 @@ pub trait Hand: Send {
 struct Held {
     by: u64,
     at: (u16, u16),
+    on: Option<Area>,
     since: Instant,
 }
 
@@ -135,7 +118,7 @@ impl Input {
 
     /// Where the pointer is now and which buttons are down, as `by` says.
     pub fn point(&mut self, by: u64, down: u8, (x, y): (u16, u16), wheel: i32, on: Option<Area>) -> io::Result<()> {
-        self.held = (down != 0).then(|| Held { by, at: (x, y), since: Instant::now() });
+        self.held = (down != 0).then(|| Held { by, at: (x, y), on, since: Instant::now() });
         self.hand.move_to(x, y, on)?;
         for button in Button::ALL {
             let (was, is) = (self.down & button.bit() != 0, down & button.bit() != 0);
@@ -156,9 +139,9 @@ impl Input {
     pub fn let_go(&mut self, who: Option<u64>, for_at_least: Duration) -> io::Result<()> {
         match &self.held {
             Some(held) if who.is_none_or(|who| who == held.by) && held.since.elapsed() >= for_at_least => {
-                let (by, at) = (held.by, held.at);
+                let (by, at, on) = (held.by, held.at, held.on);
                 tracing::info!(target: "input", "nobody holds the mouse button any more");
-                self.point(by, 0, at, 0, None)
+                self.point(by, 0, at, 0, on)
             }
             _ => Ok(()),
         }
@@ -197,8 +180,11 @@ impl Hand for Notes {
     fn move_by(&mut self, x: i32, y: i32) -> io::Result<()> {
         self.note(format!("by {x} {y}"))
     }
-    fn move_to(&mut self, x: u16, y: u16, _: Option<Area>) -> io::Result<()> {
-        self.note(format!("to {x} {y}"))
+    fn move_to(&mut self, x: u16, y: u16, on: Option<Area>) -> io::Result<()> {
+        self.note(match on.map(|a| a.at(x, y)) {
+            Some((x, y)) => format!("at {x} {y}"),
+            None => format!("to {x} {y}"),
+        })
     }
     fn wheel(&mut self, clicks: i32) -> io::Result<()> {
         self.note(format!("wheel {clicks}"))

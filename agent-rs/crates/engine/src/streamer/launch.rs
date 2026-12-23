@@ -3,8 +3,9 @@
 use std::{fs, path::{Path, PathBuf}, time::Duration};
 
 use rand::RngCore;
+use usbridge_agent_host::screens::made::Named;
 
-use super::{StreamerError, apps, conf, kind::{Family, Kind, Places}, process::{Plan, command}, trust::{self, Trust}, web::Web};
+use super::{StreamerError, apps, conf, kind::{Family, Kind, Places}, outputs::{self, VIRTUAL}, process::{Plan, command}, trust::{self, Trust}, web::Web};
 use crate::{config::Config, files, hwid, net};
 
 /// Where a streamer finds the part that makes USB devices.
@@ -22,7 +23,7 @@ fn text(path: &Path) -> String {
 
 /// Writes the settings a streamer has to have, and gives it a password that
 /// only the agent knows.
-pub async fn prepare(kind: Kind, places: &Places, trust: &Trust, config: &Config, http: &reqwest::Client) -> Result<(Plan, Web), StreamerError> {
+pub async fn prepare(kind: Kind, places: &Places, trust: &Trust, config: &Config, http: &reqwest::Client, made: Option<Named>) -> Result<(Plan, Web), StreamerError> {
     let program = places.program(kind).ok_or(StreamerError::NotInstalled(kind.title()))?;
     let program = take_update(kind, program);
     apps::adopt(places);
@@ -39,6 +40,8 @@ pub async fn prepare(kind: Kind, places: &Places, trust: &Trust, config: &Config
         let missing: Vec<_> = at_first(kind).iter().copied().filter(|(key, _)| conf::get(&path, key).is_empty()).collect();
         conf::set(&path, &missing)?;
     }
+    outputs::translate(places, kind)?;
+    outputs::tell_of_virtual(places, kind, made)?;
 
     let mut plan = Plan {
         folder: folder(&program),
@@ -64,6 +67,10 @@ pub async fn prepare(kind: Kind, places: &Places, trust: &Trust, config: &Config
             let token = secret(32);
             plan.args = vec!["serve".into(), "--gamestream".into(), "--mgmt-bind".into(), format!("127.0.0.1:{}", config.sunshine_port)];
             plan.env.extend([("PUNKTFUNK_MGMT_TOKEN", token.clone()), ("PUNKTFUNK_CONFIG_DIR", text(&data)), ("PUNKTFUNK_PERF", "1".into())]);
+            let pin = outputs::pin(places, kind);
+            if !pin.is_empty() && !pin.starts_with(VIRTUAL) {
+                plan.env.push(("PUNKTFUNK_CAPTURE_MONITOR", pin));
+            }
             token
         }
     };

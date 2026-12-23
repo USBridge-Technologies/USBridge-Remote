@@ -7,6 +7,7 @@ pub mod admin;
 pub mod api;
 pub mod cloud;
 pub mod config;
+mod display;
 mod download;
 pub mod engine;
 pub mod files;
@@ -16,8 +17,10 @@ pub mod net;
 pub mod pin;
 mod relay;
 pub mod serve;
+mod sound;
 pub mod streamer;
 mod streaming;
 mod supply;
+mod virtual_monitor;
 
 pub use engine::{Desk, Engine};

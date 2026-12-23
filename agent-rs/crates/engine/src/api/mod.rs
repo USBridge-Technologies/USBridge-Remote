@@ -1,5 +1,6 @@
 //! The API clients use, over the network.
 
+mod audio;
 pub(crate) mod browser;
 pub(crate) mod clipboard;
 pub(crate) mod device;
@@ -9,6 +10,7 @@ mod input;
 mod limit;
 mod reply;
 mod sync;
+mod video;
 
 use std::{sync::Arc, time::Duration};
 
@@ -60,11 +62,38 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route("/api/guest/moonlight-pair", post(browser::pair))
         .route("/webrtc/{*path}", any(browser::pass))
         .route("/webtransport/info", get(browser::pass))
+        .merge(picture_and_sound())
         .merge(only_a_kvm_has())
         .fallback(async || fail(StatusCode::NOT_FOUND, "not_found", ""))
         .layer(middleware::from_fn_with_state(api.clone(), guard))
         .layer(middleware::from_fn(cors))
         .with_state(api)
+}
+
+/// A change may restart the streamer: that must not stop halfway when the
+/// client does not wait for it.
+fn picture_and_sound() -> Router<Arc<Api>> {
+    let whole = async |request: Request, next: Next| tokio::spawn(next.run(request)).await.unwrap_or_else(|_| fail(StatusCode::INTERNAL_SERVER_ERROR, "internal", ""));
+    Router::new()
+        .route("/api/screen", get(video::screen))
+        .route("/api/devices", get(video::plugged_in))
+        .route("/api/video/info", get(video::info))
+        .route("/api/video/devices", get(video::devices))
+        .route("/api/video/set_device", post(video::set_device))
+        .route("/api/video/fec", post(video::set_fec))
+        .route("/api/video/source", post(video::set_source))
+        .route("/api/video/monitors/enabled", post(video::set_enabled))
+        .route("/api/video/monitors/primary", post(video::set_primary))
+        .route("/api/video/session_start", any(video::session_starts))
+        .route("/api/video/session_end", any(video::session_ends))
+        .route("/api/video/virtual_displays", post(video::make))
+        .route("/api/video/virtual_displays/{id}", delete(video::remove))
+        .route("/api/video/virtual_displays/{id}/primary", post(video::make_primary))
+        .route("/api/audio/info", get(audio::info))
+        .route("/api/audio/devices", get(audio::devices))
+        .route("/api/audio/start", post(audio::start))
+        .route("/api/audio/stop", any(audio::stop))
+        .layer(middleware::from_fn(whole))
 }
 
 /// Clients ask every machine for these.
@@ -268,7 +297,7 @@ pub(crate) mod tests {
 
     pub type Socket = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
-    async fn press(socket: &mut Socket) -> bool {
+    pub async fn press(socket: &mut Socket) -> bool {
         let _ = socket.send(Message::text(r#"{"action":"touch","x":5,"y":6,"button_state":1}"#)).await;
         loop {
             match socket.next().await {
