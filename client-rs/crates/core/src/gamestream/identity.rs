@@ -1,7 +1,13 @@
-use std::{fs, io::Write, path::{Path, PathBuf}};
+use std::{fs, io::Write, path::{Path, PathBuf}, sync::Arc};
 
 use rcgen::{CertificateParams, DnType, ExtendedKeyUsagePurpose, IsCa, KeyPair, KeyUsagePurpose, SerialNumber};
 use rsa::{RsaPrivateKey, pkcs1::{DecodeRsaPrivateKey, EncodeRsaPrivateKey, LineEnding}, pkcs1v15::SigningKey, pkcs8::EncodePrivateKey, signature::{SignatureEncoding, Signer}};
+use rustls::{
+    ClientConfig, DigitallySignedStruct, SignatureScheme,
+    client::{Resumption, danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier}},
+    crypto::{CryptoProvider, verify_tls12_signature, verify_tls13_signature},
+    pki_types::{CertificateDer, PrivateKeyDer, ServerName, UnixTime, pem::PemObject},
+};
 use sha2::{Digest, Sha256};
 use x509_parser::prelude::FromDer;
 
@@ -15,6 +21,7 @@ pub struct Identity {
     pub(super) cert_pem: String,
     pub(super) cert_signature: Vec<u8>,
     pub(super) client_id: String,
+    fingerprint: [u8; 32],
 }
 
 fn bad(error: impl std::fmt::Display) -> GameStreamError {
@@ -22,7 +29,11 @@ fn bad(error: impl std::fmt::Display) -> GameStreamError {
 }
 
 impl Identity {
+    /// Shared with the Go client, unless this one has a data folder of its own.
     pub fn default_dir() -> PathBuf {
+        if let Some(dir) = std::env::var_os("USBRIDGE_DATA_DIR") {
+            return PathBuf::from(dir).join("moonlight");
+        }
         dirs::config_dir().unwrap_or_else(std::env::temp_dir).join("usbridge-client").join("moonlight")
     }
 
@@ -72,16 +83,56 @@ impl Identity {
             cert_signature: cert.signature_value.data.to_vec(),
             // Unique per certificate; some streamers refuse duplicate ids.
             client_id: hex::encode(&Sha256::digest(&pem.contents)[..16]),
+            fingerprint: Sha256::digest(&pem.contents).into(),
             cert_pem,
         })
+    }
+
+    /// What an agent knows this client's certificate by.
+    pub fn fingerprint(&self) -> String {
+        hex::encode(self.fingerprint)
     }
 
     pub(super) fn sign(&self, data: &[u8]) -> Vec<u8> {
         SigningKey::<Sha256>::new(self.key.clone()).sign(data).to_vec()
     }
 
-    pub(super) fn tls(&self) -> Result<reqwest::Identity, GameStreamError> {
-        reqwest::Identity::from_pem(format!("{}\n{}", self.key_pem, self.cert_pem).as_bytes()).map_err(bad)
+    pub(super) fn tls(&self) -> Result<ClientConfig, GameStreamError> {
+        let cert = CertificateDer::from_pem_slice(self.cert_pem.as_bytes()).map_err(bad)?;
+        let key = PrivateKeyDer::from_pem_slice(self.key_pem.as_bytes()).map_err(bad)?;
+        let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+        let mut config = ClientConfig::builder_with_provider(provider.clone())
+            .with_safe_default_protocol_versions()
+            .map_err(bad)?
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(AnyCertificate(provider)))
+            .with_client_auth_cert(vec![cert], key)
+            .map_err(bad)?;
+        // Sunshine answers a resumed session with a fatal alert.
+        config.resumption = Resumption::disabled();
+        Ok(config)
+    }
+}
+
+/// Streamers sign their own certificates, so there is no authority to ask.
+#[derive(Debug)]
+struct AnyCertificate(Arc<CryptoProvider>);
+
+impl ServerCertVerifier for AnyCertificate {
+    fn verify_server_cert(&self, _: &CertificateDer, _: &[CertificateDer], _: &ServerName, _: &[u8], _: UnixTime) -> Result<ServerCertVerified, rustls::Error> {
+        Ok(ServerCertVerified::assertion())
+    }
+
+    fn verify_tls12_signature(&self, message: &[u8], cert: &CertificateDer, dss: &DigitallySignedStruct) -> Result<HandshakeSignatureValid, rustls::Error> {
+        verify_tls12_signature(message, cert, dss, &self.0.signature_verification_algorithms)
+    }
+
+    fn verify_tls13_signature(&self, message: &[u8], cert: &CertificateDer, dss: &DigitallySignedStruct) -> Result<HandshakeSignatureValid, rustls::Error> {
+        verify_tls13_signature(message, cert, dss, &self.0.signature_verification_algorithms)
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        self.0.signature_verification_algorithms.supported_schemes()
     }
 }
 

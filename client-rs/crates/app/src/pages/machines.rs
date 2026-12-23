@@ -218,8 +218,10 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
             super::open_url(app, url.as_str());
         }
     });
-    on!(app, window, Machines, on_connect, |app, _w, _row| {
-        app.notify("Remote sessions are not part of this preview yet. Use the current client to connect.");
+    on!(app, window, Machines, on_connect, |app, w, row| {
+        if let Some((_, connection)) = find(app, row) {
+            super::session::open(app, w, connection);
+        }
     });
     on!(app, window, Machines, on_set_route, |app, w, row, tailscale| {
         if let Some((index, mut connection)) = find(app, row) {

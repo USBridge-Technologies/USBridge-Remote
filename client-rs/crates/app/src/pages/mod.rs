@@ -7,6 +7,7 @@ mod fleet;
 mod log;
 mod machines;
 mod preferences;
+mod session;
 
 use std::{sync::Arc, time::Duration};
 
@@ -41,6 +42,7 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
     log::bind(app, window);
     preferences::bind(app, window);
     account::bind(app, window);
+    session::bind(app, window);
     refresh(app, window);
 }
 

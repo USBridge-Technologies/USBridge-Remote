@@ -122,6 +122,7 @@ fn windows(client: &Path) {
     build
         .file("native/session_windows.c")
         .files(sources.map(|name| service.join(name)))
+        .file(client.join("internal/gui/controller/mouse_capture_windows.c"))
         .include(&out)
         .include(&service)
         .include(client.join("moonlight-common-c/src"))

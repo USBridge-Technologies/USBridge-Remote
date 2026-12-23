@@ -2,10 +2,13 @@
 // the callbacks; screens never keep state of their own that matters.
 
 export enum Page { connections, general, user-manager, fleet, activity, application, software-agent, kvm, resource-hub }
-export enum Dialog { none, machine, paste-link, delete-machine, share, passphrase, reset-passphrase, delete-account }
+export enum Dialog { none, machine, paste-link, delete-machine, share, passphrase, reset-passphrase, delete-account, start-stream, video-settings }
 export enum Os { unknown, windows, macos, linux, kvm }
 export enum Presence { checking, online, high-load, offline }
 export enum Level { info, warn, error }
+
+export enum SessionPhase { closed, finding, ready, connecting, live, failed }
+export enum SessionMenu { none, size, rate }
 
 export struct MachineRow {
     name: string,
@@ -166,4 +169,70 @@ export global User {
     callback reset-passphrase;
     callback delete-account;
     callback load-licenses;
+}
+
+export global Session {
+    in property <SessionPhase> phase;
+    in property <string> machine;
+    in property <string> route;
+    // What is going on, or what went wrong.
+    in property <string> status;
+    // To be typed on the host; empty when nobody has to.
+    in property <string> pin;
+    in property <string> stats;
+    in property <bool> fullscreen;
+    in property <bool> muted;
+    in property <bool> remote-cursor;
+    in property <bool> mouse-captured;
+
+    // Kept in the window, not in popups: the video leaves a gap for them.
+    in-out property <SessionMenu> menu;
+    in-out property <length> menu-x;
+
+    in property <[string]> sizes;
+    in property <int> size;
+    in property <[string]> rates;
+    in property <int> rate;
+
+    in property <bool> can-virtual;
+    in property <bool> can-be-main;
+    in property <bool> can-be-only;
+    in property <[string]> refresh-rates;
+    in-out property <int> refresh;
+    in-out property <bool> virtual-main: true;
+    in-out property <bool> virtual-only;
+
+    in property <[string]> codecs;
+    in property <int> codec;
+    in property <[string]> bitrates;
+    in property <int> bitrate;
+    in property <bool> hdr-available;
+    in property <bool> hdr;
+    in property <bool> full-color-available;
+    in property <bool> full-color;
+    in property <int> buffer;
+    in property <bool> smooth-gaps;
+
+    callback start(/* virtual */ bool);
+    callback retry;
+    callback disconnect;
+    callback set-size(int);
+    callback set-rate(int);
+    callback set-codec(int);
+    callback set-bitrate(int);
+    callback set-hdr(bool);
+    callback set-full-color(bool);
+    callback set-buffer(int);
+    callback set-smooth-gaps(bool);
+    // Restarts the stream with what was chosen.
+    callback apply;
+    callback forget-choices;
+    callback toggle-sound;
+    callback toggle-cursor;
+    callback toggle-capture;
+    callback toggle-fullscreen;
+    callback type-clipboard;
+    // Where video may be drawn, and the menu in front of it.
+    callback arrange(/* visible */ bool, /* x */ length, /* y */ length, /* width */ length, /* height */ length);
+    callback cover(/* open */ bool, /* x */ length, /* y */ length, /* width */ length, /* height */ length);
 }

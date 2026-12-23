@@ -1,13 +1,14 @@
 import { Palette, Type, Space, Size, Motion, Icons, Label, Small, Divider, IconButton, Viewport, Charts } from "kit.slint";
-import { Shell, Page, Dialog, Os, Presence, Level, Machines, Fleet, Activity, AppLog, Preferences, User, MachineRow, FleetRow, Gauge, Chart, ActivityRow, Detail, LogRow, License } from "state.slint";
+import { Shell, Page, Dialog, Os, Presence, Level, Machines, Fleet, Activity, AppLog, Preferences, User, Session, SessionPhase, SessionMenu, MachineRow, FleetRow, Gauge, Chart, ActivityRow, Detail, LogRow, License } from "state.slint";
 import { Sidebar } from "screens/sidebar.slint";
 import { ConnectionsScreen } from "screens/connections.slint";
 import { FleetScreen, ActivityScreen, ApplicationScreen } from "screens/logs.slint";
 import { GeneralScreen, UserScreen } from "screens/settings.slint";
 import { SoftwareAgentScreen, KvmScreen, ResourceHubScreen } from "screens/resources.slint";
+import { SessionScreen } from "screens/session.slint";
 import { Dialogs } from "screens/dialogs.slint";
 
-export { Charts, Shell, Page, Dialog, Os, Presence, Level, Machines, Fleet, Activity, AppLog, Preferences, User, MachineRow, FleetRow, Gauge, Chart, ActivityRow, Detail, LogRow, License }
+export { Charts, Shell, Page, Dialog, Os, Presence, Level, Machines, Fleet, Activity, AppLog, Preferences, User, Session, SessionPhase, SessionMenu, MachineRow, FleetRow, Gauge, Chart, ActivityRow, Detail, LogRow, License }
 
 export component AppWindow inherits Window {
     title: "USBridge";
@@ -24,12 +25,13 @@ export component AppWindow inherits Window {
     init => { Viewport.width = self.width; }
     changed width => { Viewport.width = self.width; }
 
-    HorizontalLayout {
+    if Session.phase != SessionPhase.closed: SessionScreen { width: 100%; height: 100%; }
+    if Session.phase == SessionPhase.closed: HorizontalLayout {
         if !Viewport.compact: Sidebar { }
         VerticalLayout {
             horizontal-stretch: 1;
             if Viewport.compact: Rectangle {
-                height: 48px;
+                height: Size.top-bar;
                 background: Palette.sidebar;
                 HorizontalLayout {
                     padding-left: Space.sm;
@@ -54,13 +56,14 @@ export component AppWindow inherits Window {
             }
         }
     }
-    if root.drawer && Viewport.compact: Rectangle {
+    if root.drawer && Viewport.compact && Session.phase == SessionPhase.closed: Rectangle {
         background: Palette.dimming;
         TouchArea { clicked => { root.drawer = false; } }
         Sidebar { x: 0; height: 100%; navigated => { root.drawer = false; } }
     }
     if Shell.notice != "": Rectangle {
-        y: parent.height - self.height - Space.xl;
+        // Video would cover it at the bottom.
+        y: Session.phase == SessionPhase.live ? (Size.top-bar - self.height) / 2 : parent.height - self.height - Space.xl;
         width: min(parent.width - 2 * Space.lg, notice.preferred-width);
         height: 44px;
         border-radius: Size.radius;

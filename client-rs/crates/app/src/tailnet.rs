@@ -1,19 +1,21 @@
 //! Tailscale for this app: the system's when it has one, a node of our own
 //! otherwise.
 
-use std::{collections::HashMap, net::SocketAddr, path::PathBuf, sync::{Arc, Mutex}, time::Duration};
+use std::{collections::HashMap, net::{IpAddr, SocketAddr}, path::PathBuf, sync::{Arc, Mutex}, time::Duration};
 
 use futures_util::future::{BoxFuture, FutureExt};
 use sha2::{Digest, Sha256};
 use tokio::{runtime::Handle, task::AbortHandle};
 use url::Url;
-use usbridge_core::{connection::{DEFAULT_PORT, is_tailnet_host, split_host_port}, route::Router};
+use usbridge_core::{connection::{DEFAULT_PORT, host_name, is_tailnet_host, split_host_port}, gamestream::Ports, route::Router};
 use usbridge_tailnet::{Forward, Node, NodeConfig, NodeError, NodeState, system_is_on_tailnet};
 
 use crate::app::lock;
 
 const SIGN_IN_POLL: Duration = Duration::from_secs(2);
 const READY_POLL: Duration = Duration::from_secs(30);
+const LOOPBACK: &str = "127.0.0.1";
+const RTSP_PORT: u16 = 48010;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum Status {
@@ -36,6 +38,20 @@ struct State {
     node: Option<Node>,
     task: Option<AbortHandle>,
     forwards: HashMap<SocketAddr, Forward>,
+}
+
+/// How to get to a machine.
+enum Path {
+    /// The system does it.
+    Direct,
+    Through(Node, IpAddr),
+}
+
+/// Where a machine's streamer answers, for as long as this is kept.
+pub struct Streamer {
+    pub host: String,
+    pub ports: Ports,
+    _forwards: Vec<Forward>,
 }
 
 pub struct Tailnet {
@@ -150,17 +166,49 @@ impl Tailnet {
         self.reset();
     }
 
-    async fn reach(&self, host: &str) -> Option<String> {
+    /// `None` when the machine is on a tailnet this app is not on.
+    async fn path(&self, host: &str) -> Option<Path> {
         if !is_tailnet_host(host) {
-            return Some(host.to_owned());
+            return Some(Path::Direct);
         }
         let node = {
             let state = lock(&self.state);
             state.node.clone().filter(|_| state.status == Status::Ready)
         };
-        let Some(node) = node else { return system_is_on_tailnet().then(|| host.to_owned()) };
-        let (name, port) = split_host_port(host);
-        let remote = SocketAddr::new(node.resolve(name).await.ok()??, port.unwrap_or(DEFAULT_PORT));
+        let Some(node) = node else { return system_is_on_tailnet().then_some(Path::Direct) };
+        let ip = node.resolve(host_name(host)).await.ok()??;
+        Some(Path::Through(node, ip))
+    }
+
+    /// The way to the streamer on `host`, whose port is the agent's.
+    pub async fn streamer(&self, host: &str, ports: Ports) -> Option<Streamer> {
+        match self.path(host).await? {
+            Path::Direct => Some(Streamer { host: host_name(host).to_owned(), ports, _forwards: Vec::new() }),
+            Path::Through(node, ip) => {
+                let http = Forward::tcp(node.clone(), SocketAddr::new(ip, ports.http)).await.ok()?;
+                let https = Forward::tcp(node, SocketAddr::new(ip, ports.https)).await.ok()?;
+                let ports = Ports { http: http.port(), https: https.port() };
+                Some(Streamer { host: LOOPBACK.into(), ports, _forwards: vec![http, https] })
+            }
+        }
+    }
+
+    /// The way to a launched session: its address, the `host:port` of its
+    /// handshake, and what to keep while it runs.
+    pub async fn session(&self, host: &str, rtsp: &str) -> Option<(String, String, Option<Forward>)> {
+        match self.path(host).await? {
+            Path::Direct => Some((host_name(host).to_owned(), rtsp.to_owned(), None)),
+            Path::Through(node, ip) => {
+                let port = split_host_port(rtsp).1.unwrap_or(RTSP_PORT);
+                let forward = Forward::stream(node, SocketAddr::new(ip, port)).await.ok()?;
+                Some((LOOPBACK.into(), format!("{LOOPBACK}:{}", forward.port()), Some(forward)))
+            }
+        }
+    }
+
+    async fn reach(&self, host: &str) -> Option<String> {
+        let Path::Through(node, ip) = self.path(host).await? else { return Some(host.to_owned()) };
+        let remote = SocketAddr::new(ip, split_host_port(host).1.unwrap_or(DEFAULT_PORT));
         let local = |forward: &Forward| format!("127.0.0.1:{}", forward.port());
         if let Some(forward) = lock(&self.state).forwards.get(&remote) {
             return Some(local(forward));
@@ -201,6 +249,10 @@ mod tests {
     async fn only_tailnet_addresses_need_the_tailnet() {
         let tailnet = Tailnet::new(PathBuf::new(), Handle::current());
         assert_eq!(tailnet.route("192.168.1.5:81").await.as_deref(), Some("192.168.1.5:81"));
+        let streamer = tailnet.streamer("192.168.1.5:81", Ports::default()).await.unwrap();
+        assert_eq!((streamer.host.as_str(), streamer.ports), ("192.168.1.5", Ports::default()));
+        let (address, rtsp, forward) = tailnet.session("192.168.1.5:81", "192.168.1.5:48010").await.unwrap();
+        assert_eq!((address.as_str(), rtsp.as_str(), forward.is_none()), ("192.168.1.5", "192.168.1.5:48010", true));
         let direct = system_is_on_tailnet().then(|| "100.64.0.9".to_owned());
         assert_eq!(tailnet.route("100.64.0.9").await, direct);
     }

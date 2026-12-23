@@ -2,7 +2,7 @@ import { ListView } from "std-widgets.slint";
 import { Palette, Type, Space, Size, Icons, Icon, Label, Small, Mono, Body, Badge, Dot, Meter, AreaChart, Divider, Button, ButtonKind, IconButton, Toggle, TextField, Select, Segmented, PageHeader, PageBody, ListRow, ColumnTitle, EmptyState, Viewport } from "../kit.slint";
 import { Fleet, FleetRow, Gauge, Presence, Activity, ActivityRow, AppLog, LogRow, Level } from "../state.slint";
 
-component Toolbar inherits VerticalLayout {
+component FilterBar inherits VerticalLayout {
     Divider { }
     HorizontalLayout {
         padding-left: Viewport.margin;
@@ -15,11 +15,19 @@ component Toolbar inherits VerticalLayout {
     Divider { }
 }
 
+// Wide enough for the longest number, and for the meter when there is one.
+global Columns {
+    out property <length> meter: Viewport.roomy ? 62px : 0px;
+    out property <length> share: 48px + self.meter;
+    out property <length> amount: 114px + self.meter;
+    out property <length> title-share: max(64px, self.share);
+}
+
 component GaugeCell inherits HorizontalLayout {
     in property <Gauge> gauge;
     spacing: 10px;
     alignment: start;
-    VerticalLayout { alignment: center; Meter { value: root.gauge.known ? root.gauge.share : 0%; } }
+    if Viewport.roomy: VerticalLayout { alignment: center; Meter { value: root.gauge.known ? root.gauge.share : 0%; } }
     Mono { text: root.gauge.known ? root.gauge.text : "–"; }
 }
 
@@ -44,10 +52,10 @@ component FleetItem inherits ListRow {
             Small { text: root.machine.status; color: root.tint; }
             if !Viewport.compact: Mono { text: root.machine.version; color: Palette.text-muted; overflow: elide; horizontal-stretch: 1; }
         }
-        if !Viewport.compact: GaugeCell { gauge: root.machine.cpu; width: 110px; }
-        if !Viewport.compact: GaugeCell { gauge: root.machine.memory; width: 176px; }
-        if !Viewport.compact: GaugeCell { gauge: root.machine.encoder; width: 110px; }
-        if !Viewport.compact: GaugeCell { gauge: root.machine.disk; width: 110px; }
+        if !Viewport.compact: GaugeCell { gauge: root.machine.cpu; width: Columns.title-share; }
+        if !Viewport.compact: GaugeCell { gauge: root.machine.memory; width: Columns.amount; }
+        if !Viewport.compact: GaugeCell { gauge: root.machine.encoder; width: Columns.title-share; }
+        if !Viewport.compact: GaugeCell { gauge: root.machine.disk; width: Columns.title-share; }
         HorizontalLayout {
             width: Viewport.compact ? 90px : 130px;
             alignment: end;
@@ -90,10 +98,10 @@ export component FleetScreen inherits VerticalLayout {
         title: @tr("Fleet Status");
         subtitle: @tr("Live agent telemetry, host resource utilization, and client ping latency.");
         VerticalLayout { alignment: center; Dot { tint: Fleet.trouble ? Palette.warning : Palette.positive; } }
-        Mono { text: Fleet.summary; }
+        Mono { text: Fleet.summary; overflow: elide; vertical-alignment: center; }
         Button { kind: ghost; icon: Icons.refresh-cw; text: @tr("Refresh"); clicked => { Fleet.refresh(); } }
     }
-    Toolbar {
+    FilterBar {
         TextField { icon: Icons.search; placeholder: @tr("Search machines or agent version…"); text <=> Fleet.search; edited => { Fleet.changed(); } }
         Select { width: 132px; options: [@tr("All statuses"), @tr("Online"), @tr("High load"), @tr("Offline")]; index: Fleet.status-filter; selected(i) => { Fleet.status-filter = i; Fleet.changed(); } }
         if !Viewport.compact: Select { width: 132px; options: [@tr("Last 30 min"), @tr("Last 6 hours"), @tr("Last 24 hours")]; index: Fleet.window; selected(i) => { Fleet.window = i; Fleet.changed(); } }
@@ -106,10 +114,10 @@ export component FleetScreen inherits VerticalLayout {
                     spacing: Space.md;
                     Rectangle { width: 14px; }
                     ColumnTitle { text: @tr("MACHINE · STATUS"); horizontal-stretch: 3; preferred-width: 280px; }
-                    ColumnTitle { text: "CPU"; width: 110px; }
-                    ColumnTitle { text: "RAM"; width: 176px; }
-                    ColumnTitle { text: "GPU ENC"; width: 110px; }
-                    ColumnTitle { text: @tr("DISK"); width: 110px; }
+                    ColumnTitle { text: "CPU"; width: Columns.title-share; }
+                    ColumnTitle { text: "RAM"; width: Columns.amount; }
+                    ColumnTitle { text: "GPU ENC"; width: Columns.title-share; }
+                    ColumnTitle { text: @tr("DISK"); width: Columns.title-share; }
                     ColumnTitle { text: @tr("UPTIME / PING"); width: 130px; horizontal-alignment: right; }
                 }
             }
@@ -153,7 +161,7 @@ export component ActivityScreen inherits VerticalLayout {
         subtitle: @tr("What was done from this client, on which machine, and when.");
         Button { icon: Icons.download; text: @tr("Export CSV"); enabled: Activity.rows.length > 0; clicked => { Activity.export(); } }
     }
-    Toolbar {
+    FilterBar {
         TextField { icon: Icons.search; placeholder: @tr("Search activity…"); text <=> Activity.search; edited => { Activity.changed(); } }
         if !Viewport.compact: Select { width: 128px; options: [@tr("Any time"), @tr("Last 24 hours"), @tr("Last 7 days"), @tr("Last 30 days")]; index: Activity.period; selected(i) => { Activity.period = i; Activity.changed(); } }
         Select { width: 124px; options: [@tr("All actions"), @tr("Connection"), @tr("Video"), @tr("Storage"), @tr("Device"), @tr("Settings"), @tr("Account")]; index: Activity.category; selected(i) => { Activity.category = i; Activity.changed(); } }
@@ -176,7 +184,7 @@ export component ApplicationScreen inherits VerticalLayout {
         Button { icon: Icons.copy; text: @tr("Copy all"); clicked => { AppLog.copy(); } }
         Button { icon: Icons.download; text: @tr("Download .log"); clicked => { AppLog.save(); } }
     }
-    Toolbar {
+    FilterBar {
         TextField { icon: Icons.search; mono: true; placeholder: @tr("Filter by text or regex…"); text <=> AppLog.search; edited => { AppLog.changed(); } }
         if !Viewport.compact: Segmented { options: [@tr("All"), @tr("Info"), @tr("Warn"), @tr("Error")]; index: AppLog.level; selected(i) => { AppLog.level = i; AppLog.changed(); } }
         Select { width: 132px; options: AppLog.modules; index: AppLog.module; selected(i) => { AppLog.module = i; AppLog.changed(); } }

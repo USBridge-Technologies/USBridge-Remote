@@ -12,6 +12,8 @@ export global Palette {
     out property <color> hover: #2c2c2c;
     out property <color> divider: #2c2c2c;
     out property <color> outline: #383838;
+    // Around a picture that does not fill its place.
+    out property <color> letterbox: #000000;
     out property <color> dimming: #000000b8;
     out property <color> shadow: #00000080;
 
@@ -58,12 +60,15 @@ export global Size {
     out property <length> radius-lg: 12px;
     out property <length> control: 34px;
     out property <length> nav-row: 40px;
+    out property <length> top-bar: 48px;
     out property <length> icon: 16px;
     out property <length> sidebar: 240px;
     // Forms and settings do not grow wider than this.
     out property <length> readable: 768px;
     // Below this the sidebar becomes a drawer and tables stack.
-    out property <length> compact-below: 760px;
+    out property <length> compact-below: 1000px;
+    // From here on tables have room for pictures next to their numbers.
+    out property <length> roomy-from: 1200px;
 }
 
 export global Motion {

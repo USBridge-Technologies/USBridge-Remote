@@ -3,7 +3,7 @@
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
-pub use windows::Overlay;
+pub use windows::{Overlay, hdr_supported};
 
 /// In physical pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -33,8 +33,6 @@ pub enum Api {
 pub struct Stats {
     pub rendered: u64,
     pub submitted: u64,
-    /// `None` until measured.
-    pub fps: Option<f32>,
     pub size: (u32, u32),
     /// The longest time between two frames since the last look.
     pub max_gap_ms: f32,

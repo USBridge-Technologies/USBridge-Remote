@@ -4,16 +4,36 @@ use rand::RngCore;
 use roxmltree::{Document, Node};
 
 use super::{GameStreamError, Identity};
+use crate::root_cause;
 
-const HTTP_PORT: u16 = 47989;
-const HTTPS_PORT: u16 = 47984;
 const TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Where a streamer answers. They differ from the usual distance apart only
+/// when both are forwarded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Ports {
+    pub http: u16,
+    pub https: u16,
+}
+
+impl Default for Ports {
+    fn default() -> Self {
+        Self { http: 47989, https: 47984 }
+    }
+}
+
+impl Ports {
+    /// From the port of the streamer's settings page, as the agent reports
+    /// it; 0 and nonsense mean the usual ones.
+    pub fn beside(settings_page: u16) -> Self {
+        if settings_page < 7 { Self::default() } else { Self { http: settings_page - 1, https: settings_page - 6 } }
+    }
+}
 
 pub struct GameStreamClient {
     pub(super) identity: Arc<Identity>,
     host: String,
-    http_port: u16,
-    https_port: u16,
+    ports: Ports,
     http: reqwest::Client,
     https: reqwest::Client,
 }
@@ -94,23 +114,22 @@ fn flag(text: &str) -> bool {
 }
 
 impl GameStreamClient {
-    pub fn new(host: &str, http_port: Option<u16>, identity: Arc<Identity>) -> Result<Self, GameStreamError> {
-        let http_port = http_port.unwrap_or(HTTP_PORT);
-        let builder = || reqwest::Client::builder().no_proxy().timeout(TIMEOUT);
+    pub fn new(host: &str, ports: Ports, identity: Arc<Identity>) -> Result<Self, GameStreamError> {
+        // Streamers close connections they seemed to keep, so none is used twice.
+        let builder = || reqwest::Client::builder().no_proxy().timeout(TIMEOUT).pool_max_idle_per_host(0);
         let build = |b: reqwest::ClientBuilder| b.build().map_err(|e| GameStreamError::Identity(e.to_string()));
         Ok(Self {
             http: build(builder())?,
             // Streamers sign their own certificate; pairing is what proves it.
-            https: build(builder().identity(identity.tls()?).danger_accept_invalid_certs(true))?,
+            https: build(builder().use_preconfigured_tls(identity.tls()?))?,
             host: if host.contains(':') { format!("[{host}]") } else { host.to_owned() },
-            http_port,
-            https_port: http_port - (HTTP_PORT - HTTPS_PORT),
+            ports,
             identity,
         })
     }
 
     pub(super) async fn call(&self, secure: bool, path: &str, params: &[(&str, &str)], timeout: Duration) -> Result<Xml, GameStreamError> {
-        let (client, scheme, port) = if secure { (&self.https, "https", self.https_port) } else { (&self.http, "http", self.http_port) };
+        let (client, scheme, port) = if secure { (&self.https, "https", self.ports.https) } else { (&self.http, "http", self.ports.http) };
         let response = client
             .get(format!("{scheme}://{}:{port}{path}", self.host))
             .query(&[("uniqueid", self.identity.client_id.as_str())])
@@ -118,12 +137,12 @@ impl GameStreamClient {
             .timeout(timeout)
             .send()
             .await
-            // The query holds pairing secrets and the stream key.
-            .map_err(|e| GameStreamError::Unreachable(e.without_url().to_string()))?;
+            // Only the cause: the address holds pairing secrets and the stream key.
+            .map_err(|e| GameStreamError::Unreachable(root_cause(&e)))?;
         if response.status() == reqwest::StatusCode::UNAUTHORIZED {
             return Err(GameStreamError::NotPaired);
         }
-        let text = response.text().await.map_err(|e| GameStreamError::Unreachable(e.without_url().to_string()))?;
+        let text = response.text().await.map_err(|e| GameStreamError::Unreachable(root_cause(&e)))?;
         Xml(text).check()
     }
 
@@ -213,9 +232,16 @@ mod tests {
         })
         .await;
         let port = base.rsplit(':').next().unwrap().parse().unwrap();
-        let client = GameStreamClient::new("127.0.0.1", Some(port), Arc::new(Identity::generate().unwrap())).unwrap();
+        let client = GameStreamClient::new("127.0.0.1", Ports { http: port, https: 1 }, Arc::new(Identity::generate().unwrap())).unwrap();
         let info = client.server_info().await.unwrap();
         assert_eq!((info.app_version.as_str(), info.paired, info.current_game, info.virtual_display), ("7.1.431.-1", false, 5, false));
+    }
+
+    #[test]
+    fn ports_follow_the_settings_page() {
+        assert_eq!(Ports::beside(47990), Ports::default());
+        assert_eq!(Ports::beside(0), Ports::default());
+        assert_eq!(Ports::beside(50000), Ports { http: 49999, https: 49994 });
     }
 
     #[test]

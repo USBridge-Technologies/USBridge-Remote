@@ -5665,6 +5665,7 @@ dependencies = [
  "const-field-offset",
  "i-slint-backend-linuxkms",
  "i-slint-backend-selector",
+ "i-slint-backend-winit",
  "i-slint-common",
  "i-slint-core",
  "i-slint-core-macros",
@@ -7286,10 +7287,12 @@ dependencies = [
  "slint",
  "slint-build",
  "tempfile",
+ "thiserror 2.0.21",
  "tokio",
  "tracing",
  "url",
  "usbridge-core",
+ "usbridge-stream",
  "usbridge-tailnet",
 ]
 
@@ -7319,6 +7322,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-rustls",
  "tracing",
  "tracing-subscriber",
  "url",

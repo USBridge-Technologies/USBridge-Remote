@@ -332,7 +332,10 @@ export component Select inherits Rectangle {
     in property <int> index;
     in property <length> menu-width: max(self.width, 160px);
     callback selected(int);
-    width: 224px;
+    // As wide as a form, and no wider than usual in a row.
+    min-width: 80px;
+    preferred-width: 224px;
+    horizontal-stretch: 0;
     height: Size.control;
     Button {
         width: 100%;
@@ -393,5 +396,68 @@ export component Segmented inherits Rectangle {
                 clicked => { root.selected(i); }
             }
         }
+    }
+}
+
+// Icon buttons that belong together.
+export component Toolbar inherits Rectangle {
+    height: Size.control;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: Size.radius;
+    border-width: 1px;
+    border-color: Palette.outline;
+    background: Palette.control;
+    HorizontalLayout {
+        padding: 1px;
+        padding-left: Space.xs;
+        padding-right: Space.xs;
+        @children
+    }
+}
+
+// A value in a toolbar that opens a menu.
+export component ToolValue inherits Rectangle {
+    in property <string> text;
+    in property <string> label;
+    in property <bool> active;
+    callback clicked;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-value: root.text;
+    accessible-action-default => { root.clicked(); }
+    border-radius: Size.radius-sm;
+    background: root.active || touch.has-hover ? Palette.hover : transparent;
+    HorizontalLayout {
+        padding-left: Space.sm;
+        padding-right: Space.sm;
+        spacing: Space.xs;
+        Mono { text: root.text; color: Palette.text; }
+        VerticalLayout { alignment: center; Icon { source: Icons.chevron-down; size: 12px; } }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// A line with its switch.
+export component SwitchLine inherits HorizontalLayout {
+    in property <string> text;
+    in property <string> note;
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+    spacing: Space.lg;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: 2px;
+        Small { text: root.text; color: Palette.text; wrap: word-wrap; }
+        if root.note != "": Small { text: root.note; color: Palette.text-muted; wrap: word-wrap; }
+    }
+    VerticalLayout {
+        alignment: center;
+        Toggle { label: root.text; checked: root.checked; enabled: root.enabled; toggled(on) => { root.toggled(on); } }
     }
 }

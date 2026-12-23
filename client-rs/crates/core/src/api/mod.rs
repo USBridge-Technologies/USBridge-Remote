@@ -9,7 +9,7 @@ use reqwest::{Method, StatusCode};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
-use crate::{connection::{DEFAULT_PORT, split_host_port}, crypto};
+use crate::{connection::{DEFAULT_PORT, split_host_port}, crypto, root_cause};
 
 const TIMEOUT: Duration = Duration::from_secs(15);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
@@ -34,14 +34,6 @@ impl From<reqwest::Error> for ApiError {
         let reason = if error.is_timeout() { "timed out".into() } else { root_cause(&error) };
         Self::Unreachable(reason)
     }
-}
-
-fn root_cause(error: &dyn std::error::Error) -> String {
-    let mut cause = error;
-    while let Some(next) = cause.source() {
-        cause = next;
-    }
-    cause.to_string()
 }
 
 /// What a scoped token may do (`agent/internal/guestauth/caps.go`).

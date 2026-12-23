@@ -1,7 +1,7 @@
 //! Drives the real window through its accessibility tree.
 
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
-use slint::{ComponentHandle, Model};
+use slint::{ComponentHandle, LogicalSize, Model};
 use usbridge_client::{app::App, ui::*};
 use usbridge_core::{logs::LogBuffer, storage::Storage};
 
@@ -22,7 +22,10 @@ fn adding_editing_and_deleting_a_machine() {
     let storage = Storage::open(data.path()).unwrap();
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let window = AppWindow::new().unwrap();
+    window.window().set_size(LogicalSize::new(1280.0, 800.0));
     let _app = App::new(storage, LogBuffer::default(), runtime.handle().clone(), &window);
+    // Change callbacks, which note the new width, run with the clock.
+    i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(50));
     let (shell, machines) = (window.global::<Shell>(), window.global::<Machines>());
 
     machines.invoke_add();

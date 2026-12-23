@@ -34,6 +34,12 @@ impl Overlay {
     }
 }
 
+/// Whether a screen shows HDR right now, and the decoder takes it.
+pub fn hdr_supported() -> bool {
+    // SAFETY: both only ask the system.
+    unsafe { ffi::win_hdr_output_active() != 0 && ffi::d3dx_hevc_main10_supported() != 0 }
+}
+
 impl Drop for Overlay {
     fn drop(&mut self) {
         // SAFETY: created, and only once.
@@ -89,11 +95,11 @@ impl VideoBackend for Overlay {
 
     fn stats(&self) -> Stats {
         let (mut rendered, mut submitted, mut fps, mut ready, mut first, mut width, mut height, mut gap) = (0, 0, 0.0, 0, 0, 0, 0, 0.0);
+        // Its frame rate is up to five seconds old, so callers count frames.
         unsafe { ffi::vk_video_get_stats(&mut rendered, &mut submitted, &mut fps, &mut ready, &mut first, &mut width, &mut height, &mut gap) };
         Stats {
             rendered: rendered.try_into().unwrap_or(0),
             submitted: submitted.try_into().unwrap_or(0),
-            fps: (ready != 0).then_some(fps),
             size: (width.try_into().unwrap_or(0), height.try_into().unwrap_or(0)),
             max_gap_ms: gap,
         }

@@ -173,7 +173,7 @@ mod tests {
         })
         .await;
         let port = base.rsplit(':').next().unwrap().parse().unwrap();
-        let client = GameStreamClient::new("127.0.0.1", Some(port), Arc::new(Identity::generate().unwrap())).unwrap();
+        let client = GameStreamClient::new("127.0.0.1", crate::gamestream::Ports { http: port, https: 1 }, Arc::new(Identity::generate().unwrap())).unwrap();
         let result = client.pair("1234").await;
         let proved = *client_proved.lock().unwrap();
         (result, proved)

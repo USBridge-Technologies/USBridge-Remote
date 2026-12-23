@@ -1,6 +1,6 @@
 //! The services behind the window, shared by every page.
 
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
 use slint::ComponentHandle;
 use tokio::runtime::Handle;
@@ -10,12 +10,12 @@ use usbridge_core::{
     connection::SavedConnection,
     fleet::Fleet,
     logs::LogBuffer,
-    settings::{self, Settings},
+    settings::{self, Settings, VideoPreferences},
     storage::Storage,
     sync::{ConnectionBook, SyncEngine, cloud::Cloud},
 };
 
-use crate::{pages, tailnet::Tailnet, ui::{AppWindow, Dialog, Shell}};
+use crate::{pages, session::Remote, tailnet::Tailnet, ui::{AppWindow, Dialog, Shell}};
 
 const CLOUD_URL: &str = "https://billing.usbridge.io";
 
@@ -27,6 +27,12 @@ pub struct App {
     pub(crate) sync: SyncEngine,
     pub(crate) fleet: Fleet,
     pub(crate) tailnet: Arc<Tailnet>,
+    pub(crate) remote: Remote,
+    /// Video settings being chosen, not applied yet.
+    pub(crate) draft: Mutex<Option<VideoPreferences>>,
+    /// The connection a session was last opened for.
+    pub(crate) opened: Mutex<Option<SavedConnection>>,
+    me: Weak<Self>,
     settings: Mutex<Settings>,
     activity: Mutex<ActivityLog>,
     /// The machines on screen, in order. The list can change under an open
@@ -42,10 +48,14 @@ impl App {
     pub fn new(storage: Storage, log: LogBuffer, runtime: Handle, window: &AppWindow) -> Arc<Self> {
         let account = Arc::new(Account::load(storage.clone(), Cloud::new(CLOUD_URL)));
         let book = Arc::new(ConnectionBook::load(storage.clone()));
-        let app = Arc::new(Self {
+        let app = Arc::new_cyclic(|me| Self {
+            me: me.clone(),
+            draft: Mutex::default(),
+            opened: Mutex::default(),
             sync: SyncEngine::new(account, book),
             fleet: Fleet::load(storage.clone()),
             tailnet: Arc::new(Tailnet::new(storage.path("tailnet"), runtime.clone())),
+            remote: Remote::default(),
             settings: Mutex::new(storage.load(settings::FILE)),
             activity: Mutex::new(storage.load(activity::FILE)),
             shown: Mutex::default(),
@@ -61,6 +71,11 @@ impl App {
     /// Starts the background work: probing machines and syncing.
     pub fn start(self: &Arc<Self>) {
         pages::start(self);
+    }
+
+    /// For what outlives a call but must not keep the app.
+    pub(crate) fn me(&self) -> Weak<Self> {
+        self.me.clone()
     }
 
     pub(crate) fn settings(&self) -> Settings {

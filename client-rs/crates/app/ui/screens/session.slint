@@ -1,0 +1,130 @@
+import { Palette, Space, Size, Icons, Icon, Title, Body, Small, Mono, Headline, Label, Button, ButtonKind, IconButton, Toolbar, ToolValue, MenuItem, MenuPanel, Viewport } from "../kit.slint";
+import { Shell, Dialog, Session, SessionPhase, SessionMenu } from "../state.slint";
+
+// Opens one of the session's menus under the control that was clicked.
+component MenuButton inherits ToolValue {
+    in property <SessionMenu> menu;
+    active: Session.menu == root.menu;
+    clicked => {
+        Session.menu-x = root.absolute-position.x;
+        Session.menu = Session.menu == root.menu ? SessionMenu.none : root.menu;
+    }
+}
+
+component Tool inherits IconButton {
+    enabled: Session.phase == SessionPhase.live;
+}
+
+component VideoTools inherits Toolbar {
+    Tool { icon: Icons.sliders-horizontal; label: @tr("Video settings"); enabled: true; clicked => { Session.menu = SessionMenu.none; Shell.dialog = Dialog.video-settings; } }
+    MenuButton { menu: SessionMenu.rate; label: @tr("Frame rate"); text: Session.rate < Session.rates.length ? Session.rates[Session.rate] : ""; }
+    MenuButton { menu: SessionMenu.size; label: @tr("Resolution"); text: Session.size < Session.sizes.length ? Session.sizes[Session.size] : ""; }
+    Tool { icon: Session.muted ? Icons.volume-x : Icons.volume-2; label: Session.muted ? @tr("Unmute") : @tr("Mute"); clicked => { Session.toggle-sound(); } }
+}
+
+component InputTools inherits Toolbar {
+    Tool { icon: Icons.gamepad-2; label: @tr("Capture the mouse"); active: Session.mouse-captured; clicked => { Session.toggle-capture(); } }
+    Tool { icon: Icons.mouse-pointer; label: @tr("Show the machine's own pointer"); active: Session.remote-cursor; clicked => { Session.toggle-cursor(); } }
+    Tool { icon: Icons.clipboard-paste; label: @tr("Type the clipboard's text"); clicked => { Session.type-clipboard(); } }
+}
+
+component TopBar inherits Rectangle {
+    height: Size.top-bar;
+    background: Palette.sidebar;
+    HorizontalLayout {
+        padding-left: Space.lg;
+        padding-right: Space.sm;
+        spacing: Space.md;
+        Label { text: Session.machine; overflow: elide; horizontal-stretch: 1; min-width: 60px; }
+        if !Viewport.compact: VerticalLayout { alignment: center; VideoTools { } }
+        if !Viewport.compact: VerticalLayout { alignment: center; InputTools { } }
+        HorizontalLayout {
+            alignment: end;
+            horizontal-stretch: 1;
+            spacing: Space.sm;
+            if !Viewport.compact && Session.stats != "": Mono { text: Session.stats; color: Palette.text-muted; vertical-alignment: center; }
+            if !Viewport.compact: Small { text: Session.route; color: Palette.text-muted; }
+            VerticalLayout { alignment: center; Tool { icon: Icons.maximize; label: @tr("Fullscreen"); clicked => { Session.toggle-fullscreen(); } } }
+            VerticalLayout { alignment: center; Button { kind: ButtonKind.ghost; icon: Icons.log-out; text: @tr("Disconnect"); clicked => { Session.disconnect(); } } }
+        }
+    }
+}
+
+component Progress inherits VerticalLayout {
+    alignment: center;
+    spacing: Space.lg;
+    padding: Space.xl;
+    private property <bool> failed: Session.phase == SessionPhase.failed;
+    HorizontalLayout { alignment: center; Icon { source: root.failed ? Icons.triangle-alert : Icons.monitor; size: 28px; tint: root.failed ? Palette.danger : Palette.text-secondary; } }
+    Title { text: root.failed ? @tr("Not connected") : Session.machine; horizontal-alignment: center; }
+    Body { text: Session.status; horizontal-alignment: center; wrap: word-wrap; }
+    if Session.pin != "": Headline { text: Session.pin; horizontal-alignment: center; }
+    if Session.pin != "": Small { text: @tr("Enter this PIN in the streamer on the machine to let this client in."); horizontal-alignment: center; wrap: word-wrap; }
+    if root.failed: HorizontalLayout {
+        alignment: center;
+        spacing: Space.sm;
+        Button { text: @tr("Back"); clicked => { Session.disconnect(); } }
+        Button { kind: ButtonKind.primary; text: @tr("Try again"); clicked => { Session.retry(); } }
+    }
+}
+
+component Choices inherits VerticalLayout {
+    in property <[string]> options;
+    in property <int> index;
+    callback selected(int);
+    for option[i] in root.options: MenuItem {
+        text: option;
+        selected: i == root.index;
+        clicked => {
+            Session.menu = SessionMenu.none;
+            root.selected(i);
+        }
+    }
+}
+
+export component SessionScreen inherits Rectangle {
+    background: Palette.surface;
+    private property <bool> show-video: Session.phase == SessionPhase.live && Shell.dialog == Dialog.none;
+    function arrange() {
+        Session.arrange(root.show-video, room.absolute-position.x, room.absolute-position.y, room.width, room.height);
+    }
+    function cover() {
+        Session.cover(Session.menu != SessionMenu.none, menu.x, menu.y, menu.width, menu.height);
+    }
+    init => { root.arrange(); }
+    changed show-video => { root.arrange(); }
+
+    VerticalLayout {
+        if !Session.fullscreen: TopBar { }
+        room := Rectangle {
+            vertical-stretch: 1;
+            background: Session.phase == SessionPhase.live ? Palette.letterbox : Palette.surface;
+            changed width => { root.arrange(); }
+            changed height => { root.arrange(); }
+            if Session.phase != SessionPhase.live: Progress { width: min(parent.width, 460px); }
+        }
+        if Viewport.compact && !Session.fullscreen: Rectangle {
+            height: Size.top-bar;
+            background: Palette.sidebar;
+            HorizontalLayout {
+                alignment: center;
+                spacing: Space.sm;
+                VerticalLayout { alignment: center; VideoTools { } }
+                VerticalLayout { alignment: center; InputTools { } }
+            }
+        }
+    }
+    if Session.menu != SessionMenu.none: TouchArea { clicked => { Session.menu = SessionMenu.none; } }
+    menu := MenuPanel {
+        visible: Session.menu != SessionMenu.none;
+        x: clamp(Session.menu-x, Space.sm, root.width - self.width - Space.sm);
+        y: Viewport.compact ? root.height - Size.top-bar - self.height - Space.xs : Size.top-bar + Space.xs;
+        width: 160px;
+        height: (Session.menu == SessionMenu.size ? Session.sizes.length : Session.rates.length) * 32px + 2 * Space.xs;
+        changed visible => { root.cover(); }
+        changed x => { root.cover(); }
+        changed height => { root.cover(); }
+        if Session.menu == SessionMenu.size: Choices { options: Session.sizes; index: Session.size; selected(i) => { Session.set-size(i); Session.apply(); } }
+        if Session.menu == SessionMenu.rate: Choices { options: Session.rates; index: Session.rate; selected(i) => { Session.set-rate(i); Session.apply(); } }
+    }
+}

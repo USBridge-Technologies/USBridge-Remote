@@ -33,6 +33,11 @@ unsafe extern "C" {
     pub fn LiSendHighResScrollEvent(amount: i16) -> c_int;
     pub fn LiSendHighResHScrollEvent(amount: i16) -> c_int;
 
+    pub fn usbridge_mouse_capture_start(window: usize) -> c_int;
+    pub fn usbridge_mouse_capture_stop();
+    pub fn win_hdr_output_active() -> c_int;
+    pub fn d3dx_hevc_main10_supported() -> c_int;
+    pub fn vk_video_reregister_raw_input();
     pub fn vk_video_create(parent: usize, x: c_int, y: c_int, w: c_int, h: c_int, vsync: c_int) -> c_int;
     pub fn vk_video_create_standalone(near: usize, vsync: c_int) -> c_int;
     pub fn vk_video_destroy();

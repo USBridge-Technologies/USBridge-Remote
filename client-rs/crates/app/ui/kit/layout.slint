@@ -7,6 +7,7 @@ import { IconButton, Button, ButtonKind } from "controls.slint";
 export global Viewport {
     in-out property <length> width;
     out property <bool> compact: self.width < Size.compact-below;
+    out property <bool> roomy: self.width >= Size.roomy-from;
     out property <length> margin: self.compact ? Space.lg : 40px;
 }
 

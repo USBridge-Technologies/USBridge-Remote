@@ -71,6 +71,8 @@ model! {
         #[serde(skip_serializing_if = "String::is_empty")] server: String,
         #[serde(skip_serializing_if = "Option::is_none")] port: Option<u16>,
         #[serde(skip_serializing_if = "String::is_empty")] export_name: String,
+        #[serde(skip_serializing_if = "Option::is_none")] keyboard_mode: Option<bool>,
+        #[serde(skip_serializing_if = "Option::is_none")] display_count: Option<u32>,
         read_only: bool,
         #[serde(skip_serializing_if = "String::is_empty")] drive_mode: String,
         vendor_id: String,

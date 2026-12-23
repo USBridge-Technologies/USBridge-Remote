@@ -3,10 +3,12 @@
 
 mod client;
 mod identity;
+mod negotiate;
 mod pairing;
 
-pub use client::{App, GameStreamClient, LaunchOptions, ServerInfo, Session};
+pub use client::{App, GameStreamClient, LaunchOptions, Ports, ServerInfo, Session};
 pub use identity::Identity;
+pub use negotiate::{Negotiated, Step, negotiate};
 pub use pairing::generate_pin;
 
 #[derive(Debug, thiserror::Error)]

@@ -27,3 +27,12 @@ mod testing;
 pub fn init_tls() {
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 }
+
+/// What an error comes down to, without the addresses its outer layers name.
+pub(crate) fn root_cause(error: &dyn std::error::Error) -> String {
+    let mut cause = error;
+    while let Some(next) = cause.source() {
+        cause = next;
+    }
+    cause.to_string()
+}

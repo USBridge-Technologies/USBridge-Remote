@@ -7,6 +7,8 @@ mod callbacks;
 #[cfg(windows)]
 mod ffi;
 #[cfg(windows)]
+pub mod input;
+#[cfg(windows)]
 mod session;
 mod smoothing;
 pub mod video;

@@ -39,6 +39,16 @@ impl AgentClient {
         self.get("/api/host/metrics").await
     }
 
+    /// Hands a pairing PIN to the streamer. A scoped token's certificate is
+    /// bound to its share, so the agent has to know it.
+    pub async fn submit_pin(&self, pin: &str, fingerprint: &str) -> Result<()> {
+        if self.0.credentials.token_id.is_some() {
+            self.act("/api/guest/moonlight-pair", &json!({"pin": pin, "fingerprint": fingerprint})).await
+        } else {
+            self.act("/api/moonlight/pin", &json!({"pin": pin})).await
+        }
+    }
+
     // Devices
     pub async fn device_info(&self) -> Result<DeviceInfo> {
         self.get("/api/device/info").await
@@ -46,6 +56,10 @@ impl AgentClient {
     /// Makes `devices` the machine's whole device set; anything left out stops.
     pub async fn replace_devices(&self, devices: &[DeviceStart]) -> Result<()> {
         self.act("/api/device/start", &devices).await
+    }
+    /// Adds `devices` to what is connected.
+    pub async fn add_devices(&self, devices: &[DeviceStart]) -> Result<()> {
+        self.act("/api/device/start", &json!({"merge": true, "devices": devices})).await
     }
     pub async fn stop_all_devices(&self) -> Result<()> {
         self.send::<Value>(self.request(Method::POST, "/api/device/stop", Vec::new())).await.map(drop)

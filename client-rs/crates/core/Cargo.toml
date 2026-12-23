@@ -35,6 +35,7 @@ url.workspace = true
 x509-parser.workspace = true
 
 [dev-dependencies]
+tokio-rustls.workspace = true
 tempfile.workspace = true
 
 [lints]

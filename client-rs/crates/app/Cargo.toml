@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 usbridge-core.workspace = true
+usbridge-stream.workspace = true
 usbridge-tailnet.workspace = true
 arboard.workspace = true
 chrono.workspace = true
@@ -19,6 +20,7 @@ open.workspace = true
 serde.workspace = true
 sha2.workspace = true
 slint.workspace = true
+thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 url.workspace = true

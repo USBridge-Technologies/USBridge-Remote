@@ -17,7 +17,7 @@ tracing.workspace = true
 cc.workspace = true
 pkg-config.workspace = true
 
-[target.'cfg(windows)'.dev-dependencies]
+[target.'cfg(windows)'.dependencies]
 windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
 
 [lints]
