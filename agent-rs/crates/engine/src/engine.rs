@@ -1,0 +1,340 @@
+//! Ties the parts together and holds the rules between them.
+
+use std::{fs, net::SocketAddr, path::{Path, PathBuf}, sync::{Arc, Mutex, MutexGuard, PoisonError}, time::{Duration, Instant}};
+
+use rand::RngCore;
+use tokio::sync::{Notify, watch};
+use usbridge_agent_admin::types::{Budget, Policy, Security, Share};
+
+use crate::{access::{Access, AccessError, Session, verify::{BACKEND_KEY, Verifier}}, admin, config::{Config, ConfigError}, hwid, lock::{self, EngineLock}, net, pin, serve, streamer::{Streamer, StreamerError}};
+
+const SWEEP: Duration = Duration::from_secs(15);
+
+/// A panic elsewhere must not lock everybody out: what the locks here guard
+/// is whole at every step.
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum EngineError {
+    #[error(transparent)]
+    Config(#[from] ConfigError),
+    #[error(transparent)]
+    Access(#[from] AccessError),
+    #[error(transparent)]
+    Streamer(#[from] StreamerError),
+    #[error(transparent)]
+    ShortPin(#[from] pin::TooShort),
+    #[error("the administrator PIN is needed, or it is wrong")]
+    PinNeeded,
+    #[error("{0}")]
+    Invalid(&'static str),
+    #[error("the agent is running already")]
+    Busy,
+    #[error("the folder for the agent's data cannot be used: {0}")]
+    State(#[from] std::io::Error),
+}
+
+type Result<T, E = EngineError> = std::result::Result<T, E>;
+
+pub struct Engine {
+    config_path: PathBuf,
+    config: Mutex<Config>,
+    address: watch::Sender<(String, u16)>,
+    bound: watch::Sender<Option<SocketAddr>>,
+    stop: Notify,
+    started: Instant,
+    pub access: Access,
+    pub streamer: Arc<Streamer>,
+    _lock: EngineLock,
+}
+
+/// A folder of the system service can be seen but not written to.
+fn usable(folder: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(folder)?;
+    let probe = folder.join(format!(".probe-{}", std::process::id()));
+    fs::write(&probe, b"")?;
+    fs::remove_file(probe)
+}
+
+fn new_key() -> String {
+    let mut key = [0; 32];
+    rand::thread_rng().fill_bytes(&mut key);
+    hex::encode(key)
+}
+
+impl Engine {
+    pub fn open(config_path: &Path) -> Result<Arc<Self>> {
+        usbridge_core::init_tls();
+        let mut config = Config::load(config_path)?;
+        if let Err(error) = usable(&config.state_dir) {
+            let own = Config::default().state_dir;
+            if own == config.state_dir {
+                return Err(error.into());
+            }
+            tracing::warn!(target: "engine", folder = %config.state_dir.display(), %error, "not writable; using {}", own.display());
+            usable(&own)?;
+            config.state_dir = own;
+        }
+        let _lock = lock::take(&config.state_dir)?.ok_or(EngineError::Busy)?;
+        if config.master_key.trim().is_empty() {
+            config.master_key = new_key();
+            config.save(config_path)?;
+        }
+        let streamer = Arc::new(Streamer);
+        let ended = {
+            let streamer = streamer.clone();
+            move |share: &str| streamer.kick(share)
+        };
+        let access = Access::open(&config.state_dir, Verifier::new(BACKEND_KEY, hwid::get()), ended)?;
+        Ok(Arc::new(Self {
+            config_path: config_path.to_owned(),
+            address: watch::Sender::new((config.listen_host().to_owned(), config.http_port)),
+            config: Mutex::new(config),
+            bound: watch::Sender::new(None),
+            stop: Notify::new(),
+            started: Instant::now(),
+            access,
+            streamer,
+            _lock,
+        }))
+    }
+
+    /// Works until told to stop.
+    pub async fn run(self: Arc<Self>, socket: &Path) -> std::io::Result<()> {
+        let window = admin::Server::bind(socket)?;
+        tokio::select! {
+            () = window.run(admin::router(self.clone())) => {}
+            () = serve::api(self.clone()) => {}
+            () = self.look_after_guests() => {}
+            () = self.stop.notified() => tracing::info!(target: "engine", "another engine takes over"),
+        }
+        Ok(())
+    }
+
+    async fn look_after_guests(&self) {
+        let mut tick = tokio::time::interval(SWEEP);
+        loop {
+            tick.tick().await;
+            for (share, certificate) in self.access.sweep() {
+                if self.streamer.unpair(&certificate).await.is_ok()
+                    && let Err(error) = self.access.forget_certificate(&share, &certificate)
+                {
+                    tracing::warn!(target: "engine", %error, "a certificate stays on the list");
+                }
+            }
+        }
+    }
+
+    pub fn stop(&self) {
+        self.stop.notify_one();
+    }
+
+    pub fn uptime(&self) -> Duration {
+        self.started.elapsed()
+    }
+
+    // Settings.
+
+    pub fn config(&self) -> Config {
+        lock(&self.config).clone()
+    }
+
+    /// Nothing changes unless it could be saved.
+    pub fn change(&self, change: impl FnOnce(&mut Config)) -> Result<Config> {
+        let mut config = lock(&self.config);
+        let mut next = config.clone();
+        change(&mut next);
+        next.save(&self.config_path)?;
+        *config = next.clone();
+        Ok(next)
+    }
+
+    pub fn address(&self) -> watch::Receiver<(String, u16)> {
+        self.address.subscribe()
+    }
+
+    /// Where clients can connect now, if they can.
+    pub fn bound(&self) -> watch::Receiver<Option<SocketAddr>> {
+        self.bound.subscribe()
+    }
+
+    pub(crate) fn set_bound(&self, address: Option<SocketAddr>) {
+        if let Some(address) = address {
+            tracing::info!(target: "engine", %address, "clients can connect");
+        }
+        self.bound.send_replace(address);
+    }
+
+    pub fn listen_on(&self, host: &str, port: u16) -> Result<Config> {
+        if port == 0 {
+            return Err(EngineError::Invalid("the port must be from 1 to 65535"));
+        }
+        let config = self.change(|c| {
+            c.listen_host = host.trim().to_owned();
+            c.http_port = port;
+        })?;
+        self.address.send_replace((config.listen_host().to_owned(), port));
+        Ok(config)
+    }
+
+    /// Whoever used the old key has to be paired again.
+    pub fn regenerate_key(&self) -> Result<Config> {
+        self.change(|c| c.master_key = new_key())
+    }
+
+    /// The link a client connects with. It holds the main token.
+    pub fn pairing_link(&self) -> String {
+        let config = self.config();
+        let host = net::lan_address().map(|ip| net::with_port(&ip.to_string(), config.http_port)).unwrap_or_default();
+        if host.is_empty() {
+            return String::new();
+        }
+        let mut link = url::Url::parse("usbridge://connect").expect("constant URL");
+        link.query_pairs_mut().append_pair("internal_host", &host).append_pair("master_key", config.master_key.trim());
+        if !hwid::get().is_empty() {
+            link.query_pairs_mut().append_pair("hw_id", hwid::get());
+        }
+        link.into()
+    }
+
+    // Access. What takes a PIN is slow: not for the async threads.
+
+    /// The plan is not known yet: it comes with the licenses.
+    pub fn paid(&self) -> bool {
+        false
+    }
+
+    pub fn budget(&self) -> Budget {
+        self.access.budget(self.paid())
+    }
+
+    pub fn guests_here(&self) -> Vec<Session> {
+        self.access.here(self.streamer.in_session())
+    }
+
+    /// A guest at the controls could change their own rights: that takes the
+    /// PIN, if there is one.
+    fn check_pin(&self, pin: &str) -> Result<()> {
+        let config = self.config();
+        if config.admin_pin_hash.is_empty() || (!config.always_require_pin && self.guests_here().is_empty()) {
+            return Ok(());
+        }
+        self.must_match(&config, pin)
+    }
+
+    fn must_match(&self, config: &Config, pin: &str) -> Result<()> {
+        if config.admin_pin_hash.is_empty() || pin::matches(&config.admin_pin_hash, pin) {
+            return Ok(());
+        }
+        self.access.note("admin_pin_failed", "", "");
+        Err(EngineError::PinNeeded)
+    }
+
+    pub fn create_share(&self, pin: &str, name: &str, policy: Policy, lasts: i64, require_consent: bool) -> Result<Share> {
+        self.check_pin(pin)?;
+        Ok(self.access.create(name, policy, lasts, require_consent, self.paid())?)
+    }
+
+    pub fn update_share(&self, pin: &str, id: &str, name: &str, policy: Policy, require_consent: bool, expires_at: i64) -> Result<Share> {
+        self.check_pin(pin)?;
+        Ok(self.access.update(id, name, policy, require_consent, expires_at, self.paid())?)
+    }
+
+    pub fn revoke_share(&self, pin: &str, id: &str) -> Result<()> {
+        self.check_pin(pin)?;
+        Ok(self.access.revoke(id)?)
+    }
+
+    pub fn delete_share(&self, pin: &str, id: &str) -> Result<()> {
+        self.check_pin(pin)?;
+        Ok(self.access.delete(id)?)
+    }
+
+    pub fn kick(&self, pin: &str, id: &str) -> Result<()> {
+        self.check_pin(pin)?;
+        self.access.end(id, "kicked");
+        Ok(())
+    }
+
+    pub fn security(&self) -> Security {
+        let config = self.config();
+        Security { configured: !config.admin_pin_hash.is_empty(), always_require: config.always_require_pin, disable_master_remote: config.disable_master_key_remote }
+    }
+
+    pub fn pin_matches(&self, pin: &str) -> bool {
+        self.must_match(&self.config(), pin).is_ok()
+    }
+
+    /// An empty new PIN takes it away.
+    pub fn set_pin(&self, current: &str, new: &str) -> Result<()> {
+        self.must_match(&self.config(), current)?;
+        let hash = if new.is_empty() { String::new() } else { pin::hash(new)? };
+        self.change(|c| {
+            c.always_require_pin &= !hash.is_empty();
+            c.admin_pin_hash = hash;
+        })?;
+        self.access.note("admin_pin_changed", "", "");
+        Ok(())
+    }
+
+    pub fn set_security(&self, pin: &str, always_require: bool, disable_master_remote: bool) -> Result<()> {
+        let config = self.config();
+        self.must_match(&config, pin)?;
+        if always_require && config.admin_pin_hash.is_empty() {
+            return Err(EngineError::Invalid("set an administrator PIN first"));
+        }
+        self.change(|c| {
+            c.always_require_pin = always_require;
+            c.disable_master_key_remote = disable_master_remote;
+        })?;
+        self.access.note("security_options_updated", "", "");
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    /// An engine of its own on a port nobody else has.
+    pub fn engine(folder: &Path) -> Arc<Engine> {
+        let path = folder.join("config.yaml");
+        let config = Config { state_dir: folder.join("state"), listen_host: "127.0.0.1".into(), http_port: 0, ..Default::default() };
+        config.save(&path).unwrap();
+        Engine::open(&path).unwrap()
+    }
+
+    #[test]
+    fn makes_its_key_once_and_works_alone() {
+        let folder = tempfile::tempdir().unwrap();
+        let first = engine(folder.path());
+        let key = first.config().master_key;
+        assert_eq!(key.len(), 64);
+        let path = folder.path().join("config.yaml");
+        assert!(matches!(Engine::open(&path), Err(EngineError::Busy)));
+        drop(first);
+        let again = Engine::open(&path).unwrap();
+        assert_eq!(again.config().master_key, key);
+        assert_ne!(again.regenerate_key().unwrap().master_key, key);
+    }
+
+    #[test]
+    fn the_pin_guards_what_a_guest_could_reach() {
+        let folder = tempfile::tempdir().unwrap();
+        let engine = engine(folder.path());
+        assert!(engine.set_security("", true, false).is_err(), "there is no PIN to ask for");
+        engine.set_pin("", "2580").unwrap();
+        // Nobody else is here and it need not always be asked.
+        let share = engine.create_share("", "Anna", Policy::operator(), 0, false).unwrap();
+        engine.access.hello(&(&share).into());
+        assert!(matches!(engine.revoke_share("", &share.id), Err(EngineError::PinNeeded)));
+        engine.kick("2580", &share.id).unwrap();
+        engine.set_security("2580", true, true).unwrap();
+        assert!(matches!(engine.revoke_share("1111", &share.id), Err(EngineError::PinNeeded)));
+        assert!(engine.set_pin("1111", "").is_err());
+        engine.set_pin("2580", "").unwrap();
+        assert_eq!(engine.security(), Security { disable_master_remote: true, ..Default::default() });
+    }
+}

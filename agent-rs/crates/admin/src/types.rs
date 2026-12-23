@@ -286,6 +286,12 @@ pub struct Share {
     pub created_at: i64,
     pub revoked_at: i64,
     pub last_seen_at: i64,
+    /// How somebody invited by e-mail gets here.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub network: String,
+    /// The Moonlight certificates paired with it, which end when it does.
+    #[serde(deserialize_with = "or_default", skip_serializing_if = "Vec::is_empty")]
+    pub fingerprints: Vec<String>,
 }
 
 impl Share {

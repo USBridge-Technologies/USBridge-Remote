@@ -1,0 +1,42 @@
+[package]
+name = "usbridge-agent-engine"
+description = "The part of the USBridge agent that works without a window"
+workspace = "../../../client-rs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+usbridge-agent-admin.workspace = true
+usbridge-core.workspace = true
+argon2.workspace = true
+aws-lc-rs.workspace = true
+axum.workspace = true
+base64.workspace = true
+chrono.workspace = true
+dirs.workspace = true
+hex.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+if-addrs.workspace = true
+rand.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_yaml_ng.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tower.workspace = true
+tracing.workspace = true
+url.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Registry"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

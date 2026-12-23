@@ -1,0 +1,357 @@
+//! Answers the agent's window, on this computer only: a named pipe on
+//! Windows, a socket elsewhere.
+
+use std::{io, path::{Path, PathBuf}, sync::Arc};
+
+use axum::{Json, Router, body::Bytes, extract::State, http::StatusCode, response::{IntoResponse, Response}, routing::{get, post}};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde_json::{Value, json};
+use usbridge_agent_admin::types::{Account, AgentUpdate, Certificate, Entitlement, Policy, Tailscale, Usb};
+
+use crate::{Engine, engine::EngineError, serve};
+
+fn refuse(status: StatusCode, why: &str) -> Response {
+    (status, Json(json!({ "error": why }))).into_response()
+}
+
+fn parse<T: DeserializeOwned>(body: &Bytes) -> Result<T, Response> {
+    serde_json::from_slice(body).map_err(|error| refuse(StatusCode::BAD_REQUEST, &error.to_string()))
+}
+
+/// Files and PINs take their time, so they have threads of their own.
+async fn work<T: Serialize + Send + 'static>(engine: Arc<Engine>, work: impl FnOnce(&Engine) -> Result<T, EngineError> + Send + 'static) -> Result<Response, Response> {
+    let done = tokio::task::spawn_blocking(move || work(&engine)).await;
+    match done.map_err(|_| refuse(StatusCode::INTERNAL_SERVER_ERROR, "the agent's engine made a mistake"))? {
+        Ok(answer) => Ok(Json(answer).into_response()),
+        Err(error) => Err(refuse(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string())),
+    }
+}
+
+/// What calls that only do something give back.
+#[derive(Serialize)]
+struct Done {}
+
+fn done<E>(result: Result<(), E>) -> Result<Done, E> {
+    result.map(|()| Done {})
+}
+
+pub fn router(engine: Arc<Engine>) -> Router {
+    Router::new()
+        .merge(machine())
+        .merge(access())
+        .merge(not_there_yet())
+        .fallback(async || refuse(StatusCode::NOT_IMPLEMENTED, "This engine cannot do that yet."))
+        .with_state(engine)
+}
+
+type Routes = Router<Arc<Engine>>;
+type Engined = State<Arc<Engine>>;
+
+fn machine() -> Routes {
+    #[derive(Deserialize)]
+    struct Address {
+        host: String,
+        port: u16,
+    }
+    #[derive(Deserialize)]
+    struct Switch {
+        value: bool,
+    }
+    #[derive(Deserialize)]
+    struct Pin {
+        pin: String,
+    }
+    Router::new()
+        .route("/ping", get(async || Json(json!({}))))
+        .route("/config", get(async |State(e): Engined| Json(e.config().for_window())))
+        .route("/token/regenerate-master-key", post(async |State(e): Engined| work(e, |e| Ok(e.regenerate_key()?.for_window())).await))
+        .route("/token/listen-addr", post(async |State(e): Engined, body: Bytes| {
+            let Address { host, port } = parse(&body)?;
+            work(e, move |e| Ok(e.listen_on(&host, port)?.for_window())).await
+        }))
+        .route("/token/remote-window-lock", get(async |State(e): Engined| Json(json!({ "value": e.config().window_lock() }))).post(async |State(e): Engined, body: Bytes| {
+            let Switch { value } = parse(&body)?;
+            work(e, move |e| done(e.change(|c| c.remote_window_lock = Some(value)).map(drop))).await
+        }))
+        .route("/token/pin", post(async |State(e): Engined, body: Bytes| {
+            let Pin { pin } = parse(&body)?;
+            e.streamer.submit_pin(pin.trim()).await.map(|()| Json(json!({}))).map_err(|error| refuse(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()))
+        }))
+        .route("/token/streamer-name", get(async |State(e): Engined| Json(json!({ "value": e.streamer.name() }))))
+        .route("/token/session-active", get(async |State(e): Engined| Json(json!({ "value": e.streamer.in_session() }))))
+        .route("/engine/relinquish", post(async |State(e): Engined| {
+            e.stop();
+            Json(json!({}))
+        }))
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Change {
+    admin_pin: String,
+    id: String,
+    label: String,
+    policy: Policy,
+    expires_in_sec: i64,
+    expires_at: i64,
+    require_consent: bool,
+}
+
+fn access() -> Routes {
+    #[derive(Deserialize)]
+    struct Decision {
+        share_id: String,
+        allow: bool,
+    }
+    #[derive(Deserialize)]
+    struct Text {
+        value: String,
+    }
+    #[derive(Deserialize)]
+    struct NewPin {
+        current_pin: String,
+        new_pin: String,
+    }
+    #[derive(Deserialize)]
+    struct Options {
+        admin_pin: String,
+        always_require_pin: bool,
+        disable_master_key_remote: bool,
+    }
+    Router::new()
+        .route("/token/guest-pending", get(async |State(e): Engined| Json(e.access.waiting())))
+        .route("/token/guest-decide", post(async |State(e): Engined, body: Bytes| {
+            let Decision { share_id, allow } = parse(&body)?;
+            if e.access.decide(&share_id, allow) { Ok(Json(json!({}))) } else { Err(refuse(StatusCode::CONFLICT, "nobody is waiting for an answer")) }
+        }))
+        .route("/token/access/list", get(async |State(e): Engined| Json(e.access.list())))
+        .route("/token/access/active", get(async |State(e): Engined| Json(e.guests_here())))
+        .route("/token/access/budget", get(async |State(e): Engined| Json(e.budget())))
+        .route("/token/access/create", post(async |State(e): Engined, body: Bytes| {
+            let c: Change = parse(&body)?;
+            work(e, move |e| {
+                let share = e.create_share(&c.admin_pin, &c.label, c.policy, c.expires_in_sec, c.require_consent)?;
+                Ok(json!({ "token": share.token(), "share": share }))
+            }).await
+        }))
+        .route("/token/access/update", post(async |State(e): Engined, body: Bytes| {
+            let c: Change = parse(&body)?;
+            work(e, move |e| e.update_share(&c.admin_pin, &c.id, &c.label, c.policy, c.require_consent, c.expires_at)).await
+        }))
+        .route("/token/access/revoke", post(async |State(e): Engined, body: Bytes| {
+            let c: Change = parse(&body)?;
+            work(e, move |e| done(e.revoke_share(&c.admin_pin, &c.id))).await
+        }))
+        .route("/token/access/delete", post(async |State(e): Engined, body: Bytes| {
+            let c: Change = parse(&body)?;
+            work(e, move |e| done(e.delete_share(&c.admin_pin, &c.id))).await
+        }))
+        .route("/token/access/kick", post(async |State(e): Engined, body: Bytes| {
+            let c: Change = parse(&body)?;
+            work(e, move |e| done(e.kick(&c.admin_pin, &c.id))).await
+        }))
+        .route("/token/security/status", get(async |State(e): Engined| Json(e.security())))
+        .route("/token/security/verify-pin", post(async |State(e): Engined, body: Bytes| {
+            let Text { value } = parse(&body)?;
+            work(e, move |e| Ok(json!({ "value": e.pin_matches(&value) }))).await
+        }))
+        .route("/token/security/set-pin", post(async |State(e): Engined, body: Bytes| {
+            let NewPin { current_pin, new_pin } = parse(&body)?;
+            work(e, move |e| done(e.set_pin(&current_pin, &new_pin))).await
+        }))
+        .route("/token/security/options", post(async |State(e): Engined, body: Bytes| {
+            let o: Options = parse(&body)?;
+            work(e, move |e| done(e.set_security(&o.admin_pin, o.always_require_pin, o.disable_master_key_remote))).await
+        }))
+}
+
+/// The window asks for the state of every part. Of those this engine lacks,
+/// it says truthfully that nothing runs; to change them is refused.
+fn not_there_yet() -> Routes {
+    fn of(value: impl Serialize) -> Value {
+        serde_json::to_value(value).expect("plain data")
+    }
+    let off = json!({ "value": false });
+    let none = json!({ "value": "" });
+    [
+        ("/token/streamer-running", off.clone()),
+        ("/token/entitlement-status", of(Entitlement::default())),
+        ("/token/streamer-auto-update", off.clone()),
+        ("/token/streamer-channel", json!({ "channel": "release" })),
+        ("/token/sunshine-stream-host", none.clone()),
+        ("/token/admin-credentials", json!({ "user": "", "pass": "" })),
+        ("/token/clients", json!([])),
+        ("/token/apps", json!([])),
+        ("/token/gpus", json!([])),
+        ("/token/nvidia-power-prefs-supported", off.clone()),
+        ("/token/nvidia-power-mode", none.clone()),
+        ("/token/nvenc-two-pass", off.clone()),
+        ("/token/awdl-disable-supported", off.clone()),
+        ("/token/kms-granted", off.clone()),
+        ("/token/usb-driver-status", of(Usb::default())),
+        ("/token/account-status", of(Account::default())),
+        ("/token/cert-status", of(Certificate::default())),
+        ("/token/device-hostname", none),
+        ("/perms/accessibility", off.clone()),
+        ("/perms/screen-recording", off.clone()),
+        ("/perms/priority", off),
+        ("/ts/status", of(Tailscale::default())),
+        ("/agent-update/channel", json!({ "test": false })),
+        ("/agent-update/status", of(AgentUpdate::default())),
+        ("/agent-update/releases", json!([])),
+    ]
+    .into_iter()
+    .fold(Router::new(), |routes, (path, answer)| routes.route(path, get(async move || Json(answer)).fallback(async || refuse(StatusCode::NOT_IMPLEMENTED, "This engine cannot do that yet."))))
+}
+
+pub struct Server {
+    listener: platform::Listener,
+    path: PathBuf,
+}
+
+impl Server {
+    pub fn bind(path: &Path) -> io::Result<Self> {
+        Ok(Self { listener: platform::listen(path)?, path: path.to_owned() })
+    }
+
+    pub async fn run(mut self, router: Router) {
+        loop {
+            match platform::accept(&mut self.listener, &self.path).await {
+                Ok(stream) => drop(tokio::spawn(serve::connection(stream, router.clone(), None))),
+                Err(error) => {
+                    tracing::warn!(target: "admin", %error, "the window could not be answered");
+                    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+                }
+            }
+        }
+    }
+}
+
+#[cfg(windows)]
+mod platform {
+    use std::{io, path::Path, ptr};
+
+    use tokio::net::windows::named_pipe::{NamedPipeServer, ServerOptions};
+    use windows_sys::{Win32::{Foundation::LocalFree, Security::{Authorization::{ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1}, SECURITY_ATTRIBUTES}}, w};
+
+    pub type Listener = NamedPipeServer;
+
+    fn create(path: &Path, first: bool) -> io::Result<NamedPipeServer> {
+        let mut attributes = SECURITY_ATTRIBUTES { nLength: size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: ptr::null_mut(), bInheritHandle: 0 };
+        // The system, administrators, and whoever sits at the computer: the
+        // engine may be a service while the window is the user's.
+        // SAFETY: the text ends with zero and the result has a valid place.
+        let made = unsafe { ConvertStringSecurityDescriptorToSecurityDescriptorW(w!("D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;IU)"), SDDL_REVISION_1, &raw mut attributes.lpSecurityDescriptor, ptr::null_mut()) };
+        if made == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: the attributes are whole and live until after the call.
+        let pipe = unsafe { ServerOptions::new().first_pipe_instance(first).create_with_security_attributes_raw(path, (&raw mut attributes).cast()) };
+        // SAFETY: the system made it for us to free.
+        unsafe { LocalFree(attributes.lpSecurityDescriptor) };
+        pipe
+    }
+
+    pub fn listen(path: &Path) -> io::Result<Listener> {
+        create(path, true)
+    }
+
+    /// There is always a free end for the next caller.
+    pub async fn accept(listener: &mut Listener, path: &Path) -> io::Result<NamedPipeServer> {
+        if let Err(error) = listener.connect().await {
+            *listener = create(path, false)?;
+            return Err(error);
+        }
+        let next = create(path, false)?;
+        Ok(std::mem::replace(listener, next))
+    }
+}
+
+#[cfg(unix)]
+mod platform {
+    use std::{fs, io, os::unix::fs::PermissionsExt, path::Path};
+
+    use tokio::net::{UnixListener, UnixStream};
+
+    pub type Listener = UnixListener;
+
+    pub fn listen(path: &Path) -> io::Result<Listener> {
+        // Left by an engine that was killed; a running one holds the lock.
+        let _ = fs::remove_file(path);
+        let listener = UnixListener::bind(path)?;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
+        Ok(listener)
+    }
+
+    pub async fn accept(listener: &mut Listener, _path: &Path) -> io::Result<UnixStream> {
+        listener.accept().await.map(|(stream, _)| stream)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use usbridge_agent_admin::{Admin, Error};
+
+    use super::*;
+    use crate::engine::tests::engine;
+
+    async fn start(folder: &Path, name: &str) -> (Arc<Engine>, Admin) {
+        let engine = engine(folder);
+        let socket = if cfg!(windows) { format!(r"\\.\pipe\usbridge-engine-test-{}-{name}", std::process::id()).into() } else { folder.join("admin.sock") };
+        tokio::spawn({
+            let (engine, socket) = (engine.clone(), socket.clone());
+            async move { engine.run(&socket).await }
+        });
+        engine.bound().wait_for(Option::is_some).await.unwrap();
+        (engine, Admin::new(socket))
+    }
+
+    #[tokio::test]
+    async fn the_window_gives_and_takes_access() {
+        let folder = tempfile::tempdir().unwrap();
+        let (engine, admin) = start(folder.path(), "access").await;
+        assert_eq!(admin.config().await.unwrap().master_key, engine.config().master_key);
+        admin.set_pin("", "2580").await.unwrap();
+        admin.set_security("2580", true, false).await.unwrap();
+        let refused = admin.create_share("", "Anna", &Policy::viewer(), 3600, true).await;
+        assert!(matches!(refused, Err(Error::Refused(why)) if why.contains("PIN")));
+        let token = admin.create_share("2580", "Anna", &Policy::viewer(), 3600, true).await.unwrap();
+        let mut share = admin.shares().await.unwrap().remove(0);
+        assert_eq!(share.token().unwrap(), token);
+        share.label = "Anna B.".into();
+        admin.change_share("2580", &share).await.unwrap();
+        engine.access.hello(&(&share).into());
+        assert_eq!(admin.guests_waiting().await.unwrap()[0].state, "pending");
+        admin.decide(&share.id, true).await.unwrap();
+        assert!(admin.decide(&share.id, true).await.is_err());
+        assert_eq!(admin.guests().await.unwrap().len(), 1);
+        assert_eq!(admin.budget().await.unwrap().used, 1);
+        admin.delete_share("2580", &share.id).await.unwrap();
+        assert!(admin.shares().await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn every_page_of_the_window_gets_an_answer() {
+        let folder = tempfile::tempdir().unwrap();
+        let (_engine, admin) = start(folder.path(), "pages").await;
+        let (a, b, c, d) = tokio::join!(admin.entitlement(), admin.usb(), admin.tailscale(), admin.account());
+        assert!(a.is_ok() && b.is_ok() && c.is_ok() && d.is_ok());
+        assert!(admin.certificate().await.is_ok() && admin.update_status().await.is_ok() && admin.apps().await.unwrap().is_empty());
+        assert!(!admin.streamer_running().await.unwrap());
+        admin.lock_window(true).await.unwrap();
+        assert!(admin.window_locked().await.unwrap());
+        for refused in [admin.restart_streamer().await, admin.set_streamer_auto_update(true).await, admin.moonlight_pin("1234").await] {
+            assert!(matches!(refused, Err(Error::Refused(_))), "{refused:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn gives_way_to_another_engine() {
+        let folder = tempfile::tempdir().unwrap();
+        let engine = engine(folder.path());
+        let socket: PathBuf = if cfg!(windows) { format!(r"\\.\pipe\usbridge-engine-test-{}-way", std::process::id()).into() } else { folder.path().join("admin.sock") };
+        engine.stop();
+        engine.run(&socket).await.unwrap();
+        assert!(Engine::open(&folder.path().join("config.yaml")).is_ok());
+    }
+}
