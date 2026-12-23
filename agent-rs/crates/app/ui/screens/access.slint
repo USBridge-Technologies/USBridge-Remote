@@ -1,0 +1,58 @@
+import { Palette, Space, Icons, Label, Small, Badge, Button, ButtonKind, IconButton, Toggle, PageHeader, PageBody, Section, SettingRow, Viewport } from "@usbridge/kit.slint";
+import { Access, Row, Sign } from "../state.slint";
+import { NothingRow, Signs } from "parts.slint";
+
+export component AccessScreen inherits VerticalLayout {
+    PageHeader {
+        title: @tr("Access");
+        subtitle: @tr("Who may connect to this computer, and what they may do.");
+        Button { kind: primary; icon: Icons.plus; text: @tr("New token"); enabled: !Access.full; clicked => { Access.add(); } }
+    }
+    PageBody {
+        Section {
+            title: @tr("Access tokens");
+            note: @tr("A token of its own for each person, with limits and an end. {}", Access.budget);
+            if Access.shares.length == 0: NothingRow { text: @tr("No tokens yet. Whoever has the main token from the overview may do everything."); }
+            for row[i] in Access.shares: SettingRow {
+                first: i == 0;
+                title: row.title;
+                note: row.note;
+                HorizontalLayout {
+                    spacing: Space.xs;
+                    if row.tag != "" && !Viewport.compact: VerticalLayout { alignment: center; padding-right: Space.sm; Badge { text: row.tag; tint: row.sign == Sign.off ? Palette.text-secondary : Signs.tint(row.sign); } }
+                    if row.on: IconButton { icon: Icons.copy; label: @tr("Copy the token of {}", row.title); clicked => { Access.copy-token(row.key); } }
+                    IconButton { icon: Icons.pencil; label: @tr("Edit {}", row.title); clicked => { Access.edit(row.key); } }
+                    IconButton { icon: Icons.trash-2; label: @tr("Remove {}", row.title); clicked => { Access.remove(row.key); } }
+                }
+            }
+        }
+        Section {
+            title: @tr("Moonlight clients");
+            note: @tr("Devices paired by PIN. They see the screen and control this computer.");
+            if Access.moonlight.length == 0: NothingRow { text: @tr("No paired clients."); }
+            for row[i] in Access.moonlight: SettingRow {
+                first: i == 0;
+                title: row.title;
+                Button { kind: danger; text: @tr("Remove"); clicked => { Access.unpair(row.key); } }
+            }
+            SettingRow { title: @tr("Pair a client"); note: @tr("In Moonlight, add this computer and enter here the PIN it shows."); Button { text: @tr("Enter PIN…"); clicked => { Access.pair(); } } }
+        }
+        Section {
+            title: @tr("Protection");
+            note: @tr("Keeps somebody at this computer, or connected to it, from changing who has access.");
+            SettingRow {
+                first: true;
+                wide: true;
+                title: @tr("Administrator PIN");
+                note: Access.pin-set ? @tr("Asked for while somebody with a token is connected.") : @tr("Not set. Anyone at this computer can change access.");
+                HorizontalLayout {
+                    spacing: Space.sm;
+                    if Access.pin-set: Button { kind: danger; text: @tr("Remove…"); clicked => { Access.remove-pin(); } }
+                    Button { text: Access.pin-set ? @tr("Change…") : @tr("Set…"); clicked => { Access.change-pin(); } }
+                }
+            }
+            SettingRow { title: @tr("Always ask for the PIN"); note: @tr("Also when nobody is connected."); Toggle { label: @tr("Always ask for the PIN"); enabled: Access.pin-set; checked: Access.always-ask; toggled(on) => { Access.set-always-ask(on); } } }
+            SettingRow { title: @tr("Only tokens made here"); note: @tr("Refuses the main token over the network. Your own clients then need a token from the list above."); Toggle { label: @tr("Only tokens made here"); checked: Access.master-off; toggled(on) => { Access.set-master-off(on); } } }
+        }
+    }
+}

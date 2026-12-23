@@ -1,0 +1,76 @@
+import { Palette, Space, Icons, Label, Small, Badge, Button, ButtonKind, Toggle, TextField, PageHeader, PageBody, Section, SettingRow, Viewport } from "@usbridge/kit.slint";
+import { Shell, Network, Sign } from "../state.slint";
+import { StateRow, CopyLine } from "parts.slint";
+
+export component NetworkScreen inherits VerticalLayout {
+    PageHeader { title: @tr("Network"); subtitle: @tr("How clients reach this computer."); }
+    PageBody {
+        Section {
+            title: @tr("Tailscale");
+            note: @tr("Reaches this computer from anywhere, without installing Tailscale on it.");
+            SettingRow {
+                first: true;
+                title: Network.tailscale ? Network.tailscale-name : @tr("Not signed in");
+                note: Network.tailscale-note;
+                HorizontalLayout {
+                    if Network.tailscale: Button { icon: Icons.log-out; text: @tr("Sign out"); clicked => { Network.set-tailscale(false); } }
+                    if !Network.tailscale: Button { kind: primary; text: Network.tailscale-busy ? @tr("Working…") : @tr("Sign in"); enabled: !Network.tailscale-busy; clicked => { Network.set-tailscale(true); } }
+                }
+            }
+            for peer in Network.peers: StateRow { item: peer; clickable: false; }
+            SettingRow {
+                wide: true;
+                title: @tr("Control server");
+                note: @tr("Leave empty for Tailscale, or enter your own Headscale server and press Enter.");
+                control := TextField { width: 224px; mono: true; label: @tr("Control server"); placeholder: "https://"; text <=> Network.control-server; accepted => { Network.save-control-server(); } }
+            }
+        }
+        Section {
+            title: @tr("Addresses");
+            SettingRow { first: true; title: @tr("Agent"); note: Network.address; Button { text: @tr("Change…"); clicked => { Network.edit-address(); } } }
+            SettingRow {
+                title: @tr("HTTPS");
+                note: Network.https ? @tr("Port {}. The web client needs it.", Network.https-port) : @tr("Off. The web client cannot reach this computer.");
+                HorizontalLayout {
+                    spacing: Space.md;
+                    if Network.https: Button { text: @tr("Change…"); clicked => { Network.edit-https(); } }
+                    VerticalLayout { alignment: center; Toggle { label: @tr("HTTPS"); checked: Network.https; toggled(on) => { Network.set-https(on); } } }
+                }
+            }
+            SettingRow { title: @tr("Stream"); note: Network.stream-address != "" ? Network.stream-address : @tr("Found automatically"); Button { text: @tr("Change…"); clicked => { Network.edit-stream-address(); } } }
+        }
+        if Network.https: Section {
+            title: @tr("Certificate");
+            note: @tr("Browsers open this computer only with a certificate they trust.");
+            StateRow {
+                first: true;
+                clickable: false;
+                item: { key: "", title: Network.certificate-name, note: Network.certificate-note, tag: "", sign: Network.certificate, on: false, action: Network.certificate == Sign.good ? "" : @tr("Try again") };
+                acted => { Network.retry-certificate(); }
+            }
+            if Network.certificate-page != "": SettingRow { title: @tr("Certificates are off in your tailnet"); note: @tr("An administrator of the tailnet can turn them on. This computer then gets one within 5 minutes."); Button { icon: Icons.external-link; text: @tr("Open Tailscale"); clicked => { Shell.open-url(Network.certificate-page); } } }
+        }
+        Section {
+            title: @tr("Streamer's web page");
+            note: @tr("Settings of the streamer itself, for this computer only.");
+            SettingRow {
+                first: true;
+                wide: true;
+                title: @tr("Port {}", Network.streamer-port);
+                note: Network.web-page;
+                HorizontalLayout {
+                    spacing: Space.sm;
+                    Button { text: @tr("Change…"); clicked => { Network.edit-streamer(); } }
+                    if Network.web-page != "": Button { icon: Icons.external-link; text: @tr("Open"); clicked => { Shell.open-url(Network.web-page); } }
+                }
+            }
+            if Network.web-user != "": VerticalLayout {
+                padding-left: 20px;
+                padding-right: 20px;
+                padding-bottom: Space.md;
+                CopyLine { name: @tr("Login"); value: Network.web-user; }
+                CopyLine { name: @tr("Password"); value: Network.web-password; hidden: true; }
+            }
+        }
+    }
+}

@@ -1,0 +1,101 @@
+import { Palette, Space, Size, Icons, Icon, Label, Small, Mono, Badge, Tag, Divider, Meter, Button, ButtonKind, IconButton, Toggle, RadioDot, Select, PageHeader, PageBody, Section, Card, SettingRow, Viewport } from "@usbridge/kit.slint";
+import { Streaming, Streamer, Apps } from "../state.slint";
+import { StateRow, NothingRow } from "parts.slint";
+
+component StreamerRow inherits Rectangle {
+    in property <Streamer> streamer;
+    in property <bool> first;
+    accessible-role: radio-button;
+    accessible-label: root.streamer.name;
+    accessible-checked: root.streamer.active;
+    accessible-action-default => { if !root.streamer.active { Streaming.choose(root.streamer.key); } }
+    background: root.streamer.active ? Palette.control.with-alpha(0.5) : touch.has-hover ? Palette.control.with-alpha(0.3) : transparent;
+    touch := TouchArea { enabled: !root.streamer.active && Streaming.work == ""; mouse-cursor: self.enabled ? pointer : default; clicked => { Streaming.choose(root.streamer.key); } }
+    if !root.first: Divider { y: 0; }
+    VerticalLayout {
+        padding: 20px;
+        spacing: Space.md;
+        HorizontalLayout {
+            spacing: Space.md;
+            VerticalLayout { alignment: center; RadioDot { checked: root.streamer.active; } }
+            VerticalLayout {
+                alignment: center;
+                spacing: Space.xs;
+                horizontal-stretch: 1;
+                HorizontalLayout {
+                    spacing: Space.sm;
+                    alignment: start;
+                    Label { text: root.streamer.name; }
+                    VerticalLayout { alignment: center; Tag { text: root.streamer.tag; lit: root.streamer.active; } }
+                }
+                Small { text: root.streamer.note; wrap: word-wrap; }
+            }
+            Mono { text: root.streamer.installed ? root.streamer.version : @tr("not installed"); color: Palette.text-muted; horizontal-stretch: 0; }
+        }
+        if root.streamer.active || (root.streamer.installed && !Viewport.compact): HorizontalLayout {
+            padding-left: 28px;
+            spacing: Space.sm;
+            alignment: start;
+            if root.streamer.updatable: Button { icon: Icons.refresh-cw; text: root.streamer.busy ? @tr("Checking…") : @tr("Check for updates"); enabled: !root.streamer.busy; clicked => { Streaming.check(root.streamer.key); } }
+            if root.streamer.updatable: Select { width: 110px; menu-width: 160px; options: [@tr("Release"), @tr("Test")]; index: root.streamer.test ? 1 : 0; selected(i) => { Streaming.set-test(root.streamer.key, i == 1); } }
+            if root.streamer.captures.length > 0 && !Viewport.compact: Select { width: 170px; options: root.streamer.captures; index: root.streamer.capture; selected(i) => { Streaming.set-capture(root.streamer.key, i); } }
+        }
+    }
+}
+
+export component StreamingScreen inherits VerticalLayout {
+    PageHeader { title: @tr("Streaming"); subtitle: @tr("What captures the screen and sends it to the client."); }
+    PageBody {
+        if Streaming.work != "" || Streaming.trouble != "": Card {
+            max-width: Size.readable;
+            HorizontalLayout {
+                padding: Space.lg;
+                padding-left: 20px;
+                spacing: Space.md;
+                VerticalLayout { alignment: center; Icon { source: Streaming.work != "" ? Icons.download : Icons.triangle-alert; tint: Streaming.work != "" ? Palette.text : Palette.danger; } }
+                Small { text: Streaming.work != "" ? Streaming.work : Streaming.trouble; color: Palette.text; wrap: word-wrap; horizontal-stretch: 1; }
+                if Streaming.work != "" && Streaming.progress >= 0%: VerticalLayout { alignment: center; Meter { width: 120px; value: Streaming.progress; tint: Palette.accent; } }
+            }
+        }
+        Section {
+            title: @tr("Streamer");
+            note: @tr("One of them runs at a time. Choosing another downloads it if needed, and ends a running session.");
+            for streamer[i] in Streaming.streamers: StreamerRow { streamer: streamer; first: i == 0; }
+        }
+        if Streaming.own: Section {
+            title: @tr("USBridge Streamer");
+            SettingRow { first: true; title: @tr("Browser access"); note: @tr("Lets the web client show this computer, without an app (WebRTC)."); Toggle { label: @tr("Browser access"); checked: Streaming.webrtc; toggled(on) => { Streaming.set-webrtc(on); } } }
+            SettingRow { title: @tr("Faster browser streaming"); note: @tr("Uses WebTransport where the browser has it."); Toggle { label: @tr("Faster browser streaming"); enabled: Streaming.webrtc; checked: Streaming.webtransport; toggled(on) => { Streaming.set-webtransport(on); } } }
+            SettingRow { title: @tr("Update by itself"); note: Streaming.update != "" ? @tr("Version {} is available.", Streaming.update) : @tr("Installs new versions while nobody is connected."); Toggle { label: @tr("Update by itself"); checked: Streaming.auto-update; toggled(on) => { Streaming.set-auto-update(on); } } }
+        }
+        if Streaming.gpus.length > 0: Section {
+            title: @tr("Graphics");
+            for gpu[i] in Streaming.gpus: StateRow { item: gpu; first: i == 0; clickable: false; }
+            if Streaming.nvidia: SettingRow { wide: true; title: @tr("NVIDIA power mode"); note: @tr("At full clocks each frame is encoded sooner."); Select { options: [@tr("Max performance"), @tr("Consistent performance"), @tr("Adaptive"), @tr("Optimal power"), @tr("Driver setting")]; index: Streaming.power; selected(i) => { Streaming.set-power(i); } } }
+            if Streaming.nvidia: SettingRow { title: @tr("Encode in two passes"); note: @tr("A better picture at low bitrates, for more load on the graphics card."); Toggle { label: @tr("Encode in two passes"); checked: Streaming.two-pass; toggled(on) => { Streaming.set-two-pass(on); } } }
+        }
+    }
+}
+
+export component AppsScreen inherits VerticalLayout {
+    PageHeader {
+        title: @tr("Apps");
+        subtitle: @tr("What a client can start here: the desktop, Steam, a game. One list for every streamer.");
+        Button { kind: primary; icon: Icons.plus; text: @tr("Add app"); clicked => { Apps.add(); } }
+    }
+    PageBody {
+        Section {
+            if Apps.rows.length == 0: NothingRow { text: @tr("No apps yet. Clients see the desktop."); }
+            for row[i] in Apps.rows: SettingRow {
+                first: i == 0;
+                title: row.title;
+                note: row.note;
+                HorizontalLayout {
+                    spacing: Space.xs;
+                    IconButton { icon: Icons.pencil; label: @tr("Edit {}", row.title); clicked => { Apps.edit(row.key); } }
+                    IconButton { icon: Icons.trash-2; label: @tr("Remove {}", row.title); clicked => { Apps.remove(row.key); } }
+                }
+            }
+        }
+    }
+}

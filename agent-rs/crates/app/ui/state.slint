@@ -1,0 +1,229 @@
+// What Rust tells the screens, and what they ask of it.
+
+export enum Page { overview, access, streaming, apps, network, system, account, settings }
+export enum Dialog { none, confirm, pin, moonlight, share, token, app, new-pin, address, https, streamer, stream-address }
+export enum Sign { off, good, attention, bad }
+
+// A line of any list. `key` names it to Rust.
+export struct Row { key: string, title: string, note: string, tag: string, sign: Sign, on: bool, action: string }
+export struct Right { title: string, note: string, on: bool }
+
+export global Shell {
+    in-out property <Page> page;
+    in-out property <Dialog> dialog;
+    in-out property <string> notice;
+    in property <bool> dialog-busy;
+    in-out property <string> dialog-error;
+    // The engine answers.
+    in property <bool> connected;
+    in property <string> trouble;
+    in property <string> machine;
+    in property <string> version;
+    in property <bool> streaming;
+    // Somebody with limited access is connected: the window is theirs to see.
+    in property <bool> locked;
+    in property <string> locked-for;
+    in-out property <string> pin;
+    // The question of the confirm dialog.
+    in property <string> ask-title;
+    in property <string> ask-note;
+    in property <string> ask-button;
+    in property <bool> ask-dangerous;
+    callback confirmed;
+    callback unlock;
+    callback pin-entered;
+    callback dismiss-notice;
+    callback open-url(string);
+    callback copy(string);
+}
+
+export global Overview {
+    in property <bool> pairable;
+    in property <image> code;
+    in property <string> lan;
+    in property <string> tailscale;
+    in property <string> web;
+    in property <string> key;
+    in-out property <bool> code-shown;
+    in property <[Row]> state;
+    in property <[Row]> waiting;
+    in property <[Row]> guests;
+    callback copy-link;
+    callback new-key;
+    callback open(string);
+    callback decide(string, bool);
+    callback disconnect(string);
+    callback restart-streamer;
+}
+
+export global Access {
+    in property <[Row]> shares;
+    in property <string> budget;
+    in property <bool> full;
+    in property <[Row]> moonlight;
+    in property <bool> pin-set;
+    in property <bool> always-ask;
+    in property <bool> master-off;
+    // The form of one token.
+    in property <bool> editing;
+    in-out property <string> name;
+    in-out property <int> preset;
+    in property <[Right]> rights;
+    in property <[Right]> usb;
+    in-out property <int> expiry;
+    in property <string> ends;
+    in-out property <bool> consent;
+    in property <string> new-token;
+    in-out property <string> code;
+    in-out property <string> old-pin;
+    in-out property <string> new-pin;
+    callback add;
+    callback edit(string);
+    callback pick-preset(int);
+    callback set-right(int, bool);
+    callback set-usb(int, bool);
+    callback save;
+    callback copy-token(string);
+    callback remove(string);
+    callback pair;
+    callback send-code;
+    callback unpair(string);
+    callback set-always-ask(bool);
+    callback set-master-off(bool);
+    callback change-pin;
+    callback save-pin;
+    callback remove-pin;
+}
+
+export struct Streamer {
+    key: string, name: string, note: string, tag: string, version: string,
+    active: bool, installed: bool, busy: bool, updatable: bool, test: bool,
+    captures: [string], capture: int,
+}
+
+export global Streaming {
+    in property <[Streamer]> streamers;
+    in property <string> work;
+    // In percent; below 0 while the size is unknown.
+    in property <percent> progress: -1%;
+    in property <string> trouble;
+    in property <string> update;
+    in property <bool> own;
+    in property <bool> webrtc;
+    in property <bool> webtransport;
+    in property <bool> auto-update;
+    in property <[Row]> gpus;
+    in property <bool> nvidia;
+    in property <int> power;
+    in property <bool> two-pass;
+    callback choose(string);
+    callback check(string);
+    callback set-test(string, bool);
+    callback set-capture(string, int);
+    callback set-webrtc(bool);
+    callback set-webtransport(bool);
+    callback set-auto-update(bool);
+    callback set-power(int);
+    callback set-two-pass(bool);
+}
+
+export global Apps {
+    in property <[Row]> rows;
+    in property <bool> editing;
+    in-out property <string> name;
+    in-out property <string> command;
+    in-out property <string> folder;
+    in-out property <string> detached;
+    in-out property <string> image;
+    in-out property <string> timeout;
+    in-out property <bool> elevated;
+    in-out property <bool> auto-detach;
+    in-out property <bool> wait-all;
+    in-out property <bool> skip-global;
+    in-out property <string> start;
+    in-out property <string> undo;
+    callback add;
+    callback edit(string);
+    callback save;
+    callback remove(string);
+}
+
+export global Network {
+    in property <string> address;
+    in property <bool> https;
+    in property <string> https-port;
+    in property <Sign> certificate;
+    in property <string> certificate-name;
+    in property <string> certificate-note;
+    in property <string> certificate-page;
+    in property <bool> tailscale;
+    in property <bool> tailscale-busy;
+    in property <string> tailscale-name;
+    in property <string> tailscale-note;
+    in-out property <string> control-server;
+    in property <[Row]> peers;
+    in property <string> streamer-port;
+    in property <string> stream-address;
+    in property <string> web-page;
+    in property <string> web-user;
+    in property <string> web-password;
+    in-out property <string> host;
+    in-out property <string> port;
+    callback edit-address;
+    callback edit-https;
+    callback edit-streamer;
+    callback edit-stream-address;
+    callback save;
+    callback set-https(bool);
+    callback retry-certificate;
+    callback set-tailscale(bool);
+    callback save-control-server;
+}
+
+export global System {
+    in property <[Row]> permissions;
+    in property <Sign> usb;
+    in property <string> usb-title;
+    in property <string> usb-note;
+    in property <[Row]> usb-parts;
+    callback act(string);
+}
+
+export global Account {
+    in property <string> email;
+    in property <string> initial;
+    in property <bool> signing-in;
+    in property <string> trouble;
+    in property <string> plan;
+    in property <string> plan-note;
+    in property <bool> free;
+    in property <bool> paying;
+    in property <[Row]> licenses;
+    callback sign-in;
+    callback cancel;
+    callback sign-out;
+    callback buy(string);
+    callback stop-buying;
+    callback refresh;
+    callback forget;
+    callback move-license(string);
+}
+
+export global Preferences {
+    // This window can tell a remote click from a real one.
+    in property <bool> can-lock;
+    in property <bool> window-lock;
+    in property <int> channel;
+    in property <string> update;
+    in property <bool> updating;
+    in property <percent> progress;
+    in property <string> found;
+    in property <[string]> releases;
+    in-out property <int> release;
+    callback set-window-lock(bool);
+    callback set-channel(int);
+    callback check;
+    callback install;
+    callback list-releases;
+    callback install-release;
+}

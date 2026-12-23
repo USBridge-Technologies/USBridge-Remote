@@ -1,0 +1,101 @@
+import { Palette, Type, Space, Size, Icons, Icon, Title, Label, Small, Body, Button, ButtonKind, PageHeader, PageBody, Section, Card, Viewport } from "@usbridge/kit.slint";
+import { Shell, Overview, Row, Sign } from "../state.slint";
+import { StateRow, CopyLine, NothingRow } from "parts.slint";
+
+component WaitingRow inherits Rectangle {
+    in property <Row> item;
+    in property <bool> first;
+    min-height: 68px;
+    HorizontalLayout {
+        padding: Space.lg;
+        padding-left: 20px;
+        spacing: Space.md;
+        VerticalLayout { alignment: center; Icon { source: Icons.user-plus; tint: Palette.warning; } }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Label { text: @tr("{} wants to connect", root.item.title); wrap: word-wrap; }
+            if root.item.note != "": Small { text: root.item.note; overflow: elide; }
+        }
+        VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                spacing: Space.sm;
+                Button { text: @tr("Deny"); clicked => { Overview.decide(root.item.key, false); } }
+                Button { kind: primary; text: @tr("Allow"); clicked => { Overview.decide(root.item.key, true); } }
+            }
+        }
+    }
+}
+
+component Code inherits Rectangle {
+    width: 168px;
+    height: 168px;
+    border-radius: Size.radius;
+    clip: true;
+    background: Overview.code-shown ? Palette.text : Palette.control;
+    if Overview.code-shown: Image { width: parent.width - 16px; height: parent.height - 16px; source: Overview.code; image-rendering: pixelated; }
+    if !Overview.code-shown: VerticalLayout {
+        alignment: center;
+        spacing: Space.md;
+        HorizontalLayout { alignment: center; Icon { source: Icons.qr-code; size: 32px; } }
+        HorizontalLayout { alignment: center; Button { text: @tr("Show QR code"); clicked => { Overview.code-shown = true; } } }
+    }
+    TouchArea { enabled: Overview.code-shown; mouse-cursor: self.enabled ? pointer : default; clicked => { Overview.code-shown = false; } }
+}
+
+component Details inherits VerticalLayout {
+    alignment: center;
+    spacing: Space.xs;
+    if Overview.lan != "": CopyLine { name: @tr("LAN"); value: Overview.lan; }
+    if Overview.tailscale != "": CopyLine { name: @tr("Tailscale"); value: Overview.tailscale; }
+    if Overview.web != "": CopyLine { name: @tr("Browser"); value: Overview.web; }
+    CopyLine { name: @tr("Token"); value: Overview.key; hidden: true; }
+    HorizontalLayout {
+        padding-top: Space.sm;
+        spacing: Space.sm;
+        alignment: start;
+        Button { kind: primary; icon: Icons.link; text: @tr("Copy link"); clicked => { Overview.copy-link(); } }
+        Button { kind: ghost; icon: Icons.rotate-ccw; text: @tr("New token…"); clicked => { Overview.new-key(); } }
+    }
+}
+
+export component OverviewScreen inherits VerticalLayout {
+    PageHeader {
+        title: @tr("Overview");
+        subtitle: @tr("Connect to this computer and see how it is doing.");
+        badge: Shell.streaming ? @tr("In use") : @tr("Ready");
+        Button { icon: Icons.refresh-cw; text: @tr("Restart streaming"); clicked => { Overview.restart-streamer(); } }
+    }
+    PageBody {
+        if Overview.waiting.length > 0: Section {
+            for row[i] in Overview.waiting: WaitingRow { item: row; first: i == 0; }
+        }
+        Section {
+            title: @tr("Connect to this computer");
+            note: @tr("Scan the code with the USBridge client, or paste the link there. Both let in anyone who has them.");
+            if !Overview.pairable: NothingRow { text: @tr("The link appears as soon as this computer has an address in a network."); }
+            if Overview.pairable && !Viewport.compact: HorizontalLayout {
+                padding: 20px;
+                spacing: Space.xl;
+                VerticalLayout { alignment: center; Code { } }
+                Details { horizontal-stretch: 1; }
+            }
+            if Overview.pairable && Viewport.compact: VerticalLayout {
+                padding: 20px;
+                spacing: Space.lg;
+                HorizontalLayout { alignment: center; Code { } }
+                Details { }
+            }
+        }
+        if Overview.guests.length > 0: Section {
+            title: @tr("Connected now");
+            for row[i] in Overview.guests: StateRow { item: row; first: i == 0; clickable: false; acted => { Overview.disconnect(row.key); } }
+        }
+        Section {
+            title: @tr("Status");
+            for row[i] in Overview.state: StateRow { item: row; first: i == 0; clicked => { Overview.open(row.key); } }
+        }
+    }
+}

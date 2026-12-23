@@ -1,0 +1,178 @@
+import { Palette, Type, Space, Size, Icons, Icon, Title, Body, Label, Small, Mono, Divider, Button, ButtonKind, Toggle, Select, Segmented, TextField, Card, Modal, Field, SwitchLine, Viewport } from "@usbridge/kit.slint";
+import { Shell, Dialog, Access, Apps, Network, Right } from "../state.slint";
+
+component Rights inherits Card {
+    in property <[Right]> rights;
+    callback set(int, bool);
+    for right[i] in root.rights: Rectangle {
+        height: 48px;
+        if i > 0: Divider { y: 0; }
+        HorizontalLayout {
+            padding-left: Space.lg;
+            padding-right: Space.lg;
+            spacing: Space.md;
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Small { text: right.title; color: Palette.text; font-weight: 500; overflow: elide; }
+                if right.note != "": Small { text: right.note; font-size: Type.caption; color: Palette.text-muted; overflow: elide; }
+            }
+            VerticalLayout { alignment: center; Toggle { label: right.title; checked: right.on; toggled(on) => { root.set(i, on); } } }
+        }
+    }
+}
+
+component Form inherits Modal {
+    busy: Shell.dialog-busy;
+    error: Shell.dialog-error;
+    dismissed => { Shell.dialog = Dialog.none; }
+}
+
+component Option inherits Rectangle {
+    in property <string> text;
+    in property <bool> on;
+    callback set(bool);
+    height: 44px;
+    HorizontalLayout {
+        padding-left: Space.lg;
+        padding-right: Space.lg;
+        spacing: Space.md;
+        Small { text: root.text; color: Palette.text; overflow: elide; horizontal-stretch: 1; }
+        VerticalLayout { alignment: center; Toggle { label: root.text; checked: root.on; toggled(on) => { root.set(on); } } }
+    }
+}
+
+export component Dialogs inherits Rectangle {
+    if Shell.dialog == Dialog.confirm: Form {
+        title: Shell.ask-title;
+        confirm: Shell.ask-button;
+        dangerous: Shell.ask-dangerous;
+        confirmed => { Shell.confirmed(); }
+        Body { text: Shell.ask-note; wrap: word-wrap; }
+    }
+    if Shell.dialog == Dialog.pin: Form {
+        title: @tr("Administrator PIN");
+        note: @tr("Changing access needs it now.");
+        confirm: @tr("Continue");
+        confirm-enabled: Shell.pin != "";
+        confirmed => { Shell.pin-entered(); }
+        TextField { password: true; label: @tr("Administrator PIN"); placeholder: @tr("PIN"); text <=> Shell.pin; accepted => { Shell.pin-entered(); } }
+    }
+    if Shell.dialog == Dialog.moonlight: Form {
+        title: @tr("Pair Moonlight");
+        note: @tr("In Moonlight, add this computer. Enter here the PIN it shows.");
+        confirm: @tr("Pair");
+        confirm-enabled: Access.code != "";
+        confirmed => { Access.send-code(); }
+        TextField { mono: true; label: @tr("PIN"); placeholder: "0000"; text <=> Access.code; accepted => { Access.send-code(); } }
+    }
+    if Shell.dialog == Dialog.share: Form {
+        title: Access.editing ? @tr("Edit access") : @tr("New token");
+        card-width: 520px;
+        confirm: Access.editing ? @tr("Save") : @tr("Create token");
+        confirm-enabled: Access.name != "";
+        confirmed => { Access.save(); }
+        Field { name: @tr("Name"); TextField { label: @tr("Name"); placeholder: @tr("e.g. Anna, night shift"); text <=> Access.name; } }
+        Field {
+            name: @tr("May do");
+            Select { preferred-width: 200px; horizontal-stretch: 1; options: [@tr("View only"), @tr("View and control"), @tr("Everything"), @tr("Film studio (TPN)"), @tr("My own choice")]; index: Access.preset; selected(i) => { Access.pick-preset(i); } }
+        }
+        Rights { rights: Access.rights; set(i, on) => { Access.set-right(i, on); } }
+        Field { name: @tr("USB devices"); Rights { rights: Access.usb; set(i, on) => { Access.set-usb(i, on); } } }
+        Field { name: @tr("Ends"); hint: Access.ends; Select { horizontal-stretch: 1; options: Access.editing ? [@tr("As set before"), @tr("In an hour"), @tr("In 8 hours"), @tr("In a day"), @tr("In a week"), @tr("In a month"), @tr("Never")] : [@tr("Never"), @tr("In an hour"), @tr("In 8 hours"), @tr("In a day"), @tr("In a week"), @tr("In a month")]; index: Access.expiry; selected(i) => { Access.expiry = i; } } }
+        HorizontalLayout {
+            spacing: Space.md;
+            Small { text: @tr("Ask at this computer before letting in"); color: Palette.text; wrap: word-wrap; horizontal-stretch: 1; }
+            VerticalLayout { alignment: center; Toggle { label: @tr("Ask at this computer before letting in"); checked: Access.consent; toggled(on) => { Access.consent = on; } } }
+        }
+    }
+    if Shell.dialog == Dialog.token: Form {
+        title: @tr("Token created");
+        note: @tr("Give it to {} over a channel you trust. They enter it as the token of this computer.", Access.name);
+        confirm: @tr("Copy and close");
+        confirm-icon: Icons.copy;
+        confirmed => { Shell.copy(Access.new-token); Shell.dialog = Dialog.none; }
+        TextField { mono: true; tall: true; read-only: true; label: @tr("Token"); text: Access.new-token; }
+    }
+    if Shell.dialog == Dialog.new-pin: Form {
+        title: Access.pin-set ? @tr("Change the PIN") : @tr("Set a PIN");
+        note: @tr("At least 4 characters. There is no way to look it up later.");
+        confirm-enabled: Access.new-pin.character-count >= 4;
+        confirmed => { Access.save-pin(); }
+        if Access.pin-set: Field { name: @tr("Current PIN"); TextField { password: true; label: @tr("Current PIN"); text <=> Access.old-pin; } }
+        Field { name: @tr("New PIN"); TextField { password: true; label: @tr("New PIN"); text <=> Access.new-pin; accepted => { if Access.new-pin.character-count >= 4 { Access.save-pin(); } } } }
+    }
+    if Shell.dialog == Dialog.app: Form {
+        title: Apps.editing ? @tr("Edit app") : @tr("Add app");
+        card-width: 520px;
+        confirm-enabled: Apps.name != "";
+        confirmed => { Apps.save(); }
+        Field { name: @tr("Name"); TextField { label: @tr("Name"); placeholder: @tr("e.g. Steam"); text <=> Apps.name; } }
+        Field { name: @tr("Command"); optional: true; hint: @tr("The session ends when it does."); TextField { mono: true; label: @tr("Command"); text <=> Apps.command; } }
+        Field { name: @tr("Working folder"); optional: true; TextField { mono: true; label: @tr("Working folder"); text <=> Apps.folder; } }
+        Field { name: @tr("Started and left running"); optional: true; hint: @tr("One command per line, such as steam://open/bigpicture."); TextField { mono: true; tall: true; label: @tr("Started and left running"); text <=> Apps.detached; } }
+        Field { name: @tr("Before the app"); optional: true; hint: @tr("One command per line."); TextField { mono: true; tall: true; label: @tr("Before the app"); text <=> Apps.start; } }
+        Field { name: @tr("After the app"); optional: true; hint: @tr("What takes each of them back, on the same line."); TextField { mono: true; tall: true; label: @tr("After the app"); text <=> Apps.undo; } }
+        Field { name: @tr("Picture"); optional: true; TextField { mono: true; label: @tr("Picture"); text <=> Apps.image; } }
+        Field { name: @tr("Time to close"); TextField { mono: true; unit: @tr("sec"); label: @tr("Time to close"); text <=> Apps.timeout; } }
+        Card {
+            Option { text: @tr("Run as administrator"); on: Apps.elevated; set(on) => { Apps.elevated = on; } }
+            Option { text: @tr("Keep streaming if the app exits right away"); on: Apps.auto-detach; set(on) => { Apps.auto-detach = on; } }
+            Option { text: @tr("Wait for all its processes to exit"); on: Apps.wait-all; set(on) => { Apps.wait-all = on; } }
+            Option { text: @tr("Skip the streamer's own commands"); on: Apps.skip-global; set(on) => { Apps.skip-global = on; } }
+        }
+    }
+    if Shell.dialog == Dialog.address || Shell.dialog == Dialog.stream-address: Form {
+        title: Shell.dialog == Dialog.address ? @tr("Agent's address") : @tr("Address of the stream");
+        note: Shell.dialog == Dialog.address ? @tr("0.0.0.0 answers in every network. Connected clients have to connect again.") : @tr("For a forwarded port or a fixed public address. Leave the host empty to find it automatically. Restarts the streamer.");
+        confirm-enabled: Network.port != "";
+        confirmed => { Network.save(); }
+        Field { name: @tr("Host"); TextField { mono: true; label: @tr("Host"); text <=> Network.host; } }
+        Field { name: @tr("Port"); TextField { mono: true; label: @tr("Port"); text <=> Network.port; accepted => { Network.save(); } } }
+    }
+    if Shell.dialog == Dialog.https || Shell.dialog == Dialog.streamer: Form {
+        title: Shell.dialog == Dialog.https ? @tr("HTTPS port") : @tr("Port of the streamer's web page");
+        note: Shell.dialog == Dialog.https ? "" : @tr("Restarts the streamer.");
+        confirm-enabled: Network.port != "";
+        confirmed => { Network.save(); }
+        TextField { mono: true; label: @tr("Port"); text <=> Network.port; accepted => { Network.save(); } }
+    }
+}
+
+component Notice inherits Rectangle {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> note;
+    VerticalLayout {
+        alignment: center;
+        padding: Space.xl;
+        spacing: Space.md;
+        HorizontalLayout { alignment: center; Icon { source: root.icon; size: 32px; tint: Palette.text-muted; } }
+        Title { text: root.title; horizontal-alignment: center; wrap: word-wrap; }
+        Body { text: root.note; horizontal-alignment: center; wrap: word-wrap; }
+        @children
+    }
+}
+
+export component Disconnected inherits Notice {
+    icon: Icons.power;
+    title: @tr("Waiting for the agent");
+    note: Shell.trouble;
+}
+
+// What others may not see while they are connected.
+export component Locked inherits Notice {
+    icon: Icons.lock;
+    title: @tr("Locked while {} is connected", Shell.locked-for);
+    note: Access.pin-set ? @tr("Their access is limited, so tokens and settings are hidden. Enter the administrator PIN to open them.") : @tr("Their access is limited, so tokens and settings are hidden. Set an administrator PIN to keep them from opening this.");
+    HorizontalLayout {
+        alignment: center;
+        VerticalLayout {
+            width: min(280px, root.width - 2 * Space.xl);
+            spacing: Space.sm;
+            if Access.pin-set: TextField { password: true; label: @tr("Administrator PIN"); placeholder: @tr("Administrator PIN"); text <=> Shell.pin; accepted => { Shell.unlock(); } }
+            Button { kind: primary; text: @tr("Unlock"); enabled: !Access.pin-set || Shell.pin != ""; clicked => { Shell.unlock(); } }
+            if Shell.dialog-error != "": Small { text: Shell.dialog-error; color: Palette.danger; horizontal-alignment: center; wrap: word-wrap; }
+        }
+    }
+}

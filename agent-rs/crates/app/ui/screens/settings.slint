@@ -1,0 +1,109 @@
+import { Palette, Space, Icons, Small, Badge, Meter, Button, ButtonKind, Toggle, Select, PageHeader, PageBody, Section, SettingRow, Viewport } from "@usbridge/kit.slint";
+import { Shell, System, Account, Preferences, Sign } from "../state.slint";
+import { StateRow, NothingRow } from "parts.slint";
+
+export component SystemScreen inherits VerticalLayout {
+    PageHeader { title: @tr("Permissions"); subtitle: @tr("What this system has to allow for everything to work."); }
+    PageBody {
+        Section {
+            title: @tr("Screen and input");
+            for row[i] in System.permissions: StateRow { item: row; first: i == 0; clickable: false; acted => { System.act(row.key); } }
+        }
+        Section {
+            title: @tr("USB passthrough");
+            note: @tr("Devices plugged in at the client work here. A separate, closed-source part does this; every device is free but pen tablets, which need Pro.");
+            StateRow { first: true; clickable: false; item: { key: "usb", title: System.usb-title, note: System.usb-note, tag: "", sign: System.usb, on: false, action: System.usb == Sign.off ? @tr("Turn on") : "" }; acted => { System.act("usb"); } }
+            for row in System.usb-parts: StateRow { item: row; clickable: false; acted => { System.act(row.key); } }
+        }
+    }
+}
+
+export component AccountScreen inherits VerticalLayout {
+    PageHeader { title: @tr("Account"); subtitle: @tr("Your USBridge account and the plan of this computer."); }
+    PageBody {
+        Section {
+            title: @tr("Plan");
+            SettingRow {
+                first: true;
+                wide: true;
+                title: Account.plan;
+                note: Account.plan-note;
+                HorizontalLayout {
+                    spacing: Space.sm;
+                    if Account.paying: Button { text: @tr("Cancel"); clicked => { Account.stop-buying(); } }
+                    if Account.free && !Account.paying: Button { kind: primary; icon: Icons.shopping-cart; text: @tr("Get Pro"); clicked => { Account.buy("pro"); } }
+                    if !Account.free: Button { text: @tr("Forget here…"); clicked => { Account.forget(); } }
+                }
+            }
+        }
+        Section {
+            title: @tr("Account");
+            if Account.email == "": SettingRow {
+                first: true;
+                wide: true;
+                title: Account.signing-in ? @tr("Finish signing in with your browser") : @tr("Not signed in");
+                note: Account.trouble != "" ? Account.trouble : @tr("Shows your licenses and moves one here. Everything else works without an account.");
+                HorizontalLayout {
+                    spacing: Space.sm;
+                    if Account.signing-in: Button { text: @tr("Cancel"); clicked => { Account.cancel(); } }
+                    Button { kind: primary; text: Account.signing-in ? @tr("Open again") : @tr("Sign in"); clicked => { Account.sign-in(); } }
+                }
+            }
+            if Account.email != "": SettingRow { first: true; title: Account.email; initial: Account.initial; note: @tr("Signed in as"); Button { icon: Icons.log-out; text: @tr("Log out"); clicked => { Account.sign-out(); } } }
+        }
+        if Account.email != "": Section {
+            title: @tr("Your licenses");
+            if Account.licenses.length == 0: NothingRow { text: @tr("No licenses for computers on this account yet."); }
+            for row[i] in Account.licenses: SettingRow {
+                first: i == 0;
+                title: row.title;
+                note: row.note;
+                HorizontalLayout {
+                    if row.on: Badge { text: @tr("This computer"); strong: true; }
+                    if !row.on: Button { text: @tr("Use here…"); clicked => { Account.move-license(row.key); } }
+                }
+            }
+            SettingRow { first: false; title: @tr("Payments"); note: @tr("Change or cancel a subscription."); Button { kind: ghost; icon: Icons.external-link; text: @tr("License Manager"); clicked => { Shell.open-url("https://billing.usbridge.io/"); } } }
+        }
+    }
+}
+
+export component SettingsScreen inherits VerticalLayout {
+    PageHeader { title: @tr("Settings"); subtitle: @tr("The agent itself."); }
+    PageBody {
+        if Preferences.can-lock: Section {
+            title: @tr("Safety");
+            SettingRow { first: true; title: @tr("Block remote control of this window"); note: @tr("Somebody connected to this computer cannot click here."); Toggle { label: @tr("Block remote control of this window"); checked: Preferences.window-lock; toggled(on) => { Preferences.set-window-lock(on); } } }
+        }
+        Section {
+            title: @tr("Updates");
+            SettingRow { first: true; wide: true; title: @tr("Update channel"); note: @tr("Select Release for stable builds or Test for early previews."); Select { options: [@tr("Release"), @tr("Test")]; index: Preferences.channel; selected(i) => { Preferences.set-channel(i); } } }
+            SettingRow {
+                wide: true;
+                title: Preferences.found != "" ? @tr("Version {} is available", Preferences.found) : "v" + Shell.version;
+                note: Preferences.update;
+                HorizontalLayout {
+                    spacing: Space.md;
+                    if Preferences.updating: VerticalLayout { alignment: center; Meter { width: 120px; value: Preferences.progress; tint: Palette.accent; } }
+                    if !Preferences.updating && Preferences.found == "": Button { icon: Icons.refresh-cw; text: @tr("Check for updates"); clicked => { Preferences.check(); } }
+                    if !Preferences.updating && Preferences.found != "": Button { kind: primary; icon: Icons.download; text: @tr("Install"); clicked => { Preferences.install(); } }
+                }
+            }
+            SettingRow {
+                wide: true;
+                title: @tr("Another version");
+                note: @tr("Goes back to an earlier release if a new one gives trouble.");
+                HorizontalLayout {
+                    spacing: Space.sm;
+                    if Preferences.releases.length == 0: Button { text: @tr("Show versions"); clicked => { Preferences.list-releases(); } }
+                    if Preferences.releases.length > 0: Select { width: Viewport.compact ? self.preferred-width : 170px; options: Preferences.releases; index: Preferences.release; selected(i) => { Preferences.release = i; } }
+                    if Preferences.releases.length > 0: Button { text: @tr("Install…"); enabled: !Preferences.updating; clicked => { Preferences.install-release(); } }
+                }
+            }
+        }
+        Section {
+            title: @tr("About");
+            SettingRow { first: true; title: "USBridge Agent"; note: @tr("Open source, under the GPL."); Button { kind: ghost; icon: Icons.github; text: "GitHub"; clicked => { Shell.open-url("https://github.com/USBridge-Technologies/USBridge-Remote"); } } }
+        }
+    }
+}

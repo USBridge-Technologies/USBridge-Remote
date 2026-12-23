@@ -1,0 +1,69 @@
+import { Palette, Type, Space, Size, Icons, Small, IconButton, Viewport, Charts } from "@usbridge/kit.slint";
+import { Page, Dialog, Sign, Row, Right, Streamer, Shell, Overview, Access, Streaming, Apps, Network, System, Account, Preferences } from "state.slint";
+import { Sidebar } from "screens/sidebar.slint";
+import { OverviewScreen } from "screens/overview.slint";
+import { AccessScreen } from "screens/access.slint";
+import { StreamingScreen, AppsScreen } from "screens/streaming.slint";
+import { NetworkScreen } from "screens/network.slint";
+import { SystemScreen, AccountScreen, SettingsScreen } from "screens/settings.slint";
+import { Dialogs, Locked, Disconnected } from "screens/dialogs.slint";
+
+export { Charts, Viewport, Page, Dialog, Sign, Row, Right, Streamer, Shell, Overview, Access, Streaming, Apps, Network, System, Account, Preferences }
+
+export component AgentWindow inherits Window {
+    title: "USBridge Agent";
+    icon: Icons.logo;
+    preferred-width: 1080px;
+    preferred-height: 720px;
+    min-width: 360px;
+    min-height: 480px;
+    background: Palette.surface;
+    default-font-family: Type.sans;
+    default-font-size: Type.body;
+
+    init => { Viewport.width = self.width; }
+    changed width => { Viewport.width = self.width; }
+
+    if Shell.connected && !Shell.locked: HorizontalLayout {
+        if !Viewport.compact: Sidebar { }
+        Rectangle {
+            horizontal-stretch: 1;
+            clip: true;
+            if Shell.page == Page.overview: OverviewScreen { width: 100%; height: 100%; }
+            if Shell.page == Page.access: AccessScreen { width: 100%; height: 100%; }
+            if Shell.page == Page.streaming: StreamingScreen { width: 100%; height: 100%; }
+            if Shell.page == Page.apps: AppsScreen { width: 100%; height: 100%; }
+            if Shell.page == Page.network: NetworkScreen { width: 100%; height: 100%; }
+            if Shell.page == Page.system: SystemScreen { width: 100%; height: 100%; }
+            if Shell.page == Page.account: AccountScreen { width: 100%; height: 100%; }
+            if Shell.page == Page.settings: SettingsScreen { width: 100%; height: 100%; }
+        }
+    }
+    if Viewport.drawer && Viewport.compact && Shell.connected && !Shell.locked: Rectangle {
+        background: Palette.dimming;
+        TouchArea { clicked => { Viewport.drawer = false; } }
+        Sidebar { x: 0; height: 100%; navigated => { Viewport.drawer = false; } }
+    }
+    if !Shell.connected: Disconnected { width: 100%; height: 100%; }
+    if Shell.connected && Shell.locked: Locked { width: 100%; height: 100%; }
+    if Shell.connected && !Shell.locked && Shell.dialog != Dialog.none: Rectangle { background: Palette.dimming; TouchArea { } }
+    if Shell.connected && !Shell.locked: Dialogs { width: 100%; height: 100%; }
+    if Shell.notice != "": Rectangle {
+        y: parent.height - self.height - Space.xl;
+        width: min(parent.width - 2 * Space.lg, notice.preferred-width);
+        height: 44px;
+        border-radius: Size.radius;
+        border-width: 1px;
+        border-color: Palette.outline;
+        background: Palette.control;
+        drop-shadow-blur: 24px;
+        drop-shadow-color: Palette.shadow;
+        notice := HorizontalLayout {
+            padding-left: Space.lg;
+            padding-right: Space.sm;
+            spacing: Space.md;
+            Small { text: Shell.notice; color: Palette.text; overflow: elide; }
+            VerticalLayout { alignment: center; IconButton { icon: Icons.x; label: @tr("Close"); clicked => { Shell.dismiss-notice(); } } }
+        }
+    }
+}

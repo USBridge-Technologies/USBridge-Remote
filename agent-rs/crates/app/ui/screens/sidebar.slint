@@ -1,0 +1,57 @@
+import { Palette, Type, Space, Size, Icons, Label, Small, Mono, Divider, Dot, NavRow } from "@usbridge/kit.slint";
+import { Shell, Page, Overview, Account } from "../state.slint";
+
+export component Sidebar inherits Rectangle {
+    callback navigated;
+    function go(page: Page) {
+        Shell.page = page;
+        root.navigated();
+    }
+    width: Size.sidebar;
+    background: Palette.sidebar;
+    Rectangle { x: parent.width - 1px; width: 1px; background: Palette.divider; }
+    VerticalLayout {
+        Rectangle {
+            height: 69px;
+            HorizontalLayout {
+                padding-left: 20px;
+                padding-right: Space.lg;
+                spacing: Space.md;
+                VerticalLayout { alignment: center; Image { source: Icons.logo; width: 44px; height: 24px; image-fit: cover; } }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 2px;
+                    horizontal-stretch: 1;
+                    Label { text: Shell.machine != "" ? Shell.machine : "USBridge Agent"; overflow: elide; }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        VerticalLayout { alignment: center; Dot { tint: Palette.positive; } }
+                        Small { text: Shell.streaming ? @tr("In use") : @tr("Ready"); horizontal-stretch: 1; }
+                    }
+                }
+            }
+            Divider { y: parent.height - 1px; }
+        }
+        Flickable {
+            vertical-stretch: 1;
+            content-width: self.width;
+            content-height: rows.preferred-height;
+            rows := VerticalLayout {
+                width: root.width;
+                padding: Space.lg;
+                spacing: Space.sm;
+                alignment: start;
+                NavRow { text: @tr("Overview"); icon: Icons.monitor; current: Shell.page == Page.overview; clicked => { root.go(Page.overview); } }
+                NavRow { text: @tr("Access"); icon: Icons.key-round; current: Shell.page == Page.access; clicked => { root.go(Page.access); } }
+                NavRow { text: @tr("Streaming"); icon: Icons.zap; current: Shell.page == Page.streaming; clicked => { root.go(Page.streaming); } }
+                NavRow { text: @tr("Apps"); icon: Icons.layout-grid; current: Shell.page == Page.apps; clicked => { root.go(Page.apps); } }
+                NavRow { text: @tr("Network"); icon: Icons.network; current: Shell.page == Page.network; clicked => { root.go(Page.network); } }
+                NavRow { text: @tr("Permissions"); icon: Icons.shield; current: Shell.page == Page.system; clicked => { root.go(Page.system); } }
+                VerticalLayout { padding-top: Space.sm; padding-bottom: Space.sm; Divider { } }
+                NavRow { text: @tr("Account"); icon: Icons.users; current: Shell.page == Page.account; clicked => { root.go(Page.account); } }
+                NavRow { text: @tr("Settings"); icon: Icons.settings; current: Shell.page == Page.settings; clicked => { root.go(Page.settings); } }
+            }
+        }
+        VerticalLayout { padding: Space.lg; Mono { text: "v" + Shell.version; color: Palette.text-muted; horizontal-alignment: center; } }
+    }
+}
