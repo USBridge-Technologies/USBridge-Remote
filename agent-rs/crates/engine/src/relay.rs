@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use tokio::{sync::mpsc, time::{Instant, interval, sleep}};
 use tokio_tungstenite::tungstenite::{Error, Message, protocol::WebSocketConfig};
 
-use crate::{Engine, api::browser::is_of_connection, hwid, streamer::kind::Kind};
+use crate::{Engine, api::browser::is_of_connection, config::apart, hwid, streamer::kind::Kind};
 
 const LOOK: Duration = Duration::from_secs(15);
 const REFUSED: Duration = Duration::from_secs(5 * 60);
@@ -37,7 +37,9 @@ struct Offer {
 impl Engine {
     /// The paid plans have it, and guests, whoever invites them.
     fn wants_relay(&self) -> bool {
-        self.config().signal_relay()
+        // The server keeps one connection for a computer: the other agent's.
+        apart().is_none()
+            && self.config().signal_relay()
             && !hwid::get().is_empty()
             && self.streamer.kind() == Kind::Usbridge
             && self.streamer.running()

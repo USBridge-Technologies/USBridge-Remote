@@ -7,7 +7,7 @@ use serde_json::{Map, Value};
 use usbridge_agent_host::screens::{ScreenError, Screens, made::{Changes, Shape}};
 use tokio::process::{Child, Command};
 
-use crate::{Engine, display::{Device, Mode}, engine::{EngineError, lock}, files, streamer::{kind::{Family, Kind}, outputs::{VIRTUAL, Virtual}}};
+use crate::{Engine, config::apart, display::{Device, Mode}, engine::{EngineError, lock}, files, streamer::{kind::{Family, Kind}, outputs::{VIRTUAL, Virtual}}};
 
 type Result<T, E = EngineError> = std::result::Result<T, E>;
 
@@ -226,7 +226,8 @@ impl Engine {
     /// One that is there though nobody asked for it. Punktfunk looks after its
     /// own.
     async fn remove_forgotten(&self) {
-        if self.changes().is_some() || self.streamer.in_session() || has_its_own(self.streamer.kind()) {
+        // It may be the other agent's.
+        if apart().is_some() || self.changes().is_some() || self.streamer.in_session() || has_its_own(self.streamer.kind()) {
             return;
         }
         let done = self.display.ask(|screens| match screens.list() {

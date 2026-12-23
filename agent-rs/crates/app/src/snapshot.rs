@@ -61,14 +61,19 @@ fn or_empty<T: Default>(result: Result<T>) -> T {
 /// The link for this machine. The engine makes it where it listens in every
 /// network; else it is made here, of the one address there is.
 async fn link(config: &Config) -> String {
-    let host = config.listen_host.trim();
-    if matches!(host, "" | "0.0.0.0" | "::") {
-        return pairing_link(config.http_port).await.unwrap_or_default();
+    match config.listen_host.trim() {
+        "" | "0.0.0.0" | "::" => pairing_link(config.http_port).await.unwrap_or_default(),
+        host => link_to(host, config),
     }
-    if config.master_key.is_empty() || matches!(host, "127.0.0.1" | "::1" | "localhost") {
+}
+
+/// Also if only this computer can use it: a client here needs it, too.
+fn link_to(host: &str, config: &Config) -> String {
+    if config.master_key.is_empty() {
         return String::new();
     }
-    let host = if config.http_port == 8080 { host.to_owned() } else { format!("{host}:{}", config.http_port) };
+    let host = if host.contains(':') { format!("[{host}]") } else { host.to_owned() };
+    let host = if config.http_port == 8080 { host } else { format!("{host}:{}", config.http_port) };
     deeplink::connect_link(&SavedConnection { internal_host: host, master_key: config.master_key.clone(), ..Default::default() })
 }
 
@@ -148,5 +153,22 @@ impl Snapshot {
             Ok(DeepLink::Connect(link)) => (link.connection.internal_host, link.connection.tailscale_host),
             _ => Default::default(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_client_on_this_computer_gets_a_link() {
+        let config = Config { http_port: 8180, master_key: "k".into(), ..Default::default() };
+        let host = |host: &str| match deeplink::parse(&link_to(host, &config)) {
+            Ok(DeepLink::Connect(link)) => (link.connection.internal_host, link.connection.master_key),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(host("127.0.0.1"), ("127.0.0.1:8180".into(), "k".into()));
+        assert_eq!(host("::1").0, "[::1]:8180");
+        assert!(link_to("127.0.0.1", &Config::default()).is_empty(), "no key yet");
     }
 }

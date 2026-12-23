@@ -34,6 +34,22 @@ struct Options {
     tray: bool,
 }
 
+/// Another one than that of the agent of this computer.
+fn socket_apart(folder: &Path) -> PathBuf {
+    if cfg!(windows) {
+        let name: String = folder.to_string_lossy().chars().map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
+        return format!(r"\\.\pipe\usbridge-agent-{name}").into();
+    }
+    folder.join("admin.sock")
+}
+
+/// The driver of the virtual monitor is there only once.
+fn settle() {
+    if config::apart().is_none() {
+        permits::settle();
+    }
+}
+
 /// None if there was only something to do.
 fn options() -> Result<Option<Options>> {
     let mut options = Options { socket: transport::default_path(), settings: config::default_path(), headless: false, in_session: false, tray: false };
@@ -43,6 +59,12 @@ fn options() -> Result<Option<Options>> {
         match argument.as_str() {
             "--attach" => options.socket = value()?.into(),
             "--config" => options.settings = value()?.into(),
+            "--apart" => {
+                let folder = std::path::absolute(value()?)?;
+                options.settings = folder.join("config.yaml");
+                options.socket = socket_apart(&folder);
+                config::stay_apart(folder);
+            }
             "--headless" => options.headless = true,
             service::ENGINE => options.in_session = true,
             "--tray" => options.tray = true,
@@ -145,7 +167,7 @@ fn headless(options: &Options) -> Result<ExitCode> {
     // Opened inside the runtime: the engine starts work of its own.
     let successor = runtime.block_on(async {
         let engine = open_soon(&options.settings).await?;
-        permits::settle();
+        settle();
         local::work(engine.clone(), &options.socket, told_to_end(options.in_session)).await?;
         Ok::<_, EngineError>(engine.successor())
     })?;
@@ -195,7 +217,8 @@ fn with_window(options: Options, folder: &Path) -> Result<ExitCode> {
         tell_the_lock(event);
         if scale::hear(window, event) { EventResult::PreventDefault } else { EventResult::Propagate }
     });
-    let app = App::new(Admin::new(options.socket.clone()), Arc::new(autostart::System), runtime.handle().clone(), &window);
+    let autostart: Arc<dyn autostart::Autostart> = if config::apart().is_some() { Arc::new(autostart::Never) } else { Arc::new(autostart::System) };
+    let app = App::new(Admin::new(options.socket.clone()), autostart, runtime.handle().clone(), &window);
     let icon = if about::has_tray() { Some(AgentTray::new()?) } else { None };
     if let Some(icon) = &icon {
         tray::bind(&app, &window, icon);
@@ -207,7 +230,7 @@ fn with_window(options: Options, folder: &Path) -> Result<ExitCode> {
     let (quit, quitting) = watch::channel(false);
     let settings = options.settings.clone();
     let engine = runtime.spawn(async move {
-        let successor = local::look_after(app, options.socket, quitting, service::is_active, || Engine::open(&settings).inspect(|_| permits::settle())).await;
+        let successor = local::look_after(app, options.socket, quitting, || config::apart().is_none() && service::is_active(), || Engine::open(&settings).inspect(|_| settle())).await;
         if successor.is_some() {
             let _ = slint::quit_event_loop();
         }

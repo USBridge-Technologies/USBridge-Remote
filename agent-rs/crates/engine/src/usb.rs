@@ -13,12 +13,15 @@ use tokio::{io::{AsyncBufReadExt, AsyncWriteExt, BufReader}, net::{TcpSocket, Tc
 use usbridge_agent_admin::types::{Dongle, Usb as Shown};
 use usbridge_agent_host::usbip;
 
-use crate::{Engine, config::Config, download, engine::{EngineError, lock}, files, hwid, streamer::process::{Plan, Process}, supply::SupplyError};
+use crate::{Engine, config::{Config, apart}, download, engine::{EngineError, lock}, files, hwid, streamer::process::{Plan, Process}, supply::SupplyError};
 
 pub(crate) use bridge::Bridge;
 
 /// The streamer finds the broker here.
-pub const CONTROL: SocketAddr = SocketAddr::new(std::net::IpAddr::V4(Ipv4Addr::LOCALHOST), 18090);
+pub fn control() -> SocketAddr {
+    (Ipv4Addr::LOCALHOST, if apart().is_some() { 18190 } else { 18090 }).into()
+}
+
 const LOOK: Duration = Duration::from_secs(15);
 const AGAIN: Duration = Duration::from_secs(5 * 60);
 const UPDATE: Duration = Duration::from_secs(60 * 60);

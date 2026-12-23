@@ -59,7 +59,7 @@ pub async fn prepare(kind: Kind, places: &Places, trust: &Trust, config: &Config
         folder: folder(&program),
         log: places.log(),
         note: places.state.join("streamer.pid"),
-        env: vec![(USB_CONTROL, usb::CONTROL.to_string())],
+        env: vec![(USB_CONTROL, usb::control().to_string())],
         ..Default::default()
     };
     if cfg!(windows) {

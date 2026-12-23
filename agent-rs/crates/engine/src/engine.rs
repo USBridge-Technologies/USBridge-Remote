@@ -69,7 +69,7 @@ pub struct Desk {
 
 impl Desk {
     pub fn real() -> Self {
-        Self { input: Input::real(), clipboard: usbridge_clipboard::real(), screens: screens::real(), sound: sound::real(), permits: Arc::new(permits::System), home: Home::real(), usb_control: usb::CONTROL, guard: std::env::current_exe().ok() }
+        Self { input: Input::real(), clipboard: usbridge_clipboard::real(), screens: screens::real(), sound: sound::real(), permits: Arc::new(permits::System), home: Home::real(), usb_control: usb::control(), guard: std::env::current_exe().ok() }
     }
 
     /// Only pretends, for tests.

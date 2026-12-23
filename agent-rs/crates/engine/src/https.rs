@@ -12,7 +12,7 @@ use tokio_rustls::TlsAcceptor;
 use usbridge_agent_admin::types::Certificate;
 use x509_parser::{extensions::GeneralName, prelude::{FromDer, X509Certificate}};
 
-use crate::{Engine, engine::lock, files, hwid, net};
+use crate::{Engine, config::apart, engine::lock, files, hwid, net};
 
 const VALID: chrono::Duration = chrono::Duration::days(5 * 365);
 const RENEW: chrono::Duration = chrono::Duration::days(30);
@@ -125,7 +125,7 @@ impl Engine {
 
     pub(crate) async fn look_after_certificate(&self) {
         // Older versions gave this computer a name of ours in the DNS.
-        let mut named = !hwid::get().is_empty();
+        let mut named = apart().is_none() && !hwid::get().is_empty();
         let mut looks = 0_u32;
         loop {
             if self.config().https() {

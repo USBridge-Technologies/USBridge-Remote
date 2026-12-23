@@ -1,7 +1,7 @@
 //! `config.yaml`, in the format of the Go agent: either one can go on with
 //! the other's file.
 
-use std::{collections::BTreeMap, fs, io::ErrorKind, path::{Path, PathBuf}};
+use std::{collections::BTreeMap, fs, io::ErrorKind, path::{Path, PathBuf}, sync::OnceLock};
 
 use serde::{Deserialize, Serialize};
 use serde_yaml_ng::Value;
@@ -146,7 +146,23 @@ impl Default for Config {
     }
 }
 
+static APART: OnceLock<PathBuf> = OnceLock::new();
+
+/// This agent works beside the one of this computer: with a folder and ports
+/// of its own, and without touching what belongs to the other. To be said
+/// before anything else.
+pub fn stay_apart(folder: PathBuf) {
+    let _ = APART.set(folder);
+}
+
+pub fn apart() -> Option<&'static Path> {
+    APART.get().map(PathBuf::as_path)
+}
+
 fn state_dir() -> PathBuf {
+    if let Some(folder) = apart() {
+        return folder.to_owned();
+    }
     dirs::config_dir().map_or_else(|| PathBuf::from("var"), |base| base.join("usbridge-agent"))
 }
 

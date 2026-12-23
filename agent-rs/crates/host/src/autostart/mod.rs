@@ -42,6 +42,23 @@ impl Autostart for System {
     }
 }
 
+/// For an agent beside the one the system starts.
+pub struct Never;
+
+impl Autostart for Never {
+    fn state(&self) -> State {
+        State::Off
+    }
+
+    fn set(&self, on: bool) -> io::Result<()> {
+        if on { Err(io::Error::other("this agent works beside another one, which the system starts")) } else { Ok(()) }
+    }
+
+    fn place(&self) -> String {
+        String::new()
+    }
+}
+
 /// Remembers it, for tests.
 #[derive(Default)]
 pub struct Pretend(Mutex<State>);

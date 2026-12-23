@@ -2,6 +2,8 @@
 
 use std::{env, path::{Path, PathBuf}};
 
+use crate::config::apart;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Kind {
     Usbridge,
@@ -86,8 +88,8 @@ impl Places {
         Self {
             state: state.to_owned(),
             program: env::current_exe().ok().and_then(|p| p.parent().map(Path::to_owned)).unwrap_or_default(),
-            settings: dirs::home_dir().unwrap_or_default().join(".config"),
-            signalling: 8444,
+            settings: apart().map_or_else(|| dirs::home_dir().unwrap_or_default().join(".config"), |folder| folder.join("settings")),
+            signalling: if apart().is_some() { 8454 } else { 8444 },
         }
     }
 
