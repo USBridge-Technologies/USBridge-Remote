@@ -68,11 +68,11 @@ impl Engine {
 }
 
 /// Belongs to one connection, not to the request.
-fn is_of_connection(name: &HeaderName) -> bool {
+pub(crate) fn is_of_connection(name: &HeaderName) -> bool {
     [header::CONNECTION, header::HOST, header::TRANSFER_ENCODING, header::CONTENT_LENGTH, header::UPGRADE, header::TE, header::TRAILER, header::PROXY_AUTHORIZATION].contains(name) || name == "keep-alive"
 }
 
-pub async fn pass(State(api): State<Arc<Api>>, request: Request) -> Response {
+pub(super) async fn pass(State(api): State<Arc<Api>>, request: Request) -> Response {
     let (mut parts, body) = request.into_parts();
     let Ok(body) = axum::body::to_bytes(body, LARGEST).await else { return fail(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "") };
     let uri = parts.uri.path_and_query().map_or("", |u| u.as_str()).to_owned();
@@ -110,7 +110,7 @@ pub async fn pass(State(api): State<Arc<Api>>, request: Request) -> Response {
 }
 
 /// A guest cannot sign for the faster way, so the agent does it for them.
-pub async fn grant(State(api): State<Arc<Api>>, Extension(Caller(guest)): Extension<Caller>) -> Response {
+pub(super) async fn grant(State(api): State<Arc<Api>>, Extension(Caller(guest)): Extension<Caller>) -> Response {
     let Some(guest) = guest else { return fail(StatusCode::FORBIDDEN, "guest_only", "") };
     let key = api.engine.config().master_key;
     let time = Utc::now().timestamp().to_string();
@@ -131,7 +131,7 @@ pub async fn grant(State(api): State<Arc<Api>>, Extension(Caller(guest)): Extens
 }
 
 /// A guest's Moonlight pairs.
-pub async fn pair(State(api): State<Arc<Api>>, Extension(Caller(guest)): Extension<Caller>, body: Bytes) -> Result<Response, Response> {
+pub(super) async fn pair(State(api): State<Arc<Api>>, Extension(Caller(guest)): Extension<Caller>, body: Bytes) -> Result<Response, Response> {
     #[derive(Deserialize)]
     struct Ask {
         pin: String,

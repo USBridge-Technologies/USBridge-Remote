@@ -1,6 +1,6 @@
 //! The API clients use, over the network.
 
-mod browser;
+pub(crate) mod browser;
 mod guard;
 mod guests;
 mod limit;

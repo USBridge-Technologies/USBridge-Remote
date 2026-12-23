@@ -6,7 +6,7 @@ use rand::RngCore;
 use tokio::sync::{Notify, watch};
 use usbridge_agent_admin::types::{Budget, Policy, Security, Share};
 
-use crate::{access::{Access, AccessError, Session, verify::{BACKEND_KEY, Verifier}}, admin, config::{Config, ConfigError}, hwid, lock::{self, EngineLock}, net, pin, serve, streamer::{Streamer, StreamerError, kind::Places}};
+use crate::{access::{Access, AccessError, Session, verify::Verifier}, account::Account, admin, cloud::{Claims, Cloud, CloudError, Sources}, config::{Config, ConfigError}, download, hwid, lock::{self, EngineLock}, net, pin, serve, streamer::{Streamer, StreamerError, kind::Places}, supply::{Supply, SupplyError}};
 
 const SWEEP: Duration = Duration::from_secs(15);
 
@@ -24,6 +24,10 @@ pub enum EngineError {
     Access(#[from] AccessError),
     #[error(transparent)]
     Streamer(#[from] StreamerError),
+    #[error(transparent)]
+    Cloud(#[from] CloudError),
+    #[error(transparent)]
+    Supply(#[from] SupplyError),
     #[error(transparent)]
     ShortPin(#[from] pin::TooShort),
     #[error("the administrator PIN is needed, or it is wrong")]
@@ -47,6 +51,9 @@ pub struct Engine {
     started: Instant,
     pub access: Access,
     pub streamer: Arc<Streamer>,
+    pub(crate) cloud: Cloud,
+    pub(crate) account: Account,
+    pub(crate) supply: Supply,
     _lock: EngineLock,
 }
 
@@ -66,11 +73,11 @@ pub(crate) fn new_key() -> String {
 
 impl Engine {
     pub fn open(config_path: &Path) -> Result<Arc<Self>> {
-        Self::open_with(config_path, Places::new)
+        Self::open_with(config_path, Places::new, Sources::default())
     }
 
-    /// With its streamers somewhere else.
-    pub fn open_with(config_path: &Path, places: impl FnOnce(&Path) -> Places) -> Result<Arc<Self>> {
+    /// With its streamers somewhere else, and from somewhere else.
+    pub fn open_with(config_path: &Path, places: impl FnOnce(&Path) -> Places, sources: Sources) -> Result<Arc<Self>> {
         usbridge_core::init_tls();
         let mut config = Config::load(config_path)?;
         if let Err(error) = usable(&config.state_dir) {
@@ -87,12 +94,15 @@ impl Engine {
             config.master_key = new_key();
             config.save(config_path)?;
         }
-        let streamer = Arc::new(Streamer::new(places(&config.state_dir), &config));
+        let places = places(&config.state_dir);
+        download::recover(&places);
+        let streamer = Arc::new(Streamer::new(places, &config));
+        let license = Claims::read(&config.entitlement_token, &sources.backend_key, hwid::get());
         let ended = {
             let streamer = streamer.clone();
             move |share: &str| streamer.kick(share)
         };
-        let access = Access::open(&config.state_dir, Verifier::new(BACKEND_KEY, hwid::get()), ended)?;
+        let access = Access::open(&config.state_dir, Verifier::new(&sources.backend_key, hwid::get()), ended)?;
         Ok(Arc::new(Self {
             config_path: config_path.to_owned(),
             address: watch::Sender::new((config.listen_host().to_owned(), config.http_port)),
@@ -102,6 +112,9 @@ impl Engine {
             started: Instant::now(),
             access,
             streamer,
+            account: Account::new(license),
+            supply: Supply::default(),
+            cloud: Cloud::new(sources),
             _lock,
         }))
     }
@@ -114,6 +127,10 @@ impl Engine {
             () = serve::api(self.clone()) => {}
             () = self.look_after_guests() => {}
             () = self.streamer.look_after(|| self.config()) => {}
+            () = self.look_after_license() => {}
+            () = self.look_after_supply() => {}
+            () = self.look_after_turn() => {}
+            () = self.clone().look_after_relay() => {}
             () = self.stop.notified() => tracing::info!(target: "engine", "another engine takes over"),
         }
         self.streamer.stop().await;
@@ -203,11 +220,6 @@ impl Engine {
     }
 
     // Access. What takes a PIN is slow: not for the async threads.
-
-    /// The plan is not known yet: it comes with the licenses.
-    pub fn paid(&self) -> bool {
-        false
-    }
 
     pub fn budget(&self) -> Budget {
         self.access.budget(self.paid())
@@ -306,7 +318,7 @@ pub(crate) mod tests {
         let path = folder.join("config.yaml");
         let config = Config { state_dir: folder.join("state"), listen_host: "127.0.0.1".into(), http_port: 0, ..Default::default() };
         config.save(&path).unwrap();
-        Engine::open(&path).unwrap()
+        Engine::open_with(&path, Places::new, Sources::none()).unwrap()
     }
 
     #[tokio::test]

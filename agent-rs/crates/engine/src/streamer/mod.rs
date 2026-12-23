@@ -40,6 +40,8 @@ pub enum StreamerError {
     NotRunning,
     #[error("{0} is not installed")]
     NotInstalled(&'static str),
+    #[error("{0}")]
+    NotBrought(String),
     #[error("another program uses port {0}")]
     PortTaken(u16),
     #[error("the streamer took no password: {0}")]
@@ -327,6 +329,21 @@ impl Streamer {
         *lock(&self.kind) = kind;
         self.start(config).await?;
         self.wait_ready().await
+    }
+
+    /// Puts another version in its place, and goes on with that one.
+    pub async fn replace(&self, kind: Kind, config: &Config, install: impl FnOnce() -> io::Result<()> + Send + 'static) -> io::Result<()> {
+        let _work = self.work.lock().await;
+        let ran = self.kind() == kind && self.running();
+        if ran {
+            self.halt().await;
+        }
+        let done = tokio::task::spawn_blocking(install).await.unwrap_or_else(|_| Err(io::Error::other("the update stopped halfway")));
+        if ran && let Err(error) = self.start(config).await {
+            self.complain(&error);
+        }
+        self.wake.notify_one();
+        done
     }
 
     // Paired clients.

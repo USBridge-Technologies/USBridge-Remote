@@ -17,6 +17,8 @@ axum.workspace = true
 base64.workspace = true
 chrono.workspace = true
 dirs.workspace = true
+flate2.workspace = true
+futures-util.workspace = true
 hex.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true
@@ -29,11 +31,15 @@ serde.workspace = true
 serde_json.workspace = true
 serde_yaml_ng.workspace = true
 sha2.workspace = true
+tar.workspace = true
+tempfile.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["process"] }
+tokio-tungstenite.workspace = true
 tower.workspace = true
 tracing.workspace = true
 url.workspace = true
+zip.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_JobObjects", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading"] }
@@ -42,7 +48,6 @@ windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Securit
 libc.workspace = true
 
 [dev-dependencies]
-tempfile.workspace = true
 tokio-rustls.workspace = true
 
 # Plays the streamer too, so it needs a `main` of its own.

@@ -3,12 +3,12 @@
 
 use std::{fmt::Display, io, path::{Path, PathBuf}, sync::Arc};
 
-use axum::{Json, Router, body::Bytes, extract::{Query, State}, http::StatusCode, response::{IntoResponse, Response}, routing::{get, post}};
+use axum::{Json, Router, body::Bytes, extract::{Query, Request, State}, http::StatusCode, middleware::{self, Next}, response::{IntoResponse, Response}, routing::{get, post}};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
-use usbridge_agent_admin::types::{Account, AgentUpdate, Certificate, HostApp, Policy, Tailscale, Usb};
+use usbridge_agent_admin::types::{AgentUpdate, Certificate, HostApp, Policy, Tailscale, Usb};
 
-use crate::{Engine, config::POWER_MODES, engine::EngineError, serve};
+use crate::{Engine, config::POWER_MODES, engine::EngineError, serve, streamer::kind::Kind};
 
 fn refuse(status: StatusCode, why: &str) -> Response {
     (status, Json(json!({ "error": why }))).into_response()
@@ -45,8 +45,13 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .merge(machine())
         .merge(access())
         .merge(streamer())
+        .merge(account())
         .merge(not_there_yet())
         .fallback(async || refuse(StatusCode::NOT_IMPLEMENTED, "This engine cannot do that yet."))
+        // A window that closes must not leave a streamer half exchanged.
+        .layer(middleware::from_fn(async |request: Request, next: Next| {
+            tokio::spawn(next.run(request)).await.unwrap_or_else(|_| refuse(StatusCode::INTERNAL_SERVER_ERROR, "the agent's engine made a mistake"))
+        }))
         .with_state(engine)
 }
 
@@ -147,7 +152,7 @@ fn streamer() -> Routes {
         }))
         .route("/token/streamer-auto-update", get(async |State(e): Engined| Json(json!({ "value": e.config().auto_update() }))).post(async |State(e): Engined, body: Bytes| {
             let Switch { value } = parse(&body)?;
-            told(done(e.change(|c| c.streamer_auto_update = Some(value)).map(drop)))
+            told(done(e.set_auto_update(value)))
         }))
         .route("/token/streamer-channel", get(async |State(e): Engined, Query(of): Query<Stream>| Json(json!({ "channel": e.channel(&of.kind) }))))
         .route("/token/set-streamer-channel", post(async |State(e): Engined, body: Bytes| {
@@ -172,6 +177,55 @@ fn streamer() -> Routes {
                 return Err(refuse(StatusCode::BAD_REQUEST, "there is no such power mode"));
             }
             told(done(e.change_streamer(|c| c.nvidia_power_mode = to.value).await.map(drop)))
+        }))
+}
+
+/// What takes long goes on after the answer: the window asks how it goes.
+fn account() -> Routes {
+    #[derive(Default, Deserialize)]
+    #[serde(default)]
+    struct What {
+        value: String,
+        old_identifier: String,
+    }
+    let updates = Kind::ALL.into_iter().fold(Router::new(), |routes: Routes, kind| {
+        routes.route(&format!("/token/check-{}-update", kind.id()), post(async move |State(e): Engined| {
+            e.update_streamer(kind);
+            Json(Done {})
+        }))
+    });
+    updates
+        .route("/token/download-rustshine", post(async |State(e): Engined| {
+            e.download_streamer(Kind::Usbridge);
+            Json(Done {})
+        }))
+        .route("/token/snooze-streamer-update", post(async |State(e): Engined, body: Bytes| {
+            let version: What = parse(&body)?;
+            told(done(e.snooze_update(&version.value)))
+        }))
+        .route("/token/start-purchase", post(async |State(e): Engined, body: Bytes| {
+            let tier: What = parse(&body)?;
+            told(e.buy(&tier.value).await.map(|page| json!({ "value": page })))
+        }))
+        .route("/token/cancel-purchase", post(async |State(e): Engined| {
+            e.stop_buying();
+            Json(Done {})
+        }))
+        .route("/token/clear-license", post(async |State(e): Engined| told(done(e.forget_license()))))
+        .route("/token/account-status", get(async |State(e): Engined| Json(e.account())))
+        .route("/token/start-account-login", post(async |State(e): Engined| told(e.sign_in().await.map(|page| json!({ "value": page })))))
+        .route("/token/cancel-account-login", post(async |State(e): Engined| {
+            e.stop_signing_in();
+            Json(Done {})
+        }))
+        .route("/token/logout-account", post(async |State(e): Engined| told(done(e.sign_out()))))
+        .route("/token/refresh-account-licenses", post(async |State(e): Engined| {
+            e.load_licenses().await;
+            Json(Done {})
+        }))
+        .route("/token/rebind-license", post(async |State(e): Engined, body: Bytes| {
+            let from: What = parse(&body)?;
+            told(done(e.move_license_here(&from.old_identifier).await))
         }))
 }
 
@@ -269,7 +323,6 @@ fn not_there_yet() -> Routes {
         ("/token/awdl-disable-supported", off.clone()),
         ("/token/kms-granted", off.clone()),
         ("/token/usb-driver-status", of(Usb::default())),
-        ("/token/account-status", of(Account::default())),
         ("/token/cert-status", of(Certificate::default())),
         ("/token/device-hostname", none),
         ("/perms/accessibility", off.clone()),

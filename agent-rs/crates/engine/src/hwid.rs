@@ -24,15 +24,7 @@ fn hash(source: &str, id: &str) -> String {
 
 #[cfg(windows)]
 fn raw() -> Option<(&'static str, String)> {
-    use windows_sys::Win32::{Foundation::ERROR_SUCCESS, System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RRF_SUBKEY_WOW6464KEY, RegGetValueW}};
-    let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<u16>>();
-    let (key, name) = (wide(r"SOFTWARE\Microsoft\Cryptography"), wide("MachineGuid"));
-    let mut value = [0u16; 128];
-    let mut size = size_of_val(&value) as u32;
-    // SAFETY: both names end with zero, and `size` is the size of `value`.
-    let result = unsafe { RegGetValueW(HKEY_LOCAL_MACHINE, key.as_ptr(), name.as_ptr(), RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY, std::ptr::null_mut(), value.as_mut_ptr().cast(), &raw mut size) };
-    let length = value.iter().position(|c| *c == 0)?;
-    (result == ERROR_SUCCESS).then(|| ("windows-machine-guid", String::from_utf16_lossy(&value[..length])))
+    Some(("windows-machine-guid", crate::machine::system::registry(r"SOFTWARE\Microsoft\Cryptography", "MachineGuid")?))
 }
 
 #[cfg(target_os = "macos")]

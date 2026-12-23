@@ -6,7 +6,7 @@ use std::{collections::BTreeMap, sync::Arc, time::Duration};
 use chrono::Utc;
 use usbridge_agent_admin::types::{Capture, Caps, Entitlement, Policy};
 
-use crate::{Engine, config::Config, engine::EngineError, streamer::{StreamerError, kind::Kind, rights}};
+use crate::{Engine, account::end_of, config::Config, engine::EngineError, supply::can_download, streamer::{StreamerError, kind::Kind, rights}};
 
 type Result<T, E = EngineError> = std::result::Result<T, E>;
 
@@ -24,7 +24,7 @@ fn limits(policy: &Policy) -> u32 {
     of.into_iter().filter(|(cap, _)| policy.caps.contains(*cap)).fold(0, |all, (_, right)| all | right)
 }
 
-fn known(kind: &str) -> Result<Kind> {
+pub(crate) fn known(kind: &str) -> Result<Kind> {
     Kind::parse(kind).ok_or(EngineError::Invalid("there is no such streamer"))
 }
 
@@ -53,16 +53,19 @@ impl Engine {
 
     pub async fn switch_streamer(&self, kind: &str) -> Result<()> {
         let kind = known(kind)?;
+        let _work = self.supply.work.lock().await;
+        self.bring_if_missing(kind).await?;
         self.streamer.switch(kind, &self.config()).await?;
         self.change(|c| c.preferred_backend = kind.id().to_owned())?;
-        if !self.streamer.can_limit() {
-            self.unpair_watchers().await;
-        }
+        self.unpair_who_cannot_be_limited().await;
         Ok(())
     }
 
-    /// This streamer lets everybody it knows use the mouse and keyboard.
-    async fn unpair_watchers(&self) {
+    /// Some streamers let everybody they know use the mouse and keyboard.
+    pub(crate) async fn unpair_who_cannot_be_limited(&self) {
+        if self.streamer.can_limit() {
+            return;
+        }
         for share in self.access.list().into_iter().filter(|s| !s.rights().caps.contains(Caps::INPUT)) {
             for certificate in &share.fingerprints {
                 if let Err(error) = self.streamer.unpair(certificate).await {
@@ -118,9 +121,16 @@ impl Engine {
         if self.config().test_channel(kind) { "test" } else { "release" }
     }
 
-    pub fn set_channel(&self, kind: &str, channel: &str) -> Result<()> {
+    pub fn set_channel(self: &Arc<Self>, kind: &str, channel: &str) -> Result<()> {
         let kind = known(kind)?;
-        self.change(|c| pick(&mut c.streamer_channels, kind, if channel == "test" { "test" } else { "" })).map(drop)
+        if self.channel(kind.id()) == channel {
+            return Ok(());
+        }
+        self.change(|c| pick(&mut c.streamer_channels, kind, if channel == "test" { "test" } else { "" }))?;
+        if self.streamer.places.is_downloaded(kind) {
+            self.update_streamer(kind);
+        }
+        Ok(())
     }
 
     /// Whoever used the old key has to be paired again.
@@ -139,6 +149,8 @@ impl Engine {
 
     pub fn streamers(&self) -> Entitlement {
         let config = self.config();
+        let license = self.account.license();
+        let supply = self.supply.state();
         let places = &self.streamer.places;
         let here = |kind| (places.is_downloaded(kind), places.version(kind));
         let (rustshine_staged, rustshine_version) = here(Kind::Usbridge);
@@ -146,23 +158,37 @@ impl Engine {
         let (rubylight_staged, rubylight_version) = here(Kind::Rubylight);
         let (punktfunk_staged, punktfunk_version) = here(Kind::Punktfunk);
         Entitlement {
+            linked: license.is_some(),
+            expires_at: license.as_ref().and_then(end_of),
+            tier: license.map(|l| l.tier).unwrap_or_default(),
+            link_in_progress: self.is_paying(),
+            download_in_progress: supply.getting.is_some(),
+            download_name: supply.getting.map(|k| k.title().to_owned()).unwrap_or_default(),
+            progress: supply.progress,
+            rustshine_update_in_progress: supply.updating == Some(Kind::Usbridge),
+            rustshine_update_offer: !supply.offered.is_empty() && supply.offered != config.streamer_update_snoozed,
+            rustshine_available_version: supply.offered,
+            vibepollo_update_in_progress: supply.updating == Some(Kind::Vibepollo),
+            rubylight_update_in_progress: supply.updating == Some(Kind::Rubylight),
+            punktfunk_update_in_progress: supply.updating == Some(Kind::Punktfunk),
+            sunshine_update_in_progress: supply.updating == Some(Kind::Sunshine),
+            sunshine_updatable: can_download(Kind::Sunshine),
             active_backend: self.streamer.kind().id().into(),
             rustshine_staged,
             rustshine_version,
-            vibepollo_available: vibepollo_staged,
+            vibepollo_available: vibepollo_staged || can_download(Kind::Vibepollo),
             vibepollo_staged,
             vibepollo_version,
-            rubylight_available: rubylight_staged,
+            rubylight_available: rubylight_staged || can_download(Kind::Rubylight),
             rubylight_staged,
             rubylight_version,
-            punktfunk_available: places.program(Kind::Punktfunk).is_some(),
+            punktfunk_available: places.program(Kind::Punktfunk).is_some() || can_download(Kind::Punktfunk),
             punktfunk_staged,
             punktfunk_version,
             sunshine_version: places.version(Kind::Sunshine),
             webrtc_enabled: !config.rustshine_webrtc_disabled,
             webtransport_enabled: !config.rustshine_webtransport_disabled,
-            last_error: self.streamer.trouble(),
-            ..Default::default()
+            last_error: self.trouble(),
         }
     }
 
