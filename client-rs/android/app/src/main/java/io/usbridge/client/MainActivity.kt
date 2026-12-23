@@ -1,5 +1,6 @@
 package io.usbridge.client
 
+import android.Manifest
 import android.app.NativeActivity
 import android.content.ActivityNotFoundException
 import android.content.ClipData
@@ -7,6 +8,7 @@ import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -15,11 +17,13 @@ import android.provider.MediaStore
 import androidx.annotation.Keep
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.CompletableFuture
 
 /** The app is native; this does for it what only Java can. Rust calls it from its own threads. */
 @Keep
 class MainActivity : NativeActivity() {
     companion object {
+        private const val SCAN = 1
         @Volatile private var current: MainActivity? = null
 
         /** For the video bridges. */
@@ -34,6 +38,7 @@ class MainActivity : NativeActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        scan?.complete(null)
         current = null
     }
 
@@ -64,6 +69,36 @@ class MainActivity : NativeActivity() {
         }
     } catch (_: IOException) {
         null
+    }
+
+    private var scan: CompletableFuture<String?>? = null
+
+    /** Waits for a QR code. Null if none was scanned, empty if the camera may not be used. */
+    fun scanQr(): String? {
+        val result = CompletableFuture<String?>()
+        runOnUiThread {
+            scan?.complete(null)
+            scan = result
+            if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) openScanner()
+            else requestPermissions(arrayOf(Manifest.permission.CAMERA), SCAN)
+        }
+        return result.get()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun openScanner() = startActivityForResult(Intent(this, QrScannerActivity::class.java), SCAN)
+
+    override fun onRequestPermissionsResult(request: Int, permissions: Array<out String>, grants: IntArray) {
+        super.onRequestPermissionsResult(request, permissions, grants)
+        if (request != SCAN) return
+        if (grants.firstOrNull() == PackageManager.PERMISSION_GRANTED) openScanner() else scan?.complete("")
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(request: Int, result: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(request, result, data)
+        if (request == SCAN) scan?.complete(data?.getStringExtra(QrScannerActivity.TEXT))
     }
 
     fun setLandscape(on: Boolean) = runOnUiThread {

@@ -22,6 +22,8 @@ fn every_page_is_a_press_away() {
     // The phone's Back closes a menu, and does nothing else.
     control(&window, "Add").unwrap().invoke_accessible_default_action();
     assert!(control(&window, "Paste Link").is_some());
+    // Built for a desktop here: a KVM's cable, and no camera.
+    assert!(control(&window, "Over USB").is_some() && control(&window, "Scan QR Code").is_none());
     i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(50));
     let back = slint::platform::WindowEvent::KeyPressed { text: slint::platform::Key::Back.into() };
     let answer = window.window().dispatch_event_with_result(back).unwrap();

@@ -57,6 +57,15 @@ pub fn on_window_event(window: &AppWindow, listener: impl Fn(WindowEvent) -> boo
 
 pub fn fullscreen_changed(_on: bool) {}
 
+/// Can read QR codes with a camera.
+pub const SCANS_QR: bool = false;
+/// Has the USB cable of a KVM.
+pub const SETS_UP_OVER_USB: bool = true;
+
+pub fn scan_qr() -> Result<Option<String>, String> {
+    Ok(None)
+}
+
 pub fn copy_text(text: String) -> Result<(), String> {
     arboard::Clipboard::new().and_then(|mut c| c.set_text(text)).map_err(|e| e.to_string())
 }

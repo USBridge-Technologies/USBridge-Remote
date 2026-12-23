@@ -130,7 +130,7 @@ fn find(app: &App, row: i32) -> Option<(usize, SavedConnection)> {
 }
 
 /// Shows the change now and sends it to the account in the background.
-fn changed(app: &Arc<App>, window: &AppWindow) {
+pub(super) fn changed(app: &Arc<App>, window: &AppWindow) {
     super::refresh(app, window);
     app.fleet.refresh();
     let app = app.clone();
@@ -140,12 +140,37 @@ fn changed(app: &Arc<App>, window: &AppWindow) {
 fn fill_form(app: &App, window: &AppWindow, row: i32, connection: &SavedConnection, synced: bool) {
     let global = window.global::<Machines>();
     global.set_current(row);
+    global.set_over_usb(false);
     global.set_form_name(connection.name.as_str().into());
     global.set_form_lan(connection.internal_host.as_str().into());
     global.set_form_tailscale(connection.tailscale_host.as_str().into());
     global.set_form_token(connection.master_key.as_str().into());
     global.set_form_register(connection.tailscale_register);
     global.set_form_sync(synced && app.sync.enabled());
+}
+
+pub(super) fn clear_form(app: &App, window: &AppWindow) {
+    fill_form(app, window, -1, &SavedConnection::default(), app.settings().auto_sync_new_connections);
+}
+
+/// Opens the form of a saved machine that is on screen.
+pub(super) fn edit(app: &App, window: &AppWindow, connection: &SavedConnection) {
+    let row = lock(&app.shown).iter().position(|c| c == connection);
+    if let Some((index, connection)) = row.and_then(|r| find(app, r as i32)) {
+        fill_form(app, window, row.map_or(-1, |r| r as i32), &connection, app.sync.book.is_synced(index));
+        open_dialog(window, Dialog::Machine);
+    }
+}
+
+/// Opens the form of a link, with `link` in it.
+pub(super) fn open_link(app: &App, window: &AppWindow, link: &str) {
+    fill_form(app, window, -1, &SavedConnection::default(), false);
+    window.global::<Machines>().set_link(link.trim().into());
+    open_dialog(window, Dialog::PasteLink);
+    if !link.is_empty() {
+        // Says at once what is wrong with it.
+        linked(window);
+    }
 }
 
 fn open_about(app: &App, window: &AppWindow, row: i32, dialog: Dialog) {
@@ -282,15 +307,10 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
         }
     });
     on!(app, window, Machines, on_add, |app, w| {
-        let sync = app.settings().auto_sync_new_connections;
-        fill_form(app, w, -1, &SavedConnection::default(), sync);
+        clear_form(app, w);
         open_dialog(w, Dialog::Machine);
     });
-    on!(app, window, Machines, on_add_link, |app, w| {
-        fill_form(app, w, -1, &SavedConnection::default(), false);
-        w.global::<Machines>().set_link(Default::default());
-        open_dialog(w, Dialog::PasteLink);
-    });
+    on!(app, window, Machines, on_add_link, |app, w| open_link(app, w, ""));
     on!(app, window, Machines, on_edit, |app, w, row| {
         if let Some((index, connection)) = find(app, row) {
             fill_form(app, w, row, &connection, app.sync.book.is_synced(index));
@@ -309,7 +329,16 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
         close_dialog(w);
         changed(app, w);
     });
-    on!(app, window, Machines, on_try_out, |app, w| try_out(app, w, filled(&w.global::<Machines>(), SavedConnection::default())));
+    on!(app, window, Machines, on_try_out, |app, w| {
+        let form = w.global::<Machines>();
+        // One added over USB is saved already.
+        let saved = find(app, form.get_current()).map(|(_, c)| c);
+        let connection = filled(&form, saved.clone().unwrap_or_default());
+        if saved.is_some() {
+            save(app, w);
+        }
+        try_out(app, w, connection);
+    });
     on!(app, window, Machines, on_try_link, |app, w| {
         if let Some(connection) = linked(w) {
             try_out(app, w, connection);

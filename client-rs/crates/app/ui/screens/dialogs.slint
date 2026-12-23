@@ -1,5 +1,5 @@
-import { Palette, Space, Icons, Label, Badge, Toggle, Card, Small, Mono, Overline, TextField, Select, Segmented, ChoiceGrid, Slider, SwitchLine, Viewport, Modal, Field, Divider, Button, ButtonKind } from "../kit.slint";
-import { Shell, Dialog, Machines, User, Session, Host, Asked } from "../state.slint";
+import { Palette, Space, Icons, Icon, Label, Badge, Toggle, Card, Small, Mono, Overline, TextField, Select, Segmented, ChoiceGrid, Slider, SwitchLine, Viewport, Modal, Field, Divider, Button, ButtonKind } from "../kit.slint";
+import { Shell, Dialog, Machines, UsbSearch, User, Session, Host, Asked } from "../state.slint";
 
 component AppModal inherits Modal {
     width: 100%;
@@ -86,6 +86,35 @@ component NameField inherits Field {
     TextField { text <=> Machines.form-name; label: @tr("Name"); placeholder: @tr("e.g. Studio Mac"); }
 }
 
+component UsbCard inherits Card {
+    HorizontalLayout {
+        padding: Space.lg;
+        spacing: Space.md;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 32px;
+                height: 32px;
+                border-radius: 16px;
+                background: Machines.usb == UsbSearch.found ? Palette.accent : Palette.control;
+                Icon {
+                    source: Machines.usb == UsbSearch.found ? Icons.check : Machines.usb == UsbSearch.searching ? Icons.loader-circle : Icons.usb;
+                    tint: Machines.usb == UsbSearch.found ? Palette.text : Palette.text-secondary;
+                    transform-rotation: Machines.usb == UsbSearch.searching ? mod(animation-tick() / 1s, 1) * 360deg : 0deg;
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Label { text: Machines.usb == UsbSearch.found ? @tr("Board found over USB") : Machines.usb == UsbSearch.failed ? @tr("No board set up over USB") : @tr("Searching for board over USB…"); wrap: word-wrap; }
+            Small { text: Machines.usb == UsbSearch.found ? @tr("Saved. The connection details were filled in automatically.") : Machines.usb == UsbSearch.failed ? Machines.usb-note : @tr("Connect the device with a USB cable."); wrap: word-wrap; }
+        }
+        if Machines.usb == UsbSearch.failed: VerticalLayout { alignment: center; Button { kind: ghost; text: @tr("Rescan"); clicked => { Machines.search-usb(); } } }
+    }
+}
+
 component RegisterCard inherits Card {
     HorizontalLayout {
         padding: Space.lg;
@@ -109,12 +138,13 @@ component RegisterCard inherits Card {
 export component Dialogs inherits Rectangle {
     if Shell.dialog == Dialog.machine: AppModal {
         private property <bool> new: Machines.current < 0;
-        title: self.new ? @tr("Manual Setup") : @tr("Edit Connection");
+        title: Machines.over-usb ? @tr("Over USB") : self.new ? @tr("Manual Setup") : @tr("Edit Connection");
         confirm-icon: Icons.save;
         confirm-enabled: (Machines.form-lan != "" || Machines.form-tailscale != "") && Machines.form-token != "";
         confirmed => { Machines.save(); }
-        other: self.new ? @tr("Connect") : "";
+        other: self.new || Machines.over-usb ? @tr("Connect") : "";
         other-chosen => { Machines.try-out(); }
+        if Machines.over-usb: UsbCard { }
         NameField { }
         Field { name: "LAN"; TextField { text <=> Machines.form-lan; mono: true; pastes: true; label: "LAN"; placeholder: "192.168.1.100"; } }
         Field { name: "TS"; TextField { text <=> Machines.form-tailscale; mono: true; pastes: true; label: "TS"; placeholder: "100.64.0.1"; } }

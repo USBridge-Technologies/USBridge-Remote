@@ -49,6 +49,10 @@ fn every_page_draws_at_both_widths() {
             shell.set_dialog(dialog);
             shot(name);
         }
+        window.global::<Machines>().set_over_usb(true);
+        shell.set_dialog(Dialog::Machine);
+        shot("dialog-over-usb");
+        window.global::<Machines>().set_over_usb(false);
         shell.set_dialog(Dialog::None);
 
         let session = window.global::<Session>();

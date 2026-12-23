@@ -57,4 +57,6 @@ tasks.named("preBuild") { dependsOn(copyBridges, copyLooks) }
 dependencies {
     // For the themes in the shared resources.
     implementation("androidx.appcompat:appcompat:1.6.1")
+    // Reads QR codes from the camera.
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 }

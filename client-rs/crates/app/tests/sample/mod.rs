@@ -32,6 +32,8 @@ pub fn sample(window: &AppWindow) {
         name: name.into(), os, presence, status: status.into(), kind: kind.into(), guests, lan: lan.into(), tailscale: ts.into(), via_tailscale: via, synced: true, auto_register: true,
     };
     let machines = window.global::<Machines>();
+    machines.set_usb(UsbSearch::Failed);
+    machines.set_usb_note(usbridge_core::usb_setup::SetupError::NotFound.to_string().into());
     machines.set_count("5 machines".into());
     machines.set_rows(list(&[
         machine("Connection 6", Os::Macos, Presence::Online, "Online", "Agent", 1, "192.168.200.42", "100.104.80.51", true),

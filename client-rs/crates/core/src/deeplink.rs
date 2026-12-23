@@ -73,6 +73,24 @@ pub fn parse(link: &str) -> Result<DeepLink, LinkError> {
     }
 }
 
+/// The link a QR code stands for. Older codes hold `usbridge://sync` or just
+/// `host:token`; anything else is returned as it is.
+pub fn link_of_code(code: &str) -> String {
+    let code = code.trim();
+    let old = match Url::parse(code) {
+        Ok(url) if url.scheme() == "usbridge" && url.host_str() == Some("sync") => {
+            let get = |name: &str| url.query_pairs().find(|(k, _)| k == name).map(|(_, v)| v.into_owned());
+            get("host").zip(get("secret"))
+        }
+        _ if code.contains("://") => None,
+        _ => code.split_once(':').map(|(host, token)| (host.to_owned(), token.to_owned())),
+    };
+    let Some((host, token)) = old.filter(|(host, token)| !host.trim().is_empty() && !token.trim().is_empty()) else { return code.into() };
+    let mut url = Url::parse("usbridge://connect").expect("constant URL");
+    url.query_pairs_mut().append_pair("host", host.trim()).append_pair("master_key", token.trim());
+    url.into()
+}
+
 /// The link that shares `connection`; contains its master key.
 pub fn connect_link(connection: &SavedConnection) -> String {
     let mut url = Url::parse("usbridge://connect").expect("constant URL");
@@ -141,5 +159,16 @@ mod tests {
             assert_eq!(parse(link), Err(error));
         }
         assert_eq!(parse("usbridge://join?share=s1"), Ok(DeepLink::Join { share_id: "s1".into() }));
+    }
+
+    #[test]
+    fn older_codes_become_links() {
+        for code in ["usbridge://sync?host=192.168.1.5&secret=a%2Bb", " 192.168.1.5:a+b\n"] {
+            let Ok(DeepLink::Connect(link)) = parse(&link_of_code(code)) else { panic!("{code}") };
+            assert_eq!((link.connection.internal_host.as_str(), link.connection.master_key.as_str()), ("192.168.1.5", "a+b"));
+        }
+        for code in ["https://usbridge.io", "usbridge://connect?host=a&master_key=b", "hello", ":x"] {
+            assert_eq!(link_of_code(code), code);
+        }
     }
 }

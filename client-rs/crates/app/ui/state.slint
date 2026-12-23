@@ -59,7 +59,17 @@ export global Shell {
     callback dismiss-notice;
 }
 
+// Looking for a KVM that waits for its first setup on a USB cable.
+export enum UsbSearch { idle, searching, found, failed }
+
 export global Machines {
+    in property <bool> scans-qr;
+    in property <bool> sets-up-over-usb;
+    // The form is about the KVM on the cable.
+    in property <bool> over-usb;
+    in property <UsbSearch> usb;
+    // Why none was found.
+    in property <string> usb-note;
     in property <[MachineRow]> rows;
     in property <string> count;
     in property <int> filter;
@@ -88,6 +98,9 @@ export global Machines {
     callback toggle-register(int);
     callback add;
     callback add-link;
+    callback scan-qr;
+    callback add-over-usb;
+    callback search-usb;
     callback edit(int);
     callback ask-delete(int);
     callback share(int);

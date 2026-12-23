@@ -64,6 +64,10 @@ fn nothing_sticks_out() {
             shell.set_dialog(dialog);
             check(name);
         }
+        window.global::<Machines>().set_over_usb(true);
+        shell.set_dialog(Dialog::Machine);
+        check("dialog-over-usb");
+        window.global::<Machines>().set_over_usb(false);
         shell.set_dialog(Dialog::None);
         for (phase, name) in [(SessionPhase::Connecting, "session-connecting"), (SessionPhase::Failed, "session-failed"), (SessionPhase::Live, "session-live")] {
             session.set_phase(phase);

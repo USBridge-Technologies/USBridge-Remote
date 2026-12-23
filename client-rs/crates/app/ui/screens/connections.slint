@@ -154,9 +154,11 @@ component AddButton inherits Button {
         x: root.width - self.width;
         y: root.height + 6px;
         width: 200px;
-        height: 2 * Viewport.menu-row + 10px;
+        height: (2 + (Machines.scans-qr ? 1 : 0) + (Machines.sets-up-over-usb ? 1 : 0)) * Viewport.menu-row + 10px;
         MenuPanel {
+            if Machines.scans-qr: MenuItem { text: @tr("Scan QR Code"); icon: Icons.qr-code; clicked => { Machines.scan-qr(); } }
             MenuItem { text: @tr("Paste Link"); icon: Icons.link; clicked => { Machines.add-link(); } }
+            if Machines.sets-up-over-usb: MenuItem { text: @tr("Over USB"); icon: Icons.usb; clicked => { Machines.add-over-usb(); } }
             MenuItem { text: @tr("Manual Setup…"); icon: Icons.keyboard; clicked => { Machines.add(); } }
         }
     }

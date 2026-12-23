@@ -78,6 +78,23 @@ pub fn save_download(name: &str, content: &str) -> Result<String, String> {
     place.ok_or_else(|| "The downloads folder cannot be written to.".into())
 }
 
+/// Can read QR codes with a camera.
+pub const SCANS_QR: bool = true;
+/// Has the USB cable of a KVM.
+pub const SETS_UP_OVER_USB: bool = false;
+
+/// Waits until a code is scanned; `None` if the user changed their mind.
+pub fn scan_qr() -> Result<Option<String>, String> {
+    let found = ask(|env, activity| {
+        let answer = env.call_method(activity, jni_str!("scanQr"), jni_sig!("()Ljava/lang/String;"), &[])?.l()?;
+        text(env, answer)
+    })?;
+    match found {
+        Some(text) if text.is_empty() => Err("Allow the camera for USBridge in the phone's settings.".into()),
+        found => Ok(found),
+    }
+}
+
 /// Turns the phone with the picture.
 pub fn fullscreen_changed(on: bool) {
     let result = ask(|env, activity| env.call_method(activity, jni_str!("setLandscape"), jni_sig!("(Z)V"), &[JValue::Bool(on)]).map(drop));

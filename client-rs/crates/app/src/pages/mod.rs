@@ -7,6 +7,7 @@ mod fleet;
 pub mod host;
 mod log;
 mod machines;
+mod pairing;
 mod preferences;
 mod session;
 
@@ -50,6 +51,7 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
     charts.on_line(|values, width, height| fleet::path(values, width, height, false));
     charts.on_area(|values, width, height| fleet::path(values, width, height, true));
     machines::bind(app, window);
+    pairing::bind(app, window);
     fleet::bind(app, window);
     activity::bind(app, window);
     log::bind(app, window);

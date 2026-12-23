@@ -18,6 +18,7 @@ pub mod route;
 pub mod settings;
 pub mod storage;
 pub mod sync;
+pub mod usb_setup;
 
 #[cfg(test)]
 mod testing;
