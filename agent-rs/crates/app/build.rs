@@ -11,4 +11,9 @@ fn main() {
         .with_default_translation_context(slint_build::DefaultTranslationContext::None)
         .with_debug_info(debug);
     slint_build::compile_with_config("ui/app.slint", config).expect("the UI compiles");
+    // What Explorer shows for the program.
+    if std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "windows") {
+        println!("cargo:rerun-if-changed=../../../client-rs/crates/app/app-icon.ico");
+        winresource::WindowsResource::new().set_icon("../../../client-rs/crates/app/app-icon.ico").compile().expect("the icon is added");
+    }
 }

@@ -1,14 +1,14 @@
 //! Tailscale for this app: the system's when it has one, a node of our own
 //! otherwise.
 
-use std::{collections::HashMap, net::{IpAddr, SocketAddr}, path::PathBuf, sync::{Arc, Mutex}, time::{Duration, Instant}};
+use std::{collections::HashMap, fs, net::{IpAddr, SocketAddr}, path::{Path, PathBuf}, sync::{Arc, Mutex}, time::{Duration, Instant}};
 
 use futures_util::future::{BoxFuture, FutureExt};
 use sha2::{Digest, Sha256};
 use tokio::{runtime::Handle, task::AbortHandle};
 use url::Url;
 use usbridge_core::{connection::{DEFAULT_PORT, host_name, is_tailnet_host, split_host_port}, gamestream::Ports, route::Router};
-use usbridge_tailnet::{Forward, Node, NodeConfig, NodeError, NodeState, system_is_on_tailnet};
+use usbridge_tailnet::{Forward, Node, NodeConfig, NodeError, NodeState, system_is_on_tailnet, system_login};
 
 use crate::app::lock;
 
@@ -43,10 +43,21 @@ struct State {
     node: Option<Node>,
     task: Option<AbortHandle>,
     forwards: HashMap<SocketAddr, Forward>,
+    /// Who the system's own Tailscale is signed in as.
+    system: String,
+}
+
+/// Who is signed in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Login {
+    /// Empty when Tailscale did not tell.
+    pub name: String,
+    /// In the system's own Tailscale, which this app does not sign out.
+    pub system: bool,
 }
 
 /// How to get to a machine.
-enum Path {
+enum Way {
     /// The system does it.
     Direct,
     Through(Node, IpAddr),
@@ -91,6 +102,43 @@ impl Tailnet {
         self.folder.join(format!("tailscale{}.json", suffix.unwrap_or_default()))
     }
 
+    /// Next to the key: there from the first time the sign-in worked, with its
+    /// name, until it ends.
+    fn login_file(&self, control: Option<&Url>) -> PathBuf {
+        self.key_file(control).with_extension("login")
+    }
+
+    /// Who is signed in with this control server, running or not.
+    pub fn login(&self, control: Option<&Url>) -> Option<Login> {
+        if system_is_on_tailnet() {
+            return Some(Login { name: lock(&self.state).system.clone(), system: true });
+        }
+        let name = fs::read_to_string(self.login_file(control)).ok()?;
+        Some(Login { name, system: false })
+    }
+
+    /// Asks the system's own Tailscale who it is signed in as.
+    pub fn ask_system(self: &Arc<Self>, changed: impl FnOnce() + Send + 'static) {
+        let this = self.clone();
+        self.runtime.spawn_blocking(move || {
+            if system_is_on_tailnet() && let Some(name) = system_login() {
+                lock(&this.state).system = name;
+                changed();
+            }
+        });
+    }
+
+    /// Leaves the tailnet and forgets the sign-in. The control server drops
+    /// this app from the machine list once it is away.
+    pub fn log_out(&self, control: Option<&Url>) {
+        self.reset();
+        for file in [self.login_file(control), self.key_file(control)] {
+            if let Err(error) = fs::remove_file(&file) && error.kind() != std::io::ErrorKind::NotFound {
+                tracing::warn!(target: "tailnet", %error, "could not forget the sign-in");
+            }
+        }
+    }
+
     /// Whether starting asks nothing of the user: the system is on a tailnet,
     /// or someone signed in here before.
     pub fn can_start_quietly(&self, control: Option<&Url>) -> bool {
@@ -100,8 +148,8 @@ impl Tailnet {
     /// Brings the tailnet up in the background, telling `changed` each new status.
     pub fn turn_on(self: &Arc<Self>, control: Option<Url>, changed: impl Fn(Status) + Send + Sync + 'static) {
         let generation = self.reset();
-        let config = NodeConfig { key_file: self.key_file(control.as_ref()), control_url: control, hostname: "usbridge-client".into(), auth_key: None, app: "usbridge-client", lasting: false };
-        let this = self.clone();
+        let config = NodeConfig { key_file: self.key_file(control.as_ref()), control_url: control.clone(), hostname: "usbridge-client".into(), auth_key: None, app: "usbridge-client", lasting: false };
+        let (this, login_file) = (self.clone(), self.login_file(control.as_ref()));
         let task = self.runtime.spawn(async move {
             let set = |status: Status| {
                 let mut state = lock(&this.state);
@@ -121,7 +169,7 @@ impl Tailnet {
             let mut wait = RETRY;
             loop {
                 let lived = Instant::now();
-                let Err(error) = this.run(&config, generation, &set).await else { return };
+                let Err(error) = this.run(&config, &login_file, generation, &set).await else { return };
                 tracing::warn!(target: "tailnet", %error, "Tailscale stopped");
                 if !error.is_temporary() {
                     return set(Status::Failed(error.to_string()));
@@ -140,7 +188,7 @@ impl Tailnet {
         }
     }
 
-    async fn run(&self, config: &NodeConfig, generation: u64, set: &(impl Fn(Status) + Sync)) -> Result<(), NodeError> {
+    async fn run(&self, config: &NodeConfig, login_file: &Path, generation: u64, set: &(impl Fn(Status) + Sync)) -> Result<(), NodeError> {
         let node = Node::start(config).await?;
         {
             let mut state = lock(&self.state);
@@ -149,14 +197,24 @@ impl Tailnet {
             }
             state.node = Some(node.clone());
         }
+        let mut noted = false;
         loop {
             // Goes on after signing in, as a sign-in can expire.
             let wait = match node.state().await? {
                 NodeState::SignIn(url) => {
+                    noted = false;
+                    let _ = fs::remove_file(login_file);
                     set(Status::SignIn(url));
                     SIGN_IN_POLL
                 }
                 NodeState::Ready => {
+                    if !noted {
+                        let name = node.login().await?.unwrap_or_default();
+                        if let Err(error) = fs::write(login_file, name) {
+                            tracing::warn!(target: "tailnet", %error, "could not note the sign-in");
+                        }
+                        noted = true;
+                    }
                     set(Status::Ready);
                     READY_POLL
                 }
@@ -204,24 +262,24 @@ impl Tailnet {
     }
 
     /// `None` when the machine is on a tailnet this app is not on.
-    async fn path(&self, host: &str) -> Option<Path> {
+    async fn path(&self, host: &str) -> Option<Way> {
         if !is_tailnet_host(host) {
-            return Some(Path::Direct);
+            return Some(Way::Direct);
         }
         let node = {
             let state = lock(&self.state);
             state.node.clone().filter(|_| state.status == Status::Ready)
         };
-        let Some(node) = node else { return system_is_on_tailnet().then_some(Path::Direct) };
+        let Some(node) = node else { return system_is_on_tailnet().then_some(Way::Direct) };
         let ip = node.resolve(host_name(host)).await.ok()??;
-        Some(Path::Through(node, ip))
+        Some(Way::Through(node, ip))
     }
 
     /// The way to the streamer on `host`, whose port is the agent's.
     pub async fn streamer(&self, host: &str, ports: Ports) -> Option<Streamer> {
         match self.path(host).await? {
-            Path::Direct => Some(Streamer { host: host_name(host).to_owned(), ports, _forwards: Vec::new() }),
-            Path::Through(node, ip) => {
+            Way::Direct => Some(Streamer { host: host_name(host).to_owned(), ports, _forwards: Vec::new() }),
+            Way::Through(node, ip) => {
                 let http = Forward::tcp(node.clone(), SocketAddr::new(ip, ports.http)).await.ok()?;
                 let https = Forward::tcp(node, SocketAddr::new(ip, ports.https)).await.ok()?;
                 let ports = Ports { http: http.port(), https: https.port() };
@@ -234,8 +292,8 @@ impl Tailnet {
     /// handshake, and what to keep while it runs.
     pub async fn session(&self, host: &str, rtsp: &str) -> Option<(String, String, Option<Forward>)> {
         match self.path(host).await? {
-            Path::Direct => Some((host_name(host).to_owned(), rtsp.to_owned(), None)),
-            Path::Through(node, ip) => {
+            Way::Direct => Some((host_name(host).to_owned(), rtsp.to_owned(), None)),
+            Way::Through(node, ip) => {
                 let port = split_host_port(rtsp).1.unwrap_or(RTSP_PORT);
                 let forward = Forward::stream(node, SocketAddr::new(ip, port)).await.ok()?;
                 Some((LOOPBACK.into(), format!("{LOOPBACK}:{}", forward.port()), Some(forward)))
@@ -244,7 +302,7 @@ impl Tailnet {
     }
 
     async fn reach(&self, host: &str) -> Option<String> {
-        let Path::Through(node, ip) = self.path(host).await? else { return Some(host.to_owned()) };
+        let Way::Through(node, ip) = self.path(host).await? else { return Some(host.to_owned()) };
         let remote = SocketAddr::new(ip, split_host_port(host).1.unwrap_or(DEFAULT_PORT));
         let local = |forward: &Forward| format!("127.0.0.1:{}", forward.port());
         if let Some(forward) = lock(&self.state).forwards.get(&remote) {
@@ -280,6 +338,26 @@ mod tests {
         let own = control_url("head.example.com").unwrap();
         assert_ne!(tailnet.key_file(None), tailnet.key_file(own.as_ref()));
         assert_eq!(tailnet.can_start_quietly(None), system_is_on_tailnet());
+    }
+
+    #[test]
+    fn a_login_lasts_until_it_is_logged_out() {
+        if system_is_on_tailnet() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let tailnet = Tailnet::new(dir.path().into(), runtime.handle().clone());
+        let own = control_url("head.example.com").unwrap();
+        // A key alone is there before anyone signs in.
+        fs::write(tailnet.key_file(None), "{}").unwrap();
+        assert_eq!(tailnet.login(None), None);
+        fs::write(tailnet.login_file(None), "a@b.c").unwrap();
+        assert_eq!(tailnet.login(None), Some(Login { name: "a@b.c".into(), system: false }));
+        assert_eq!(tailnet.login(own.as_ref()), None);
+        tailnet.log_out(None);
+        assert_eq!((tailnet.login(None), tailnet.key_file(None).exists()), (None, false));
+        tailnet.log_out(None);
     }
 
     #[tokio::test]

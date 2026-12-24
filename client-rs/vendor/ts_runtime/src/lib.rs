@@ -21,6 +21,9 @@ mod disco;
 mod env;
 mod error;
 mod kv;
+// USBridge: upstream does not tell who is signed in.
+mod login;
+pub use login::login_of;
 mod multiderp;
 mod netmon;
 mod netstack_actor;

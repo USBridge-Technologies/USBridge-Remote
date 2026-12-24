@@ -5,6 +5,10 @@ use usbridge_core::{api::types::{SystemDevice, VideoInfo}, settings::{Codec, Vid
 pub const CODECS: [Codec; 4] = [Codec::H265, Codec::H264, Codec::Av1, Codec::PyroWave];
 pub const SIZES: [(u32, u32); 9] = [(3840, 2160), (3440, 1440), (2560, 1600), (2560, 1440), (1920, 1200), (1920, 1080), (1600, 900), (1366, 768), (1280, 720)];
 pub const RATES: [u32; 9] = [240, 165, 144, 120, 90, 75, 60, 48, 30];
+/// Of a virtual display. One faster than the stream lets the machine time its
+/// frames to this computer's screen.
+pub const REFRESH_RATES: [u32; 6] = [60, 120, 144, 240, 480, 1000];
+pub const REFRESH: u32 = 240;
 const BITRATES: [u32; 14] = [1, 2, 5, 10, 15, 20, 30, 40, 50, 60, 80, 100, 120, 150];
 /// PyroWave only compresses within a frame, and needs far more.
 const PYROWAVE_BITRATES: [u32; 10] = [50, 100, 150, 200, 300, 400, 500, 600, 800, 1000];

@@ -81,6 +81,7 @@ slint = { version = "1.19", default-features = false, features = ["compat-1-2", 
 slint-build = "1.19"
 socket2 = "0.6"
 tailscale = "=0.8.1"
+ts_runtime = "=0.8.1"
 tar = { version = "0.4", default-features = false }
 tempfile = "3"
 thiserror = "2"
@@ -91,6 +92,7 @@ tokio-util = { version = "0.7", features = ["codec"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 url = "2"
+winresource = "0.1"
 zbus = "5"
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 x509-parser = "0.18"

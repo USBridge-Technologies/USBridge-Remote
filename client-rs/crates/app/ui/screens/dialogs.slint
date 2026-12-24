@@ -17,6 +17,19 @@ component Named inherits VerticalLayout {
     @children
 }
 
+// The same with the name before it where there is room.
+component Beside inherits GridLayout {
+    in property <string> name;
+    spacing: Viewport.compact ? Space.sm : Space.md;
+    Overline { row: 0; col: 0; width: Viewport.compact ? self.preferred-width : 68px; name: root.name; font-weight: 500; }
+    HorizontalLayout {
+        row: Viewport.compact ? 1 : 0;
+        col: Viewport.compact ? 0 : 1;
+        spacing: Space.sm;
+        @children
+    }
+}
+
 // A switch before its name, with what it does below.
 component LeadingSwitch inherits VerticalLayout {
     in property <string> text;
@@ -218,18 +231,29 @@ component PictureFields inherits HorizontalLayout {
     Named { name: @tr("Frame rate"); horizontal-stretch: 1; Select { options: Session.rates; index: Session.rate; selected(i) => { Session.set-rate(i); } } }
 }
 
+component PhysicalFields inherits VerticalLayout {
+    spacing: Space.lg;
+    Beside { name: @tr("App"); Select { horizontal-stretch: 1; options: Session.apps; index: Session.app; selected(i) => { Session.app = i; } } }
+    if Session.can-virtual: Small { text: @tr("A virtual display mostly matters for the Sunshine-based forks (Sunshine, Vibepollo), where a physical monitor caps the refresh rate. USBridge Streamer captures the real monitors at full speed, so most likely you don't need one there."); wrap: word-wrap; }
+}
+
 component VirtualFields inherits VerticalLayout {
     spacing: Space.lg;
-    Named { name: @tr("Refresh"); Select { options: Session.refresh-rates; index: Session.refresh; selected(i) => { Session.refresh = i; } } }
+    Beside {
+        name: @tr("Mode");
+        Select { horizontal-stretch: 1; preferred-width: 0px; options: Session.sizes; index: Session.size; selected(i) => { Session.set-size(i); } }
+        Select { horizontal-stretch: 1; preferred-width: 0px; options: Session.rates; index: Session.rate; selected(i) => { Session.set-rate(i); } }
+    }
+    Beside { name: @tr("Refresh"); Select { horizontal-stretch: 1; options: Session.refresh-rates; index: Session.refresh; selected(i) => { Session.refresh = i; } } }
     if Session.can-be-main: SwitchLine {
         text: @tr("Make it the main display");
-        note: @tr("The taskbar and new windows open on it.");
+        note: @tr("The taskbar and new windows open on it. Turn it off any time with the display's Main switch.");
         checked: Session.virtual-main;
         toggled(on) => { Session.virtual-main = on; }
     }
     if Session.can-be-only: SwitchLine {
         text: @tr("Turn the other monitors off");
-        note: @tr("They come back when the virtual display goes away.");
+        note: @tr("While a 60 Hz monitor stays on, Windows keeps the whole desktop at 60 Hz. They come back on when the virtual display goes away.");
         checked: Session.virtual-only;
         toggled(on) => { Session.virtual-only = on; }
     }
@@ -406,14 +430,16 @@ export component Dialogs inherits Rectangle {
         private property <bool> two: Session.can-virtual && !Viewport.compact;
         private property <bool> virtual: Session.can-virtual && Viewport.compact && part == 1;
         private property <int> part;
+        private property <string> size: Session.size < Session.sizes.length ? Session.sizes[Session.size] : "";
+        private property <string> refresh: Session.refresh < Session.refresh-rates.length ? Session.refresh-rates[Session.refresh] : "";
         title: @tr("Start streaming");
-        note: Session.can-virtual ? @tr("Streams the machine's screen as is. A virtual display can be made for the session instead.") : @tr("Streams the machine's screen as is.");
+        note: Session.can-virtual ? @tr("Streams the machine's screen as is. A virtual display at {}@{} can be made for the session instead.", self.size, self.refresh) : @tr("Streams the machine's screen as is.");
         card-width: self.two ? 768px : 460px;
-        confirm: self.two ? "" : self.virtual ? @tr("Stream a virtual display") : @tr("Stream as is");
+        confirm: self.two ? "" : self.virtual ? @tr("Virtual") : @tr("Stream as is");
         confirmed => { Session.start(self.virtual); }
         dismissed => { Session.disconnect(); }
         if Session.can-virtual && Viewport.compact: Segmented { options: [@tr("Physical screen"), @tr("Virtual display")]; index: part; selected(i) => { part = i; } }
-        if !self.two: PictureFields { }
+        if !self.two && !self.virtual: PhysicalFields { }
         if self.virtual: VirtualFields { }
         if self.two: HorizontalLayout {
             spacing: Space.xl;
@@ -422,9 +448,9 @@ export component Dialogs inherits Rectangle {
                 preferred-width: 0px;
                 spacing: Space.lg;
                 Overline { name: @tr("Physical screen"); color: Palette.text-muted; }
-                PictureFields { }
-                Small { text: @tr("The USBridge streamer shows real monitors at full speed. A virtual display helps where a monitor holds the frame rate back, or when none is connected."); wrap: word-wrap; }
+                PhysicalFields { }
                 Rectangle { vertical-stretch: 1; }
+                Divider { }
                 HorizontalLayout { alignment: end; Button { kind: ButtonKind.primary; text: @tr("Stream as is"); clicked => { Session.start(false); } } }
             }
             Rectangle { width: 1px; background: Palette.divider; }
@@ -435,7 +461,8 @@ export component Dialogs inherits Rectangle {
                 Overline { name: @tr("Virtual display"); color: Palette.text-muted; }
                 VirtualFields { }
                 Rectangle { vertical-stretch: 1; }
-                HorizontalLayout { alignment: end; Button { text: @tr("Stream a virtual display"); clicked => { Session.start(true); } } }
+                Divider { }
+                HorizontalLayout { alignment: end; Button { text: @tr("Virtual"); clicked => { Session.start(true); } } }
             }
         }
     }

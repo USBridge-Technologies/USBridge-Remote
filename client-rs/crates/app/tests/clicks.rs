@@ -47,6 +47,19 @@ fn adding_editing_and_deleting_a_machine() {
     wait(1000);
     assert!(shell.get_notice().is_empty() && note() > 800.0);
 
+    // Tailscale turns on only with a login; until then its toggle is locked.
+    let asked = std::rc::Rc::new(std::cell::Cell::new(None));
+    let heard = asked.clone();
+    machines.on_set_tailscale(move |on| heard.set(Some(on)));
+    let toggle = || ElementHandle::find_by_accessible_label(&window, "Tailscale").find(|e| e.accessible_role() == Some(AccessibleRole::Switch)).unwrap();
+    machines.set_tailscale_logged_in(false);
+    machines.set_tailscale_on(false);
+    toggle().invoke_accessible_default_action();
+    assert_eq!((asked.get(), toggle().accessible_checked()), (None, Some(false)));
+    machines.set_tailscale_logged_in(true);
+    toggle().invoke_accessible_default_action();
+    assert_eq!(asked.get(), Some(true));
+
     // Logging in is offered on every page until it is done.
     let offers = || ElementHandle::find_by_accessible_label(&window, "Log in").count() > 0;
     assert!(offers());

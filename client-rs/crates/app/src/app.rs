@@ -32,6 +32,9 @@ pub struct App {
     pub(crate) remote: Remote,
     /// Video settings being chosen, not applied yet.
     pub(crate) draft: Mutex<Option<VideoPreferences>>,
+    /// What the machine offers to start, and the title last chosen.
+    pub(crate) apps: Mutex<Vec<usbridge_core::gamestream::App>>,
+    pub(crate) last_app: Mutex<Option<String>>,
     /// The connection a session was last opened for.
     pub(crate) opened: Mutex<Option<SavedConnection>>,
     pub(crate) host: Mutex<Host>,
@@ -61,6 +64,8 @@ impl App {
         let app = Arc::new_cyclic(|me| Self {
             me: me.clone(),
             draft: Mutex::default(),
+            apps: Mutex::default(),
+            last_app: Mutex::default(),
             opened: Mutex::default(),
             host: Mutex::default(),
             bench: Mutex::new(Bench::new(storage.load(benchmark::FILE))),

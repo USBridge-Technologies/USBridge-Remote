@@ -10,14 +10,14 @@ pub mod note;
 pub mod touch;
 pub mod vision;
 
-use std::{sync::{Arc, Mutex}, time::Duration};
+use std::{sync::{Arc, Mutex, atomic::{AtomicU32, Ordering}}, time::Duration};
 
 use tokio::{sync::OnceCell, task::AbortHandle, time::timeout};
 use usbridge_core::{
     api::{AgentClient, ApiError, types::{DeviceInfo, DeviceStart, VideoInfo, VirtualDisplay}},
     connection::SavedConnection,
     storage::Storage,
-    gamestream::{GameStreamClient, GameStreamError, Identity, LaunchOptions, Ports, Step, negotiate},
+    gamestream::{self, GameStreamClient, GameStreamError, Identity, LaunchOptions, Ports, Step, negotiate},
     route::Router,
     settings::VideoPreferences,
 };
@@ -109,6 +109,8 @@ pub struct Remote {
     state: Mutex<State>,
     turn: Arc<tokio::sync::Mutex<()>>,
     identity: OnceCell<Arc<Identity>>,
+    /// The app to start, 0 for the desktop.
+    pub app: AtomicU32,
 }
 
 /// News of a session, for the screen.
@@ -265,7 +267,7 @@ async fn run(
     let client = GameStreamClient::new(&streamer.host, streamer.ports, app.remote.identity(&app.storage).await?)?;
     let stock = target.agent.is_none();
     let options = LaunchOptions {
-        app_id: 0,
+        app_id: app.remote.app.load(Ordering::Relaxed),
         width: video.width,
         height: video.height,
         fps: video.fps,
@@ -318,6 +320,18 @@ async fn run(
     let media = started.map_err(|_| ConnectError::Stopped)??;
     media.set_cursor_visible(!settings.show_remote_cursor);
     Ok(media)
+}
+
+/// What the machine can start. Nothing when this computer is not paired with
+/// it yet, which happens as the first stream starts.
+pub async fn apps(app: &App, target: &Target) -> Vec<gamestream::App> {
+    let ask = async {
+        let ports = Ports::beside(target.info.as_ref().map_or(0, |i| i.sunshine_port));
+        let streamer = app.tailnet.streamer(&target.host, ports).await?;
+        let client = GameStreamClient::new(&streamer.host, streamer.ports, app.remote.identity(&app.storage).await.ok()?).ok()?;
+        client.apps().await.inspect_err(|error| tracing::info!(target: "video", %error, "no list of apps")).ok()
+    };
+    timeout(PREPARE, ask).await.ok().flatten().unwrap_or_default()
 }
 
 /// Gets the machine ready: the right screen, and a keyboard and a mouse.

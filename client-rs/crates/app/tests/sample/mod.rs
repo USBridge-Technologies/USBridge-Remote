@@ -42,7 +42,10 @@ pub fn sample(window: &AppWindow) {
     machines.set_usb_note(usbridge_core::usb_setup::SetupError::NotFound.to_string().into());
     machines.set_count("5 machines".into());
     machines.set_tailscale_on(true);
-    machines.set_tailscale_needs_sign_in(true);
+    machines.set_tailscale_logged_in(true);
+    machines.set_tailscale_connected(true);
+    machines.set_tailscale_status("Connected".into());
+    machines.set_tailscale_login("felix@usbridge.io".into());
     machines.set_rows(list(&[
         machine("Connection 6", Os::Macos, Presence::Online, "Online", "Agent", 1, "192.168.200.42", "100.104.80.51", true),
         machine("Connection 4", Os::Linux, Presence::HighLoad, "High Load", "Agent", 2, "192.168.200.29:8081", "100.127.250.21:8081", false),
@@ -97,7 +100,8 @@ pub fn sample(window: &AppWindow) {
     session.set_wifi(true);
     session.set_wifi_driver(true);
     session.set_held(HeldKeys { shift: true, ..Default::default() });
-    session.set_refresh_rates(texts(&["60 Hz"]));
+    session.set_apps(texts(&["Desktop", "Low Res Desktop", "Steam Big Picture"]));
+    session.set_refresh_rates(texts(&["240 Hz"]));
     session.set_codecs(texts(&["H.265"]));
     session.set_bitrates(texts(&["20 Mbit/s"]));
     session.set_can_virtual(true);

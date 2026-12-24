@@ -1,4 +1,4 @@
-import { Palette, Type, Space, Size, Icons, Icon, Label, Small, Badge, Dot, Button, ButtonKind, IconButton, Toggle, Radio, MenuItem, MenuPanel, Divider, PageHeader, PageBody, ListRow, ColumnTitle, EmptyState, Viewport } from "../kit.slint";
+import { Palette, Type, Space, Size, Icons, Icon, Label, Small, Badge, Dot, Button, ButtonKind, IconButton, Radio, MenuItem, MenuPanel, Divider, PageHeader, PageBody, ListRow, ColumnTitle, EmptyState, Viewport } from "../kit.slint";
 import { Machines, MachineRow, Os, Presence, Shell, Dialog } from "../state.slint";
 
 component StatusLine inherits HorizontalLayout {
@@ -115,14 +115,41 @@ component MachineItem inherits ListRow {
     }
 }
 
-component TailscaleSwitch inherits HorizontalLayout {
-    horizontal-stretch: 0;
-    alignment: end;
-    padding-left: Viewport.compact ? Space.xs : 0px;
-    spacing: 10px;
-    padding-right: Space.sm;
-    Small { text: "Tailscale"; color: Palette.text; font-weight: 500; }
-    VerticalLayout { alignment: center; Toggle { label: "Tailscale"; checked: Machines.tailscale-on; toggled(on) => { Machines.set-tailscale(on); } } }
+component TailscaleButton inherits Button {
+    text: "Tailscale";
+    opens: true;
+    switchable: true;
+    checked: Machines.tailscale-on;
+    clicked => { menu.show(); }
+    // Without a login there is nothing to turn on yet.
+    locked: !Machines.tailscale-logged-in;
+    toggled(on) => { Machines.set-tailscale(on); }
+    menu := PopupWindow {
+        x: root.width - self.width;
+        y: root.height + 6px;
+        width: 264px;
+        height: panel.preferred-height;
+        panel := MenuPanel {
+            width: 100%;
+            VerticalLayout {
+                padding: Space.md;
+                padding-top: Space.sm;
+                spacing: Space.md;
+                VerticalLayout {
+                    spacing: Space.xs;
+                    HorizontalLayout {
+                        spacing: Space.sm;
+                        VerticalLayout { alignment: center; Dot { tint: Machines.tailscale-connected ? Palette.positive : Palette.text-muted; } }
+                        Small { text: Machines.tailscale-status; wrap: word-wrap; horizontal-stretch: 1; }
+                    }
+                    if Machines.tailscale-login != "": Label { text: Machines.tailscale-login; overflow: elide; }
+                    if Machines.tailscale-system: Small { text: @tr("Logged in with this device's own Tailscale app."); color: Palette.text-muted; wrap: word-wrap; }
+                }
+                if !Machines.tailscale-logged-in: Button { kind: primary; icon: Icons.external-link; text: @tr("Log in"); clicked => { Machines.tailscale-log-in(); } }
+                if Machines.tailscale-logged-in && !Machines.tailscale-system: Button { icon: Icons.log-out; text: @tr("Log out"); clicked => { Machines.tailscale-log-out(); } }
+            }
+        }
+    }
 }
 
 component FilterButton inherits Button {
@@ -170,10 +197,7 @@ export component ConnectionsScreen inherits VerticalLayout {
         // The first page needs no name on a phone.
         title: Viewport.compact ? "" : @tr("Connections");
         badge: Machines.count;
-        // On a phone the name is right beside it.
-        if Machines.tailscale-needs-sign-in: Button { kind: primary; icon: Icons.external-link; text: Viewport.compact ? @tr("Sign in") : @tr("Sign in to Tailscale"); clicked => { Machines.tailscale-sign-in(); } }
-        if !Viewport.compact && Machines.tailscale-status != "": Small { text: Machines.tailscale-status; max-width: 260px; overflow: elide; }
-        TailscaleSwitch { }
+        TailscaleButton { }
         if !Viewport.compact: FilterButton { }
         if !Viewport.compact: AddButton { }
     }
@@ -184,13 +208,6 @@ export component ConnectionsScreen inherits VerticalLayout {
         alignment: space-between;
         FilterButton { }
         AddButton { }
-    }
-    // The bar has no room for it on a phone.
-    if Viewport.compact && Machines.tailscale-status != "": VerticalLayout {
-        padding-left: Viewport.margin;
-        padding-right: Viewport.margin;
-        padding-bottom: Space.lg;
-        Small { text: Machines.tailscale-status; wrap: word-wrap; }
     }
     PageBody {
         top: 0px;

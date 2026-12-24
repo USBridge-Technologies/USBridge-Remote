@@ -27,7 +27,7 @@ export component Sidebar inherits Rectangle {
                 spacing: Space.md;
                 VerticalLayout {
                     alignment: center;
-                    Image { source: Icons.logo; width: 44px; height: 24px; image-fit: cover; }
+                    Image { source: Icons.logo; width: 45px; height: 24px; image-fit: contain; }
                 }
                 Label {
                     text: User.email != "" ? User.email : "USBridge";

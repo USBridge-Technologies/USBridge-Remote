@@ -48,7 +48,7 @@ android.sourceSets["main"].java.srcDir(bridges.get().asFile)
 
 val looks = layout.buildDirectory.dir("generated/looks")
 val copyLooks = tasks.register<Sync>("copyLooks") {
-    from(goClient.resolve("res")) { include("mipmap*/**", "values*/**") }
+    from(goClient.resolve("res")) { include("values*/**") }
     into(looks)
 }
 android.sourceSets["main"].res.srcDir(looks.get().asFile)

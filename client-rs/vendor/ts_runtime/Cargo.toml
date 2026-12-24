@@ -102,6 +102,13 @@ version = "0.7"
 features = ["rt"]
 default-features = false
 
+[dependencies.serde]
+version = "1"
+features = ["derive"]
+
+[dependencies.serde_json]
+version = "1"
+
 [dependencies.tracing]
 version = "0.1"
 features = ["attributes"]

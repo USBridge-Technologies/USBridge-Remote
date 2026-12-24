@@ -11,7 +11,7 @@ use kameo::{
 };
 use ts_control::{
     ControlDialer, DialPlan, Endpoint, Error as ControlError, Node, RegistrationError, StateUpdate,
-    client::{HttpConn, handle_ping, map_stream, send_map_request},
+    client::{HttpConn, handle_ping, send_map_request},
 };
 
 use crate::{
@@ -424,7 +424,8 @@ impl Message<RegisterResult> for ControlRunner {
             .await
             .unwrap();
 
-        let stream = map_stream(reader).map(Arc::new);
+        // USBridge: notes the login on the way (upstream: `map_stream`).
+        let stream = crate::login::updates(reader, self.params.env.keys.node_keys.public.clone()).map(Arc::new);
 
         ctx.actor_ref().attach_stream(stream.boxed(), (), ());
     }

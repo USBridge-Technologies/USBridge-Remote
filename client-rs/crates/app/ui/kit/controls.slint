@@ -4,6 +4,51 @@ import { Icon, Label, Small, Mono, Divider, Badge, Tag, Dot } from "basics.slint
 
 export enum ButtonKind { primary, secondary, ghost, danger }
 
+export component Toggle inherits Rectangle {
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    in property <string> label;
+    // The owner applies the change, so a refused one does not stick.
+    callback toggled(bool);
+    accessible-role: switch;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-action-default => { if root.enabled { root.toggled(!root.checked); } }
+    width: 36px;
+    height: 20px;
+    border-radius: 10px;
+    border-width: focus.has-focus ? 1px : 0;
+    border-color: Palette.text-muted;
+    opacity: root.enabled ? 1 : Fade.disabled;
+    background: root.checked ? Palette.accent : Palette.outline;
+    animate background { duration: Motion.state; easing: ease-out; }
+    Rectangle {
+        x: root.checked ? parent.width - self.width - 2px : 2px;
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        background: Palette.text;
+        animate x { duration: Motion.state; easing: ease-out; }
+    }
+    focus := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.toggled(!root.checked);
+                return accept;
+            }
+            reject
+        }
+    }
+    TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.toggled(!root.checked); }
+    }
+}
+
 export component Button inherits Rectangle {
     in property <string> text;
     in property <image> icon;
@@ -11,8 +56,14 @@ export component Button inherits Rectangle {
     in property <bool> enabled: true;
     // Shows a chevron: the button opens a menu.
     in property <bool> opens;
+    // Has a toggle, which is pressed apart from the button.
+    in property <bool> switchable;
+    in property <bool> checked;
+    // The toggle is dimmed, and a press on it is one on the button.
+    in property <bool> locked;
     in property <TextHorizontalAlignment> align: center;
     callback clicked;
+    callback toggled(bool);
 
     private property <bool> lit: root.enabled && (touch.has-hover || focus.has-focus);
     private property <ButtonLook> look: root.kind == ButtonKind.primary ? ButtonLooks.primary
@@ -36,6 +87,12 @@ export component Button inherits Rectangle {
     background: root.lit ? root.look.fill-lit : root.look.fill;
     animate background { duration: Motion.state; easing: ease-out; }
 
+    // Under the toggle.
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
     layout := HorizontalLayout {
         padding-left: Size.control-padding;
         padding-right: Size.control-padding;
@@ -53,6 +110,10 @@ export component Button inherits Rectangle {
             // A list shows what fits, a button all of its text.
             overflow: root.opens ? elide : clip;
         }
+        if root.switchable: VerticalLayout {
+            alignment: center;
+            Toggle { label: root.text; checked: root.checked; enabled: root.enabled && !root.locked; toggled(on) => { root.toggled(on); } }
+        }
         if root.opens: VerticalLayout {
             alignment: center;
             Icon { source: Icons.chevron-down; size: Size.icon-small; }
@@ -68,11 +129,6 @@ export component Button inherits Rectangle {
             }
             reject
         }
-    }
-    touch := TouchArea {
-        enabled: root.enabled;
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
     }
 }
 
@@ -158,51 +214,6 @@ export component CloseButton inherits Rectangle {
     height: Viewport.touch;
     Icon { x: root.width - self.width; source: Icons.x; size: Viewport.icon; tint: touch.has-hover ? Palette.text : Palette.text-secondary; }
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
-}
-
-export component Toggle inherits Rectangle {
-    in property <bool> checked;
-    in property <bool> enabled: true;
-    in property <string> label;
-    // The owner applies the change, so a refused one does not stick.
-    callback toggled(bool);
-    accessible-role: switch;
-    accessible-label: root.label;
-    accessible-checkable: true;
-    accessible-checked: root.checked;
-    accessible-action-default => { if root.enabled { root.toggled(!root.checked); } }
-    width: 36px;
-    height: 20px;
-    border-radius: 10px;
-    border-width: focus.has-focus ? 1px : 0;
-    border-color: Palette.text-muted;
-    opacity: root.enabled ? 1 : Fade.disabled;
-    background: root.checked ? Palette.accent : Palette.outline;
-    animate background { duration: Motion.state; easing: ease-out; }
-    Rectangle {
-        x: root.checked ? parent.width - self.width - 2px : 2px;
-        width: 16px;
-        height: 16px;
-        border-radius: 8px;
-        background: Palette.text;
-        animate x { duration: Motion.state; easing: ease-out; }
-    }
-    focus := FocusScope {
-        enabled: root.enabled;
-        focus-on-click: false;
-        key-pressed(event) => {
-            if event.text == " " || event.text == Key.Return {
-                root.toggled(!root.checked);
-                return accept;
-            }
-            reject
-        }
-    }
-    TouchArea {
-        enabled: root.enabled;
-        mouse-cursor: pointer;
-        clicked => { root.toggled(!root.checked); }
-    }
 }
 
 // The mark of the one choice that applies.

@@ -27,7 +27,7 @@ pub struct Negotiated {
 }
 
 /// The chosen app while the host has it, else "Desktop", else the first.
-fn pick(apps: &[App], chosen: Option<u32>) -> Option<&App> {
+pub fn pick(apps: &[App], chosen: Option<u32>) -> Option<&App> {
     apps.iter()
         .find(|a| Some(a.id) == chosen)
         .or_else(|| apps.iter().find(|a| a.title == "Desktop"))

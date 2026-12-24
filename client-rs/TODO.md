@@ -65,17 +65,48 @@ Linux.
 - [ ] Android: try the new menus, the benchmark and the statistics on a phone.
 - [ ] iOS: the client does not exist yet. `crates/stream` has no video for it.
 
-## Every system
+## Every system: what the Go client has and this one does not
 
-- [ ] Session: gamepads, game mode, microphone, camera, MIDI.
-- [ ] Wi-Fi mode on macOS, Linux and Android; on Windows it works.
-- [ ] Typing characters of the local layout through a KVM, which knows only the
-      keys of the machine's layout.
+Compared on 2026-12-24.
+
+Devices of this computer for the machine:
+
+- [ ] USB passthrough. `crates/usbip` has the protocol; only the agent uses it.
+- [ ] Gamepads: capture, rumble, gyroscope, sound of the pad. The stream reports
+      rumble, nobody listens.
+- [ ] Pens (Wacom), with pressure.
+- [ ] Microphone (and Ctrl+Alt+Shift+I), camera, MIDI.
+- [ ] Disk images: uploading an ISO to the KVM, and mounting one from this
+      computer (NBD), with the picker of Android.
+
+Session:
+
+- [ ] Phone: touchpad, virtual cursor and gyroscope modes, scrolling with two
+      fingers, zoom, the game overlay with its editor and share codes. Now a
+      finger is a mouse that taps and drags.
+- [ ] Android holds no Wi-Fi lock while streaming; the tips on Wi-Fi settings.
+- [ ] Error correction (FEC): `set_fec` is there, the setting is not.
+- [ ] Phase sync, part of the screen as the source, scroll speed.
+- [ ] macOS: a choice of upscaling, and AWDL off while streaming.
+- [ ] Linux: the larger UDP buffer.
+- [ ] Text through a KVM: the layout of the target (`remote_layouts_gen.go`).
 - [ ] Clipboard sync between two real computers, with files and pictures; so far
       with a stand-in agent.
-- [ ] Machines: USB passthrough, ISO upload, editing scripts, guest invitations
-      by email.
-- [ ] App: installing an update by itself, translations, articles of the
-      Resource Hub, dragging in Toolbar Appearance.
-- [ ] Web version.
+
+Machines:
+
+- [ ] Guests: inviting, the list with roles and expiry, answering requests, and
+      joining by an invitation. Only the count and the calls to revoke and to
+      answer are there.
+- [ ] Scripts: writing and editing (`save_script` is there, the editor is not).
+- [ ] The changes in a snapshot.
+
+App:
+
+- [ ] Opening `usbridge://` links from the system; now they are pasted or scanned.
+- [ ] Installing an update by itself, and older versions.
+- [ ] Spanish and Ukrainian.
+- [ ] The guest build for browsers and WebRTC, which it needs.
+- [ ] To decide: usage statistics, "What's new", the list view of connections.
+- [ ] Articles of the Resource Hub, dragging in Toolbar Appearance.
 - [ ] Release builds in GitHub Actions for the Rust client and agent.

@@ -7,8 +7,9 @@ mod inbound;
 #[cfg(any(windows, target_os = "linux", target_os = "macos", target_os = "android", target_os = "ios"))]
 mod node;
 mod rtsp;
+mod system;
 
-use std::{future::Future, io, net::{Ipv4Addr, SocketAddr, UdpSocket}};
+use std::{future::Future, io, net::SocketAddr};
 
 use tokio::io::{AsyncRead, AsyncWrite};
 
@@ -16,6 +17,7 @@ pub use forward::Forward;
 pub use inbound::{Door, Host, Inbound, Letters};
 #[cfg(any(windows, target_os = "linux", target_os = "macos", target_os = "android", target_os = "ios"))]
 pub use node::{Me, Node, NodeConfig, NodeError, NodeState, Peer, adopt};
+pub use system::{system_is_on_tailnet, system_login};
 
 /// Where forwarded traffic goes.
 pub trait Network: Clone + Send + Sync + 'static {
@@ -30,22 +32,6 @@ pub trait Network: Clone + Send + Sync + 'static {
 pub trait Datagrams: Send + Sync + 'static {
     fn send(&self, data: &[u8]) -> impl Future<Output = io::Result<()>> + Send;
     fn recv(&self, buffer: &mut [u8]) -> impl Future<Output = io::Result<usize>> + Send;
-}
-
-/// Whether the system itself is on a tailnet. Tailnet addresses then work
-/// like any other, and the app's node is not needed.
-pub fn system_is_on_tailnet() -> bool {
-    // Connecting a UDP socket sends nothing; it asks the system for a route.
-    let source = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).and_then(|s| {
-        s.connect((Ipv4Addr::new(100, 100, 100, 100), 53))?;
-        s.local_addr()
-    });
-    matches!(source, Ok(SocketAddr::V4(a)) if is_tailnet(*a.ip()))
-}
-
-/// 100.64.0.0/10.
-fn is_tailnet(ip: Ipv4Addr) -> bool {
-    ip.octets()[0] == 100 && ip.octets()[1] & 0xc0 == 64
 }
 
 #[cfg(test)]
@@ -79,12 +65,5 @@ pub(crate) mod testing {
         async fn recv(&self, buffer: &mut [u8]) -> io::Result<usize> {
             UdpSocket::recv(self, buffer).await
         }
-    }
-
-    #[test]
-    fn tailnet_range() {
-        let on = |a, b| is_tailnet(Ipv4Addr::new(a, b, 0, 1));
-        assert!(on(100, 64) && on(100, 127));
-        assert!(!on(100, 63) && !on(100, 128) && !on(10, 64));
     }
 }

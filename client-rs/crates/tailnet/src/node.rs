@@ -119,6 +119,12 @@ impl Node {
         Ok(Me { name: node.fqdn(false), host: node.hostname.clone(), address: node.tailnet_address.ipv4.addr() })
     }
 
+    /// The email address it is signed in with, known once it is signed in.
+    pub async fn login(&self) -> Result<Option<String>, NodeError> {
+        let node = tokio::time::timeout(ANSWER_TIMEOUT, self.device.self_node()).await.map_err(|_| NodeError::Silent)??;
+        Ok(ts_runtime::login_of(&node.node_key))
+    }
+
     pub async fn stop(&self) {
         self.device.force_shutdown(Some(STOP_TIMEOUT)).await;
     }

@@ -6,7 +6,7 @@ mod sample;
 
 use std::{fs::File, io::BufWriter, path::Path};
 
-use slint::{ComponentHandle, platform::software_renderer::PremultipliedRgbaColor};
+use slint::{ComponentHandle, LogicalPosition, platform::{PointerEventButton, WindowEvent, software_renderer::PremultipliedRgbaColor}};
 use usbridge_client::{app::App, ui::*};
 use usbridge_core::{logs::LogBuffer, storage::Storage};
 
@@ -49,6 +49,23 @@ fn every_page_draws_at_both_widths() {
             shell.set_dialog(dialog);
             shot(name);
         }
+        // The menu of Tailscale, with a login and without.
+        shell.set_dialog(Dialog::None);
+        let click = |x, y| {
+            let position = LogicalPosition::new(x, y);
+            window.window().dispatch_event(WindowEvent::PointerPressed { position, button: PointerEventButton::Left });
+            window.window().dispatch_event(WindowEvent::PointerReleased { position, button: PointerEventButton::Left });
+        };
+        let (x, y) = if suffix.is_empty() { (945.0, 48.0) } else { (290.0, 24.0) };
+        for (logged_in, name) in [(true, "connections-tailscale"), (false, "connections-tailscale-out")] {
+            window.global::<Machines>().set_tailscale_logged_in(logged_in);
+            window.global::<Machines>().set_tailscale_login(if logged_in { "felix@usbridge.io" } else { "" }.into());
+            click(x, y);
+            shot(name);
+            // Beside the menu, which closes it.
+            click(20.0, 700.0);
+        }
+        window.global::<Machines>().set_tailscale_logged_in(true);
         window.global::<Machines>().set_over_usb(true);
         shell.set_dialog(Dialog::Machine);
         shot("dialog-over-usb");

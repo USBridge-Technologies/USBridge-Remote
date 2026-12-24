@@ -188,7 +188,7 @@ impl Default for Settings {
             sync_frames_to_display: true,
             swap_win_alt: false,
             update_channel: UpdateChannel::Release,
-            tailscale_enabled: true,
+            tailscale_enabled: false,
             control_url: String::new(),
             auto_sync_new_connections: true,
             clipboard_sync: true,

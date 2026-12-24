@@ -1,6 +1,7 @@
-use std::sync::Arc;
+use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
 
 use slint::ComponentHandle;
+use url::Url;
 use usbridge_core::{
     activity::{Category, Entry},
     connection::{AgentKind, Route, SavedConnection},
@@ -10,7 +11,7 @@ use usbridge_core::{
 };
 
 use super::{close_dialog, copy, on, open_dialog};
-use crate::{app::{App, lock}, model, tailnet::{self, Status}, ui::{self, AppWindow, Dialog, MachineRow, Machines, Os, Shell}};
+use crate::{app::{App, lock}, model, tailnet::{self, Login, Status}, ui::{self, AppWindow, Dialog, MachineRow, Machines, Os, Shell}};
 
 pub fn os(connection: &SavedConnection) -> Os {
     let os = connection.remote_os.to_lowercase();
@@ -77,50 +78,71 @@ pub fn refresh(app: &Arc<App>, window: &AppWindow) {
     }
     global.set_count(if rows.len() == 1 { "1 machine".into() } else { format!("{} machines", rows.len()).into() });
     global.set_rows(model::update(global.get_rows(), rows));
-    global.set_tailscale_on(app.settings().tailscale_enabled);
-    let status = app.tailnet.status();
-    global.set_tailscale_needs_sign_in(matches!(status, Status::SignIn(_)));
+    show_tailscale(app, &global);
+    *lock(&app.shown) = shown;
+}
+
+fn show_tailscale(app: &App, global: &Machines) {
+    let (status, login) = (app.tailnet.status(), app.tailnet.login(control(app).as_ref()));
+    let on = app.settings().tailscale_enabled && login.is_some();
+    global.set_tailscale_on(on);
+    global.set_tailscale_logged_in(login.is_some());
+    global.set_tailscale_connected(matches!(status, Status::System | Status::Ready));
     global.set_tailscale_status(
         match status {
-            Status::Off | Status::SignIn(_) => String::new(),
+            Status::Off if login.is_none() => "Not logged in".into(),
+            Status::Off => "Disconnected".into(),
+            Status::SignIn(_) => "Waiting for you to log in".into(),
             Status::System | Status::Ready => "Connected".into(),
-            Status::Starting => "Starting…".into(),
+            Status::Starting => "Connecting…".into(),
             Status::Reconnecting => "Reconnecting…".into(),
             Status::Failed(reason) => reason,
         }
         .into(),
     );
-    *lock(&app.shown) = shown;
+    let Login { name, system } = login.unwrap_or(Login { name: String::new(), system: false });
+    global.set_tailscale_system(system);
+    global.set_tailscale_login(name.into());
 }
 
-fn turn_tailscale_on(app: &Arc<App>) {
-    let control = tailnet::control_url(&app.settings().control_url).unwrap_or_default();
+fn control(app: &App) -> Option<Url> {
+    tailnet::control_url(&app.settings().control_url).unwrap_or_default()
+}
+
+/// `opens_page`: someone asked to log in, and gets the page for it once.
+fn turn_tailscale_on(app: &Arc<App>, opens_page: bool) {
     // Weak: the app owns the tailnet that keeps this callback.
-    let this = Arc::downgrade(app);
-    app.tailnet.turn_on(control, move |status| {
+    let (this, opens_page) = (Arc::downgrade(app), AtomicBool::new(opens_page));
+    app.tailnet.turn_on(control(app), move |status| {
         let Some(app) = this.upgrade() else { return };
-        if matches!(status, Status::Ready | Status::System) {
-            app.fleet.refresh();
+        match status {
+            Status::SignIn(url) if opens_page.swap(false, Ordering::Relaxed) => super::open_url(&app, url.as_str()),
+            // It was only started to log in; turning it on is up to the user.
+            Status::Ready | Status::System if !app.settings().tailscale_enabled => app.tailnet.turn_off(),
+            Status::Ready | Status::System => app.fleet.refresh(),
+            _ => {}
         }
         app.on_ui(refresh);
     });
 }
 
-/// After a start, without asking anyone to sign in.
+/// After a start, without asking anyone to log in.
 pub fn resume_tailscale(app: &Arc<App>) {
-    let settings = app.settings();
-    let control = tailnet::control_url(&settings.control_url).unwrap_or_default();
-    if settings.tailscale_enabled && app.tailnet.can_start_quietly(control.as_ref()) {
-        turn_tailscale_on(app);
+    let this = Arc::downgrade(app);
+    app.tailnet.ask_system(move || {
+        if let Some(app) = this.upgrade() {
+            app.on_ui(refresh);
+        }
+    });
+    if app.settings().tailscale_enabled && app.tailnet.can_start_quietly(control(app).as_ref()) {
+        turn_tailscale_on(app, false);
     }
 }
 
-/// Starts over with the control server now in the settings.
+/// Starts over with what the settings now say.
 pub fn restart_tailscale(app: &Arc<App>) {
     app.tailnet.turn_off();
-    if app.settings().tailscale_enabled {
-        turn_tailscale_on(app);
-    }
+    resume_tailscale(app);
 }
 
 /// The machine shown at `row`, and where the book has it now.
@@ -271,10 +293,19 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
         restart_tailscale(app);
         super::refresh(app, w);
     });
-    on!(app, window, Machines, on_tailscale_sign_in, |app, _w| {
+    on!(app, window, Machines, on_tailscale_log_in, |app, w| {
         if let Status::SignIn(url) = app.tailnet.status() {
             super::open_url(app, url.as_str());
+        } else {
+            turn_tailscale_on(app, true);
+            refresh(app, w);
         }
+    });
+    on!(app, window, Machines, on_tailscale_log_out, |app, w| {
+        app.tailnet.log_out(control(app).as_ref());
+        app.change_settings(|s| s.tailscale_enabled = false);
+        app.record(Entry::user(Category::Settings, "Logged out of Tailscale", "This client"));
+        super::refresh(app, w);
     });
     on!(app, window, Machines, on_connect, |app, w, row| {
         if let Some((_, connection)) = find(app, row) {

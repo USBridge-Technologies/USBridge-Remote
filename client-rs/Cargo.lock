@@ -7382,6 +7382,8 @@ dependencies = [
  "kameo",
  "kameo_actors",
  "rand 0.10.5",
+ "serde",
+ "serde_json",
  "smallvec",
  "smol_str 0.3.7",
  "thiserror 2.0.21",
@@ -7718,6 +7720,7 @@ dependencies = [
  "usbridge-bench",
  "usbridge-core",
  "windows-sys 0.61.2",
+ "winresource",
 ]
 
 [[package]]
@@ -7870,6 +7873,7 @@ dependencies = [
  "usbridge-tailnet",
  "usbridge-vision",
  "windows 0.62.2",
+ "winresource",
 ]
 
 [[package]]
@@ -7954,6 +7958,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "ts_runtime",
  "url",
 ]
 
@@ -9087,6 +9092,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8c3b93199df0ab874cdf0c6a94f0a0dc3423fe41f1cafb62b8bd7b1deb277aef"
 dependencies = [
  "memchr",
+]
+
+[[package]]
+name = "winresource"
+version = "0.1.34"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a2bc6d36480b829272a5bdabf08e6dca8004761c1da7e35efef800540c66221b"
+dependencies = [
+ "toml",
+ "version_check",
 ]
 
 [[package]]

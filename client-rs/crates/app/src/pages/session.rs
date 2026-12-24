@@ -1,9 +1,9 @@
 //! The screen of a connection to one machine.
 
-use std::{cell::RefCell, sync::Arc, time::{Duration, Instant}};
+use std::{cell::RefCell, sync::{Arc, atomic::Ordering}, time::{Duration, Instant}};
 
 use slint::{ComponentHandle, ModelRc, SharedString};
-use usbridge_core::{activity::{Category, Entry}, api::Capability, benchmark::streamer_name, connection::{Route, SavedConnection}, gamestream::Step, settings::{Codec, KeepAlive, KeyboardMode, Nudge, StatsOverlay, Toolbar, VideoPreferences}};
+use usbridge_core::{activity::{Category, Entry}, api::Capability, benchmark::streamer_name, connection::{Route, SavedConnection}, gamestream::{self, Step}, settings::{Codec, KeepAlive, KeyboardMode, Nudge, StatsOverlay, Toolbar, VideoPreferences}};
 use usbridge_stream::{next_frame, video::{Hole, Rect}};
 
 use super::{on, open_dialog};
@@ -96,7 +96,7 @@ fn show_choices(app: &App, window: &AppWindow) {
     global.set_size(at(&sizes, &size));
     global.set_rates(model::update(global.get_rates(), names(&rates, |r| format!("{r} FPS"))));
     global.set_rate(at(&rates, &video.fps));
-    global.set_refresh_rates(model::update(global.get_refresh_rates(), names(&choices::RATES, |r| format!("{r} Hz"))));
+    global.set_refresh_rates(model::update(global.get_refresh_rates(), names(&choices::REFRESH_RATES, |r| format!("{r} Hz"))));
     global.set_codecs(model::update(global.get_codecs(), names(&codecs, |c| choices::codec_name(*c).into())));
     global.set_codec(at(&codecs, &video.codec));
     global.set_bitrates(model::update(global.get_bitrates(), names(bitrates, |b| format!("{b} Mbit/s"))));
@@ -191,7 +191,7 @@ pub fn open(app: &Arc<App>, window: &AppWindow, connection: SavedConnection) {
                 return;
             }
             match result {
-                Ok(target) => offer(app, window, &target),
+                Ok(target) => offer(app, window, &target, generation),
                 Err(error) => show(window, SessionPhase::Failed, error.to_string()),
             }
         });
@@ -199,7 +199,7 @@ pub fn open(app: &Arc<App>, window: &AppWindow, connection: SavedConnection) {
 }
 
 /// Asks how to stream.
-fn offer(app: &Arc<App>, window: &AppWindow, target: &Target) {
+fn offer(app: &Arc<App>, window: &AppWindow, target: &Arc<Target>, generation: u64) {
     super::host::meet(app, window);
     let global = window.global::<Session>();
     let can = |capability| target.agent.as_ref().is_some_and(|a| a.can(capability));
@@ -208,9 +208,41 @@ fn offer(app: &Arc<App>, window: &AppWindow, target: &Target) {
     global.set_can_be_main(can(Capability::DisplayMain));
     global.set_can_be_only(can(Capability::DisplayExclusive));
     show_choices(app, window);
-    global.set_refresh(choices::nearest(&choices::RATES, draft(app).fps) as i32);
+    global.set_refresh(choices::nearest(&choices::REFRESH_RATES, choices::REFRESH) as i32);
     show(window, SessionPhase::Ready, "");
     open_dialog(window, Dialog::StartStream);
+    show_apps(app, window, Vec::new());
+    let (app, target) = (app.clone(), target.clone());
+    app.runtime.clone().spawn(async move {
+        let apps = session::apps(&app, &target).await;
+        app.on_ui(move |app, window| {
+            if !apps.is_empty() && app.remote.is_current(generation) {
+                show_apps(app, window, apps);
+            }
+        });
+    });
+}
+
+/// Selects the app chosen last, on any machine, while there is one.
+fn show_apps(app: &App, window: &AppWindow, mut apps: Vec<gamestream::App>) {
+    if apps.is_empty() {
+        apps.push(gamestream::App { id: 0, title: "Desktop".into(), hdr: false });
+    }
+    let last = lock(&app.last_app).clone();
+    let last = apps.iter().find(|a| Some(&a.title) == last.as_ref()).map(|a| a.id);
+    let chosen = gamestream::pick(&apps, last).map_or(0, |a| a.id);
+    let global = window.global::<Session>();
+    global.set_apps(names(&apps, |a| a.title.clone()).as_slice().into());
+    global.set_app(apps.iter().position(|a| a.id == chosen).unwrap_or(0) as i32);
+    *lock(&app.apps) = apps;
+}
+
+/// The one to start, and to select the next time.
+fn chosen_app(app: &App, window: &AppWindow) -> u32 {
+    let index = window.global::<Session>().get_app();
+    let Some(chosen) = usize::try_from(index).ok().and_then(|i| lock(&app.apps).get(i).cloned()) else { return 0 };
+    *lock(&app.last_app) = Some(chosen.title);
+    chosen.id
 }
 
 fn stream(app: &Arc<App>, window: &AppWindow, screen: Screen) {
@@ -232,7 +264,7 @@ fn stream(app: &Arc<App>, window: &AppWindow, screen: Screen) {
 fn virtual_screen(window: &AppWindow) -> Screen {
     let global = window.global::<Session>();
     Screen::Virtual(VirtualScreen {
-        refresh: choices::RATES[(global.get_refresh().max(0) as usize).min(choices::RATES.len() - 1)],
+        refresh: choices::REFRESH_RATES[(global.get_refresh().max(0) as usize).min(choices::REFRESH_RATES.len() - 1)],
         primary: global.get_can_be_main() && global.get_virtual_main(),
         exclusive: global.get_can_be_only() && global.get_virtual_only(),
     })
@@ -674,7 +706,8 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
     platform::on_window_event(window, move |event| weak.upgrade().is_some_and(|window| on_window_event(&this, &window, event)));
 
     on!(app, window, Session, on_start, |app, w, made| {
-        let screen = if made { virtual_screen(w) } else { Screen::Physical };
+        let (screen, id) = if made { (virtual_screen(w), 0) } else { (Screen::Physical, chosen_app(app, w)) };
+        app.remote.app.store(id, Ordering::Relaxed);
         super::close_dialog(w);
         stream(app, w, screen);
     });

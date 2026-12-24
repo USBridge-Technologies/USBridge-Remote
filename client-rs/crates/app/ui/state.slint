@@ -81,9 +81,15 @@ export global Machines {
     in property <string> count;
     in property <int> filter;
     in property <bool> online-only;
+    // Never without a login.
     in property <bool> tailscale-on;
-    in property <bool> tailscale-needs-sign-in;
+    in property <bool> tailscale-logged-in;
+    in property <bool> tailscale-connected;
+    // The computer's own Tailscale does it, and is not ours to log out.
+    in property <bool> tailscale-system;
     in property <string> tailscale-status;
+    // The email address, when it is known.
+    in property <string> tailscale-login;
     // The row a dialog is about, -1 for a new one.
     in-out property <int> current: -1;
 
@@ -98,7 +104,8 @@ export global Machines {
     callback set-filter(int);
     callback set-online-only(bool);
     callback set-tailscale(bool);
-    callback tailscale-sign-in();
+    callback tailscale-log-in;
+    callback tailscale-log-out;
     callback connect(int);
     callback set-route(int, bool);
     callback toggle-sync(int);
@@ -416,13 +423,16 @@ export global Session {
     in property <[Display]> displays;
     in property <string> display;
 
+    // What the machine can start.
+    in property <[string]> apps;
+    in-out property <int> app;
     in property <bool> can-virtual;
     in property <bool> can-be-main;
     in property <bool> can-be-only;
     in property <[string]> refresh-rates;
     in-out property <int> refresh;
     in-out property <bool> virtual-main: true;
-    in-out property <bool> virtual-only;
+    in-out property <bool> virtual-only: true;
 
     in property <[string]> codecs;
     in property <int> codec;

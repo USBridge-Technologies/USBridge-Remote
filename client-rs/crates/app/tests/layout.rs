@@ -57,9 +57,9 @@ fn nothing_sticks_out() {
             check(name);
         }
         shell.set_page(Page::Connections);
-        window.global::<Machines>().set_tailscale_needs_sign_in(true);
+        window.global::<Machines>().set_tailscale_logged_in(false);
         check("connections-signed-out");
-        window.global::<Machines>().set_tailscale_needs_sign_in(false);
+        window.global::<Machines>().set_tailscale_logged_in(true);
         for (dialog, name) in sample::DIALOGS {
             shell.set_dialog(dialog);
             check(name);

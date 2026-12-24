@@ -51,6 +51,7 @@ tempfile.workspace = true
 
 [build-dependencies]
 slint-build.workspace = true
+winresource.workspace = true
 
 [lib]
 name = "usbridge_client"
