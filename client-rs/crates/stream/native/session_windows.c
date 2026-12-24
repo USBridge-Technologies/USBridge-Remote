@@ -2,9 +2,14 @@
 // Rust can link to.
 #include "session_preamble.h"
 
+// audio_level.c: the slider sizes the audio queue too (audio_shed.h), as the
+// Go client sets it; otherwise a stall longer than the queue crackles.
+extern int g_audio_smooth_level;
+
 int us_start(const char *address, const char *app_version, const char *gfe_version, const char *rtsp_url,
              int codec_support, int video_format, int width, int height, int fps, int bitrate_kbps,
              const unsigned char *key, int key_id, int playout_buffer) {
+    g_audio_smooth_level = playout_buffer;
     set_playout_buffer_on(playout_buffer);
     return do_li_start(address, app_version, gfe_version, rtsp_url, codec_support, video_format,
                        width, height, fps, bitrate_kbps, key, key_id, 0);

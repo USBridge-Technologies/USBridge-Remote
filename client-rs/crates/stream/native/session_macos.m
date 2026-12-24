@@ -4,9 +4,14 @@
 #include <stdlib.h>
 #include "session_preamble.h"
 
+// audio_level.c: the slider sizes the audio queue too (audio_shed.h), as the
+// Go client sets it; otherwise a stall longer than the queue crackles.
+extern int g_audio_smooth_level;
+
 int us_start(const char *address, const char *app_version, const char *gfe_version, const char *rtsp_url,
              int codec_support, int video_format, int width, int height, int fps, int bitrate_kbps,
              const unsigned char *key, int key_id, int playout_buffer) {
+    g_audio_smooth_level = playout_buffer;
     // VideoDepacketizer.c reads it at every start, as the Go client sets it.
     char level[16];
     snprintf(level, sizeof level, "%d", playout_buffer);

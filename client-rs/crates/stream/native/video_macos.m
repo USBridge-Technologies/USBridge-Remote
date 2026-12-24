@@ -24,6 +24,13 @@ static void on_main(dispatch_block_t block) {
     if ([NSThread isMainThread]) block(); else dispatch_sync(dispatch_get_main_queue(), block);
 }
 
+// The renderer flips y for an unflipped content view, as GLFW's is; winit's
+// is flipped, so the flip is undone first. Points in, points out.
+static float renderer_y(NSView *view, float y, float h) {
+    NSView *content = view.window.contentView ?: view;
+    return content.isFlipped ? (float)content.bounds.size.height - y - h : y;
+}
+
 #define QUEUE 512
 typedef struct { int kind, x, y, button; } us_mouse_event;
 static us_mouse_event g_queue[QUEUE];
@@ -60,10 +67,12 @@ int us_mac_video_create(uintptr_t ns_view, int x, int y, int w, int h, const cha
     if (!ns_view) return 0;
     metal_fsr_set_shader_source(fsr_shader);
     __block uintptr_t window = 0;
+    __block float top = 0;
     on_main(^{
         NSView *view = (__bridge NSView *)(void *)ns_view;
         window = (uintptr_t)(__bridge void *)view.window;
         g_scale = scale_of(view);
+        top = renderer_y(view, y / (float)g_scale, h / (float)g_scale);
     });
     if (!window) return 0;
     pthread_mutex_lock(&g_lock);
@@ -71,13 +80,17 @@ int us_mac_video_create(uintptr_t ns_view, int x, int y, int w, int h, const cha
     pthread_mutex_unlock(&g_lock);
     metal_video_set_mouse_callback(on_mouse);
     float s = (float)g_scale;
-    return metal_video_create(window, x / s, y / s, w / s, h / s);
+    return metal_video_create(window, x / s, top, w / s, h / s);
 }
 
 void us_mac_video_place(uintptr_t ns_view, int x, int y, int w, int h) {
-    on_main(^{ g_scale = scale_of((__bridge NSView *)(void *)ns_view); });
-    float s = (float)g_scale;
-    metal_video_update_frame(x / s, y / s, w / s, h / s);
+    // On the main thread, so the height it reads is the one the renderer uses.
+    on_main(^{
+        NSView *view = (__bridge NSView *)(void *)ns_view;
+        g_scale = scale_of(view);
+        float s = (float)g_scale;
+        metal_video_update_frame(x / s, renderer_y(view, y / s, h / s), w / s, h / s);
+    });
 }
 
 void us_mac_video_set_holes(const int *xywhr, int n) {
