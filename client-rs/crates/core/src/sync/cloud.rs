@@ -74,6 +74,24 @@ pub struct License {
     pub tier: String,
 }
 
+/// Named as Go's `runtime.GOOS` and `GOARCH`, as the Go client and the
+/// backend name them.
+fn device_info() -> Value {
+    let os = match std::env::consts::OS {
+        "macos" => "darwin",
+        other => other,
+    };
+    let arch = match std::env::consts::ARCH {
+        "aarch64" => "arm64",
+        "x86_64" => "amd64",
+        "x86" => "386",
+        "arm" => "arm",
+        other => other,
+    };
+    let cores = std::thread::available_parallelism().map_or(0, usize::from);
+    json!({"os": os, "arch": arch, "cores": cores})
+}
+
 #[derive(Clone)]
 pub struct Cloud {
     http: reqwest::Client,
@@ -126,7 +144,7 @@ impl Cloud {
     }
 
     pub async fn login_start(&self) -> Result<LoginStart, CloudError> {
-        let device = json!({"device_info": {"os": std::env::consts::OS, "arch": std::env::consts::ARCH}});
+        let device = json!({"device_info": device_info()});
         self.call(Method::POST, "/v1/account/login/start", None, Some(device)).await
     }
 
