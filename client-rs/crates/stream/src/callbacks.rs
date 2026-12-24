@@ -57,6 +57,11 @@ extern "C" fn goVKLog(message: *mut c_char, level: c_int) {
 }
 
 #[unsafe(no_mangle)]
+extern "C" fn goMetalLog(message: *mut c_char, level: c_int) {
+    log("metal", level, message);
+}
+
+#[unsafe(no_mangle)]
 extern "C" fn goGLLog(message: *mut c_char, level: c_int) {
     log("opengl", level, message);
 }

@@ -1,6 +1,8 @@
 //! Limelight.h, the renderers in client/internal/service, and native/.
 
-use std::ffi::{c_char, c_float, c_int, c_longlong, c_uchar, c_uint};
+use std::ffi::{c_char, c_int, c_longlong, c_uchar, c_uint};
+#[cfg(any(windows, target_os = "android"))]
+use std::ffi::c_float;
 #[cfg(target_os = "android")]
 use std::ffi::c_void;
 
@@ -83,4 +85,22 @@ unsafe extern "C" {
     pub fn android_vk_get_gpu_name(out: *mut c_char, length: c_int);
     pub fn android_vk_get_stats(fps: *mut c_float, fps_ready: *mut c_int, rendered: *mut c_longlong, submitted: *mut c_longlong);
     pub fn us_on_vsync(env: *mut c_void, class: *mut c_void, time_ns: i64, period_ns: i64) -> i32;
+}
+
+#[cfg(target_os = "macos")]
+unsafe extern "C" {
+    pub fn usbridge_mouse_capture_start(window: usize) -> c_int;
+    pub fn usbridge_mouse_capture_stop();
+    pub fn us_mac_window_of(view: usize, window: *mut usize) -> c_int;
+    pub fn us_mac_video_create(view: usize, x: c_int, y: c_int, w: c_int, h: c_int, fsr_shader: *const c_char) -> c_int;
+    pub fn us_mac_video_place(view: usize, x: c_int, y: c_int, w: c_int, h: c_int);
+    pub fn us_mac_video_set_holes(xywhr: *const c_int, count: c_int);
+    pub fn us_mac_video_next_event(kind: *mut c_int, x: *mut c_int, y: *mut c_int, button: *mut c_int) -> c_int;
+    pub fn us_mac_video_stop_events();
+    pub fn us_mac_video_show(rgba: *const u8, width: c_int, height: c_int, stride: c_int) -> c_int;
+    pub fn metal_video_destroy();
+    pub fn metal_video_set_hidden(hidden: c_int);
+    pub fn metal_video_set_hide_cursor(hide: c_int);
+    pub fn metal_video_rendered_count() -> c_longlong;
+    pub fn metal_video_get_gpu_name(out: *mut c_char, length: c_int);
 }

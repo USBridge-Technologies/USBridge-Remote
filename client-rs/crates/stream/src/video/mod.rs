@@ -8,6 +8,10 @@ pub use android::{Overlay, hdr_supported};
 mod windows;
 #[cfg(windows)]
 pub use windows::{Overlay, hdr_supported};
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+pub use macos::{Overlay, hdr_supported};
 
 /// In physical pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -31,6 +35,7 @@ pub enum Api {
     Direct3D11,
     /// Drawn by the CPU.
     Gdi,
+    Metal,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Default)]

@@ -10,6 +10,7 @@ fn main() {
     match env::var("CARGO_CFG_TARGET_OS").unwrap().as_str() {
         "windows" => windows(&client),
         "android" => android(&client),
+        "macos" => macos(&client),
         _ => {}
     }
 }
@@ -209,5 +210,65 @@ fn android(client: &Path) {
     }
     for name in ["static=ssl", "static=crypto", "static=opus", "mediandk", "aaudio", "vulkan", "android", "EGL", "GLESv3", "log", "m", "dl"] {
         println!("cargo:rustc-link-lib={name}");
+    }
+}
+
+fn macos(client: &Path) {
+    let out = PathBuf::from(env::var("OUT_DIR").unwrap());
+    let service = client.join("internal/service");
+    fs::write(out.join("session_preamble.h"), extract_preamble(&service.join("moonlight_cgo_apple.go"))).unwrap();
+
+    // Homebrew's, as for the Go client.
+    let mut config = pkg_config::Config::new();
+    config.cargo_metadata(false);
+    let libraries: Vec<_> = ["opus", "openssl"].iter().map(|name| config.probe(name).unwrap_or_else(|e| panic!("{e}"))).collect();
+    let includes: Vec<_> = libraries.iter().flat_map(|l| l.include_paths.clone()).collect();
+
+    // client/scripts/build_pyrowave_macos.sh builds it.
+    let pyrowave = client.join("third_party/pyrowave");
+    assert!(
+        pyrowave.join("build/libusbridge-pyrowave.a").exists(),
+        "{} has no PyroWave: run client/scripts/build_pyrowave_macos.sh",
+        pyrowave.join("build").display()
+    );
+
+    let sources = ["metal_video_impl_darwin.m", "pyrowave_decode_darwin.m", "phase_report.c", "bench_frames.c", "audio_level.c", "h264_nal.c", "h264_sei.c", "h264_stream.c"];
+    cc::Build::new()
+        .file("native/session_macos.m")
+        .file("native/video_macos.m")
+        .files(sources.map(|name| service.join(name)))
+        .file(client.join("internal/gui/controller/mouse_capture_darwin.m"))
+        .include(&out)
+        .include(&service)
+        .include(client.join("moonlight-common-c/src"))
+        .include(client.join("moonlight-common-c/enet/include"))
+        .include(pyrowave.join("metal"))
+        .includes(&includes)
+        // cgo builds the whole package so; the Go code relies on it.
+        .flag("-fobjc-arc")
+        .flag("-mmacosx-version-min=11.0")
+        .opt_level(2)
+        .warnings(false)
+        .compile("usbridge-stream-native");
+    moonlight(&client.join("moonlight-common-c"), &includes, &[]);
+    println!("cargo:rerun-if-changed=native");
+    println!("cargo:rerun-if-changed={}", service.display());
+
+    println!("cargo:rustc-link-search=native={}", pyrowave.join("build").display());
+    println!("cargo:rustc-link-lib=static=usbridge-pyrowave");
+    for library in &libraries {
+        for path in &library.link_paths {
+            println!("cargo:rustc-link-search=native={}", path.display());
+        }
+        for name in &library.libs {
+            println!("cargo:rustc-link-lib={name}");
+        }
+    }
+    println!("cargo:rustc-link-lib=c++");
+    let frameworks = [
+        "AppKit", "AVFoundation", "AudioToolbox", "CoreAudio", "CoreFoundation", "CoreMedia", "CoreVideo", "IOSurface", "Metal", "QuartzCore", "VideoToolbox",
+    ];
+    for name in frameworks {
+        println!("cargo:rustc-link-lib=framework={name}");
     }
 }

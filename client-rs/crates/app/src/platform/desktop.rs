@@ -9,6 +9,7 @@ use crate::ui::AppWindow;
 pub fn window_handle(window: &AppWindow) -> Option<usize> {
     window.window().with_winit_window(|w| match w.window_handle().ok()?.as_raw() {
         RawWindowHandle::Win32(handle) => Some(handle.hwnd.get().cast_unsigned()),
+        RawWindowHandle::AppKit(handle) => Some(handle.ns_view.as_ptr() as usize),
         _ => None,
     })?
 }
