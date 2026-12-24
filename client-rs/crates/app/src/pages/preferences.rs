@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use slint::ComponentHandle;
-use usbridge_core::{activity::{Category, Entry}, settings::{Settings, UpdateChannel, VideoRenderer}};
+use usbridge_core::{activity::{Category, Entry}, settings::{Settings, UpdateChannel, VideoRenderer}, updates};
 
 use super::on;
 use crate::{app::App, model, tailnet::control_url, ui::{AppWindow, Preferences}};
@@ -53,10 +53,46 @@ fn set_control_url(app: &Arc<App>, window: &AppWindow, text: &str) {
     }
 }
 
+fn check_updates(app: &Arc<App>, window: &AppWindow) {
+    let global = window.global::<Preferences>();
+    global.set_checking_updates(true);
+    global.set_update_status(Default::default());
+    let (app, channel) = (app.clone(), app.settings().update_channel);
+    app.runtime.clone().spawn(async move {
+        let result = updates::check(channel, env!("CARGO_PKG_VERSION")).await;
+        app.on_ui(move |app, window| {
+            let global = window.global::<Preferences>();
+            global.set_checking_updates(false);
+            // The channel changed meanwhile: this is an answer about the other.
+            if app.settings().update_channel != channel {
+                return;
+            }
+            let (status, page) = match result {
+                Ok(None) => ("Up to date".into(), String::new()),
+                Ok(Some(update)) => (format!("v{} is available", update.version), update.page),
+                Err(error) => {
+                    tracing::warn!(target: "app", error, "could not look for updates");
+                    ("Could not check".into(), String::new())
+                }
+            };
+            global.set_update_status(status.into());
+            global.set_update_page(page.into());
+        });
+    });
+}
+
+fn set_channel(app: &Arc<App>, window: &AppWindow, index: i32) {
+    let global = window.global::<Preferences>();
+    global.set_update_status(Default::default());
+    global.set_update_page(Default::default());
+    set(app, window, "update channel", |s| s.update_channel, |s| s.update_channel = pick(&CHANNELS, index));
+}
+
 pub fn bind(app: &Arc<App>, window: &AppWindow) {
     on!(app, window, Preferences, on_save_control_url, |app, w, text| set_control_url(app, w, &text));
     on!(app, window, Preferences, on_set_renderer, |app, w, index| set(app, w, "video renderer", |s| s.renderer, |s| s.renderer = pick(&RENDERERS, index)));
-    on!(app, window, Preferences, on_set_channel, |app, w, index| set(app, w, "update channel", |s| s.update_channel, |s| s.update_channel = pick(&CHANNELS, index)));
+    on!(app, window, Preferences, on_set_channel, |app, w, index| set_channel(app, w, index));
+    on!(app, window, Preferences, on_check_updates, |app, w| check_updates(app, w));
     on!(app, window, Preferences, on_set_sync_frames, |app, w, on| set(app, w, "frame sync", |s| s.sync_frames_to_display, |s| s.sync_frames_to_display = on));
     on!(app, window, Preferences, on_set_swap_win_alt, |app, w, on| set(app, w, "Win and Alt swap", |s| s.swap_win_alt, |s| s.swap_win_alt = on));
 }

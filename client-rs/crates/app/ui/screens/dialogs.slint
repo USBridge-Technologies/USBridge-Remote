@@ -1,4 +1,4 @@
-import { Palette, Space, Icons, Icon, Label, Badge, Toggle, Card, Small, Mono, Overline, TextField, Select, Segmented, ChoiceGrid, Slider, SwitchLine, Viewport, Modal, Field, Divider, Button, ButtonKind } from "../kit.slint";
+import { Palette, Space, Size, Icons, Icon, Label, Badge, Toggle, Card, Small, Mono, Overline, TextField, Select, Segmented, ChoiceGrid, Slider, SwitchLine, Viewport, Modal, Field, Divider, Button, ButtonKind } from "../kit.slint";
 import { Shell, Dialog, Machines, UsbSearch, User, Session, Host, Asked } from "../state.slint";
 
 component AppModal inherits Modal {
@@ -143,6 +143,7 @@ export component Dialogs inherits Rectangle {
         confirm-enabled: (Machines.form-lan != "" || Machines.form-tailscale != "") && Machines.form-token != "";
         confirmed => { Machines.save(); }
         other: self.new || Machines.over-usb ? @tr("Connect") : "";
+        cancels: false;
         other-chosen => { Machines.try-out(); }
         if Machines.over-usb: UsbCard { }
         NameField { }
@@ -151,6 +152,19 @@ export component Dialogs inherits Rectangle {
         Field { name: @tr("Token"); hint: @tr("Shown in the agent, or on the KVM's screen."); TextField { text <=> Machines.form-token; mono: true; password: true; pastes: true; placeholder: @tr("Paste token…"); } }
         if User.sync-ready: SwitchLine { text: @tr("Sync to my account"); checked: Machines.form-sync; toggled(on) => { Machines.form-sync = on; } }
         RegisterCard { }
+    }
+    if Shell.dialog == Dialog.scan-qr: AppModal {
+        title: @tr("Scan QR Code");
+        note: @tr("Hold the QR code of the agent or the KVM in front of the camera.");
+        confirm: "";
+        if Shell.dialog-error == "": Rectangle {
+            height: 280px;
+            border-radius: Size.radius;
+            clip: true;
+            background: Palette.letterbox;
+            if Machines.viewfinder.width == 0: Small { text: @tr("Starting the camera…"); horizontal-alignment: center; vertical-alignment: center; }
+            Image { width: 100%; height: 100%; source: Machines.viewfinder; image-fit: contain; }
+        }
     }
     if Shell.dialog == Dialog.paste-link: AppModal {
         title: @tr("Paste Link");

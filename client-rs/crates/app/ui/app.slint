@@ -1,4 +1,4 @@
-import { Palette, Type, Space, Size, Motion, Icons, Small, IconButton, Viewport, Charts } from "kit.slint";
+import { Palette, Type, Space, Size, Motion, Icons, Toast, Viewport, Charts } from "kit.slint";
 import { Shell, Page, Dialog, Os, Presence, Level, Machines, UsbSearch, Fleet, Activity, AppLog, Preferences, User, Session, SessionPhase, SessionMenu, TouchPhase, Host, HostPage, HostSection, HostRow, HostTag, HostAction, HostUse, HostPort, HostField, Look, Sign, Control, Asked, MachineRow, FleetRow, Gauge, Chart, ActivityRow, Detail, LogRow, License } from "state.slint";
 import { Sidebar } from "screens/sidebar.slint";
 import { ConnectionsScreen } from "screens/connections.slint";
@@ -89,24 +89,14 @@ export component AppWindow inherits Window {
             }
         }
     }
-    if Shell.notice != "": Rectangle {
+    Toast {
+        width: 100%;
+        height: 100%;
+        text: Shell.notice;
         // Video would cover it at the bottom.
-        y: Session.phase == SessionPhase.live ? (Size.top-bar - self.height) / 2 : parent.height - self.height - Space.xl;
-        width: min(parent.width - 2 * Space.lg, notice.preferred-width);
-        height: 44px;
-        border-radius: Size.radius;
-        border-width: 1px;
-        border-color: Palette.outline;
-        background: Palette.control;
-        drop-shadow-blur: 24px;
-        drop-shadow-color: Palette.shadow;
-        notice := HorizontalLayout {
-            padding-left: Space.lg;
-            padding-right: Space.sm;
-            spacing: Space.md;
-            Small { text: Shell.notice; color: Palette.text; overflow: elide; }
-            VerticalLayout { alignment: center; IconButton { icon: Icons.x; label: @tr("Close"); clicked => { Shell.dismiss-notice(); } } }
-        }
+        at-top: Session.phase == SessionPhase.live;
+        margin: self.at-top ? (Size.top-bar - 44px) / 2 : Space.xl;
+        dismissed => { Shell.dismiss-notice(); }
     }
     // Dimmed to the edges, with the cards above the phone's keyboard.
     if Shell.dialog != Dialog.none: Rectangle { background: Palette.dimming; TouchArea { } }

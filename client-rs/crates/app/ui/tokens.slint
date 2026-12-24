@@ -29,8 +29,45 @@ export global Palette {
     out property <color> warning: #fcd34d;
     out property <color> danger: #f87171;
     out property <color> danger-hover: #fca5a5;
+    out property <color> danger-outline: self.danger.with-alpha(40%);
+    out property <color> danger-outline-hover: self.danger-hover.with-alpha(60%);
+    // Creeps over a button that is being held down.
+    out property <color> danger-fill: self.danger.with-alpha(35%);
     out property <color> chart-alternate: #60a5fa;
     out property <color> endpoint: #c8f36e;
+}
+
+// How each kind of button looks, at rest and under the mouse or the keyboard.
+export struct ButtonLook { ink: color, ink-lit: color, fill: color, fill-lit: color, outline: color, outline-lit: color }
+
+export global ButtonLooks {
+    out property <ButtonLook> primary: {
+        ink: Palette.text, ink-lit: Palette.text,
+        fill: Palette.accent, fill-lit: Palette.accent-hover,
+        outline: transparent, outline-lit: transparent,
+    };
+    out property <ButtonLook> secondary: {
+        ink: Palette.text, ink-lit: Palette.text,
+        fill: Palette.control, fill-lit: Palette.hover,
+        outline: Palette.outline, outline-lit: Palette.outline,
+    };
+    out property <ButtonLook> ghost: {
+        ink: Palette.text, ink-lit: Palette.text,
+        fill: transparent, fill-lit: Palette.hover,
+        outline: transparent, outline-lit: transparent,
+    };
+    out property <ButtonLook> danger: {
+        ink: Palette.danger, ink-lit: Palette.danger-hover,
+        fill: Palette.control, fill-lit: Palette.hover,
+        outline: Palette.danger-outline, outline-lit: Palette.danger-outline-hover,
+    };
+    // Around the one the keyboard is on; danger keeps its red.
+    out property <color> focus: Palette.text-muted;
+}
+
+export global Fade {
+    // What cannot be used right now.
+    out property <float> disabled: 0.4;
 }
 
 export global Type {
@@ -60,9 +97,14 @@ export global Size {
     out property <length> radius-sm: 6px;
     out property <length> radius: 8px;
     out property <length> radius-lg: 12px;
+    out property <length> border: 1px;
     out property <length> control: 34px;
+    // Beside the text of a button or a menu's row.
+    out property <length> control-padding: 14px;
     out property <length> top-bar: 48px;
     out property <length> icon: 16px;
+    // The arrow of what opens, the tick of what is chosen.
+    out property <length> icon-small: 14px;
     out property <length> sidebar: 240px;
     // Forms and settings do not grow wider than this.
     out property <length> readable: 768px;
@@ -75,6 +117,11 @@ export global Size {
 export global Motion {
     out property <duration> state: 120ms;
     out property <duration> enter: 200ms;
+    // A note comes in from the edge of the window and leaves the same way.
+    out property <duration> slide: 300ms;
+    // How long a note stays: at least this, and longer for a long text.
+    out property <duration> note: 5s;
+    out property <duration> note-per-letter: 70ms;
     // How long a button for something final is held.
     out property <duration> hold: 1s;
 }
@@ -93,5 +140,7 @@ export global Viewport {
     out property <length> menu-row: self.compact ? 44px : 32px;
     out property <length> touch: self.compact ? 36px : 32px;
     out property <length> icon: self.compact ? 20px : Size.icon;
+    // In a menu of things to do, rather than of settings.
+    out property <length> action-row: 48px;
     out property <length> nav-row: self.compact ? 44px : 40px;
 }

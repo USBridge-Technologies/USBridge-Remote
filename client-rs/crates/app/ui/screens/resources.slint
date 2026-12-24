@@ -1,4 +1,4 @@
-import { Palette, Type, Space, Size, Icons, Icon, Title, Label, Small, Badge, Divider, Button, ButtonKind, Segmented, PageHeader, PageBody, Section, Card, Viewport } from "../kit.slint";
+import { Palette, Type, Space, Size, Icons, Icon, Title, Label, Small, Badge, Divider, Button, ButtonKind, Link, Segmented, PageHeader, PageBody, Section, Card, Viewport } from "../kit.slint";
 import { Shell } from "../state.slint";
 
 // What a page is about, with its actions: a card on a wide window, plain and
@@ -171,7 +171,7 @@ export component SoftwareAgentScreen inherits VerticalLayout {
                 spacing: Space.md;
                 Segmented { row: 0; col: 0; options: root.systems; index: root.os; selected(i) => { root.os = i; } }
                 Button { row: Viewport.compact ? 1 : 0; col: Viewport.compact ? 0 : 1; kind: primary; icon: Icons.download; text: @tr("Download for {}", root.systems[root.os]); clicked => { Shell.open-url("https://github.com/USBridge-Technologies/USBridge-Remote/releases/latest"); } }
-                Button { row: Viewport.compact ? 2 : 0; col: Viewport.compact ? 0 : 2; icon: Icons.github; text: "GitHub"; clicked => { Shell.open-url("https://github.com/USBridge-Technologies/USBridge-Remote"); } }
+                HorizontalLayout { row: Viewport.compact ? 2 : 0; col: Viewport.compact ? 0 : 2; alignment: center; Link { icon: Icons.external-link; text: "GitHub"; clicked => { Shell.open-url("https://github.com/USBridge-Technologies/USBridge-Remote"); } } }
             }
         }
         Steps {
@@ -255,20 +255,13 @@ export component KvmScreen inherits VerticalLayout {
 }
 
 export component ResourceHubScreen inherits VerticalLayout {
-    PageHeader { title: @tr("Resource Hub"); subtitle: @tr("Official platforms, documentation, and practical workflow guides for USBridge."); }
+    PageHeader { title: @tr("Resource Hub"); subtitle: @tr("Official USBridge platforms and open-source projects."); }
     PageBody {
         Section {
             title: @tr("Official Platforms");
             note: @tr("Core USBridge web properties and open-source repositories.");
             LinkRow { first: true; icon: Icons.globe; title: @tr("USBridge Website"); note: @tr("Product overview, engineering blog, and Hardware KVM store"); url: "https://www.usbridge.io/"; }
             LinkRow { icon: Icons.github; title: "GitHub"; note: @tr("Open-source components, release binaries, and DIY board builds"); url: "https://github.com/USBridge-Technologies"; }
-        }
-        Section {
-            title: @tr("Use Case Guides");
-            note: @tr("Jump straight into step-by-step documentation for common USBridge setups.");
-            LinkRow { first: true; icon: Icons.play; title: @tr("Quick start"); url: "https://www.usbridge.io/docs/getting-started/quick-start-guide/"; }
-            LinkRow { icon: Icons.cpu; title: @tr("Set up a Hardware KVM"); url: "https://github.com/USBridge-Technologies/USBridge-KVM-2.0/tree/main/docs"; }
-            LinkRow { icon: Icons.pencil; title: @tr("Wacom tablets on macOS"); url: "https://www.usbridge.io/macos-wacom-support"; }
         }
     }
 }

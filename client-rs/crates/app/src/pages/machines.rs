@@ -35,7 +35,8 @@ pub fn presence(presence: Presence) -> ui::Presence {
 fn status(machine: &Machine) -> String {
     match (machine.presence, machine.last_seen) {
         (Presence::Checking, _) => "Checking…".into(),
-        (Presence::Online | Presence::HighLoad, _) => "Online".into(),
+        (Presence::Online, _) => "Online".into(),
+        (Presence::HighLoad, _) => "High Load".into(),
         (Presence::Offline, None) => "Offline".into(),
         (Presence::Offline, Some(at)) => format!("Offline · {}", format::ago((chrono::Utc::now() - at).to_std().unwrap_or_default())),
     }

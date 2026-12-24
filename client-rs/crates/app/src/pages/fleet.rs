@@ -94,8 +94,8 @@ fn summary(rows: &[FleetRow]) -> (String, bool) {
     let count = |p| rows.iter().filter(|r| r.presence == p).count();
     let (online, high, offline) = (count(P::Online), count(P::HighLoad), count(P::Offline));
     let mut text = format!("{online} Online");
-    for (n, name) in [(high, "High Load"), (offline, "Offline"), (count(P::Checking), "Checking")] {
-        if n > 0 {
+    for (n, name, always) in [(high, "High Load", false), (offline, "Offline", true), (count(P::Checking), "Checking", false)] {
+        if n > 0 || always {
             let _ = write!(text, " · {n} {name}");
         }
     }

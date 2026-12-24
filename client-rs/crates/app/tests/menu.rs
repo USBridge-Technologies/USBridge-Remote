@@ -22,8 +22,8 @@ fn every_page_is_a_press_away() {
     // The phone's Back closes a menu, and does nothing else.
     control(&window, "Add").unwrap().invoke_accessible_default_action();
     assert!(control(&window, "Paste Link").is_some());
-    // Built for a desktop here: a KVM's cable, and no camera.
-    assert!(control(&window, "Over USB").is_some() && control(&window, "Scan QR Code").is_none());
+    // Built for a desktop here: a KVM's cable, and a camera on Windows.
+    assert!(control(&window, "Over USB").is_some() && control(&window, "Scan QR Code").is_some() == cfg!(windows));
     i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(50));
     let back = slint::platform::WindowEvent::KeyPressed { text: slint::platform::Key::Back.into() };
     let answer = window.window().dispatch_event_with_result(back).unwrap();
@@ -37,7 +37,7 @@ fn every_page_is_a_press_away() {
     // A menu's own parts are placed from its corner, below the button.
     let (at, size) = (item.absolute_position(), item.size());
     let (add, below) = (control(&window, "Add").unwrap(), 6.0);
-    let corner = (add.absolute_position().x + add.size().width - 200.0, add.absolute_position().y + add.size().height + below);
+    let corner = (add.absolute_position().x + add.size().width - 224.0, add.absolute_position().y + add.size().height + below);
     let position = slint::LogicalPosition::new(corner.0 + at.x + size.width / 2.0, corner.1 + at.y + size.height / 2.0);
     let button = slint::platform::PointerEventButton::Left;
     window.window().dispatch_event(slint::platform::WindowEvent::PointerPressed { position, button });

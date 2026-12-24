@@ -59,12 +59,15 @@ pub fn on_window_event(window: &AppWindow, listener: impl Fn(WindowEvent) -> boo
 pub fn fullscreen_changed(_on: bool) {}
 
 /// Can read QR codes with a camera.
-pub const SCANS_QR: bool = false;
+pub const SCANS_QR: bool = super::camera::AVAILABLE;
+/// The picture is shown in a dialog of ours.
+pub const SCANS_IN_DIALOG: bool = true;
 /// Has the USB cable of a KVM.
 pub const SETS_UP_OVER_USB: bool = true;
 
-pub fn scan_qr() -> Result<Option<String>, String> {
-    Ok(None)
+/// Waits until a code is scanned, or `show` answers that nobody waits.
+pub fn scan_qr(show: impl Fn(&super::Picture) -> bool) -> Result<Option<String>, String> {
+    super::camera::scan(show)
 }
 
 pub fn copy_text(text: String) -> Result<(), String> {

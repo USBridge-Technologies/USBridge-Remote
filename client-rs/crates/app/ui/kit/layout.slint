@@ -1,8 +1,8 @@
 import { ScrollView } from "std-widgets.slint";
 import { Palette, Type, Space, Size, Motion, Viewport } from "../tokens.slint";
 import { Icons } from "../icons.slint";
-import { Headline, Title, Label, Body, Small, Divider, Icon, Badge } from "basics.slint";
-import { IconButton, Button, ButtonKind, HoldButton } from "controls.slint";
+import { Headline, Title, Label, Body, Small, Mono, Divider, Icon, Badge } from "basics.slint";
+import { IconButton, CloseButton, Link, Button, ButtonKind, HoldButton } from "controls.slint";
 
 // Title, subtitle and actions, the same on every page. On a phone this is
 // the top bar, with the button of the side menu.
@@ -35,7 +35,7 @@ export component PageHeader inherits Rectangle {
         VerticalLayout {
             alignment: center;
             HorizontalLayout {
-                spacing: Viewport.compact ? 0px : 10px;
+                spacing: Viewport.compact ? Space.sm : 10px;
                 @children
             }
         }
@@ -88,6 +88,9 @@ export component Section inherits VerticalLayout {
 export component SettingRow inherits Rectangle {
     in property <string> title;
     in property <string> note;
+    // In place of the title, with the note beside it.
+    in property <string> link;
+    callback followed;
     in property <bool> wide;
     // An account: this letter stands before it, and the note above it.
     in property <string> initial;
@@ -122,8 +125,13 @@ export component SettingRow inherits Rectangle {
                     Label { text: root.title; overflow: elide; }
                 }
             }
-            if root.initial == "": Label { text: root.title; wrap: word-wrap; }
-            if root.initial == "" && root.note != "": Small { text: root.note; wrap: word-wrap; }
+            if root.link != "": HorizontalLayout {
+                spacing: Space.lg;
+                Link { icon: Icons.external-link; text: root.link; clicked => { root.followed(); } }
+                Mono { text: root.note; color: Palette.text-muted; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+            }
+            if root.initial == "" && root.link == "": Label { text: root.title; wrap: word-wrap; }
+            if root.initial == "" && root.link == "" && root.note != "": Small { text: root.note; wrap: word-wrap; }
         }
         HorizontalLayout {
             row: root.stacked ? 1 : 0;
@@ -187,6 +195,8 @@ export component Modal inherits Rectangle {
     in property <image> confirm-icon;
     // A second thing to do, in place of Cancel.
     in property <string> other;
+    // Without a Cancel only the ✕ leaves it.
+    in property <bool> cancels: true;
     in property <bool> dangerous;
     in property <bool> busy;
     in property <string> error;
@@ -232,29 +242,31 @@ export component Modal inherits Rectangle {
             drop-shadow-color: Palette.shadow;
             card := VerticalLayout {
                 padding: Space.xl;
+                // The row of the title is taller than its text.
+                padding-top: Space.md;
                 spacing: Space.lg;
-                HorizontalLayout {
+                VerticalLayout {
+                    // None without fields.
+                    spacing: fields.preferred-height > 0 ? Space.lg : 0px;
+                    // The ✕ is level with the title, whatever is below it.
                     VerticalLayout {
-                        alignment: center;
-                        spacing: Space.xs;
-                        horizontal-stretch: 1;
-                        Title { text: root.title; wrap: word-wrap; }
+                        HorizontalLayout {
+                            spacing: Space.sm;
+                            Title { text: root.title; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+                            VerticalLayout { alignment: start; CloseButton { clicked => { root.dismissed(); } } }
+                        }
                         if root.note != "": Small { text: root.note; wrap: word-wrap; }
                     }
-                    VerticalLayout {
-                        alignment: start;
-                        IconButton { icon: Icons.x; label: @tr("Close"); clicked => { root.dismissed(); } }
-                    }
-                }
-                // Scrolls in a low window; the title and the buttons stay.
-                Flickable {
-                    preferred-height: fields.preferred-height;
-                    min-height: min(80px, fields.preferred-height);
-                    content-height: fields.preferred-height;
-                    vertical-stretch: 1;
-                    fields := VerticalLayout {
-                        spacing: Space.lg;
-                        @children
+                    // Scrolls in a low window; the title and the buttons stay.
+                    Flickable {
+                        preferred-height: fields.preferred-height;
+                        min-height: min(80px, fields.preferred-height);
+                        content-height: fields.preferred-height;
+                        vertical-stretch: 1;
+                        fields := VerticalLayout {
+                            spacing: Space.lg;
+                            @children
+                        }
                     }
                 }
                 if root.error != "": Small { text: root.error; color: Palette.danger; wrap: word-wrap; }
@@ -263,7 +275,7 @@ export component Modal inherits Rectangle {
                     alignment: Viewport.compact && root.other == "" ? stretch : end;
                     spacing: Space.sm;
                     if root.other != "": Button { kind: ghost; text: root.other; enabled: root.confirm-enabled && !root.busy; clicked => { root.other-chosen(); } }
-                    if root.other == "" && !Viewport.compact: Button { kind: ghost; text: @tr("Cancel"); clicked => { root.dismissed(); } }
+                    if root.cancels && root.other == "" && !Viewport.compact: Button { kind: ghost; text: @tr("Cancel"); clicked => { root.dismissed(); } }
                     if !root.hold: Button {
                         horizontal-stretch: 1;
                         icon: root.confirm-icon;
@@ -280,6 +292,59 @@ export component Modal inherits Rectangle {
                     }
                 }
             }
+        }
+    }
+}
+
+// A note at the bottom of the window, or at its top. Fills the window, lets
+// everything through but its card, and leaves by itself after a while.
+export component Toast inherits Rectangle {
+    in property <string> text;
+    in property <bool> at-top;
+    // From the edge to the card.
+    in property <length> margin: Space.xl;
+    callback dismissed;
+    // The last text, which is still there while the card slides out.
+    private property <string> said;
+    private property <bool> open;
+    // How far it is in. A hidden card's own place would not be animated.
+    private property <float> shown: root.open ? 1 : 0;
+    animate shown { duration: Motion.slide; easing: ease-in-out; }
+    private property <length> travel: (1 - root.shown) * (card.height + 2 * root.margin);
+    function follow() {
+        root.open = root.text != "";
+        if root.open {
+            root.said = root.text;
+            life.restart();
+        }
+    }
+    init => { root.follow(); }
+    changed text => { root.follow(); }
+    // Not while somebody is on it.
+    life := Timer {
+        interval: max(Motion.note, root.said.character-count * Motion.note-per-letter);
+        running: root.open && !over.has-hover && !close.has-hover;
+        triggered => { root.dismissed(); }
+    }
+    card := Rectangle {
+        y: root.at-top ? root.margin - root.travel : root.height - self.height - root.margin + root.travel;
+        opacity: root.shown;
+        visible: root.shown > 0;
+        width: min(root.width - 2 * Space.lg, row.preferred-width);
+        height: 44px;
+        border-radius: Size.radius;
+        border-width: Size.border;
+        border-color: Palette.outline;
+        background: Palette.control;
+        drop-shadow-blur: 24px;
+        drop-shadow-color: Palette.shadow;
+        over := TouchArea { }
+        row := HorizontalLayout {
+            padding-left: Space.lg;
+            padding-right: Space.lg;
+            spacing: Space.md;
+            Small { text: root.said; color: Palette.text; overflow: elide; }
+            VerticalLayout { alignment: center; close := CloseButton { clicked => { root.dismissed(); } } }
         }
     }
 }

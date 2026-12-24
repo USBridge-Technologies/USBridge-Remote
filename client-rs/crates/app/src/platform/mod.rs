@@ -5,9 +5,14 @@ mod android;
 #[cfg(target_os = "android")]
 pub use android::*;
 #[cfg(not(target_os = "android"))]
+mod camera;
+#[cfg(not(target_os = "android"))]
 mod desktop;
 #[cfg(not(target_os = "android"))]
 pub use desktop::*;
+
+/// What the camera sees.
+pub type Picture = slint::SharedPixelBuffer<slint::Rgb8Pixel>;
 
 /// What a session wants to know of its window.
 pub enum WindowEvent {

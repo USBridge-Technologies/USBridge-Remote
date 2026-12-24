@@ -8,8 +8,8 @@ pub const PAGES: [(Page, &str); 9] = [
     (Page::Connections, "connections"), (Page::Fleet, "fleet"), (Page::Activity, "activity"), (Page::Application, "application"), (Page::General, "general"),
     (Page::UserManager, "user"), (Page::SoftwareAgent, "agent"), (Page::Kvm, "kvm"), (Page::ResourceHub, "resources"),
 ];
-pub const DIALOGS: [(Dialog, &str); 6] = [
-    (Dialog::Machine, "dialog-machine"), (Dialog::DeleteMachine, "dialog-delete"), (Dialog::PasteLink, "dialog-link"), (Dialog::Share, "dialog-share"),
+pub const DIALOGS: [(Dialog, &str); 7] = [
+    (Dialog::Machine, "dialog-machine"), (Dialog::DeleteMachine, "dialog-delete"), (Dialog::PasteLink, "dialog-link"), (Dialog::ScanQr, "dialog-scan"), (Dialog::Share, "dialog-share"),
     (Dialog::ResetPassphrase, "dialog-reset"), (Dialog::DeleteAccount, "dialog-account"),
 ];
 pub const SESSION_DIALOGS: [(Dialog, &str); 5] =
@@ -35,13 +35,16 @@ pub fn sample(window: &AppWindow) {
     machines.set_usb(UsbSearch::Failed);
     machines.set_usb_note(usbridge_core::usb_setup::SetupError::NotFound.to_string().into());
     machines.set_count("5 machines".into());
+    machines.set_tailscale_on(true);
+    machines.set_tailscale_needs_sign_in(true);
     machines.set_rows(list(&[
         machine("Connection 6", Os::Macos, Presence::Online, "Online", "Agent", 1, "192.168.200.42", "100.104.80.51", true),
-        machine("Connection 4", Os::Linux, Presence::HighLoad, "Online", "Agent", 2, "192.168.200.29:8081", "100.127.250.21:8081", false),
+        machine("Connection 4", Os::Linux, Presence::HighLoad, "High Load", "Agent", 2, "192.168.200.29:8081", "100.127.250.21:8081", false),
         machine("Connection 2", Os::Windows, Presence::Offline, "Offline · 2h ago", "Agent", 0, "192.168.1.101", "100.115.234.46", true),
         machine("A machine with a rather long name that has to be cut", Os::Windows, Presence::Online, "Online", "Agent", 0, "192.168.200.15", "100.103.193.52", true),
         machine("Connection 5", Os::Kvm, Presence::Online, "Online", "KVM", 1, "192.168.200.46", "", false),
     ]));
+    window.global::<Preferences>().set_update_status("Up to date".into());
     let user = window.global::<User>();
     user.set_email("felix@usbridge.io".into());
     user.set_initial("F".into());

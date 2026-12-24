@@ -80,11 +80,13 @@ pub fn save_download(name: &str, content: &str) -> Result<String, String> {
 
 /// Can read QR codes with a camera.
 pub const SCANS_QR: bool = true;
+/// The scanner is a screen of its own.
+pub const SCANS_IN_DIALOG: bool = false;
 /// Has the USB cable of a KVM.
 pub const SETS_UP_OVER_USB: bool = false;
 
 /// Waits until a code is scanned; `None` if the user changed their mind.
-pub fn scan_qr() -> Result<Option<String>, String> {
+pub fn scan_qr(_show: impl Fn(&super::Picture) -> bool) -> Result<Option<String>, String> {
     let found = ask(|env, activity| {
         let answer = env.call_method(activity, jni_str!("scanQr"), jni_sig!("()Ljava/lang/String;"), &[])?.l()?;
         text(env, answer)

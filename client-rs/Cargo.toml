@@ -64,8 +64,10 @@ rcgen = { version = "0.14", default-features = false, features = ["pem", "aws_lc
 regex = "1"
 roxmltree = "0.21"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots-no-provider", "json", "stream", "multipart"] }
+rqrr = { version = "0.11", default-features = false }
 rsa = { version = "0.9", features = ["sha2"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+semver = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_yaml_ng = "0.10"
@@ -103,3 +105,14 @@ opt-level = 1
 lto = "thin"
 codegen-units = 1
 strip = "debuginfo"
+
+# For trying things out: quick to build again, and quick enough to stream with.
+[profile.fast]
+inherits = "release"
+opt-level = 1
+lto = "off"
+codegen-units = 256
+incremental = true
+
+[profile.fast.package."*"]
+opt-level = 2

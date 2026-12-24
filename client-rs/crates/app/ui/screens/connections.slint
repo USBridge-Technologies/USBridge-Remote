@@ -118,6 +118,7 @@ component MachineItem inherits ListRow {
 component TailscaleSwitch inherits HorizontalLayout {
     horizontal-stretch: 0;
     alignment: end;
+    padding-left: Viewport.compact ? Space.xs : 0px;
     spacing: 10px;
     padding-right: Space.sm;
     Small { text: "Tailscale"; color: Palette.text; font-weight: 500; }
@@ -153,13 +154,13 @@ component AddButton inherits Button {
     menu := PopupWindow {
         x: root.width - self.width;
         y: root.height + 6px;
-        width: 200px;
-        height: (2 + (Machines.scans-qr ? 1 : 0) + (Machines.sets-up-over-usb ? 1 : 0)) * Viewport.menu-row + 10px;
+        width: 224px;
+        height: (2 + (Machines.scans-qr ? 1 : 0) + (Machines.sets-up-over-usb ? 1 : 0)) * Viewport.action-row + 10px;
         MenuPanel {
-            if Machines.scans-qr: MenuItem { text: @tr("Scan QR Code"); icon: Icons.qr-code; clicked => { Machines.scan-qr(); } }
-            MenuItem { text: @tr("Paste Link"); icon: Icons.link; clicked => { Machines.add-link(); } }
-            if Machines.sets-up-over-usb: MenuItem { text: @tr("Over USB"); icon: Icons.usb; clicked => { Machines.add-over-usb(); } }
-            MenuItem { text: @tr("Manual Setup…"); icon: Icons.keyboard; clicked => { Machines.add(); } }
+            if Machines.scans-qr: MenuItem { action: true; text: @tr("Scan QR Code"); icon: Icons.qr-code; clicked => { Machines.scan-qr(); } }
+            MenuItem { action: true; text: @tr("Paste Link"); icon: Icons.link; clicked => { Machines.add-link(); } }
+            if Machines.sets-up-over-usb: MenuItem { action: true; text: @tr("Over USB"); icon: Icons.usb; clicked => { Machines.add-over-usb(); } }
+            MenuItem { action: true; text: @tr("Manual Setup…"); icon: Icons.keyboard; clicked => { Machines.add(); } }
         }
     }
 }
@@ -169,7 +170,8 @@ export component ConnectionsScreen inherits VerticalLayout {
         // The first page needs no name on a phone.
         title: Viewport.compact ? "" : @tr("Connections");
         badge: Machines.count;
-        if !Viewport.compact && Machines.tailscale-needs-sign-in: Button { kind: ghost; icon: Icons.external-link; text: @tr("Sign in to Tailscale"); clicked => { Machines.tailscale-sign-in(); } }
+        // On a phone the name is right beside it.
+        if Machines.tailscale-needs-sign-in: Button { kind: primary; icon: Icons.external-link; text: Viewport.compact ? @tr("Sign in") : @tr("Sign in to Tailscale"); clicked => { Machines.tailscale-sign-in(); } }
         if !Viewport.compact && Machines.tailscale-status != "": Small { text: Machines.tailscale-status; max-width: 260px; overflow: elide; }
         TailscaleSwitch { }
         if !Viewport.compact: FilterButton { }
@@ -183,14 +185,12 @@ export component ConnectionsScreen inherits VerticalLayout {
         FilterButton { }
         AddButton { }
     }
-    // The bar has no room for these on a phone.
-    if Viewport.compact && (Machines.tailscale-needs-sign-in || Machines.tailscale-status != ""): VerticalLayout {
+    // The bar has no room for it on a phone.
+    if Viewport.compact && Machines.tailscale-status != "": VerticalLayout {
         padding-left: Viewport.margin;
         padding-right: Viewport.margin;
         padding-bottom: Space.lg;
-        spacing: Space.sm;
-        if Machines.tailscale-status != "": Small { text: Machines.tailscale-status; wrap: word-wrap; }
-        if Machines.tailscale-needs-sign-in: Button { icon: Icons.external-link; text: @tr("Sign in to Tailscale"); clicked => { Machines.tailscale-sign-in(); } }
+        Small { text: Machines.tailscale-status; wrap: word-wrap; }
     }
     PageBody {
         top: 0px;

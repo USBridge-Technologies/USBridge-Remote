@@ -1,4 +1,4 @@
-import { Palette, Type, Space, Size, Icons, Icon, Label, Small, Mono, Badge, Button, ButtonKind, Toggle, Select, TextField, PageHeader, PageBody, Section, SettingRow, Viewport } from "../kit.slint";
+import { Palette, Type, Space, Size, Icons, Icon, Label, Small, Mono, Badge, Button, ButtonKind, Link, Toggle, Select, TextField, PageHeader, PageBody, Section, SettingRow, Viewport } from "../kit.slint";
 import { Preferences, Shell, Dialog, User, License } from "../state.slint";
 
 export component GeneralScreen inherits VerticalLayout {
@@ -31,7 +31,18 @@ export component GeneralScreen inherits VerticalLayout {
             title: @tr("Updates");
             note: @tr("Choose your release channel and check for client updates.");
             SettingRow { first: true; wide: true; title: @tr("Update channel"); note: @tr("Select Release for stable builds or Test for early previews."); Select { options: [@tr("Release"), @tr("Test")]; index: Preferences.channel; selected(i) => { Preferences.set-channel(i); } } }
-            SettingRow { wide: true; title: "v" + Shell.version; note: @tr("Installed version"); Button { icon: Icons.external-link; text: @tr("View Full Changelog"); clicked => { Shell.open-url("https://github.com/USBridge-Technologies/USBridge-Remote/releases"); } } }
+            SettingRow {
+                wide: true;
+                link: @tr("View Full Changelog");
+                followed => { Shell.open-url("https://github.com/USBridge-Technologies/USBridge-Remote/releases"); }
+                note: "v" + Shell.version + (Preferences.update-status != "" ? " · " + Preferences.update-status : "");
+                Button {
+                    kind: primary;
+                    text: Preferences.checking-updates ? @tr("Checking…") : Preferences.update-page != "" ? @tr("Open download page") : @tr("Check for updates");
+                    enabled: !Preferences.checking-updates;
+                    clicked => { if Preferences.update-page != "" { Shell.open-url(Preferences.update-page); } else { Preferences.check-updates(); } }
+                }
+            }
         }
     }
 }
@@ -59,7 +70,7 @@ export component UserScreen inherits VerticalLayout {
                     Button { icon: Icons.log-out; text: @tr("Log out"); clicked => { User.sign-out(); } }
                 }
             }
-            if User.email != "": SettingRow { title: @tr("Licenses"); note: @tr("Rebind a license or check payment dates."); Button { kind: ghost; icon: Icons.external-link; text: @tr("License Manager"); clicked => { Shell.open-url("https://billing.usbridge.io/"); } } }
+            if User.email != "": SettingRow { title: @tr("Licenses"); note: @tr("Rebind a license or check payment dates."); Link { icon: Icons.external-link; text: @tr("License Manager"); clicked => { Shell.open-url("https://billing.usbridge.io/"); } } }
             for license in User.licenses: SettingRow { title: license.name; note: license.key; Badge { text: license.status; } }
         }
         if User.email != "": Section {
@@ -83,7 +94,7 @@ export component UserScreen inherits VerticalLayout {
         if User.email != "": Section {
             title: @tr("Danger Zone");
             note: @tr("Permanent actions that affect your USBridge account.");
-            SettingRow { first: true; title: @tr("Delete account"); note: @tr("Deletes the account and its synced data for good."); Button { kind: danger; text: @tr("Delete account…"); clicked => { Shell.dialog = Dialog.delete-account; } } }
+            SettingRow { first: true; title: @tr("Delete account"); note: @tr("Deletes the account and its synced data for good."); Button { kind: danger; icon: Icons.trash-2; text: @tr("Delete account"); clicked => { Shell.dialog = Dialog.delete-account; } } }
         }
     }
 }

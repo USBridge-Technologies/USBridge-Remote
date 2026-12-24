@@ -1,4 +1,4 @@
-import { Palette, Type, Space, Size, Icons, Small, IconButton, Viewport, Charts } from "@usbridge/kit.slint";
+import { Palette, Type, Space, Size, Icons, Toast, Viewport, Charts } from "@usbridge/kit.slint";
 import { Page, Dialog, Sign, Row, Right, Streamer, Shell, Overview, Access, Streaming, Apps, Network, System, Account, Preferences } from "state.slint";
 import { Sidebar } from "screens/sidebar.slint";
 import { OverviewScreen } from "screens/overview.slint";
@@ -49,22 +49,5 @@ export component AgentWindow inherits Window {
     if Shell.connected && Shell.locked: Locked { width: 100%; height: 100%; }
     if Shell.connected && !Shell.locked && Shell.dialog != Dialog.none: Rectangle { background: Palette.dimming; TouchArea { } }
     if Shell.connected && !Shell.locked: Dialogs { width: 100%; height: 100%; }
-    if Shell.notice != "": Rectangle {
-        y: parent.height - self.height - Space.xl;
-        width: min(parent.width - 2 * Space.lg, notice.preferred-width);
-        height: 44px;
-        border-radius: Size.radius;
-        border-width: 1px;
-        border-color: Palette.outline;
-        background: Palette.control;
-        drop-shadow-blur: 24px;
-        drop-shadow-color: Palette.shadow;
-        notice := HorizontalLayout {
-            padding-left: Space.lg;
-            padding-right: Space.sm;
-            spacing: Space.md;
-            Small { text: Shell.notice; color: Palette.text; overflow: elide; }
-            VerticalLayout { alignment: center; IconButton { icon: Icons.x; label: @tr("Close"); clicked => { Shell.dismiss-notice(); } } }
-        }
-    }
+    Toast { width: 100%; height: 100%; text: Shell.notice; dismissed => { Shell.dismiss-notice(); } }
 }

@@ -14,7 +14,6 @@ const REFRESH: Duration = Duration::from_secs(2);
 const SLOW_EVERY: u32 = 5;
 /// How long an entered PIN is remembered.
 const PIN_LASTS: Duration = Duration::from_secs(5 * 60);
-const NOTICE_LASTS: Duration = Duration::from_secs(6);
 
 pub(crate) type Work = Pin<Box<dyn Future<Output = Result<()>> + Send>>;
 type Step = Box<dyn FnOnce(&Arc<App>, &AgentWindow) + Send>;
@@ -164,18 +163,7 @@ impl App {
     }
 
     pub(crate) fn notify(self: &Arc<Self>, text: impl Into<slint::SharedString> + Send + 'static) {
-        self.on_ui(|_, window| {
-            let text = text.into();
-            window.global::<Shell>().set_notice(text.clone());
-            let window = window.as_weak();
-            slint::Timer::single_shot(NOTICE_LASTS, move || {
-                if let Some(window) = window.upgrade()
-                    && window.global::<Shell>().get_notice() == text
-                {
-                    window.global::<Shell>().set_notice(Default::default());
-                }
-            });
-        });
+        self.on_ui(|_, window| window.global::<Shell>().set_notice(text.into()));
     }
 
     /// Does it and shows what came of it; a failure is said at the bottom.

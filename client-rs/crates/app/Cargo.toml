@@ -26,15 +26,20 @@ url.workspace = true
 arboard.workspace = true
 dirs.workspace = true
 open.workspace = true
+rqrr.workspace = true
 slint = { workspace = true, features = ["backend-winit", "renderer-femtovg", "renderer-software", "unstable-winit-030"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 jni.workspace = true
 slint = { workspace = true, features = ["backend-android-activity-06"] }
 
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = ["Win32_Media_MediaFoundation", "Win32_System_Com", "Win32_System_Com_StructuredStorage"] }
+
 [dev-dependencies]
 i-slint-backend-testing.workspace = true
 png.workspace = true
+qrcodegen.workspace = true
 regex.workspace = true
 tempfile.workspace = true
 

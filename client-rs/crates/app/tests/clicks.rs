@@ -28,6 +28,38 @@ fn adding_editing_and_deleting_a_machine() {
     i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(50));
     let (shell, machines) = (window.global::<Shell>(), window.global::<Machines>());
 
+    // A note slides in from the bottom, stays a while, and slides out again.
+    let wait = |ms| i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(ms));
+    let note = || ElementHandle::find_by_accessible_label(&window, "Link copied").next().map_or(f32::MAX, |e| e.absolute_position().y);
+    // As drawing the page does: only what was seen before moves.
+    assert_eq!(note(), f32::MAX);
+    shell.set_notice("Link copied".into());
+    wait(10);
+    let start = note();
+    wait(150);
+    let halfway = note();
+    wait(400);
+    let rest = note();
+    assert!(start > halfway && halfway > rest && rest < 800.0 && rest > 700.0, "{start} {halfway} {rest}");
+    wait(4000);
+    assert!((note() - rest).abs() < 1.0 && !shell.get_notice().is_empty(), "not yet");
+    wait(600);
+    wait(1000);
+    assert!(shell.get_notice().is_empty() && note() > 800.0);
+
+    // Logging in is offered on every page until it is done.
+    let offers = || ElementHandle::find_by_accessible_label(&window, "Log in").count() > 0;
+    assert!(offers());
+    window.global::<User>().set_email("a@b.c".into());
+    assert!(!offers());
+    shell.set_page(Page::UserManager);
+    press(&window, "Delete account");
+    assert!(shell.get_dialog() == Dialog::DeleteAccount);
+    shell.set_dialog(Dialog::None);
+    window.global::<User>().set_email("".into());
+    assert!(offers());
+    shell.set_page(Page::Connections);
+
     machines.invoke_add();
     assert!(shell.get_dialog() == Dialog::Machine);
     press(&window, "Save");

@@ -1,4 +1,4 @@
-import { Palette, Type, Space, Size, Icons, Label, Body, Mono, Divider, MenuItem, MenuPanel, NavRow, Viewport } from "../kit.slint";
+import { Palette, Type, Space, Size, Icons, Label, Body, Mono, Divider, MenuItem, MenuPanel, NavRow, Button, Viewport } from "../kit.slint";
 import { Shell, Page, User } from "../state.slint";
 
 export component Sidebar inherits Rectangle {
@@ -80,7 +80,13 @@ export component Sidebar inherits Rectangle {
                 help := NavRow { text: @tr("Help"); icon: Icons.circle-question-mark; clicked => { help-menu.show(); } }
             }
         }
-        Mono { height: 60px; text: "v" + Shell.version; horizontal-alignment: center; }
+        // At the very bottom, apart from the menu.
+        Mono { height: 32px; text: "v" + Shell.version; font-size: Type.caption; color: Palette.text-muted; horizontal-alignment: center; }
+        if User.email == "": HorizontalLayout {
+            padding: Space.lg;
+            padding-top: Space.xs;
+            Button { kind: primary; horizontal-stretch: 1; text: User.signing-in ? @tr("Open browser again") : @tr("Log in"); clicked => { User.sign-in(); } }
+        }
     }
     help-menu := PopupWindow {
         x: Space.lg;

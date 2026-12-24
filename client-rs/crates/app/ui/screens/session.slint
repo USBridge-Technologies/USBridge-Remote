@@ -1,4 +1,4 @@
-import { Palette, Space, Size, Icons, Icon, Title, Body, Small, Mono, Headline, Button, ButtonKind, IconButton, Toolbar, ToolValue, MenuItem, MenuPanel, Divider, KeyCatcher, Viewport } from "../kit.slint";
+import { Palette, Fade, Space, Size, Icons, Icon, Title, Body, Small, Mono, Headline, Button, ButtonKind, IconButton, Toolbar, ToolValue, MenuItem, MenuPanel, Divider, KeyCatcher, Viewport } from "../kit.slint";
 import { Shell, Dialog, Session, SessionPhase, SessionMenu, TouchPhase, Host, HostPage } from "../state.slint";
 import { Pages, HostSide, HostDrawer, HostContent } from "host.slint";
 
@@ -219,7 +219,7 @@ component Tile inherits Rectangle {
     border-width: 1px;
     border-color: Palette.outline;
     background: root.active ? Palette.accent : Palette.control;
-    opacity: root.enabled ? 1 : 0.4;
+    opacity: root.enabled ? 1 : Fade.disabled;
     VerticalLayout {
         alignment: center;
         spacing: 5px;

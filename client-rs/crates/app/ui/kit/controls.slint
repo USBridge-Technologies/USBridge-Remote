@@ -1,4 +1,4 @@
-import { Palette, Type, Space, Size, Motion, Viewport } from "../tokens.slint";
+import { Palette, ButtonLook, ButtonLooks, Fade, Type, Space, Size, Motion, Viewport } from "../tokens.slint";
 import { Icons } from "../icons.slint";
 import { Icon, Label, Small, Mono, Divider, Tag, Dot } from "basics.slint";
 
@@ -14,9 +14,11 @@ export component Button inherits Rectangle {
     in property <TextHorizontalAlignment> align: center;
     callback clicked;
 
-    private property <bool> outlined: root.kind == ButtonKind.secondary || root.kind == ButtonKind.danger;
     private property <bool> lit: root.enabled && (touch.has-hover || focus.has-focus);
-    private property <color> ink: root.kind == ButtonKind.danger ? (root.lit ? Palette.danger-hover : Palette.danger) : Palette.text;
+    private property <ButtonLook> look: root.kind == ButtonKind.primary ? ButtonLooks.primary
+        : root.kind == ButtonKind.danger ? ButtonLooks.danger
+        : root.kind == ButtonKind.ghost ? ButtonLooks.ghost : ButtonLooks.secondary;
+    private property <color> ink: root.lit ? root.look.ink-lit : root.look.ink;
 
     accessible-role: button;
     accessible-label: root.text;
@@ -28,17 +30,15 @@ export component Button inherits Rectangle {
     horizontal-stretch: 0;
     vertical-stretch: 0;
     border-radius: Size.radius;
-    border-width: root.outlined || focus.has-focus ? 1px : 0;
-    border-color: focus.has-focus ? Palette.text-muted : Palette.outline;
-    opacity: root.enabled ? 1 : 0.4;
-    background: root.kind == ButtonKind.primary ? (root.lit ? Palette.accent-hover : Palette.accent)
-        : root.lit ? Palette.hover
-        : root.outlined ? Palette.control : transparent;
+    border-width: Size.border;
+    border-color: focus.has-focus && root.kind != ButtonKind.danger ? ButtonLooks.focus : root.lit ? root.look.outline-lit : root.look.outline;
+    opacity: root.enabled ? 1 : Fade.disabled;
+    background: root.lit ? root.look.fill-lit : root.look.fill;
     animate background { duration: Motion.state; easing: ease-out; }
 
     layout := HorizontalLayout {
-        padding-left: 14px;
-        padding-right: 14px;
+        padding-left: Size.control-padding;
+        padding-right: Size.control-padding;
         spacing: Space.sm;
         alignment: root.align == TextHorizontalAlignment.center ? center : stretch;
         if root.icon.width > 0: VerticalLayout {
@@ -55,7 +55,7 @@ export component Button inherits Rectangle {
         }
         if root.opens: VerticalLayout {
             alignment: center;
-            Icon { source: Icons.chevron-down; size: 14px; }
+            Icon { source: Icons.chevron-down; size: Size.icon-small; }
         }
     }
     focus := FocusScope {
@@ -76,6 +76,49 @@ export component Button inherits Rectangle {
     }
 }
 
+// Leads out of the app.
+export component Link inherits Rectangle {
+    in property <string> text;
+    // After the text.
+    in property <image> icon;
+    callback clicked;
+
+    private property <color> ink: touch.has-hover || focus.has-focus ? Palette.text-muted : Palette.text;
+
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+
+    height: Size.control;
+    private property <length> beside: root.icon.width > 0 ? Size.icon-small + 6px : 0px;
+    min-width: label.min-width + root.beside;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+
+    label := Label {
+        x: 0;
+        width: root.width - root.beside;
+        height: root.height;
+        text: root.text;
+        color: root.ink;
+        font-size: Type.small;
+        overflow: clip;
+    }
+    if root.icon.width > 0: Icon { x: label.preferred-width + 6px; source: root.icon; size: Size.icon-small; tint: root.ink; }
+    Rectangle { x: 0; y: (root.height + label.preferred-height) / 2 + 1px; width: label.preferred-width; height: 1px; background: root.ink; }
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == " " {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
 export component IconButton inherits Rectangle {
     in property <image> icon;
     in property <string> label;
@@ -89,7 +132,7 @@ export component IconButton inherits Rectangle {
     width: Viewport.touch;
     height: Viewport.touch;
     border-radius: Size.radius-sm;
-    opacity: root.enabled ? 1 : 0.4;
+    opacity: root.enabled ? 1 : Fade.disabled;
     background: root.active || (touch.has-hover && root.enabled) ? Palette.hover : transparent;
     Icon { source: root.icon; size: min(Viewport.icon, root.width - 10px); tint: touch.has-hover || root.active ? Palette.text : root.tint; }
     touch := TouchArea {
@@ -97,6 +140,19 @@ export component IconButton inherits Rectangle {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
+}
+
+// The ✕ of every card, panel and note. It lines up with the text's right edge.
+export component CloseButton inherits Rectangle {
+    callback clicked;
+    out property <bool> has-hover: touch.has-hover;
+    accessible-role: button;
+    accessible-label: @tr("Close");
+    accessible-action-default => { root.clicked(); }
+    width: Viewport.touch;
+    height: Viewport.touch;
+    Icon { x: root.width - self.width; source: Icons.x; size: Viewport.icon; tint: touch.has-hover ? Palette.text : Palette.text-secondary; }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
 export component Toggle inherits Rectangle {
@@ -115,7 +171,7 @@ export component Toggle inherits Rectangle {
     border-radius: 10px;
     border-width: focus.has-focus ? 1px : 0;
     border-color: Palette.text-muted;
-    opacity: root.enabled ? 1 : 0.4;
+    opacity: root.enabled ? 1 : Fade.disabled;
     background: root.checked ? Palette.accent : Palette.outline;
     animate background { duration: Motion.state; easing: ease-out; }
     Rectangle {
@@ -298,33 +354,37 @@ export component MenuItem inherits Rectangle {
     in property <string> tag;
     in property <bool> selected;
     in property <bool> danger;
+    // Something to do, in a menu with room.
+    in property <bool> action;
     in property <bool> enabled: true;
     in property <bool> switchable;
     in property <bool> checked;
     callback clicked;
-    private property <color> ink: root.danger ? Palette.danger : Palette.text;
+    private property <bool> lit: root.enabled && touch.has-hover;
+    private property <color> ink: !root.danger ? Palette.text : root.lit ? ButtonLooks.danger.ink-lit : ButtonLooks.danger.ink;
     accessible-role: button;
     accessible-label: root.text;
     accessible-action-default => { if root.enabled { root.clicked(); } }
-    height: Viewport.menu-row;
-    opacity: root.enabled ? 1 : 0.4;
-    background: root.enabled && touch.has-hover ? Palette.hover : transparent;
+    height: root.action ? Viewport.action-row : Viewport.menu-row;
+    opacity: root.enabled ? 1 : Fade.disabled;
+    background: root.lit ? Palette.hover : transparent;
     touch := TouchArea {
         enabled: root.enabled;
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
     HorizontalLayout {
-        padding-left: 14px;
-        padding-right: 14px;
-        spacing: 10px;
+        padding-left: root.action ? Space.lg : Size.control-padding;
+        padding-right: root.action ? Space.lg : Size.control-padding;
+        spacing: root.action ? Size.control-padding : 10px;
         if root.icon.width > 0: VerticalLayout {
             alignment: center;
-            Icon { source: root.icon; tint: root.danger ? Palette.danger : Palette.text-secondary; }
+            Icon { source: root.icon; tint: root.danger ? root.ink : Palette.text-secondary; }
         }
         Small {
             text: root.text;
             color: root.ink;
+            font-size: root.action ? Type.label : Type.small;
             font-weight: 500;
             horizontal-stretch: 1;
             overflow: elide;
@@ -553,6 +613,7 @@ export component HoldButton inherits Rectangle {
     in property <string> text;
     in property <bool> enabled: true;
     callback held;
+    private property <bool> lit: root.enabled && touch.has-hover;
     accessible-role: button;
     accessible-label: root.text;
     accessible-action-default => { if root.enabled { root.held(); } }
@@ -561,18 +622,18 @@ export component HoldButton inherits Rectangle {
     horizontal-stretch: 0;
     vertical-stretch: 0;
     border-radius: Size.radius;
-    border-width: 1px;
-    border-color: Palette.outline;
-    background: Palette.control;
-    opacity: root.enabled ? 1 : 0.4;
+    border-width: Size.border;
+    border-color: root.lit ? ButtonLooks.danger.outline-lit : ButtonLooks.danger.outline;
+    background: root.lit ? ButtonLooks.danger.fill-lit : ButtonLooks.danger.fill;
+    opacity: root.enabled ? 1 : Fade.disabled;
     clip: true;
     Rectangle {
         x: 0;
         width: touch.pressed ? parent.width : 0px;
-        background: Palette.danger.with-alpha(0.35);
+        background: Palette.danger-fill;
         animate width { duration: touch.pressed ? Motion.hold : Motion.state; }
     }
-    label := Label { text: root.text; font-size: Type.small; }
+    label := Label { text: root.text; color: root.lit ? ButtonLooks.danger.ink-lit : ButtonLooks.danger.ink; font-size: Type.small; }
     touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; }
     Timer {
         interval: Motion.hold;

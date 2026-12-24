@@ -1,6 +1,6 @@
 //! Adding a machine without typing: from a QR code, or over a KVM's USB cable.
 
-use std::{sync::Arc, time::Duration};
+use std::{sync::{Arc, atomic::{AtomicBool, AtomicU32, Ordering}}, time::Duration};
 
 use slint::ComponentHandle;
 use usbridge_core::{
@@ -11,14 +11,63 @@ use usbridge_core::{
 };
 
 use super::{machines, on, open_dialog};
-use crate::{app::App, platform, ui::{AppWindow, Dialog, Machines, Shell, UsbSearch}};
+use crate::{app::App, platform::{self, Picture}, ui::{AppWindow, Dialog, Machines, Shell, UsbSearch}};
 
-fn scan(app: &Arc<App>) {
+/// Scans started so far; only the last one shows its pictures.
+static SCANS: AtomicU32 = AtomicU32::new(0);
+
+/// One scan, as the camera's thread and the window see it.
+struct Scan {
+    number: u32,
+    wanted: AtomicBool,
+    /// The last picture is on screen, so the next one may come.
+    shown: AtomicBool,
+}
+
+impl Scan {
+    /// Whether the dialog still waits for it.
+    fn wanted(&self, window: &AppWindow) -> bool {
+        let open = !platform::SCANS_IN_DIALOG || window.global::<Shell>().get_dialog() == Dialog::ScanQr;
+        let wanted = open && SCANS.load(Ordering::Relaxed) == self.number;
+        self.wanted.store(wanted, Ordering::Relaxed);
+        wanted
+    }
+}
+
+fn show(app: &Arc<App>, scan: &Arc<Scan>, picture: &Picture) -> bool {
+    if scan.shown.swap(false, Ordering::Relaxed) {
+        let (scan, picture) = (scan.clone(), picture.clone());
+        app.on_ui(move |_, window| {
+            if scan.wanted(window) {
+                window.global::<Machines>().set_viewfinder(slint::Image::from_rgb8(picture));
+            }
+            scan.shown.store(true, Ordering::Relaxed);
+        });
+    }
+    scan.wanted.load(Ordering::Relaxed)
+}
+
+fn scan(app: &Arc<App>, window: &AppWindow) {
+    let number = SCANS.fetch_add(1, Ordering::Relaxed) + 1;
+    let scan = Arc::new(Scan { number, wanted: true.into(), shown: true.into() });
+    if platform::SCANS_IN_DIALOG {
+        window.global::<Machines>().set_viewfinder(slint::Image::default());
+        open_dialog(window, Dialog::ScanQr);
+    }
     let app = app.clone();
-    app.runtime.clone().spawn_blocking(move || match platform::scan_qr() {
-        Ok(None) => {}
-        Ok(Some(text)) => app.on_ui(move |app, window| machines::open_link(app, window, &link_of_code(&text))),
-        Err(error) => app.notify(error),
+    app.runtime.clone().spawn_blocking(move || {
+        let result = platform::scan_qr(|picture| show(&app, &scan, picture));
+        app.on_ui(move |app, window| {
+            if !scan.wanted(window) {
+                return;
+            }
+            match result {
+                Ok(None) => {}
+                Ok(Some(text)) => machines::open_link(app, window, &link_of_code(&text)),
+                Err(error) if platform::SCANS_IN_DIALOG => window.global::<Shell>().set_dialog_error(error.into()),
+                Err(error) => app.notify(error),
+            }
+        });
     });
 }
 
@@ -101,7 +150,7 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
     let global = window.global::<Machines>();
     global.set_scans_qr(platform::SCANS_QR);
     global.set_sets_up_over_usb(platform::SETS_UP_OVER_USB);
-    on!(app, window, Machines, on_scan_qr, |app, _w| scan(app));
+    on!(app, window, Machines, on_scan_qr, |app, w| scan(app, w));
     on!(app, window, Machines, on_add_over_usb, |app, w| {
         machines::clear_form(app, w);
         w.global::<Machines>().set_over_usb(true);
@@ -117,6 +166,20 @@ mod tests {
     use usbridge_core::{logs::LogBuffer, storage::Storage};
 
     use super::*;
+
+    #[test]
+    fn a_scan_ends_with_its_dialog() {
+        i_slint_backend_testing::init_no_event_loop();
+        let window = AppWindow::new().unwrap();
+        let scan = Scan { number: SCANS.fetch_add(1, Ordering::Relaxed) + 1, wanted: true.into(), shown: true.into() };
+        open_dialog(&window, Dialog::ScanQr);
+        assert!(scan.wanted(&window));
+        window.global::<Shell>().set_dialog(Dialog::None);
+        assert!(!scan.wanted(&window) && !scan.wanted.load(Ordering::Relaxed));
+        open_dialog(&window, Dialog::ScanQr);
+        SCANS.fetch_add(1, Ordering::Relaxed);
+        assert!(!scan.wanted(&window), "another one took over");
+    }
 
     #[test]
     fn a_kvm_found_over_usb_is_saved_at_once() {

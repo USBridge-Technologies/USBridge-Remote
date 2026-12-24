@@ -35,3 +35,9 @@ fn screens_use_the_kit_not_raw_text_or_inputs() {
     let found = offenders(r"\b(Text|TextInput|LineEdit|ComboBox|CheckBox|Switch)\s*\{|\bfont-family\b|\bfont-size:\s*\d+(\.\d+)?px", |f| kit(f) || f == "app.slint");
     assert!(found.is_empty(), "{found:#?}");
 }
+
+#[test]
+fn shades_of_danger_and_the_disabled_look_have_names() {
+    let found = offenders(r"danger(-hover)?\.with-alpha|enabled \? 1 : [\d.]", |f| f == "tokens.slint");
+    assert!(found.is_empty(), "{found:#?}");
+}

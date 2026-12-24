@@ -2,7 +2,7 @@
 // the callbacks; screens never keep state of their own that matters.
 
 export enum Page { connections, general, user-manager, fleet, activity, application, software-agent, kvm, resource-hub }
-export enum Dialog { none, machine, paste-link, delete-machine, share, reset-passphrase, delete-account, start-stream, video-settings, host, power, hotkeys }
+export enum Dialog { none, machine, scan-qr, paste-link, delete-machine, share, reset-passphrase, delete-account, start-stream, video-settings, host, power, hotkeys }
 export enum Os { unknown, windows, macos, linux, kvm }
 export enum Presence { checking, online, high-load, offline }
 export enum Level { info, warn, error }
@@ -64,6 +64,8 @@ export enum UsbSearch { idle, searching, found, failed }
 
 export global Machines {
     in property <bool> scans-qr;
+    // What the camera sees while it looks for a code.
+    in property <image> viewfinder;
     in property <bool> sets-up-over-usb;
     // The form is about the KVM on the cable.
     in property <bool> over-usb;
@@ -162,6 +164,10 @@ export global Preferences {
     in property <bool> sync-frames;
     in property <bool> swap-win-alt;
     in property <int> channel;
+    in property <bool> checking-updates;
+    // What came of the check, and the page of a newer version if there is one.
+    in property <string> update-status;
+    in property <string> update-page;
     in property <string> control-url;
     in property <string> control-error;
     callback save-control-url(string);
@@ -170,6 +176,7 @@ export global Preferences {
     callback set-sync-frames(bool);
     callback set-swap-win-alt(bool);
     callback set-channel(int);
+    callback check-updates;
 }
 
 export global User {

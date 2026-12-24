@@ -188,8 +188,8 @@ export component FleetScreen inherits VerticalLayout {
     PageHeader {
         title: @tr("Fleet Status");
         subtitle: @tr("Live agent telemetry, host resource utilization, and client ping latency.");
-        if !Viewport.compact: FleetSummary { }
-        Button { kind: ghost; icon: Icons.refresh-cw; text: @tr("Refresh"); clicked => { Fleet.refresh(); } }
+        badge: Fleet.summary;
+        Button { icon: Icons.refresh-cw; text: @tr("Refresh"); clicked => { Fleet.refresh(); } }
     }
     if Viewport.compact: HorizontalLayout { padding-left: Viewport.margin; padding-right: Viewport.margin; padding-top: Space.md; FleetSummary { } }
     FilterBar {
@@ -260,7 +260,6 @@ component TargetChoice inherits Select {
 }
 
 component ExportButton inherits Button {
-    kind: ghost;
     icon: Icons.download;
     text: @tr("Export");
     opens: true;
@@ -433,8 +432,8 @@ export component ApplicationScreen inherits VerticalLayout {
     PageHeader {
         title: @tr("Application");
         subtitle: @tr("Live technical stream from local client subsystems and transport.");
-        Button { kind: ghost; icon: Icons.copy; text: Viewport.compact ? @tr("Copy") : @tr("Copy all"); clicked => { AppLog.copy(); } }
-        Button { kind: ghost; icon: Icons.download; text: Viewport.compact ? ".log" : @tr("Download .log"); clicked => { AppLog.save(); } }
+        Button { icon: Icons.copy; text: Viewport.compact ? @tr("Copy") : @tr("Copy all"); clicked => { AppLog.copy(); } }
+        Button { icon: Icons.download; text: Viewport.compact ? ".log" : @tr("Download .log"); clicked => { AppLog.save(); } }
     }
     FilterBar {
         VerticalLayout {

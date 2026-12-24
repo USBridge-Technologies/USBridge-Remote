@@ -1,4 +1,4 @@
-import { Palette, Type, Space, Size, Icons, Icon, Headline, Title, Label, Small, Mono, Badge, Tag, Pill, Overline, Meter, Divider, Button, ButtonKind, IconButton, Toggle, RadioDot, TextField, Select, Segmented, MenuItem, MenuPanel, NavRow, Card, PageBody, EmptyState, Viewport } from "../kit.slint";
+import { Palette, Fade, Type, Space, Size, Icons, Icon, Headline, Title, Label, Small, Mono, Badge, Tag, Pill, Overline, Meter, Divider, Button, ButtonKind, IconButton, CloseButton, Toggle, RadioDot, TextField, Select, Segmented, MenuItem, MenuPanel, NavRow, Card, PageBody, EmptyState, Viewport } from "../kit.slint";
 import { Session, Host, HostPage, HostSection, HostRow, HostAction, HostTag, Look, Sign, Control, Asked } from "../state.slint";
 
 export global Pages {
@@ -176,7 +176,7 @@ export component HostDrawer inherits Rectangle {
             HorizontalLayout {
                 height: 68px;
                 padding-left: Space.lg;
-                padding-right: Space.sm;
+                padding-right: Space.lg;
                 spacing: Space.md;
                 VerticalLayout {
                     alignment: center;
@@ -185,7 +185,7 @@ export component HostDrawer inherits Rectangle {
                     Title { text: Session.machine; overflow: elide; }
                     Mono { text: Session.route; color: Palette.text-muted; }
                 }
-                VerticalLayout { alignment: center; IconButton { icon: Icons.x; label: @tr("Close"); clicked => { Host.drawer = false; } } }
+                VerticalLayout { alignment: center; CloseButton { clicked => { Host.drawer = false; } } }
             }
             Divider { }
             Flickable {
@@ -333,7 +333,7 @@ component DeviceRow inherits Rectangle {
             alignment: center;
             RadioDot {
                 checked: root.item.on;
-                opacity: root.usable || root.item.on ? 1 : 0.4;
+                opacity: root.usable || root.item.on ? 1 : Fade.disabled;
                 accessible-role: radio-button;
                 accessible-label: root.item.title;
                 accessible-checked: root.item.on;
