@@ -15,7 +15,10 @@ use crate::{
     ui::{self, AppWindow, BarTool, Dialog, Display, HeldKeys, Host, HostPage, KeyboardMode as Mode, Session, SessionMenu, SessionPhase, Shell, ToolChoice, ToolbarTools, TouchPhase},
 };
 
-const STATS_INTERVAL: Duration = Duration::from_secs(1);
+/// The net graph's tick: a lost packet or a stalled frame shows as its own.
+const STATS_INTERVAL: Duration = Duration::from_millis(100);
+/// Ticks between updates of the frame rate on the bar.
+const LABEL_TICKS: u32 = 10;
 /// A still screen sends no frames.
 const FRAME: Duration = Duration::from_millis(1500);
 const MENU_RADIUS: f32 = 8.0;
@@ -545,28 +548,36 @@ fn measure(app: &Arc<App>, generation: u64) {
             Some(agent) => agent.bench_status().await.ok(),
             None => None,
         };
-        let streamer = status.map_or(String::new(), |s| streamer_name(&s.active_backend).to_owned());
-        let mut last = None;
+        let (streamer, encoder) = status.map_or((String::new(), String::new()), |s| (streamer_name(&s.active_backend).to_owned(), s.gpu));
+        let mut last: Option<(Instant, u64, usbridge_stream::Network)> = None;
+        let mut ticks = 0;
         loop {
             tokio::time::sleep(STATS_INTERVAL).await;
             let Some(media) = app.remote.media().filter(|_| app.remote.is_current(generation)) else { return };
-            let (now, drawn, network) = (Instant::now(), media.stats().rendered, media.network());
-            if let Some((then, before, earlier)) = last.replace((now, drawn, network)) {
-                let seconds = (now - then).as_secs_f64();
-                let fps = drawn.saturating_sub(before) as f64 / seconds;
-                let packets = network.packets.wrapping_sub(earlier.packets);
-                let lost = network.lost.wrapping_sub(earlier.lost);
-                let (codec, size) = media.stream();
-                let figures = note::Figures {
-                    streamer: streamer.clone(),
-                    codec,
-                    fps,
-                    size,
-                    mbps: network.bytes.zip(earlier.bytes).map(|(now, before)| now.saturating_sub(before) as f64 * 8.0 / 1e6 / seconds),
-                    rtt_ms: network.rtt_ms,
-                    loss: (packets > 0).then(|| f64::from(lost) / f64::from(packets) * 100.0),
-                };
-                media.set_figures(figures, &app.settings().stats);
+            let (now, stats, network) = (Instant::now(), media.stats(), media.network());
+            let Some((then, before, earlier)) = last.replace((now, stats.rendered, network)) else { continue };
+            let diff = |now: u32, before: u32| now.wrapping_sub(before);
+            let sample = note::Sample {
+                rtt_ms: network.rtt_ms.map(|ms| ms as f32),
+                rtt_spread_ms: network.rtt_spread_ms as f32,
+                jitter_ms: network.jitter_us as f32 / 1000.0,
+                buffer_ms: network.buffer_us as f32 / 1000.0,
+                host_ms: f32::from(network.host_tenths_ms) / 10.0,
+                video: diff(network.video, earlier.video),
+                correction: diff(network.correction, earlier.correction),
+                recovered: diff(network.recovered, earlier.recovered),
+                failed: diff(network.failed, earlier.failed),
+                invalid: diff(network.invalid, earlier.invalid),
+                frames: stats.rendered.saturating_sub(before).try_into().unwrap_or(u32::MAX),
+                seconds: (now - then).as_secs_f32(),
+                decode_ms: stats.decode_ms,
+                bytes: network.bytes.zip(earlier.bytes).map(|(now, before)| now.saturating_sub(before)),
+            };
+            let start = || note::Graph { streamer: streamer.clone(), encoder: encoder.clone(), decoder: media.gpu(), ..Default::default() };
+            media.add_sample(sample, start, &app.settings().stats);
+            ticks += 1;
+            if ticks % LABEL_TICKS == 0 {
+                let fps = media.fps();
                 drop(media);
                 app.on_ui(move |_, window| window.global::<Session>().set_stats(format!("{fps:.0} fps").into()));
             }

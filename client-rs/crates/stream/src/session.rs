@@ -60,6 +60,22 @@ pub struct Network {
     pub lost: u32,
     /// Of video. Not counted on Android.
     pub bytes: Option<u64>,
+    /// How much the round trip varies.
+    pub rtt_spread_ms: u32,
+    /// The parts of `packets` and `lost`: video, error correction, packets
+    /// made up for by it, those it could not, and those that made no sense.
+    pub video: u32,
+    pub correction: u32,
+    pub recovered: u32,
+    pub failed: u32,
+    pub invalid: u32,
+    /// How unevenly packets arrive here, and what the playout buffer holds
+    /// back for it.
+    pub jitter_us: u64,
+    pub buffer_us: u64,
+    /// What the host took to capture and encode the last frame, from the
+    /// frame's own header; 0 when it does not say.
+    pub host_tenths_ms: u16,
 }
 
 /// Comes from the library's threads. A listener must not drop the session
@@ -192,7 +208,23 @@ impl Session {
         let bytes = Some(unsafe { ffi::do_get_total_video_bytes() });
         #[cfg(target_os = "android")]
         let bytes = None;
-        Network { rtt_ms: known.then_some(trip[0]), packets: video.wrapping_add(correction), lost: recovered.wrapping_add(failed).wrapping_add(invalid), bytes }
+        // SAFETY: they read numbers.
+        let (jitter_us, buffer_us, host_tenths_ms) = unsafe { (ffi::do_get_playout_jitter_us(), ffi::do_get_playout_applied_delay_us(), ffi::do_get_last_host_latency_tenths_ms()) };
+        Network {
+            rtt_ms: known.then_some(trip[0]),
+            packets: video.wrapping_add(correction),
+            lost: recovered.wrapping_add(failed).wrapping_add(invalid),
+            bytes,
+            rtt_spread_ms: if known { trip[1] } else { 0 },
+            video,
+            correction,
+            recovered,
+            failed,
+            invalid,
+            jitter_us,
+            buffer_us,
+            host_tenths_ms,
+        }
     }
 
     pub fn set_muted(&self, muted: bool) {

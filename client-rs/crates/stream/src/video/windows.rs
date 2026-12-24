@@ -102,6 +102,7 @@ impl VideoBackend for Overlay {
             submitted: submitted.try_into().unwrap_or(0),
             size: (width.try_into().unwrap_or(0), height.try_into().unwrap_or(0)),
             max_gap_ms: gap,
+            decode_ms: Some(unsafe { ffi::win_get_last_decode_ms() } as f32),
         }
     }
 

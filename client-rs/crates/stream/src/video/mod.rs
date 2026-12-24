@@ -45,6 +45,9 @@ pub struct Stats {
     pub size: (u32, u32),
     /// The longest time between two frames since the last look.
     pub max_gap_ms: f32,
+    /// How long a frame takes from the decoder to the screen, lately; `None`
+    /// where the renderer does not measure it.
+    pub decode_ms: Option<f32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

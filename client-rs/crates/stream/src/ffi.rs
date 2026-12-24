@@ -26,6 +26,9 @@ unsafe extern "C" {
     pub fn do_get_estimated_rtt_info(out: *mut u32) -> c_int;
     #[cfg(not(target_os = "android"))]
     pub fn do_get_total_video_bytes() -> u64;
+    pub fn do_get_playout_jitter_us() -> u64;
+    pub fn do_get_playout_applied_delay_us() -> u64;
+    pub fn do_get_last_host_latency_tenths_ms() -> u16;
 
     pub fn bench_frames_enable(on: c_int);
     pub fn bench_frames_drain(out: *mut BenchFrame, max: c_int) -> c_int;
@@ -84,6 +87,7 @@ unsafe extern "C" {
     pub fn vk_video_next_event(kind: *mut c_int, x: *mut c_int, y: *mut c_int, button: *mut c_int) -> c_int;
     pub fn vk_video_next_key_event(kind: *mut c_int, key: *mut c_int) -> c_int;
     pub fn vk_video_get_gpu_name(out: *mut c_char, length: c_int);
+    pub fn win_get_last_decode_ms() -> f64;
     pub fn vk_video_get_stats(
         rendered: *mut c_longlong,
         submitted: *mut c_longlong,
@@ -138,6 +142,8 @@ unsafe extern "C" {
     pub fn metal_video_set_hidden(hidden: c_int);
     pub fn metal_video_set_hide_cursor(hide: c_int);
     pub fn metal_video_rendered_count() -> c_longlong;
+    pub fn metal_video_last_decode_ms() -> f64;
+    pub fn metal_video_decode_ms_available() -> c_int;
     pub fn metal_video_set_hud_overlay(rgba: *const u8, width: c_int, height: c_int, stride: c_int);
     pub fn metal_video_clear_hud_overlay();
     pub fn metal_video_set_overlay(rgba: *const u8, width: c_int, height: c_int, stride: c_int);

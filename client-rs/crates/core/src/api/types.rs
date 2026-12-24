@@ -202,7 +202,7 @@ model! {
     GuestList { #[serde(deserialize_with = "list")] guests: Vec<Guest>, live: u32, free_limit: u32, paid: bool, }
     GuestInvite { email: String, role: String, expires_in: i64, require_consent: bool, }
     InviteResult { invite_url: String, mail_sent: bool, }
-    BenchStatus { active_backend: String, #[serde(deserialize_with = "list")] available_backends: Vec<String>, #[serde(deserialize_with = "list")] listed_backends: Vec<String>, }
+    BenchStatus { active_backend: String, #[serde(deserialize_with = "list")] available_backends: Vec<String>, #[serde(deserialize_with = "list")] listed_backends: Vec<String>, /** What the host encodes on. */ gpu: String, }
     BenchSwitch { switch_ms: f64, stop_ms: f64, start_ms: f64, }
     /// In percent; `gpu` by the part of it that works.
     HostLoad { cpu: f64, streamer_cpu: f64, gpu: std::collections::BTreeMap<String, f64>, streamer_gpu: std::collections::BTreeMap<String, f64>, }

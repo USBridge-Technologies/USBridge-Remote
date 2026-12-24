@@ -91,7 +91,8 @@ impl VideoBackend for Overlay {
 
     fn stats(&self) -> Stats {
         let rendered = unsafe { ffi::metal_video_rendered_count() }.try_into().unwrap_or(0);
-        Stats { rendered, submitted: rendered, ..Stats::default() }
+        let decode_ms = (unsafe { ffi::metal_video_decode_ms_available() } != 0).then(|| unsafe { ffi::metal_video_last_decode_ms() } as f32);
+        Stats { rendered, submitted: rendered, decode_ms, ..Stats::default() }
     }
 
     fn next_input(&self) -> Option<Input> {

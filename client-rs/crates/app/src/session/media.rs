@@ -56,7 +56,7 @@ pub struct Media {
     /// Where the mouse is there, in `WHOLE`ths, if it was placed.
     pointer: Mutex<Option<(i16, i16)>>,
     /// What the note over the picture says.
-    figures: Mutex<Option<note::Figures>>,
+    graph: Mutex<Option<note::Graph>>,
     /// The mouse goes to the host as movement, not as a place.
     relative: AtomicBool,
     stopping: AtomicBool,
@@ -150,7 +150,7 @@ impl Media {
             picture: (request.video.width, request.video.height),
             active: Mutex::new(Instant::now()),
             pointer: Mutex::default(),
-            figures: Mutex::default(),
+            graph: Mutex::default(),
             relative: AtomicBool::new(false),
             stopping: AtomicBool::new(false),
             input: Mutex::default(),
@@ -391,9 +391,28 @@ impl Media {
         (codec_of(self.session.format()), self.picture)
     }
 
-    pub fn set_figures(&self, figures: note::Figures, look: &StatsOverlay) {
-        *lock(&self.figures) = Some(figures);
+    /// The GPU this computer draws the picture with.
+    pub fn gpu(&self) -> String {
+        self.overlay.gpu()
+    }
+
+    /// Adds a tick to the net graph, made with `start` when it has none, and
+    /// draws it if it is shown.
+    pub fn add_sample(&self, sample: note::Sample, start: impl FnOnce() -> note::Graph, look: &StatsOverlay) {
+        let (codec, size) = self.stream();
+        {
+            let mut held = lock(&self.graph);
+            let graph = held.get_or_insert_with(start);
+            // Settled once the host has answered.
+            (graph.codec, graph.size) = (codec, size);
+            graph.push(sample);
+        }
         self.show_figures(look);
+    }
+
+    /// The frame rate of the last second.
+    pub fn fps(&self) -> f64 {
+        lock(&self.graph).as_ref().map_or(0.0, note::Graph::fps)
     }
 
     /// Red, green, blue and alpha of a picture that covers the video.
@@ -403,8 +422,8 @@ impl Media {
 
     /// Draws them once more, in another size or not at all.
     pub fn show_figures(&self, look: &StatsOverlay) {
-        let figures = lock(&self.figures);
-        let picture = figures.as_ref().filter(|_| look.shown).map(|f| note::draw(&f.lines(), look.background));
+        let graph = lock(&self.graph);
+        let picture = graph.as_ref().filter(|_| look.shown).map(|g| note::draw(g, look.background));
         self.overlay.set_note(picture.as_deref(), look.size as f32 / 100.0);
     }
 }
