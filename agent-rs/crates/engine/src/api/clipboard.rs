@@ -6,12 +6,11 @@ use std::{collections::VecDeque, fs, io, path::PathBuf, sync::{Arc, Mutex}, time
 use axum::{Extension, body::{Body, Bytes}, extract::{Path, State, WebSocketUpgrade, ws::{Message, WebSocket}}, http::{StatusCode, header}, response::{IntoResponse, Response}};
 use futures_util::{SinkExt, StreamExt};
 use rand::RngCore;
-use serde::{Deserialize, Serialize};
 use tempfile::TempDir;
 use tokio::{io::{AsyncWriteExt, BufReader}, net::TcpStream, time::{Instant as Tick, interval_at, sleep}};
 use tokio_util::codec::{Framed, LengthDelimitedCodec};
 use usbridge_agent_admin::types::Caps;
-use usbridge_clipboard::{Change, Clipboard, Content, Watch, decode, encode};
+use usbridge_clipboard::{Change, Clipboard, Content, Event, Watch};
 
 use super::{Api, guard::Caller, input::{PING, SILENCE, new_owner}, reply::fail};
 use crate::{Engine, engine::lock};
@@ -23,35 +22,6 @@ const USUAL_LIMIT: u64 = 200 << 20;
 const MOST: usize = 16;
 /// What fits into one message of a browser.
 const LONGEST: usize = u16::MAX as usize;
-
-/// What a client and the agent tell each other.
-#[derive(Debug, Default, Serialize, Deserialize)]
-#[serde(default)]
-struct Event {
-    /// `text`, `image` or `file`; or `request`, to be told what is there now.
-    kind: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    text: String,
-    hash: String,
-    #[serde(skip_serializing_if = "is_zero")]
-    size: u64,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    file_name: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    mime_type: String,
-    /// Where the content waits, unless it is text.
-    #[serde(skip_serializing_if = "String::is_empty")]
-    blob_id: String,
-    /// Files are being read: more follows.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pending: bool,
-    #[serde(skip_serializing_if = "is_zero")]
-    file_count: u64,
-}
-
-fn is_zero(n: &u64) -> bool {
-    *n == 0
-}
 
 /// Pictures and files on their way.
 #[derive(Default)]
@@ -121,31 +91,12 @@ impl Shared {
     }
 
     fn event(&self, content: &Content) -> io::Result<Event> {
-        let mut event = Event { kind: content.kind().into(), hash: content.hash(), size: content.size(), ..Default::default() };
-        match content {
-            Content::Text(text) => event.text = text.clone(),
-            Content::Image(png) => {
-                event.mime_type = "image/png".into();
-                event.blob_id = self.keep(png)?;
-            }
-            Content::Files(files) => {
-                let all = encode(files);
-                event.size = all.len() as u64;
-                event.file_name = files.first().map(|f| f.name.clone()).unwrap_or_default();
-                event.blob_id = self.keep(&all)?;
-            }
-        }
-        Ok(event)
+        Event::of(content, |beside| self.keep(&beside))
     }
 
     fn content(&self, event: Event) -> io::Result<Option<Content>> {
-        Ok(match event.kind.as_str() {
-            "text" => Some(Content::Text(event.text)),
-            "image" => Some(Content::Image(self.take(&event.blob_id)?)),
-            "file" => Some(Content::Files(decode(&self.take(&event.blob_id)?)?)),
-            // Newer clients may know more.
-            _ => None,
-        })
+        let beside = if event.has_more() { self.take(&event.blob_id)? } else { Vec::new() };
+        event.content(beside)
     }
 }
 
@@ -272,7 +223,7 @@ impl Rights<'_> {
 async fn tell(engine: &Arc<Engine>, rights: &Rights<'_>, change: Option<Change>) -> Option<Event> {
     let content = match change {
         Some(Change::Soon { files, size }) => {
-            let event = Event { kind: "file".into(), pending: true, file_count: files as u64, size, ..Default::default() };
+            let event = Event::soon(files, size);
             // The refusal is noted when the files come.
             return rights.has(Caps::CLIPBOARD_OUT | Caps::FILES).then_some(event);
         }
@@ -314,7 +265,7 @@ async fn share(engine: &Arc<Engine>, rights: &Rights<'_>, mut line: Line) {
                 }
                 match serde_json::from_str::<Event>(&text) {
                     Ok(Event { pending: true, .. }) => {}
-                    Ok(asked) if asked.kind == "request" => event = tell(engine, rights, None).await,
+                    Ok(asked) if asked.is_request() => event = tell(engine, rights, None).await,
                     Ok(new) if rights.may(Caps::CLIPBOARD_IN, &new.kind) => {
                         let engine = engine.clone();
                         let done = tokio::task::spawn_blocking(move || {
@@ -342,7 +293,7 @@ async fn share(engine: &Arc<Engine>, rights: &Rights<'_>, mut line: Line) {
 mod tests {
     use tokio_tungstenite::tungstenite::Message;
     use usbridge_agent_admin::types::Policy;
-    use usbridge_clipboard::{File, Memory, Raw};
+    use usbridge_clipboard::{File, Memory, Raw, encode};
 
     use super::{super::tests::{Socket, headers, open}, *};
     use crate::{engine::{Desk, tests::engine_with}, serve};
@@ -414,7 +365,7 @@ mod tests {
 
         engine.change(|c| c.clipboard_sync_enabled = false).unwrap();
         send(&mut owner, Event { kind: "text".into(), text: "off".into(), ..Default::default() }).await;
-        send(&mut owner, Event { kind: "request".into(), ..Default::default() }).await;
+        send(&mut owner, Event::request()).await;
         sleep(Duration::from_millis(200)).await;
         assert_eq!(memory.get(), Some(Raw::Image(b"png".to_vec())));
     }

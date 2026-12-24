@@ -1,4 +1,4 @@
-use slint::{ComponentHandle, winit_030::{EventResult, WinitWindowAccessor, winit::{event::{ElementState, WindowEvent as Event}, keyboard::{KeyCode, PhysicalKey}, raw_window_handle::{HasWindowHandle, RawWindowHandle}}}};
+use slint::{ComponentHandle, winit_030::{EventResult, WinitWindowAccessor, winit::{event::{ElementState, WindowEvent as Event}, keyboard::{Key, KeyCode, PhysicalKey}, raw_window_handle::{HasWindowHandle, RawWindowHandle}}}};
 
 pub use usbridge_stream::input::{KeyGrab, MouseCapture};
 
@@ -46,7 +46,8 @@ pub fn on_window_event(window: &AppWindow, listener: impl Fn(WindowEvent) -> boo
         let event = match event {
             Event::KeyboardInput { event, is_synthetic: false, .. } => {
                 let key = if let PhysicalKey::Code(code) = event.physical_key { virtual_key(code) } else { None };
-                WindowEvent::Key { key, pressed: event.state == ElementState::Pressed }
+                let text = if let Key::Dead(_) = event.logical_key { Some(String::new()) } else { event.text.as_ref().map(ToString::to_string) };
+                WindowEvent::Key { key, text, pressed: event.state == ElementState::Pressed }
             }
             Event::Focused(false) => WindowEvent::FocusLost,
             Event::ScaleFactorChanged { .. } => WindowEvent::Rescaled,
@@ -78,12 +79,16 @@ pub fn read_text() -> Option<String> {
     arboard::Clipboard::new().and_then(|mut c| c.get_text()).ok()
 }
 
+pub fn clipboard() -> Box<dyn usbridge_clipboard::Clipboard> {
+    usbridge_clipboard::real()
+}
+
 pub fn open_url(url: &str) -> Result<(), String> {
     open::that_detached(url).map_err(|e| e.to_string())
 }
 
 /// Writes to the downloads folder and returns where that is.
-pub fn save_download(name: &str, text: &str) -> Result<String, String> {
+pub fn save_download(name: &str, content: &[u8]) -> Result<String, String> {
     let path = dirs::download_dir().or_else(dirs::home_dir).unwrap_or_default().join(name);
-    std::fs::write(&path, text).map(|()| path.display().to_string()).map_err(|e| e.to_string())
+    std::fs::write(&path, content).map(|()| path.display().to_string()).map_err(|e| e.to_string())
 }

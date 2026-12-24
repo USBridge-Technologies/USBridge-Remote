@@ -103,6 +103,46 @@ export component Badge inherits Rectangle {
     }
 }
 
+// Whether something works right now.
+export component StateBadge inherits Rectangle {
+    in property <string> text;
+    in property <bool> on;
+    height: 22px;
+    min-width: layout.min-width;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: 11px;
+    background: root.on ? Palette.accent : transparent;
+    layout := HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 6px;
+        VerticalLayout { alignment: center; Dot { tint: root.on ? Palette.text : Palette.text-muted; } }
+        Mono { text: root.text; color: root.on ? Palette.text : Palette.text-secondary; }
+    }
+}
+
+// Text for another program, to be copied.
+export component Code inherits Rectangle {
+    in property <string> name;
+    in property <string> text;
+    border-radius: Size.radius;
+    border-width: Size.border;
+    border-color: Palette.divider;
+    background: Palette.sidebar;
+    clip: true;
+    VerticalLayout {
+        padding: Space.md;
+        spacing: Space.sm;
+        HorizontalLayout {
+            spacing: Space.sm;
+            Overline { name: root.name; minor: true; horizontal-stretch: 1; }
+            @children
+        }
+        Mono { text: root.text; color: Palette.text; wrap: char-wrap; }
+    }
+}
+
 // A short fact beside a name, such as what a device takes of the USB port.
 export component Tag inherits Rectangle {
     in property <string> text;

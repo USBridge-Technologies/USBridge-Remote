@@ -1,20 +1,26 @@
 //! A running stream: the session, the window it is drawn in, and the input
 //! going back.
 
-use std::{sync::{Arc, Mutex, Weak, atomic::{AtomicBool, Ordering}}, thread::JoinHandle, time::Duration};
+use std::{sync::{Arc, Mutex, Weak, atomic::{AtomicBool, Ordering}}, thread::JoinHandle, time::{Duration, Instant}};
 
 use tokio::sync::OwnedMutexGuard;
-use usbridge_core::settings::{Codec, VideoPreferences};
-use usbridge_stream::{Event, KeyAction, MouseButton, Session, SessionConfig, StartError, VideoFormats, input::MouseEvent, video::{Hole, Input, Overlay, Rect, Stats, VideoBackend, hdr_supported}};
+use usbridge_core::settings::{Codec, Nudge, StatsOverlay, VideoPreferences};
+use usbridge_stream::{Event, KeyAction, MouseButton, Network, Session, SessionConfig, StartError, VideoFormats, input::MouseEvent, video::{Hole, Input, Overlay, Rect, Stats, VideoBackend, hdr_supported}};
 use usbridge_tailnet::Forward;
 
-use super::{choices::fit, keyboard::{Hotkey, Keyboard, Stroke, combination}};
+use super::{choices::fit, keyboard::{Held, Hotkey, Keyboard, Stroke, combination}, note};
 use crate::app::lock;
 
 /// The window's thread queues what the mouse does; this is how late it may
 /// reach the host.
 const INPUT_POLL: Duration = Duration::from_millis(1);
 const WHEEL_CLICK: i32 = 120;
+/// The host's own measure of its screen, for which a nudge is a pixel or two.
+const WHOLE: i32 = 32767;
+const NUDGE: i32 = 40;
+const NUDGE_LASTS: Duration = Duration::from_millis(30);
+/// Left Shift.
+const SHIFT: u8 = 0xA0;
 
 #[derive(Debug, thiserror::Error)]
 pub enum MediaError {
@@ -45,6 +51,12 @@ pub struct Media {
     keyboard: Mutex<Keyboard>,
     area: Mutex<Rect>,
     picture: (u32, u32),
+    /// The last input that went to the host, of the user or a nudge.
+    active: Mutex<Instant>,
+    /// Where the mouse is there, in `WHOLE`ths, if it was placed.
+    pointer: Mutex<Option<(i16, i16)>>,
+    /// What the note over the picture says.
+    figures: Mutex<Option<note::Figures>>,
     /// The mouse goes to the host as movement, not as a place.
     relative: AtomicBool,
     stopping: AtomicBool,
@@ -75,6 +87,17 @@ pub fn formats(video: &VideoPreferences, hdr_screen: bool) -> VideoFormats {
                 | with(full && hdr, VideoFormats::PYROWAVE_444_HDR)
         }
     }
+}
+
+fn codec_of(format: VideoFormats) -> &'static str {
+    let all = |formats: &[VideoFormats]| formats.iter().fold(VideoFormats::empty(), |all, f| all | *f);
+    let named = [
+        ("H.264", all(&[VideoFormats::H264, VideoFormats::H264_444])),
+        ("H.265", all(&[VideoFormats::HEVC, VideoFormats::HEVC_MAIN10, VideoFormats::HEVC_444, VideoFormats::HEVC_444_10])),
+        ("AV1", all(&[VideoFormats::AV1, VideoFormats::AV1_MAIN10, VideoFormats::AV1_444, VideoFormats::AV1_444_10])),
+        ("PyroWave", all(&[VideoFormats::PYROWAVE, VideoFormats::PYROWAVE_444, VideoFormats::PYROWAVE_HDR, VideoFormats::PYROWAVE_444_HDR])),
+    ];
+    named.into_iter().find(|(_, formats)| formats.intersects(format)).map_or("", |(name, _)| name)
 }
 
 fn button(number: i32) -> Option<MouseButton> {
@@ -125,6 +148,9 @@ impl Media {
             keyboard: Mutex::new(Keyboard::new(request.swap_win_alt)),
             area: Mutex::default(),
             picture: (request.video.width, request.video.height),
+            active: Mutex::new(Instant::now()),
+            pointer: Mutex::default(),
+            figures: Mutex::default(),
             relative: AtomicBool::new(false),
             stopping: AtomicBool::new(false),
             input: Mutex::default(),
@@ -145,6 +171,7 @@ impl Media {
         self.release_keys();
         self.stopping.store(true, Ordering::Release);
         self.overlay.set_visible(false);
+        self.set_marks(None);
         let thread = lock(&self.input).take();
         if let Some(thread) = thread {
             let _ = thread.join();
@@ -163,11 +190,53 @@ impl Media {
         let area = *lock(&self.area);
         if area.width > 0 && area.height > 0 {
             let inside = |v: i32, size: i32| short(v.clamp(0, size - 1));
-            self.session.place_mouse(inside(x, area.width), inside(y, area.height), (short(area.width), short(area.height)));
+            let (x, y) = (inside(x, area.width), inside(y, area.height));
+            self.session.place_mouse(x, y, (short(area.width), short(area.height)));
+            let part = |v: i16, size: i32| short(i32::from(v) * WHOLE / size);
+            *lock(&self.pointer) = Some((part(x, area.width), part(y, area.height)));
+        }
+    }
+
+    fn note_activity(&self) {
+        *lock(&self.active) = Instant::now();
+    }
+
+    /// For how long nothing was done on the host.
+    pub fn idle(&self) -> Duration {
+        lock(&self.active).elapsed()
+    }
+
+    /// Something the host takes for a user, and that changes nothing.
+    pub async fn nudge(&self, how: Nudge) {
+        self.note_activity();
+        let pointer = *lock(&self.pointer);
+        match how {
+            Nudge::Shift => {
+                self.session.key(SHIFT, KeyAction::Down, 1);
+                tokio::time::sleep(NUDGE_LASTS).await;
+                self.session.key(SHIFT, KeyAction::Up, 0);
+            }
+            Nudge::Mouse => match pointer.filter(|_| !self.relative.load(Ordering::Relaxed)) {
+                Some((x, y)) => {
+                    let aside = if i32::from(x) + NUDGE <= WHOLE { NUDGE } else { -NUDGE };
+                    self.session.place_mouse(short(i32::from(x) + aside), y, (short(WHOLE), short(WHOLE)));
+                    tokio::time::sleep(NUDGE_LASTS).await;
+                    // Not over what the user did meanwhile.
+                    if *lock(&self.pointer) == pointer {
+                        self.session.place_mouse(x, y, (short(WHOLE), short(WHOLE)));
+                    }
+                }
+                None => {
+                    self.session.move_mouse(1, 0);
+                    tokio::time::sleep(NUDGE_LASTS).await;
+                    self.session.move_mouse(-1, 0);
+                }
+            },
         }
     }
 
     fn mouse(&self, input: Input) {
+        self.note_activity();
         match input {
             Input::Moved { x, y } => self.point(x, y),
             Input::Pressed { button: 4, .. } => self.scroll(1, 0),
@@ -204,6 +273,7 @@ impl Media {
     }
 
     pub fn captured(&self, event: MouseEvent) {
+        self.note_activity();
         match event {
             MouseEvent::Moved { dx, dy } => self.session.move_mouse(short(dx), short(dy)),
             MouseEvent::Button { button: number, pressed } => {
@@ -220,6 +290,9 @@ impl Media {
     }
 
     fn send(&self, strokes: &[Stroke]) {
+        if !strokes.is_empty() {
+            self.note_activity();
+        }
         for stroke in strokes {
             self.session.key(stroke.key, if stroke.pressed { KeyAction::Down } else { KeyAction::Up }, stroke.modifiers);
         }
@@ -231,6 +304,36 @@ impl Media {
         // Sent under the lock, so strokes from two threads keep their order.
         self.send(&outcome.strokes);
         outcome.hotkey
+    }
+
+    /// A key of the keyboard on the screen.
+    pub fn press(&self, key: u8, pressed: bool) {
+        let mut keyboard = lock(&self.keyboard);
+        let strokes = keyboard.press(key, pressed);
+        self.send(&strokes);
+    }
+
+    pub fn held(&self) -> Held {
+        lock(&self.keyboard).held()
+    }
+
+    /// Enters what a key writes here. Returns whether it goes that way.
+    pub fn types(&self, text: &str) -> bool {
+        let strokes = lock(&self.keyboard).types(text);
+        if let Some(strokes) = &strokes {
+            self.send(strokes);
+            if !text.is_empty() {
+                self.text(text);
+            }
+        }
+        strokes.is_some()
+    }
+
+    /// Whether a key is kept from the system in full screen. What writes goes
+    /// on to the window, which knows the layout.
+    pub fn grabs(&self, key: u8) -> bool {
+        let keyboard = lock(&self.keyboard);
+        !keyboard.characters || keyboard.is_for_system(key)
     }
 
     pub fn press_together(&self, keys: &[u8]) {
@@ -249,6 +352,7 @@ impl Media {
     }
 
     pub fn text(&self, text: &str) {
+        self.note_activity();
         self.session.text(text);
     }
 
@@ -260,28 +364,59 @@ impl Media {
         self.overlay.set_cursor_visible(visible);
     }
 
-    /// Fits the picture into `room`, or hides it. `cover` is the part a menu
-    /// is drawn in. All in physical pixels of the window.
-    pub fn arrange(&self, room: Option<Rect>, cover: Option<Hole>) {
+    /// Fits the picture into `room`, or hides it. `covers` are the parts
+    /// menus are drawn in. All in physical pixels of the window.
+    pub fn arrange(&self, room: Option<Rect>, covers: &[Hole]) {
         let Some(room) = room else { return self.overlay.set_visible(false) };
         let (x, y, width, height) = fit((room.x, room.y, room.width, room.height), self.picture);
         let area = Rect { x, y, width, height };
         if std::mem::replace(&mut *lock(&self.area), area) != area {
             self.overlay.place(area);
         }
-        let hole = cover.map(|hole| Hole { area: Rect { x: hole.area.x - x, y: hole.area.y - y, ..hole.area }, ..hole });
-        self.overlay.set_holes(hole.as_slice());
+        let holes: Vec<_> = covers.iter().map(|hole| Hole { area: Rect { x: hole.area.x - x, y: hole.area.y - y, ..hole.area }, ..*hole }).collect();
+        self.overlay.set_holes(&holes);
         self.overlay.set_visible(true);
     }
 
     pub fn stats(&self) -> Stats {
         self.overlay.stats()
     }
+
+    pub fn network(&self) -> Network {
+        self.session.network()
+    }
+
+    /// What is streamed: the codec the host settled on, and the size.
+    pub fn stream(&self) -> (&'static str, (u32, u32)) {
+        (codec_of(self.session.format()), self.picture)
+    }
+
+    pub fn set_figures(&self, figures: note::Figures, look: &StatsOverlay) {
+        *lock(&self.figures) = Some(figures);
+        self.show_figures(look);
+    }
+
+    /// Red, green, blue and alpha of a picture that covers the video.
+    pub fn set_marks(&self, marks: Option<(&[u8], u32, u32)>) {
+        self.overlay.set_marks(marks);
+    }
+
+    /// Draws them once more, in another size or not at all.
+    pub fn show_figures(&self, look: &StatsOverlay) {
+        let figures = lock(&self.figures);
+        let picture = figures.as_ref().filter(|_| look.shown).map(|f| note::draw(&f.lines(), look.background));
+        self.overlay.set_note(picture.as_deref(), look.size as f32 / 100.0);
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_codec_has_the_name_of_its_family() {
+        assert_eq!([VideoFormats::H264, VideoFormats::HEVC_444_10, VideoFormats::AV1, VideoFormats::PYROWAVE_HDR, VideoFormats::empty()].map(codec_of), ["H.264", "H.265", "AV1", "PyroWave", ""]);
+    }
 
     #[test]
     fn formats_match_what_the_go_client_offers() {

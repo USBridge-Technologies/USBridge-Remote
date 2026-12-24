@@ -61,11 +61,27 @@ fn every_page_draws_at_both_widths() {
             session.set_pin(if phase == SessionPhase::Connecting { "0417" } else { "" }.into());
             shot(name);
         }
-        for (menu, name) in [(SessionMenu::Size, "session-menu"), (SessionMenu::More, "session-more"), (SessionMenu::Tools, "session-tools")] {
+        session.set_menu(SessionMenu::More);
+        for (menu, name) in [(SessionMenu::KeepAlive, "session-more-keep-alive"), (SessionMenu::Note, "session-more-stats")] {
+            session.set_submenu(menu);
+            shot(name);
+        }
+        session.set_submenu(SessionMenu::None);
+        session.set_menu(SessionMenu::None);
+        for (topic, name) in sample::TOPICS {
+            window.global::<Host>().set_page(HostPage::Benchmark);
+            sample::open_topic(&window, topic);
+            shot(name);
+        }
+        window.global::<Host>().set_page(HostPage::Control);
+        for (menu, name) in [(SessionMenu::Size, "session-menu"), (SessionMenu::Display, "session-display"), (SessionMenu::Layout, "session-layout"), (SessionMenu::Mouse, "session-mouse"), (SessionMenu::Clipboard, "session-clipboard"), (SessionMenu::Wifi, "session-wifi"), (SessionMenu::More, "session-more"), (SessionMenu::Tools, "session-tools"), (SessionMenu::KeepAlive, "session-keep-alive"), (SessionMenu::Note, "session-stats")] {
             session.set_menu(menu);
             shot(name);
         }
         session.set_menu(SessionMenu::None);
+        session.set_keyboard(true);
+        shot("session-keyboard");
+        session.set_keyboard(false);
         let host = window.global::<Host>();
         for (page, name) in sample::HOST_PAGES {
             sample::open_host_page(&window, &kvm, page);
@@ -80,6 +96,16 @@ fn every_page_draws_at_both_widths() {
         for (dialog, name) in sample::SESSION_DIALOGS {
             shell.set_dialog(dialog);
             shot(name);
+        }
+        let mcp = window.global::<Mcp>();
+        for on in [false, true] {
+            mcp.set_running(on);
+            mcp.set_vision(false);
+            mcp.set_models(on);
+            mcp.set_models_note(if on { "Downloading… 34%" } else { "" }.into());
+            mcp.set_models_failed(false);
+            shell.set_dialog(Dialog::Mcp);
+            shot(if on { "dialog-mcp-running" } else { "dialog-mcp-stopped" });
         }
         shell.set_dialog(Dialog::None);
         session.set_phase(SessionPhase::Closed);

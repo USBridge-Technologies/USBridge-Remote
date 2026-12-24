@@ -11,6 +11,7 @@ publish.workspace = true
 aes.workspace = true
 aes-gcm.workspace = true
 argon2.workspace = true
+axum.workspace = true
 base64.workspace = true
 chrono.workspace = true
 dirs.workspace = true
@@ -30,9 +31,12 @@ serde_json.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
+tokio-tungstenite.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 url.workspace = true
+usbridge-clipboard.workspace = true
+usbridge-vision.workspace = true
 x509-parser.workspace = true
 
 [dev-dependencies]

@@ -58,6 +58,17 @@ pub enum Input {
     FocusLost,
 }
 
+/// Of a note over the picture, in its own pixels.
+pub const NOTE_SIZE: (u32, u32) = (640, 400);
+
+/// Marks whose pixels are all there, as the renderers take them.
+#[cfg(any(windows, target_os = "android", target_os = "macos"))]
+fn whole(marks: Option<(&[u8], u32, u32)>) -> Option<(&[u8], i32, i32)> {
+    let (pixels, width, height) = marks?;
+    let size = width as usize * height as usize * 4;
+    (size > 0 && pixels.len() == size).then_some((pixels, width.try_into().ok()?, height.try_into().ok()?))
+}
+
 /// One renderer per platform draws with what the system does best and falls
 /// back by itself; the decoder hands it frames directly.
 pub trait VideoBackend {
@@ -73,6 +84,11 @@ pub trait VideoBackend {
     fn stats(&self) -> Stats;
     /// The next event the video window got in place of the app's.
     fn next_input(&self) -> Option<Input>;
+    /// Draws `NOTE_SIZE` pixels of RGBA in the bottom right corner of the
+    /// picture, or no longer.
+    fn set_note(&self, note: Option<&[u8]>, scale: f32);
+    /// Draws RGBA pixels, clear or solid, over the whole picture, or no longer.
+    fn set_marks(&self, marks: Option<(&[u8], u32, u32)>);
     /// Draws a picture that did not come from the decoder.
     fn show(&self, rgba: &mut [u8], width: u32, height: u32) -> bool;
 }

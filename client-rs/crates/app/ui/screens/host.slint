@@ -14,7 +14,8 @@ export global Pages {
             : page == HostPage.sd-card ? @tr("Storage (SD Card)")
             : page == HostPage.events ? @tr("Event Log")
             : page == HostPage.scripts ? @tr("Scripts")
-            : page == HostPage.snapshots ? @tr("Snapshots") : @tr("Control")
+            : page == HostPage.snapshots ? @tr("Snapshots")
+            : page == HostPage.benchmark ? @tr("Benchmark") : @tr("Control")
     }
 }
 

@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 exclude = ["vendor"]
-members = ["crates/core", "crates/addrmon", "crates/clipboard", "crates/tailnet", "crates/stream", "crates/usbip", "crates/app", "crates/android", "../agent-rs/crates/admin", "../agent-rs/crates/app", "../agent-rs/crates/bench", "../agent-rs/crates/engine", "../agent-rs/crates/host"]
+members = ["crates/core", "crates/addrmon", "crates/clipboard", "crates/tailnet", "crates/stream", "crates/usbip", "crates/vision", "crates/app", "crates/android", "../agent-rs/crates/admin", "../agent-rs/crates/app", "../agent-rs/crates/bench", "../agent-rs/crates/engine", "../agent-rs/crates/host"]
 
 [workspace.package]
 version = "4.0.0-alpha.1"
@@ -28,6 +28,8 @@ usbridge-core = { path = "crates/core" }
 usbridge-stream = { path = "crates/stream" }
 usbridge-tailnet = { path = "crates/tailnet" }
 usbridge-usbip = { path = "crates/usbip" }
+usbridge-vision = { path = "crates/vision" }
+ab_glyph = "0.2"
 aws-lc-rs = "1"
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio", "ws"] }
 aes = "0.8"
@@ -58,6 +60,8 @@ hex = { version = "0.4", features = ["serde"] }
 hmac = "0.12"
 i-slint-backend-testing = "=1.19.1"
 open = "5"
+# The library itself is found while running, so nothing here needs it.
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "api-22", "load-dynamic", "directml", "coreml", "cuda", "openvino"] }
 png = "0.17"
 rand = "0.8"
 rcgen = { version = "0.14", default-features = false, features = ["pem", "aws_lc_rs"] }
@@ -101,6 +105,10 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 opt-level = 1
 
+# Goes over every pixel.
+[profile.dev.package.usbridge-vision]
+opt-level = 2
+
 [profile.release]
 lto = "thin"
 codegen-units = 1
@@ -115,4 +123,7 @@ codegen-units = 256
 incremental = true
 
 [profile.fast.package."*"]
+opt-level = 2
+
+[profile.fast.package.usbridge-vision]
 opt-level = 2

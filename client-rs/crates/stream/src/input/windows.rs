@@ -9,7 +9,7 @@ use super::MouseEvent;
 use crate::ffi;
 
 type MouseListener = Arc<dyn Fn(MouseEvent) + Send + Sync>;
-type KeyListener = Arc<dyn Fn(u8, bool) + Send + Sync>;
+type KeyListener = Arc<dyn Fn(u8, bool) -> bool + Send + Sync>;
 
 struct Grab {
     window: usize,
@@ -86,8 +86,9 @@ impl Drop for MouseCapture {
 pub struct KeyGrab(HHOOK);
 
 impl KeyGrab {
-    /// The listener gets virtual-key codes that tell left from right.
-    pub fn start(window: usize, listener: impl Fn(u8, bool) + Send + Sync + 'static) -> Option<Self> {
+    /// The listener gets virtual-key codes that tell left from right, and
+    /// returns whether the system is not to hear of the key.
+    pub fn start(window: usize, listener: impl Fn(u8, bool) -> bool + Send + Sync + 'static) -> Option<Self> {
         let mut grab = lock(&GRAB);
         if grab.is_some() {
             return None;
@@ -130,8 +131,7 @@ unsafe extern "system" fn on_key(code: i32, message: WPARAM, data: LPARAM) -> LR
                 let in_front = front == grab.window;
                 take(grab, key, pressed, in_front)
             });
-            if let Some(listener) = listener {
-                listener(key, pressed);
+            if listener.is_some_and(|listener| listener(key, pressed)) {
                 return 1;
             }
         }
@@ -146,7 +146,7 @@ mod tests {
 
     #[test]
     fn a_key_held_before_the_grab_is_released_to_the_system() {
-        let mut grab = Grab { window: 1, listener: Arc::new(|_, _| {}), down: [false; 256] };
+        let mut grab = Grab { window: 1, listener: Arc::new(|_, _| true), down: [false; 256] };
         assert!(take(&mut grab, 0xA2, false, true).is_none(), "its press was not ours");
         assert!(take(&mut grab, 0x41, true, true).is_some());
         assert!(take(&mut grab, 0x41, false, false).is_some(), "its press was, though the window left the front");

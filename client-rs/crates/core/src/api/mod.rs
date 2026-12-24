@@ -1,6 +1,7 @@
 //! The agent's HTTP API, the same on the software agent and the KVM.
 
 mod calls;
+mod clipboard;
 pub mod types;
 
 use std::{sync::{Arc, atomic::{AtomicU32, Ordering}}, time::Duration};
@@ -8,6 +9,8 @@ use std::{sync::{Arc, atomic::{AtomicU32, Ordering}}, time::Duration};
 use reqwest::{Method, StatusCode};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
+
+pub use clipboard::ClipboardLine;
 
 use crate::{connection::{DEFAULT_PORT, split_host_port}, crypto, root_cause};
 
@@ -109,19 +112,26 @@ impl AgentClient {
         self.0.capabilities.load(Ordering::Relaxed) & capability as u32 != 0
     }
 
-    fn request(&self, method: Method, uri: &str, body: Vec<u8>) -> reqwest::RequestBuilder {
+    /// The headers that say who asks.
+    fn signature(&self, method: &Method, uri: &str, body: &[u8]) -> Vec<(&'static str, String)> {
         let Credentials { token_id, secret } = &self.0.credentials;
-        let timestamp = chrono::Utc::now().timestamp().to_string();
-        let mut request = self.0.http.request(method.clone(), format!("{}{uri}", self.0.base));
+        let mut headers = Vec::new();
         if !secret.is_empty() {
-            request = request
-                .header("X-Auth-Signature", crypto::sign_request(secret, method.as_str(), uri, &timestamp, &body))
-                .header("X-Auth-Timestamp", timestamp);
+            let timestamp = chrono::Utc::now().timestamp().to_string();
+            headers.push(("X-Auth-Signature", crypto::sign_request(secret, method.as_str(), uri, &timestamp, body)));
+            headers.push(("X-Auth-Timestamp", timestamp));
         }
-        if let Some(id) = token_id {
-            request = request.header("X-Access-Token-ID", id);
-        }
-        request.header("Content-Type", "application/json").body(body)
+        headers.extend(token_id.clone().map(|id| ("X-Access-Token-ID", id)));
+        headers
+    }
+
+    fn signed(&self, method: Method, uri: &str, body: &[u8]) -> reqwest::RequestBuilder {
+        let request = self.0.http.request(method.clone(), format!("{}{uri}", self.0.base));
+        self.signature(&method, uri, body).into_iter().fold(request, |request, (name, value)| request.header(name, value))
+    }
+
+    fn request(&self, method: Method, uri: &str, body: Vec<u8>) -> reqwest::RequestBuilder {
+        self.signed(method, uri, &body).header("Content-Type", "application/json").body(body)
     }
 
     async fn send<T: DeserializeOwned>(&self, request: reqwest::RequestBuilder) -> Result<T, ApiError> {

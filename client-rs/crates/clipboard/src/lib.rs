@@ -1,6 +1,8 @@
 //! The clipboard of this computer: read, written and watched for changes.
 
 mod content;
+mod wire;
+#[cfg(not(target_os = "android"))]
 #[cfg_attr(windows, path = "windows.rs")]
 #[cfg_attr(target_os = "macos", path = "macos.rs")]
 #[cfg_attr(target_os = "linux", path = "linux.rs")]
@@ -15,6 +17,7 @@ use tempfile::TempDir;
 use tokio::sync::broadcast;
 
 pub use content::{Content, File, decode, encode};
+pub use wire::Event;
 
 /// Where every look starts a program, there are fewer of them.
 const EACH: Duration = Duration::from_millis(if cfg!(target_os = "linux") { 800 } else { 300 });
@@ -36,7 +39,8 @@ pub trait Clipboard: Send {
     fn write(&mut self, what: &Raw) -> io::Result<()>;
 }
 
-/// The one of this computer.
+/// The one of this computer. Android gives it to the app's activity only.
+#[cfg(not(target_os = "android"))]
 pub fn real() -> Box<dyn Clipboard> {
     Box::new(platform::System::default())
 }

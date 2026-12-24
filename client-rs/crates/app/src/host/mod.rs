@@ -56,7 +56,7 @@ impl Facts {
     pub async fn load(agent: &AgentClient, page: HostPage) -> Result<Self, ApiError> {
         let mut facts = Self::default();
         match page {
-            HostPage::Control => {}
+            HostPage::Control | HostPage::Benchmark => {}
             HostPage::Overview => {
                 let (devices, video, monitors, outputs, output, identity, edid) = tokio::join!(
                     agent.device_info(), agent.video_info(), agent.monitors(), agent.audio_devices(), agent.audio_info(), agent.usb_identity(), agent.edid(),

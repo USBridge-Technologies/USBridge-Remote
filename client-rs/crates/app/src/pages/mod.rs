@@ -3,10 +3,12 @@
 
 mod account;
 mod activity;
+pub mod benchmark;
 mod fleet;
 pub mod host;
 mod log;
 mod machines;
+mod mcp;
 mod pairing;
 mod preferences;
 mod session;
@@ -59,6 +61,8 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
     account::bind(app, window);
     session::bind(app, window);
     host::bind(app, window);
+    benchmark::bind(app, window);
+    mcp::bind(app, window);
     refresh(app, window);
 }
 
@@ -132,10 +136,10 @@ fn copy(app: &Arc<App>, text: String, done: &'static str) {
     }
 }
 
-/// Writes an export to the downloads folder, never over an older one.
-fn export(app: &Arc<App>, name: &str, extension: &str, text: &str) {
+/// Writes to the downloads folder, never over an older file.
+fn export(app: &Arc<App>, name: &str, extension: &str, content: impl AsRef<[u8]>) {
     let name = format!("{name}-{}.{extension}", chrono::Local::now().format("%Y%m%d-%H%M%S"));
-    match platform::save_download(&name, text) {
+    match platform::save_download(&name, content.as_ref()) {
         Ok(place) => app.notify(format!("Saved to {place}")),
         Err(error) => app.notify(format!("Could not save: {error}")),
     }

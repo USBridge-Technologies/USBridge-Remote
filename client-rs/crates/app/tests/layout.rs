@@ -84,7 +84,20 @@ fn nothing_sticks_out() {
         host.set_drawer(true);
         check("session-drawer");
         host.set_drawer(false);
-        for (menu, name) in [(SessionMenu::More, "session-more"), (SessionMenu::Tools, "session-tools")] {
+        session.set_menu(SessionMenu::More);
+        for (menu, name) in [(SessionMenu::KeepAlive, "session-more-keep-alive"), (SessionMenu::Note, "session-more-stats")] {
+            session.set_submenu(menu);
+            check(name);
+        }
+        session.set_submenu(SessionMenu::None);
+        session.set_menu(SessionMenu::None);
+        for (topic, name) in sample::TOPICS {
+            window.global::<Host>().set_page(HostPage::Benchmark);
+            sample::open_topic(&window, topic);
+            check(name);
+        }
+        window.global::<Host>().set_page(HostPage::Control);
+        for (menu, name) in [(SessionMenu::More, "session-more"), (SessionMenu::Tools, "session-tools"), (SessionMenu::KeepAlive, "session-keep-alive"), (SessionMenu::Note, "session-stats"), (SessionMenu::Layout, "session-layout"), (SessionMenu::Mouse, "session-mouse"), (SessionMenu::Clipboard, "session-clipboard"), (SessionMenu::Wifi, "session-wifi")] {
             session.set_menu(menu);
             check(name);
         }
@@ -94,6 +107,13 @@ fn nothing_sticks_out() {
             check(name);
         }
         shell.set_dialog(Dialog::None);
+        session.set_keyboard(true);
+        check("session-keyboard");
+        session.set_keyboard(false);
+        // The fullest bar there can be.
+        session.invoke_choose_preset(2);
+        check("session-everything");
+        session.invoke_choose_preset(1);
         session.set_phase(SessionPhase::Closed);
     }
     found.sort();

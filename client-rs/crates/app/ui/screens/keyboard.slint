@@ -1,0 +1,206 @@
+// The keyboard on the screen, and the row of keys a phone's own one lacks.
+
+import { Palette, Space, Size, Icons, Icon, Title, Small, CloseButton, IconButton, Divider, Viewport } from "../kit.slint";
+import { Session, HeldKeys } from "../state.slint";
+
+// By its Windows code. Modifiers stay down until they are pressed again.
+struct Cap { text: string, code: int, wide: float }
+
+global Codes {
+    out property <int> shift: 160;
+    out property <int> control: 162;
+    out property <int> alt: 164;
+    out property <int> win: 91;
+    out property <int> caps: 20;
+    out property <int> left: 37;
+    out property <int> up: 38;
+    out property <int> right: 39;
+    out property <int> down: 40;
+    pure public function is-modifier(code: int) -> bool {
+        code == self.shift || code == self.control || code == self.alt || code == self.win
+    }
+    pure public function is-held(code: int, held: HeldKeys) -> bool {
+        code == self.shift ? held.shift : code == self.control ? held.control : code == self.alt ? held.alt : code == self.win ? held.win : code == self.caps && held.caps
+    }
+    pure public function image(code: int) -> image {
+        code == self.left ? Icons.arrow-left : code == self.up ? Icons.arrow-up : code == self.right ? Icons.arrow-right : Icons.arrow-down
+    }
+}
+
+component KeyButton inherits Rectangle {
+    in property <Cap> cap;
+    in property <string> label: root.cap.text;
+    private property <bool> modifier: Codes.is-modifier(root.cap.code);
+    private property <bool> arrow: root.cap.code >= Codes.left && root.cap.code <= Codes.down;
+    private property <bool> held: Codes.is-held(root.cap.code, Session.held);
+    private property <bool> down;
+    private property <bool> lit: root.held || touch.pressed;
+    function press(on: bool) {
+        if self.down != on {
+            self.down = on;
+            Session.press-key(root.cap.code, on);
+        }
+    }
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-checkable: root.modifier;
+    accessible-checked: root.held;
+    accessible-action-default => {
+        if root.modifier { Session.press-key(root.cap.code, !root.held); } else { root.press(true); root.press(false); }
+    }
+    height: Size.key;
+    min-width: 0px;
+    preferred-width: 0px;
+    horizontal-stretch: root.cap.wide;
+    border-radius: Size.radius-sm;
+    border-width: 1px;
+    border-color: root.lit ? Palette.accent-hover : Palette.outline;
+    background: root.lit ? Palette.accent : touch.has-hover ? Palette.hover : Palette.control;
+    if !root.arrow: Small { text: root.cap.text; color: Palette.text; font-weight: 500; horizontal-alignment: center; vertical-alignment: center; }
+    if root.arrow: Icon { source: Codes.image(root.cap.code); tint: Palette.text; }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        // Held as long as the finger is on it: the machine repeats it.
+        changed pressed => { if !root.modifier { root.press(self.pressed); } }
+        clicked => { if root.modifier { Session.press-key(root.cap.code, !root.held); } }
+    }
+}
+
+component Row inherits HorizontalLayout {
+    in property <[Cap]> caps;
+    spacing: Size.key-gap;
+    for cap in root.caps: KeyButton { cap: cap; }
+}
+
+component Arrow inherits KeyButton {
+    in property <int> code;
+    cap: { text: "", code: root.code, wide: 1 };
+}
+
+export component VirtualKeyboard inherits Rectangle {
+    callback closed;
+    // Where the user has moved it to, from its place at the bottom.
+    private property <length> arrows: 2 * 48px + Size.key-gap;
+    out property <length> own-height: card.preferred-height;
+    callback moved(/* dx */ length, /* dy */ length);
+    border-radius: Size.radius;
+    border-width: 1px;
+    border-color: Palette.outline;
+    background: Palette.surface;
+    // Not for what is below it.
+    TouchArea { }
+    card := VerticalLayout {
+        HorizontalLayout {
+            padding: Space.md;
+            padding-left: Space.xl;
+            spacing: Space.sm;
+            Rectangle {
+                horizontal-stretch: 1;
+                HorizontalLayout { Title { text: @tr("Virtual keyboard"); vertical-alignment: center; } }
+                grip := TouchArea {
+                    mouse-cursor: move;
+                    moved => { root.moved(self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y); }
+                }
+            }
+            CloseButton { clicked => { root.closed(); } }
+        }
+        VerticalLayout {
+            padding: Space.lg;
+            padding-top: 0px;
+            spacing: Size.key-gap;
+            Row { caps: [
+                { text: "Esc", code: 27, wide: 1 }, { text: "F1", code: 112, wide: 1 }, { text: "F2", code: 113, wide: 1 }, { text: "F3", code: 114, wide: 1 }, { text: "F4", code: 115, wide: 1 },
+                { text: "F5", code: 116, wide: 1 }, { text: "F6", code: 117, wide: 1 }, { text: "F7", code: 118, wide: 1 }, { text: "F8", code: 119, wide: 1 }, { text: "F9", code: 120, wide: 1 },
+                { text: "F10", code: 121, wide: 1 }, { text: "F11", code: 122, wide: 1 }, { text: "F12", code: 123, wide: 1 }, { text: "Del", code: 46, wide: 1 },
+            ]; }
+            Row { caps: [
+                { text: "`", code: 192, wide: 1 }, { text: "1", code: 49, wide: 1 }, { text: "2", code: 50, wide: 1 }, { text: "3", code: 51, wide: 1 }, { text: "4", code: 52, wide: 1 },
+                { text: "5", code: 53, wide: 1 }, { text: "6", code: 54, wide: 1 }, { text: "7", code: 55, wide: 1 }, { text: "8", code: 56, wide: 1 }, { text: "9", code: 57, wide: 1 },
+                { text: "0", code: 48, wide: 1 }, { text: "-", code: 189, wide: 1 }, { text: "=", code: 187, wide: 1 }, { text: "Bksp", code: 8, wide: 2 },
+            ]; }
+            Row { caps: [
+                { text: "Tab", code: 9, wide: 1.5 }, { text: "Q", code: 81, wide: 1 }, { text: "W", code: 87, wide: 1 }, { text: "E", code: 69, wide: 1 }, { text: "R", code: 82, wide: 1 },
+                { text: "T", code: 84, wide: 1 }, { text: "Y", code: 89, wide: 1 }, { text: "U", code: 85, wide: 1 }, { text: "I", code: 73, wide: 1 }, { text: "O", code: 79, wide: 1 },
+                { text: "P", code: 80, wide: 1 }, { text: "[", code: 219, wide: 1 }, { text: "]", code: 221, wide: 1 }, { text: "\\", code: 220, wide: 1.5 },
+            ]; }
+            Row { caps: [
+                { text: "Caps", code: 20, wide: 1.8 }, { text: "A", code: 65, wide: 1 }, { text: "S", code: 83, wide: 1 }, { text: "D", code: 68, wide: 1 }, { text: "F", code: 70, wide: 1 },
+                { text: "G", code: 71, wide: 1 }, { text: "H", code: 72, wide: 1 }, { text: "J", code: 74, wide: 1 }, { text: "K", code: 75, wide: 1 }, { text: "L", code: 76, wide: 1 },
+                { text: ";", code: 186, wide: 1 }, { text: "'", code: 222, wide: 1 }, { text: "Enter", code: 13, wide: 2.2 },
+            ]; }
+            HorizontalLayout {
+                spacing: Size.key-gap;
+                Row { horizontal-stretch: 1; caps: [
+                    { text: "Shift", code: 160, wide: 2.25 }, { text: "Z", code: 90, wide: 1 }, { text: "X", code: 88, wide: 1 }, { text: "C", code: 67, wide: 1 }, { text: "V", code: 86, wide: 1 },
+                    { text: "B", code: 66, wide: 1 }, { text: "N", code: 78, wide: 1 }, { text: "M", code: 77, wide: 1 }, { text: ",", code: 188, wide: 1 }, { text: ".", code: 190, wide: 1 },
+                    { text: "/", code: 191, wide: 1 }, { text: "Shift", code: 160, wide: 1.45 },
+                ]; }
+                Rectangle { width: root.arrows; Arrow { x: 0; width: 48px; code: Codes.up; label: @tr("Up arrow"); } }
+            }
+            HorizontalLayout {
+                spacing: Size.key-gap;
+                Row { horizontal-stretch: 1; caps: [
+                    { text: "Ctrl", code: 162, wide: 1.25 }, { text: "Win", code: 91, wide: 1.15 }, { text: "Alt", code: 164, wide: 1.15 }, { text: "Space", code: 32, wide: 4.75 },
+                    { text: "Alt", code: 164, wide: 1.15 }, { text: "Win", code: 91, wide: 1.15 }, { text: "Menu", code: 93, wide: 1.2 }, { text: "Ctrl", code: 162, wide: 1.2 },
+                ]; }
+                HorizontalLayout {
+                    spacing: Size.key-gap;
+                    Arrow { width: 48px; code: Codes.left; label: @tr("Left arrow"); }
+                    Rectangle { width: root.arrows; HorizontalLayout { spacing: Size.key-gap; Arrow { code: Codes.down; label: @tr("Down arrow"); } Arrow { code: Codes.right; label: @tr("Right arrow"); } } }
+                }
+            }
+        }
+    }
+}
+
+// Above the phone's own keyboard.
+export component PhoneKeys inherits Rectangle {
+    callback closed;
+    private property <bool> functions;
+    background: Palette.sidebar;
+    height: card.preferred-height;
+    Divider { y: 0; }
+    card := VerticalLayout {
+        padding: Size.key-gap;
+        spacing: Size.key-gap;
+        if root.functions: Row { caps: [
+            { text: "F1", code: 112, wide: 1 }, { text: "F2", code: 113, wide: 1 }, { text: "F3", code: 114, wide: 1 }, { text: "F4", code: 115, wide: 1 }, { text: "F5", code: 116, wide: 1 }, { text: "F6", code: 117, wide: 1 },
+        ]; }
+        if root.functions: Row { caps: [
+            { text: "F7", code: 118, wide: 1 }, { text: "F8", code: 119, wide: 1 }, { text: "F9", code: 120, wide: 1 }, { text: "F10", code: 121, wide: 1 }, { text: "F11", code: 122, wide: 1 }, { text: "F12", code: 123, wide: 1 },
+        ]; }
+        HorizontalLayout {
+            spacing: Size.key-gap;
+            Row { horizontal-stretch: 3; caps: [{ text: "Esc", code: 27, wide: 1 }, { text: "Tab", code: 9, wide: 1 }, { text: "Shift", code: 160, wide: 1 }]; }
+            Rectangle {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                preferred-width: 0px;
+                border-radius: Size.radius-sm;
+                border-width: 1px;
+                border-color: root.functions ? Palette.accent-hover : Palette.outline;
+                background: root.functions ? Palette.accent : Palette.control;
+                accessible-role: button;
+                accessible-label: @tr("Function keys");
+                accessible-action-default => { root.functions = !root.functions; }
+                Small { text: "Fx"; color: Palette.text; font-weight: 500; horizontal-alignment: center; vertical-alignment: center; }
+                TouchArea { clicked => { root.functions = !root.functions; } }
+            }
+            Row { horizontal-stretch: 1; caps: [{ text: "Enter", code: 13, wide: 1 }]; }
+            Arrow { code: Codes.up; label: @tr("Up arrow"); }
+            Rectangle {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                preferred-width: 0px;
+                IconButton { icon: Icons.keyboard-off; label: @tr("Hide keyboard"); tint: Palette.text; clicked => { root.closed(); } }
+            }
+        }
+        HorizontalLayout {
+            spacing: Size.key-gap;
+            Row { horizontal-stretch: 4; caps: [{ text: "Ctrl", code: 162, wide: 1 }, { text: "Win", code: 91, wide: 1 }, { text: "Alt", code: 164, wide: 1 }, { text: "Del", code: 46, wide: 1 }]; }
+            Arrow { code: Codes.left; label: @tr("Left arrow"); }
+            Arrow { code: Codes.down; label: @tr("Down arrow"); }
+            Arrow { code: Codes.right; label: @tr("Right arrow"); }
+        }
+    }
+}

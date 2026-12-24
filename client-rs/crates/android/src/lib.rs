@@ -18,6 +18,7 @@ fn run(android: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
     let app = App::new(storage, log, runtime.handle().clone(), &window);
     app.start();
     window.run()?;
+    app.close();
     Ok(())
 }
 

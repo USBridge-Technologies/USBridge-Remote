@@ -1,0 +1,487 @@
+// What the bars and the menus of a session are made of.
+
+import { Palette, Fade, Space, Size, Icons, Icon, Small, Mono, IconButton, Toolbar, ToolDivider, ToolValue, MenuItem, Toggle, Type, Divider, SliderLine, Viewport } from "../kit.slint";
+import { Shell, Dialog, Session, SessionPhase, SessionMenu, KeyboardMode, Host, HostPage, Mcp, Bench, BenchTopic } from "../state.slint";
+
+export global KeepAlive {
+    out property <[string]> times: [@tr("After 30 s idle"), @tr("After 1 min idle"), @tr("After 2 min idle"), @tr("After 5 min idle"), @tr("After 10 min idle")];
+    private property <[string]> short: [@tr("Off"), "30s", "1m", "2m", "5m", "10m"];
+    out property <string> status: self.short[Session.keep-alive];
+}
+
+// Opens one of the session's menus under the control that was clicked.
+component MenuButton inherits ToolValue {
+    in property <SessionMenu> menu;
+    active: Session.menu == root.menu;
+    clicked => {
+        Menus.toggle(root.menu, root.absolute-position.x + root.width / 2);
+    }
+}
+
+export global MenuSizes {
+    out property <length> divider: 2 * Space.xs + 1px;
+    out property <length> display: max(1, Session.displays.length) * Viewport.main-menu-row + self.around;
+    out property <length> around: 2 * Space.xs + 2px;
+    out property <length> line: 36px;
+    out property <length> tile: 54px;
+    out property <length> tile-gap: 6px;
+    out property <length> tiles-padding: 10px;
+    out property <length> tools-width: 348px;
+    private property <int> tile-rows: Viewport.compact && Host.kvm ? 5 : 4;
+    out property <length> tools: self.tile-rows * self.tile + (self.tile-rows - 1) * self.tile-gap + 2 * self.tiles-padding + 2px;
+    out property <length> layout: 3 * Viewport.main-menu-row + self.around;
+    out property <length> mouse: (Session.can-capture ? 3 : 2) * Viewport.main-menu-row + self.divider + self.around;
+    // Entries that explain themselves.
+    out property <length> told: 70px;
+    out property <length> wifi: (Session.wifi-driver ? 2 * self.told + self.divider : self.told) + self.around;
+    out property <bool> types-clipboard: Viewport.compact || !Session.shares-clipboard;
+    out property <length> clipboard: ((Session.shares-clipboard ? 3 : 0) + (self.types-clipboard ? 1 : 0)) * Viewport.main-menu-row + (Session.shares-clipboard ? self.divider : 0px) + self.around;
+    out property <length> more: 10 * Viewport.main-menu-row + self.divider + self.around;
+    out property <length> keep-alive: 8 * Viewport.menu-row + self.divider + self.around;
+    out property <length> note: 2 * self.line + 2 * Space.xs + self.around + (Viewport.compact ? Viewport.menu-row : 0px);
+    // Where the entry with this number begins.
+    pure public function entry(number: int) -> length { number * Viewport.main-menu-row }
+}
+
+global Menus {
+    public function open(menu: SessionMenu) {
+        // Screens and networks come and go.
+        if menu == SessionMenu.display { Session.ask-displays(); }
+        if menu == SessionMenu.wifi { Session.ask-wifi(); }
+        Session.menu = menu;
+    }
+    public function toggle(menu: SessionMenu, middle: length) {
+        Session.menu-x = middle;
+        Session.menu-centered = true;
+        if Session.menu == menu { Session.menu = SessionMenu.none; } else { self.open(menu); }
+    }
+    public function dialog(dialog: Dialog) {
+        Session.menu = SessionMenu.none;
+        Shell.dialog-error = "";
+        Shell.dialog = dialog;
+    }
+    public function benchmark() {
+        Session.menu = SessionMenu.none;
+        if Bench.running {
+            Bench.ask();
+        } else {
+            Bench.look(BenchTopic.overview);
+            Host.open(HostPage.benchmark);
+        }
+    }
+}
+
+component BarButton inherits IconButton {
+    small: !Viewport.compact;
+    tint: Palette.text;
+}
+
+export component Tool inherits BarButton {
+    enabled: Session.phase == SessionPhase.live;
+}
+
+component MenuTool inherits BarButton {
+    in property <SessionMenu> menu;
+    active: Session.menu == root.menu;
+    clicked => {
+        Menus.toggle(root.menu, root.absolute-position.x + root.width / 2);
+    }
+}
+
+component SettingsTool inherits BarButton {
+    icon: Icons.video;
+    label: @tr("Video settings");
+    clicked => {
+        Session.menu = SessionMenu.none;
+        Shell.dialog = Dialog.video-settings;
+    }
+}
+
+component SoundTool inherits Tool {
+    icon: Session.muted ? Icons.volume-off : Icons.volume-2;
+    label: Session.muted ? @tr("Unmute") : @tr("Mute");
+    on: Session.muted;
+    clicked => { Session.toggle-sound(); }
+}
+
+export component KeyboardTool inherits Tool {
+    icon: Icons.keyboard;
+    label: @tr("Virtual keyboard");
+    on: Session.keyboard;
+    clicked => {
+        Session.menu = SessionMenu.none;
+        Session.keyboard = !Session.keyboard;
+    }
+}
+
+export component LayoutTool inherits MenuTool {
+    menu: SessionMenu.layout;
+    icon: Icons.square-a;
+    label: @tr("Keyboard layout");
+}
+
+export component MouseTool inherits MenuTool {
+    menu: SessionMenu.mouse;
+    icon: Icons.mouse;
+    label: @tr("Mouse mode");
+    on: Session.mouse-captured;
+    enabled: Session.phase == SessionPhase.live;
+}
+
+export component ClipboardTool inherits MenuTool {
+    menu: SessionMenu.clipboard;
+    icon: Icons.clipboard-sync;
+    label: @tr("Clipboard sync");
+    enabled: Session.phase == SessionPhase.live;
+}
+
+component ScreenshotTool inherits Tool {
+    icon: Icons.camera;
+    label: @tr("Take screenshot");
+    clicked => { Session.take-screenshot(); }
+}
+
+component WifiTool inherits MenuTool {
+    menu: SessionMenu.wifi;
+    icon: Icons.wifi;
+    label: @tr("Wi-Fi Streaming Mode");
+}
+
+export component MoreTool inherits BarButton {
+    icon: Icons.ellipsis;
+    label: @tr("All tools");
+    small: false;
+    on: Session.menu == SessionMenu.tools;
+    // Its menu ends where it does.
+    clicked => { Menus.toggle(SessionMenu.tools, root.absolute-position.x + root.width - MenuSizes.tools-width / 2); }
+}
+
+export component FullscreenTool inherits Tool {
+    icon: Icons.maximize;
+    label: @tr("Fullscreen");
+    // It stands alone.
+    small: false;
+    clicked => { Session.toggle-fullscreen(); }
+}
+
+component StatsTool inherits Tool {
+    icon: Icons.trending;
+    label: @tr("Statistics over the picture");
+    on: Session.note;
+    clicked => { Session.toggle-note(); }
+}
+
+component HotkeysTool inherits BarButton {
+    icon: Icons.command;
+    label: @tr("Hotkeys");
+    clicked => { Menus.dialog(Dialog.hotkeys); }
+}
+
+component BenchmarkTool inherits BarButton {
+    icon: Icons.gauge;
+    label: @tr("Benchmark");
+    on: Bench.running;
+    clicked => { Menus.benchmark(); }
+}
+
+component McpTool inherits BarButton {
+    icon: Icons.bot;
+    label: @tr("MCP");
+    on: Mcp.running;
+    clicked => { Menus.dialog(Dialog.mcp); }
+}
+
+// Opens a menu that is otherwise reached through another one.
+component KeepAliveTool inherits MenuTool {
+    menu: SessionMenu.keep-alive;
+    icon: Icons.coffee;
+    label: @tr("Keep-alive");
+    on: Session.keep-alive > 0;
+}
+
+component NoteTool inherits MenuTool {
+    menu: SessionMenu.note;
+    icon: Icons.sliders-vertical;
+    label: @tr("Stats Overlay Settings");
+}
+
+component DisplayTool inherits MenuTool {
+    menu: SessionMenu.display;
+    icon: Icons.monitor;
+    label: @tr("Display");
+    enabled: Session.phase == SessionPhase.live;
+}
+
+export component VideoTools inherits Toolbar {
+    private property <bool> display: Session.tools.display && Host.available;
+    private property <bool> picture: Session.tools.video || self.display || Session.tools.rate || Session.tools.size;
+    private property <bool> note: Session.tools.stats || (Session.tools.stats-settings && Viewport.roomy);
+    out property <bool> any: self.picture || Session.tools.sound || self.note;
+    if Session.tools.video: SettingsTool { }
+    if root.display: DisplayTool { }
+    // What arrives; its menu has the limit.
+    if Session.tools.rate: MenuButton {
+        // The other tools stay where they are while the digits change.
+        min-width: 84px;
+        menu: SessionMenu.rate;
+        label: @tr("Frame rate");
+        text: Session.stats != "" ? Session.stats.to-uppercase() : Session.rate < Session.rates.length ? Session.rates[Session.rate] : "";
+    }
+    if Session.tools.size: MenuButton { menu: SessionMenu.size; label: @tr("Resolution"); text: Session.size < Session.sizes.length ? Session.sizes[Session.size] : ""; }
+    if root.picture && (Session.tools.sound || root.note): ToolDivider { }
+    if Session.tools.sound: SoundTool { }
+    if Session.tools.sound && root.note: ToolDivider { }
+    if Session.tools.stats: StatsTool { }
+    if Session.tools.stats-settings && Viewport.roomy: NoteTool { }
+}
+
+// A narrower window has the seldom needed ones in its menu only.
+export component InputTools inherits Toolbar {
+    out property <bool> any: self.input || Session.tools.mcp;
+    private property <bool> input: Session.tools.keyboard || Session.tools.layout || Session.tools.mouse || Session.tools.clipboard
+        || (Viewport.roomy && (Session.tools.screenshot || Session.tools.hotkeys || Session.tools.keep-alive || Session.tools.benchmark || (Session.tools.wifi && Session.wifi)));
+    if Session.tools.keyboard: KeyboardTool { }
+    if Session.tools.layout: LayoutTool { }
+    if Session.tools.mouse: MouseTool { }
+    if Session.tools.clipboard: ClipboardTool { }
+    if Session.tools.screenshot && Viewport.roomy: ScreenshotTool { }
+    if Session.tools.hotkeys && Viewport.roomy: HotkeysTool { }
+    if Session.tools.keep-alive && Viewport.roomy: KeepAliveTool { }
+    if Session.tools.benchmark && Viewport.roomy: BenchmarkTool { }
+    if Session.tools.wifi && Session.wifi && Viewport.roomy: WifiTool { }
+    if Session.tools.mcp && root.input: ToolDivider { }
+    if Session.tools.mcp: McpTool { }
+}
+
+component Tile inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <bool> active;
+    in property <bool> enabled: true;
+    callback clicked;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    height: MenuSizes.tile;
+    border-radius: Size.radius;
+    border-width: 1px;
+    border-color: root.active ? Palette.accent-hover : Palette.divider;
+    background: root.active ? Palette.accent : touch.has-hover ? Palette.hover : Palette.control;
+    opacity: root.enabled ? 1 : Fade.disabled;
+    VerticalLayout {
+        alignment: center;
+        spacing: 5px;
+        HorizontalLayout { alignment: center; Icon { source: root.icon; tint: Palette.text; } }
+        Small { text: root.text; color: Palette.text; font-weight: 500; horizontal-alignment: center; overflow: elide; }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component TileRow inherits HorizontalLayout {
+    alignment: start;
+    spacing: MenuSizes.tile-gap;
+}
+
+// Every tool there is, whatever the bar has.
+export component Tools inherits VerticalLayout {
+    // Opens the phone's own keyboard.
+    callback type;
+    private property <bool> live: Session.phase == SessionPhase.live;
+    private property <length> tile: (root.width - 2 * MenuSizes.tiles-padding - 3 * MenuSizes.tile-gap) / 4;
+    padding: MenuSizes.tiles-padding;
+    // The panel has a little of its own.
+    padding-top: MenuSizes.tiles-padding - Space.xs;
+    padding-bottom: MenuSizes.tiles-padding - Space.xs;
+    spacing: MenuSizes.tile-gap;
+    TileRow {
+        Tile { width: root.tile; icon: Icons.video; text: @tr("Video"); clicked => { Menus.dialog(Dialog.video-settings); } }
+        Tile { width: root.tile; icon: Icons.monitor; text: @tr("Display"); enabled: root.live && Host.available; clicked => { Menus.open(SessionMenu.display); } }
+        Tile { width: root.tile; icon: Session.muted ? Icons.volume-off : Icons.volume-2; text: Session.muted ? @tr("Muted") : @tr("Sound"); active: Session.muted; enabled: root.live; clicked => { Session.toggle-sound(); } }
+        Tile { width: root.tile; icon: Icons.trending; text: @tr("Stats HUD"); active: Session.note; clicked => { Session.toggle-note(); } }
+    }
+    TileRow {
+        Tile { width: root.tile; icon: Icons.sliders-vertical; text: @tr("Stats Opts"); clicked => { Menus.open(SessionMenu.note); } }
+        Tile { width: root.tile; icon: Icons.keyboard; text: @tr("Keyboard"); active: Session.keyboard; enabled: root.live; clicked => { Session.menu = SessionMenu.none; if Viewport.compact { root.type(); } else { Session.keyboard = !Session.keyboard; } } }
+        Tile { width: root.tile; icon: Icons.square-a; text: @tr("Layout"); clicked => { Menus.open(SessionMenu.layout); } }
+        Tile { width: root.tile; icon: Icons.mouse; text: @tr("Mouse"); active: Session.mouse-captured; enabled: root.live; clicked => { Menus.open(SessionMenu.mouse); } }
+    }
+    TileRow {
+        Tile { width: root.tile; icon: Icons.clipboard-sync; text: @tr("Clipboard"); enabled: root.live; clicked => { Menus.open(SessionMenu.clipboard); } }
+        Tile { width: root.tile; icon: Icons.camera; text: @tr("Capture"); enabled: root.live; clicked => { Session.menu = SessionMenu.none; Session.take-screenshot(); } }
+        Tile { width: root.tile; icon: Icons.command; text: @tr("Hotkeys"); clicked => { Menus.dialog(Dialog.hotkeys); } }
+        Tile { width: root.tile; icon: Icons.coffee; text: Session.keep-alive > 0 ? KeepAlive.status : @tr("Keep-alive"); active: Session.keep-alive > 0; clicked => { Menus.open(SessionMenu.keep-alive); } }
+    }
+    TileRow {
+        Tile { width: root.tile; icon: Icons.gauge; text: @tr("Benchmark"); active: Bench.running; clicked => { Menus.benchmark(); } }
+        Tile { width: root.tile; icon: Icons.wifi; text: @tr("Wi-Fi"); enabled: Session.wifi; clicked => { Menus.open(SessionMenu.wifi); } }
+        Tile { width: root.tile; icon: Icons.bot; text: @tr("MCP"); active: Mcp.running; clicked => { Menus.dialog(Dialog.mcp); } }
+        Tile { width: root.tile; icon: Icons.maximize; text: @tr("Fullscreen"); active: Session.fullscreen; enabled: root.live; clicked => { Session.menu = SessionMenu.none; Session.toggle-fullscreen(); } }
+    }
+    // A phone has no menu "More" for them.
+    if Viewport.compact && Host.kvm: TileRow {
+        Tile { width: root.tile; icon: Icons.terminal; text: @tr("Scripts"); clicked => { Session.menu = SessionMenu.none; Host.open(HostPage.scripts); } }
+        Tile { width: root.tile; icon: Icons.power; text: @tr("Power"); clicked => { Session.menu = SessionMenu.none; Host.open-power(); } }
+    }
+}
+
+component KvmEntry inherits MenuItem {
+    prominent: true;
+    in property <HostPage> page;
+    tag: "KVM";
+    clicked => {
+        Session.menu = SessionMenu.none;
+        if Host.kvm {
+            // The power button has no page.
+            if root.page == HostPage.control { Host.open-power(); } else { Host.open(root.page); }
+        } else {
+            Host.missing = root.text;
+            Shell.dialog = Dialog.kvm-only;
+        }
+    }
+}
+
+component SubmenuEntry inherits MenuItem {
+    prominent: true;
+    in property <SessionMenu> menu;
+    opens: true;
+    open: Session.submenu == root.menu;
+    clicked => { Session.submenu = Session.submenu == root.menu ? SessionMenu.none : root.menu; }
+}
+
+// Menus are as high as these say: the video leaves a gap for them.
+component MenuDivider inherits VerticalLayout {
+    padding-top: Space.xs;
+    padding-bottom: Space.xs;
+    Divider { }
+}
+
+export component MoreEntries inherits VerticalLayout {
+    MenuItem { prominent: true; icon: Icons.bot; text: @tr("MCP"); status: Mcp.running ? @tr("Running") : @tr("Stopped"); active: Mcp.running; clicked => { Menus.dialog(Dialog.mcp); } }
+    SubmenuEntry { menu: SessionMenu.keep-alive; icon: Icons.coffee; text: @tr("Keep-alive"); status: KeepAlive.status; active: Session.keep-alive > 0; }
+    SubmenuEntry { menu: SessionMenu.note; icon: Icons.sliders-vertical; text: @tr("Stats Overlay Settings"); }
+    MenuItem { prominent: true; icon: Icons.keyboard; text: @tr("Hotkeys"); status: "Ctrl+Esc"; clicked => { Menus.dialog(Dialog.hotkeys); } }
+    MenuItem { prominent: true; icon: Icons.gauge; text: @tr("Benchmark"); status: Bench.running ? @tr("Running") : ""; active: true; clicked => { Menus.benchmark(); } }
+    MenuItem { prominent: true; icon: Icons.panels-top-left; text: @tr("Appearance"); clicked => { Menus.dialog(Dialog.appearance); } }
+    MenuDivider { }
+    KvmEntry { icon: Icons.terminal; text: @tr("Scripts"); page: HostPage.scripts; }
+    KvmEntry { icon: Icons.square-dot; text: @tr("Snapshots"); page: HostPage.snapshots; }
+    KvmEntry { icon: Icons.settings; text: @tr("Hardware Settings"); page: HostPage.network; }
+    KvmEntry { icon: Icons.power; text: @tr("Power Reset"); page: HostPage.control; }
+}
+
+export component DisplayEntries inherits VerticalLayout {
+    if Session.displays.length == 0: MenuItem { height: Viewport.main-menu-row; text: @tr("Asking the machine…"); enabled: false; }
+    for display in Session.displays: MenuItem {
+        choice: true;
+        radio: true;
+        text: display.name;
+        selected: display.id != "" && display.id == Session.display;
+        clicked => {
+            Session.menu = SessionMenu.none;
+            if !self.selected { Session.choose-display(display.id); }
+        }
+    }
+}
+
+component Mode inherits MenuItem {
+    in property <KeyboardMode> mode;
+    choice: true;
+    prominent: true;
+    selected: Session.keyboard-mode == root.mode;
+    clicked => {
+        Session.menu = SessionMenu.none;
+        Session.choose-keyboard-mode(root.mode);
+    }
+}
+
+export component LayoutEntries inherits VerticalLayout {
+    Mode { mode: KeyboardMode.keys; text: @tr("Keys (Host Layout)"); }
+    Mode { mode: KeyboardMode.characters; text: @tr("Characters (Local Layout)"); }
+    Mode { mode: KeyboardMode.clipboard; text: @tr("Clipboard (Paste Text)"); }
+}
+
+export component MouseEntries inherits VerticalLayout {
+    function capture(on: bool) {
+        Session.menu = SessionMenu.none;
+        if Session.mouse-captured != on { Session.toggle-capture(); }
+    }
+    MenuItem { choice: true; prominent: true; text: @tr("Absolute"); selected: !Session.mouse-captured; clicked => { root.capture(false); } }
+    if Session.can-capture: MenuItem { choice: true; prominent: true; text: @tr("Capture"); selected: Session.mouse-captured; clicked => { root.capture(true); } }
+    MenuDivider { }
+    MenuItem { prominent: true; text: @tr("Show Mouse"); switchable: true; checked: Session.remote-cursor; clicked => { Session.toggle-cursor(); } }
+}
+
+export component ClipboardEntries inherits VerticalLayout {
+    if Session.shares-clipboard: MenuItem { choice: true; prominent: true; text: @tr("Send Clipboard"); clicked => { Session.menu = SessionMenu.none; Session.send-clipboard(); } }
+    if Session.shares-clipboard: MenuItem { choice: true; prominent: true; text: @tr("Get Clipboard"); clicked => { Session.menu = SessionMenu.none; Session.get-clipboard(); } }
+    // Elsewhere a hotkey does it.
+    if MenuSizes.types-clipboard: MenuItem { choice: true; prominent: true; text: @tr("Type Clipboard as Text"); clicked => { Session.menu = SessionMenu.none; Session.type-clipboard(); } }
+    if Session.shares-clipboard: MenuDivider { }
+    if Session.shares-clipboard: MenuItem { prominent: true; text: @tr("Auto Sync (Both Ways)"); switchable: true; checked: Session.clipboard-sync; clicked => { Session.toggle-clipboard-sync(); } }
+}
+
+component Told inherits HorizontalLayout {
+    in property <string> text;
+    in property <string> note;
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    callback clicked;
+    height: MenuSizes.told;
+    padding: 10px;
+    padding-left: Space.lg;
+    padding-right: Space.lg;
+    spacing: Space.lg;
+    VerticalLayout {
+        alignment: start;
+        horizontal-stretch: 1;
+        spacing: 2px;
+        Small { text: root.text; color: Palette.text; font-weight: 600; font-size: Type.label; }
+        Small { text: root.note; wrap: word-wrap; }
+    }
+    VerticalLayout {
+        alignment: start;
+        Toggle { label: root.text; checked: root.checked; enabled: root.enabled; toggled => { root.clicked(); } }
+    }
+}
+
+export component WifiEntries inherits VerticalLayout {
+    Told {
+        text: @tr("Wi-Fi Streaming Mode");
+        note: @tr("No background Wi-Fi scans during a stream: removes periodic stutters");
+        checked: Session.wifi-streaming;
+        clicked => { Session.toggle-wifi-streaming(); }
+    }
+    if Session.wifi-driver: MenuDivider { }
+    if Session.wifi-driver: Told {
+        text: @tr("Turn Off Wi-Fi Driver Scans");
+        note: Session.wifi-busy ? @tr("Working… Wi-Fi reconnects for a few seconds")
+            : Session.wifi-driver-quiet ? @tr("Done: the Wi-Fi driver no longer scans in the background")
+            : @tr("The driver scans every 30–60 s. Needs an administrator; Wi-Fi reconnects");
+        checked: Session.wifi-driver-quiet;
+        enabled: !Session.wifi-busy;
+        clicked => { Session.toggle-wifi-driver(); }
+    }
+}
+
+export component KeepAliveEntries inherits VerticalLayout {
+    MenuItem { choice: true; text: @tr("Keep awake: move the mouse"); selected: !Session.keep-alive-shift; clicked => { Session.choose-nudge(false); } }
+    MenuItem { choice: true; text: @tr("Keep awake: press Shift"); selected: Session.keep-alive-shift; clicked => { Session.choose-nudge(true); } }
+    MenuDivider { }
+    MenuItem { choice: true; text: @tr("Off"); selected: Session.keep-alive == 0; clicked => { Session.choose-keep-alive(0); } }
+    for time[i] in KeepAlive.times: MenuItem { choice: true; text: time; selected: Session.keep-alive == i + 1; clicked => { Session.choose-keep-alive(i + 1); } }
+}
+
+export component NoteEntries inherits VerticalLayout {
+    // A phone has no button for it in a bar.
+    if Viewport.compact: MenuItem { text: @tr("Statistics over the picture"); switchable: true; checked: Session.note; clicked => { Session.toggle-note(); } }
+    VerticalLayout {
+        padding-top: Space.xs;
+        padding-bottom: Space.xs;
+        SliderLine { height: MenuSizes.line; name: @tr("Size"); value: Session.note-size; last: 22; value-text: (40 + Session.note-size * 5) + "%"; changed-to(step) => { Session.size-note(step); } }
+        SliderLine { height: MenuSizes.line; name: @tr("Background"); value: Session.note-background; last: 20; value-text: (Session.note-background * 5) + "%"; changed-to(step) => { Session.shade-note(step); } }
+    }
+}

@@ -66,12 +66,12 @@ fn visit(app: &Arc<App>, window: &AppWindow, page: HostPage) {
             (host.facts, host.shown, host.typing) = Default::default();
             global.set_sections(ModelRc::default());
             global.set_problem(SharedString::default());
-            global.set_loading(page != HostPage::Control);
+            global.set_loading(!matches!(page, HostPage::Control | HostPage::Benchmark));
         }
         host.visit
     };
     global.set_page(page);
-    let Some(agent) = agent(app).filter(|_| page != HostPage::Control) else { return };
+    let Some(agent) = agent(app).filter(|_| !matches!(page, HostPage::Control | HostPage::Benchmark)) else { return };
     let app = app.clone();
     app.runtime.clone().spawn(async move {
         while lock(&app.host).visit == visit {

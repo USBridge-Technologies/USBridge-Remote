@@ -71,7 +71,7 @@ impl Drop for MouseCapture {
 pub struct KeyGrab(());
 
 impl KeyGrab {
-    pub fn start(_view: usize, _listener: impl Fn(u8, bool) + Send + Sync + 'static) -> Option<Self> {
+    pub fn start(_view: usize, _listener: impl Fn(u8, bool) -> bool + Send + Sync + 'static) -> Option<Self> {
         Some(Self(()))
     }
 }

@@ -6,6 +6,7 @@
 pub mod account;
 pub mod activity;
 pub mod api;
+pub mod benchmark;
 pub mod connection;
 pub mod crypto;
 pub mod deeplink;
@@ -13,6 +14,7 @@ pub mod fleet;
 pub mod format;
 pub mod gamestream;
 pub mod logs;
+pub mod mcp;
 pub mod redact;
 pub mod route;
 pub mod settings;

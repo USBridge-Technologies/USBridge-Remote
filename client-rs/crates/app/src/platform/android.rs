@@ -1,8 +1,9 @@
 //! Asks the activity, `MainActivity.kt`.
 
-use std::sync::OnceLock;
+use std::{io, sync::OnceLock};
 
 use jni::{Env, JavaVM, jni_sig, jni_str, objects::{JObject, JString, JValue}, refs::Global};
+use usbridge_clipboard::Raw;
 use usbridge_stream::input::MouseEvent;
 
 use super::WindowEvent;
@@ -60,6 +61,33 @@ pub fn read_text() -> Option<String> {
     .ok()?
 }
 
+/// Text only.
+struct Clipboard;
+
+impl usbridge_clipboard::Clipboard for Clipboard {
+    /// When it was copied. Android shows the user every look at the text
+    /// itself, so there are none without a change.
+    fn stamp(&mut self) -> io::Result<u64> {
+        let stamp = ask(|env, activity| env.call_method(activity, jni_str!("clipboardStamp"), jni_sig!("()J"), &[])?.j());
+        stamp.map(i64::cast_unsigned).map_err(io::Error::other)
+    }
+
+    fn read(&mut self) -> io::Result<Option<Raw>> {
+        Ok(read_text().map(Raw::Text))
+    }
+
+    fn write(&mut self, what: &Raw) -> io::Result<()> {
+        match what {
+            Raw::Text(text) => copy_text(text.clone()).map_err(io::Error::other),
+            _ => Err(io::Error::new(io::ErrorKind::Unsupported, "the clipboard of a phone takes text only")),
+        }
+    }
+}
+
+pub fn clipboard() -> Box<dyn usbridge_clipboard::Clipboard> {
+    Box::new(Clipboard)
+}
+
 pub fn open_url(url: &str) -> Result<(), String> {
     let opened = ask(|env, activity| {
         let url = env.new_string(url)?;
@@ -68,11 +96,11 @@ pub fn open_url(url: &str) -> Result<(), String> {
     opened.then_some(()).ok_or_else(|| "No app opens links.".into())
 }
 
-pub fn save_download(name: &str, content: &str) -> Result<String, String> {
+pub fn save_download(name: &str, content: &[u8]) -> Result<String, String> {
     let place = ask(|env, activity| {
-        let (name, content) = (env.new_string(name)?, env.new_string(content)?);
+        let (name, content) = (env.new_string(name)?, env.byte_array_from_slice(content)?);
         let arguments = [JValue::Object(&name), JValue::Object(&content)];
-        let answer = env.call_method(activity, jni_str!("saveDownload"), jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"), &arguments)?.l()?;
+        let answer = env.call_method(activity, jni_str!("saveDownload"), jni_sig!("(Ljava/lang/String;[B)Ljava/lang/String;"), &arguments)?.l()?;
         text(env, answer)
     })?;
     place.ok_or_else(|| "The downloads folder cannot be written to.".into())
@@ -125,7 +153,7 @@ impl MouseCapture {
 pub struct KeyGrab;
 
 impl KeyGrab {
-    pub fn start(_window: usize, _listener: impl Fn(u8, bool) + Send + Sync + 'static) -> Option<Self> {
+    pub fn start(_window: usize, _listener: impl Fn(u8, bool) -> bool + Send + Sync + 'static) -> Option<Self> {
         None
     }
 }

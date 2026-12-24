@@ -103,6 +103,21 @@ pub fn physical(monitors: &[SystemDevice]) -> Option<&SystemDevice> {
     real.find(|m| m.monitor_primary.or(m.primary) == Some(true)).or(first)
 }
 
+/// What the menu of screens has: the path and name of each. The last is made
+/// when it is chosen, has the size and rate `offered`, and has no path yet.
+pub fn displays(monitors: &[SystemDevice], offered: Option<(u32, u32, u32)>) -> Vec<(String, String)> {
+    let virtual_name = |size: &str| format!("Virtual Display ({size})");
+    let name = |m: &SystemDevice| match m.path.strip_prefix("virtual:") {
+        Some(size) => virtual_name(size),
+        None => [&m.name, &m.description, &m.path].into_iter().find(|n| !n.is_empty()).cloned().unwrap_or_default(),
+    };
+    let mut all: Vec<_> = monitors.iter().filter(|m| m.connected || is_virtual(&m.path)).map(|m| (m.path.clone(), name(m))).collect();
+    if let Some((width, height, fps)) = offered.filter(|_| !monitors.iter().any(|m| is_virtual(&m.path))) {
+        all.push((String::new(), virtual_name(&format!("{width}x{height}@{fps}"))));
+    }
+    all
+}
+
 /// The largest area of `size`'s shape in the middle of `width` x `height`.
 pub fn fit((x, y, width, height): (i32, i32, i32, i32), size: (u32, u32)) -> (i32, i32, i32, i32) {
     let (w, h) = (i64::from(width), i64::from(height));
@@ -117,6 +132,17 @@ mod tests {
     use usbridge_core::api::types::{CaptureMode, VideoMode};
 
     use super::*;
+
+    #[test]
+    fn a_virtual_screen_is_offered_until_there_is_one() {
+        let monitor = |name: &str, path: &str, connected| SystemDevice { name: name.into(), path: path.into(), connected, ..Default::default() };
+        let mut all = vec![monitor("Dell", "card1-DP-1", true), monitor("", "card1-HDMI-A-2", true), monitor("Old", "card1-VGA-1", false)];
+        let names = |all: &[SystemDevice], offered| displays(all, offered).into_iter().map(|d| d.1).collect::<Vec<_>>();
+        assert_eq!(names(&all, None), ["Dell", "card1-HDMI-A-2"]);
+        assert_eq!(displays(&all, Some((1920, 1080, 60))).last().unwrap(), &(String::new(), "Virtual Display (1920x1080@60)".into()));
+        all.push(monitor("", "virtual:2560x1440@120", true));
+        assert_eq!(names(&all, Some((1920, 1080, 60))), ["Dell", "card1-HDMI-A-2", "Virtual Display (2560x1440@120)"]);
+    }
 
     #[test]
     fn pictures_keep_their_shape() {

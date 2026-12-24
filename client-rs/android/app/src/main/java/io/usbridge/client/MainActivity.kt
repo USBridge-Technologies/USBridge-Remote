@@ -48,6 +48,9 @@ class MainActivity : NativeActivity() {
 
     fun readText(): String? = clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
 
+    /** When something was copied; the system does not count this as reading it. */
+    fun clipboardStamp(): Long = clipboard.primaryClipDescription?.timestamp ?: 0
+
     fun openUrl(url: String): Boolean = try {
         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         true
@@ -56,16 +59,16 @@ class MainActivity : NativeActivity() {
     }
 
     /** Returns where the file is, null if it could not be written. */
-    fun saveDownload(name: String, text: String): String? = try {
+    fun saveDownload(name: String, content: ByteArray): String? = try {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply { put(MediaStore.Downloads.DISPLAY_NAME, name) }
             val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
             val stream = uri?.let { contentResolver.openOutputStream(it) }
-            stream?.use { it.write(text.toByteArray()) }
+            stream?.use { it.write(content) }
             stream?.let { "Downloads/$name" }
         } else {
             // The shared folder would need a permission here.
-            File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), name).apply { writeText(text) }.path
+            File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), name).apply { writeBytes(content) }.path
         }
     } catch (_: IOException) {
         null

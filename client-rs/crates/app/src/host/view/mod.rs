@@ -175,7 +175,7 @@ fn endpoints(count: &EndpointCount) -> String {
 pub fn sections(host: &Host, page: HostPage) -> Vec<Section> {
     let facts = &host.facts;
     let mut all = match page {
-        HostPage::Control => Vec::new(),
+        HostPage::Control | HostPage::Benchmark => Vec::new(),
         HostPage::Overview => equipment::overview(host),
         HostPage::Usb => equipment::passthrough(facts),
         HostPage::Storage => equipment::storage(host),

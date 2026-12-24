@@ -1,0 +1,134 @@
+//! The menu "More" of a session: everything in it is there and does something.
+
+use i_slint_backend_testing::{AccessibleRole, ElementHandle};
+use slint::{ComponentHandle, LogicalSize};
+use usbridge_client::{app::App, ui::{self, *}};
+use usbridge_core::{logs::LogBuffer, settings::{self, KeyboardMode, Nudge, Settings, Toolbar}, storage::Storage};
+
+fn control(window: &AppWindow, label: &str) -> Option<ElementHandle> {
+    ElementHandle::find_by_accessible_label(window, label).filter(|e| e.accessible_role() != Some(AccessibleRole::Text)).last()
+}
+
+#[test]
+fn every_entry_does_something() {
+    i_slint_backend_testing::init_no_event_loop();
+    usbridge_core::init_tls();
+    let data = tempfile::tempdir().unwrap();
+    let storage = Storage::open(data.path()).unwrap();
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    // Switched on by an earlier visit, so nothing is loaded for it here.
+    storage.save(settings::FILE, &Settings { local_models: true, ..Settings::default() }).unwrap();
+    let window = AppWindow::new().unwrap();
+    window.window().set_size(LogicalSize::new(1280.0, 800.0));
+    let _app = App::new(storage.clone(), LogBuffer::default(), runtime.handle().clone(), &window);
+    i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(50));
+    let (shell, session, host) = (window.global::<Shell>(), window.global::<Session>(), window.global::<Host>());
+    session.set_phase(SessionPhase::Live);
+    host.set_available(true);
+    let press = |label: &str| control(&window, label).unwrap_or_else(|| panic!("no control named {label:?}")).invoke_accessible_default_action();
+    let saved = || storage.load::<Settings>(settings::FILE);
+
+    for (entry, dialog) in [
+        ("MCP", Dialog::Mcp), ("Hotkeys", Dialog::Hotkeys), ("Appearance", Dialog::Appearance),
+        // This machine is no KVM, which is said rather than hidden.
+        ("Scripts", Dialog::KvmOnly), ("Snapshots", Dialog::KvmOnly), ("Hardware Settings", Dialog::KvmOnly), ("Power Reset", Dialog::KvmOnly),
+    ] {
+        press("More");
+        press(entry);
+        assert!(shell.get_dialog() == dialog && session.get_menu() == SessionMenu::None, "{entry}");
+        shell.set_dialog(Dialog::None);
+    }
+    assert_eq!(host.get_missing(), "Power Reset");
+    // The results come first; a benchmark is started from there.
+    window.global::<Bench>().set_topic(BenchTopic::History);
+    press("More");
+    press("Benchmark");
+    assert!(host.get_page() == HostPage::Benchmark && window.global::<Bench>().get_topic() == BenchTopic::Overview && shell.get_dialog() == Dialog::None);
+    host.set_page(HostPage::Control);
+    let mcp = window.global::<Mcp>();
+    shell.set_dialog(Dialog::Mcp);
+    assert!(mcp.get_models() && !mcp.get_vision() && !mcp.get_running() && control(&window, "Start").is_some());
+    assert!(control(&window, "AI Vision overlay").is_some());
+    press("Local models");
+    assert!(!saved().local_models && !mcp.get_models());
+    shell.set_dialog(Dialog::None);
+    host.set_kvm(true);
+    for (entry, page) in [("Scripts", HostPage::Scripts), ("Snapshots", HostPage::Snapshots), ("Hardware Settings", HostPage::Network)] {
+        press("More");
+        press(entry);
+        assert!(host.get_page() == page, "{entry}");
+    }
+    host.set_page(HostPage::Control);
+
+    press("More");
+    press("Keep-alive");
+    assert!(session.get_menu() == SessionMenu::More && session.get_submenu() == SessionMenu::KeepAlive);
+    press("Keep awake: press Shift");
+    let awake = saved().keep_alive;
+    assert_eq!((awake.nudge, awake.idle_seconds), (Nudge::Shift, 30), "choosing how turns it on");
+    press("After 5 min idle");
+    assert_eq!((saved().keep_alive.idle_seconds, session.get_keep_alive()), (300, 4));
+    press("After 5 min idle");
+    assert_eq!(saved().keep_alive.idle_seconds, 0, "the same again turns it off");
+
+    press("Stats Overlay Settings");
+    assert!(session.get_submenu() == SessionMenu::Note && control(&window, "Keep awake: press Shift").is_none());
+    session.invoke_size_note(22);
+    session.invoke_shade_note(0);
+    let stats = saved().stats;
+    assert_eq!((stats.size, stats.background, session.get_note_size()), (150, 0, 22));
+    // A new visit starts without the second menu.
+    press("More");
+    press("More");
+    assert!(session.get_menu() == SessionMenu::More && session.get_submenu() == SessionMenu::None);
+    session.set_menu(SessionMenu::None);
+
+    press("All tools");
+    assert!(session.get_menu() == SessionMenu::Tools);
+    press("Layout");
+    assert!(session.get_menu() == SessionMenu::Layout);
+    press("Characters (Local Layout)");
+    assert!(saved().keyboard_mode == KeyboardMode::Characters && session.get_keyboard_mode() == ui::KeyboardMode::Characters && session.get_menu() == SessionMenu::None);
+    session.set_shares_clipboard(true);
+    let sync = saved().clipboard_sync;
+    press("Clipboard sync");
+    press("Auto Sync (Both Ways)");
+    assert_eq!((saved().clipboard_sync, session.get_clipboard_sync()), (!sync, !sync));
+    session.set_menu(SessionMenu::None);
+    press("Mouse mode");
+    assert!(control(&window, "Show Mouse").is_some() && control(&window, "Absolute").is_some());
+    session.set_menu(SessionMenu::None);
+    press("Virtual keyboard");
+    assert!(session.get_keyboard() && control(&window, "F12").is_some());
+    session.set_held(HeldKeys { control: true, ..Default::default() });
+    press("Q");
+    press("Close");
+    assert!(!session.get_keyboard());
+
+    press("Mute");
+    assert!(saved().audio_muted && control(&window, "Unmute").is_some());
+    press("Display");
+    assert!(session.get_menu() == SessionMenu::Display);
+    session.set_menu(SessionMenu::None);
+
+    press("Statistics over the picture");
+    assert!(saved().stats.shown && session.get_note());
+
+    // The bar has what was chosen, and changes at once.
+    assert!(control(&window, "Resolution").is_some() && control(&window, "Keep-alive").is_none());
+    shell.set_dialog(Dialog::Appearance);
+    press("Show All");
+    shell.set_dialog(Dialog::None);
+    assert_eq!(saved().toolbar, Toolbar::EVERYTHING);
+    press("Keep-alive");
+    assert!(session.get_menu() == SessionMenu::KeepAlive);
+    session.set_menu(SessionMenu::None);
+    shell.set_dialog(Dialog::Appearance);
+    press("Resolution");
+    shell.set_dialog(Dialog::None);
+    assert_eq!(saved().toolbar, Toolbar { size: false, ..Toolbar::EVERYTHING });
+    assert!(control(&window, "Resolution").is_none() && session.get_tools_preset() == -1);
+    shell.set_dialog(Dialog::Appearance);
+    press("Reset to Universal");
+    assert_eq!(saved().toolbar, Toolbar::UNIVERSAL);
+}

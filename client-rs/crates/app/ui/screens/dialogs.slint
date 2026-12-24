@@ -1,5 +1,6 @@
-import { Palette, Space, Size, Icons, Icon, Label, Badge, Toggle, Card, Small, Mono, Overline, TextField, Select, Segmented, ChoiceGrid, Slider, SwitchLine, Viewport, Modal, Field, Divider, Button, ButtonKind } from "../kit.slint";
-import { Shell, Dialog, Machines, UsbSearch, User, Session, Host, Asked } from "../state.slint";
+import { Palette, Space, Size, Icons, Icon, Label, Badge, Dot, Code, Tag, IconButton, Link, Toggle, Card, Small, Mono, Overline, TextField, Select, Segmented, ChoiceGrid, Slider, SwitchLine, Viewport, Modal, Field, Divider, Button, ButtonKind } from "../kit.slint";
+import { Shell, Dialog, Machines, UsbSearch, User, Session, ToolbarTools, Host, HostPage, Asked, Mcp, Bench } from "../state.slint";
+import { FullscreenTool, MoreTool, VideoTools, InputTools } from "tools.slint";
 
 component AppModal inherits Modal {
     width: 100%;
@@ -14,6 +15,201 @@ component Named inherits VerticalLayout {
     spacing: Space.sm;
     Overline { name: root.name; font-weight: 500; }
     @children
+}
+
+// A switch before its name, with what it does below.
+component LeadingSwitch inherits VerticalLayout {
+    in property <string> text;
+    in property <string> tag;
+    in property <string> note;
+    in property <bool> alarming;
+    in property <bool> checked;
+    callback toggled(bool);
+    spacing: Space.sm;
+    line := HorizontalLayout {
+        spacing: Space.md;
+        VerticalLayout { alignment: center; toggle := Toggle { label: root.text; checked: root.checked; toggled(on) => { root.toggled(on); } } }
+        Label { text: root.text; }
+        if root.tag != "": Mono { text: root.tag; color: Palette.text-muted; }
+        Rectangle { }
+        @children
+    }
+    if root.note != "": HorizontalLayout {
+        padding-left: toggle.width + Space.md;
+        Small { text: root.note; color: root.alarming ? Palette.danger : Palette.text-muted; wrap: word-wrap; }
+    }
+}
+
+component McpDialog inherits AppModal {
+    title: @tr("MCP Proxy");
+    detail: @tr("Local endpoint");
+    state: Mcp.running ? @tr("Running") : @tr("Stopped");
+    state-on: Mcp.running;
+    confirm: "";
+    card-width: 520px;
+    Code {
+        name: @tr("MCP Config");
+        text: Mcp.config;
+        IconButton { icon: Icons.copy; label: @tr("Copy the configuration"); clicked => { Mcp.copy(); } }
+    }
+    if !Host.available: Small { text: @tr("This needs the USBridge agent on the machine."); wrap: word-wrap; }
+    Divider { }
+    LeadingSwitch {
+        text: @tr("Local models");
+        note: Mcp.models-note;
+        alarming: Mcp.models-failed;
+        checked: Mcp.models;
+        toggled(on) => { Mcp.set-models(on); }
+        Button {
+            kind: Mcp.running ? ButtonKind.danger : ButtonKind.primary;
+            icon: Mcp.running ? Icons.stop : Icons.play;
+            text: Mcp.running ? @tr("Stop") : @tr("Start");
+            clicked => { Mcp.toggle(); }
+        }
+    }
+    LeadingSwitch {
+        text: @tr("AI Vision overlay");
+        tag: "DEBUG";
+        note: @tr("Draws what ui.parse() detects (boxes + hex IDs) over the video. A debugging view: scripts and AI agents work without it.");
+        checked: Mcp.vision;
+        toggled(on) => { Mcp.set-vision(on); }
+    }
+}
+
+component KvmDialog inherits AppModal {
+    title: Host.missing;
+    confirm: "";
+    HorizontalLayout {
+        spacing: Space.md;
+        VerticalLayout { alignment: center; Icon { source: Icons.cpu; } }
+        Small { text: @tr("Available with USBridge Hardware KVM"); color: Palette.text; wrap: word-wrap; horizontal-stretch: 1; }
+        Link { icon: Icons.external-link; text: @tr("Learn more"); clicked => { Shell.open-url("https://www.usbridge.io/"); } }
+    }
+}
+
+component BenchmarkDialog inherits AppModal {
+    private property <bool> ready: Bench.streamers.length > 0 && !Bench.loading;
+    title: @tr("Streamer benchmark");
+    note: Bench.running ? "" : @tr("Each selected streamer is started on the machine and shows the same fast-moving picture. Your stream restarts a few times, and the machine gets its own streamer back at the end.");
+    confirm: Bench.running ? @tr("Stop") : @tr("Start");
+    confirm-icon: Bench.running ? Icons.stop : Icons.play;
+    confirm-enabled: Bench.running || root.ready;
+    dangerous: Bench.running;
+    cancels: false;
+    card-width: 520px;
+    confirmed => { if Bench.running { Bench.stop(); } else { Bench.start(); } }
+    if Bench.running: Mono { text: Bench.progress; color: Palette.text; wrap: word-wrap; }
+    if !Bench.running && Bench.loading: Small { text: @tr("Asking the machine…"); }
+    if !Bench.running && Bench.problem != "": Small { text: Bench.problem; color: Palette.danger; wrap: word-wrap; }
+    if !Bench.running && root.ready: VerticalLayout {
+        spacing: Space.md;
+        for streamer[i] in Bench.streamers: SwitchLine { text: streamer.name; checked: streamer.on; toggled(on) => { Bench.choose(i, on); } }
+    }
+    if !Bench.running && root.ready: Divider { }
+    if !Bench.running && root.ready: HorizontalLayout {
+        spacing: Space.md;
+        Named { name: @tr("Resolution"); horizontal-stretch: 1; Select { options: Session.sizes; index: Bench.size; selected(i) => { Bench.size = i; } } }
+        Named { name: @tr("Frame rate"); horizontal-stretch: 1; Select { options: Session.rates; index: Bench.rate; selected(i) => { Bench.rate = i; } } }
+    }
+    if !Bench.running && root.ready: HorizontalLayout {
+        spacing: Space.md;
+        Named { name: @tr("Codec"); horizontal-stretch: 1; Select { options: Session.codecs; index: Bench.codec; selected(i) => { Bench.codec = i; } } }
+        Named { name: @tr("Measure each for"); horizontal-stretch: 1; Select { options: Bench.windows; index: Bench.seconds; selected(i) => { Bench.seconds = i; } } }
+    }
+    if Bench.when != "": HorizontalLayout {
+        alignment: start;
+        Link { text: @tr("View results"); clicked => { Shell.dialog = Dialog.none; Host.open(HostPage.benchmark); } }
+    }
+}
+
+// A column of what the bar can have.
+component Column inherits Card {
+    in property <string> name;
+    horizontal-stretch: 1;
+    preferred-width: 0px;
+    VerticalLayout {
+        padding: Space.lg;
+        spacing: Space.md;
+        alignment: start;
+        Small { text: root.name; }
+        Divider { }
+        @children
+    }
+}
+
+component AppearanceDialog inherits AppModal {
+    private property <ToolbarTools> chosen: Session.tools;
+    function save() { Session.choose-tools(root.chosen); root.chosen = Session.tools; }
+    title: @tr("Toolbar Appearance");
+    note: @tr("Choose which controls the bar of a session has. All of them stay in the menu.");
+    card-width: 960px;
+    confirm: @tr("Done");
+    other: @tr("Reset to Universal");
+    other-chosen => { Session.choose-preset(1); root.chosen = Session.tools; }
+    confirmed => { Shell.dialog = Dialog.none; }
+    HorizontalLayout {
+        spacing: Space.md;
+        if !Viewport.compact: Small { text: @tr("Presets"); horizontal-stretch: 1; }
+        Segmented { horizontal-stretch: Viewport.compact ? 1 : 0; options: [@tr("Minimal"), @tr("Universal"), @tr("Show All")]; index: Session.tools-preset; selected(i) => { Session.choose-preset(i); root.chosen = Session.tools; } }
+    }
+    if !Viewport.compact: Rectangle {
+        height: Size.top-bar;
+        border-radius: Size.radius;
+        border-width: Size.border;
+        border-color: Palette.divider;
+        background: Palette.sidebar;
+        clip: true;
+        HorizontalLayout {
+            padding-left: Space.md;
+            padding-right: Space.md;
+            spacing: Space.sm;
+            Rectangle { horizontal-stretch: 1; }
+            VerticalLayout { alignment: center; VideoTools { visible: self.any; } }
+            VerticalLayout { alignment: center; InputTools { visible: self.any; } }
+            HorizontalLayout {
+                horizontal-stretch: 1;
+                alignment: end;
+                spacing: Space.sm;
+                if Session.tools.fullscreen: VerticalLayout { alignment: center; FullscreenTool { } }
+                if Session.tools.more: VerticalLayout { alignment: center; MoreTool { } }
+                if Session.tools.route: Small { text: Session.route; color: Palette.text-muted; }
+            }
+        }
+        // Only to be looked at.
+        TouchArea { }
+    }
+    if !Viewport.compact: HorizontalLayout {
+        spacing: Space.md;
+        Column {
+            name: @tr("Stream & Telemetry");
+            SwitchLine { text: @tr("Video settings"); checked: root.chosen.video; toggled(on) => { root.chosen.video = on; root.save(); } }
+            SwitchLine { text: @tr("Display"); checked: root.chosen.display; toggled(on) => { root.chosen.display = on; root.save(); } }
+            SwitchLine { text: @tr("Frame rate"); checked: root.chosen.rate; toggled(on) => { root.chosen.rate = on; root.save(); } }
+            SwitchLine { text: @tr("Resolution"); checked: root.chosen.size; toggled(on) => { root.chosen.size = on; root.save(); } }
+            SwitchLine { text: @tr("Sound"); checked: root.chosen.sound; toggled(on) => { root.chosen.sound = on; root.save(); } }
+            SwitchLine { text: @tr("Statistics over the picture"); checked: root.chosen.stats; toggled(on) => { root.chosen.stats = on; root.save(); } }
+            SwitchLine { text: @tr("Stats Overlay Settings"); checked: root.chosen.stats-settings; toggled(on) => { root.chosen.stats-settings = on; root.save(); } }
+        }
+        Column {
+            name: @tr("Input & Tools");
+            SwitchLine { text: @tr("Virtual keyboard"); checked: root.chosen.keyboard; toggled(on) => { root.chosen.keyboard = on; root.save(); } }
+            SwitchLine { text: @tr("Keyboard layout"); checked: root.chosen.layout; toggled(on) => { root.chosen.layout = on; root.save(); } }
+            SwitchLine { text: @tr("Mouse mode"); checked: root.chosen.mouse; toggled(on) => { root.chosen.mouse = on; root.save(); } }
+            SwitchLine { text: @tr("Clipboard sync"); checked: root.chosen.clipboard; toggled(on) => { root.chosen.clipboard = on; root.save(); } }
+            SwitchLine { text: @tr("Take screenshot"); checked: root.chosen.screenshot; toggled(on) => { root.chosen.screenshot = on; root.save(); } }
+            SwitchLine { text: @tr("Hotkeys"); checked: root.chosen.hotkeys; toggled(on) => { root.chosen.hotkeys = on; root.save(); } }
+            SwitchLine { text: @tr("Keep-alive"); checked: root.chosen.keep-alive; toggled(on) => { root.chosen.keep-alive = on; root.save(); } }
+            SwitchLine { text: @tr("Benchmark"); checked: root.chosen.benchmark; toggled(on) => { root.chosen.benchmark = on; root.save(); } }
+            SwitchLine { text: @tr("Wi-Fi Streaming Mode"); checked: root.chosen.wifi; toggled(on) => { root.chosen.wifi = on; root.save(); } }
+            SwitchLine { text: @tr("MCP"); checked: root.chosen.mcp; toggled(on) => { root.chosen.mcp = on; root.save(); } }
+        }
+        Column {
+            name: @tr("Network & Window");
+            SwitchLine { text: @tr("Fullscreen"); checked: root.chosen.fullscreen; toggled(on) => { root.chosen.fullscreen = on; root.save(); } }
+            SwitchLine { text: @tr("All tools"); checked: root.chosen.more; toggled(on) => { root.chosen.more = on; root.save(); } }
+            SwitchLine { text: @tr("Connection method"); checked: root.chosen.route; toggled(on) => { root.chosen.route = on; root.save(); } }
+        }
+    }
 }
 
 component PictureFields inherits HorizontalLayout {
@@ -311,11 +507,12 @@ export component Dialogs inherits Rectangle {
             for entry in [
                 { keys: "Ctrl+Alt+Shift+Q", does: @tr("Disconnect") },
                 { keys: "Ctrl+Alt+Shift+X", does: @tr("Fullscreen") },
-                { keys: "F11", does: @tr("Leave fullscreen") },
+                { keys: "F11, Ctrl+Esc", does: @tr("Leave fullscreen") },
                 { keys: "Ctrl+Alt+Shift+M", does: @tr("Capture the mouse") },
                 { keys: "Ctrl+Alt+Shift+Z", does: @tr("Release the mouse") },
                 { keys: "Ctrl+Alt+Shift+N", does: @tr("Show the machine's own pointer") },
                 { keys: "Ctrl+Alt+Shift+V", does: @tr("Type the clipboard's text") },
+                { keys: "Ctrl+Alt+Shift+S", does: @tr("Statistics over the picture") },
             ]: HorizontalLayout {
                 height: 34px;
                 spacing: Space.md;
@@ -324,6 +521,10 @@ export component Dialogs inherits Rectangle {
             }
         }
     }
+    if Shell.dialog == Dialog.mcp: McpDialog { }
+    if Shell.dialog == Dialog.benchmark: BenchmarkDialog { }
+    if Shell.dialog == Dialog.appearance: AppearanceDialog { }
+    if Shell.dialog == Dialog.kvm-only: KvmDialog { }
     if Shell.dialog == Dialog.host: AppModal {
         title: Host.form-title;
         note: Host.form-note;

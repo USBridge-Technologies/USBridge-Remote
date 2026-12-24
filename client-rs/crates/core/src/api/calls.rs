@@ -14,6 +14,11 @@ type Result<T> = std::result::Result<T, ApiError>;
 const SCAN_TIMEOUT: Duration = Duration::from_secs(40);
 /// The agent answers an invitation after bringing up the guest network.
 const INVITE_TIMEOUT: Duration = Duration::from_secs(90);
+/// Finding the controls on a large picture takes a KVM 20 seconds.
+const MCP_TIMEOUT: Duration = Duration::from_secs(60);
+/// Some streamers take a minute to start, and an older agent downloads the
+/// picture first.
+const BENCH_TIMEOUT: Duration = Duration::from_secs(240);
 
 #[derive(Deserialize)]
 struct Devices {
@@ -268,6 +273,66 @@ impl AgentClient {
     }
     pub async fn usb_identity(&self) -> Result<UsbIdentityStatus> {
         self.get("/api/device/usb_identity").await
+    }
+
+    // For AI assistants
+    /// Passes a request of the Model Context Protocol on, as it is, and the
+    /// answer back.
+    pub async fn mcp(&self, request: Vec<u8>) -> Result<Vec<u8>> {
+        let response = self.request(Method::POST, "/api/mcp", request).timeout(MCP_TIMEOUT).send().await?;
+        let status = response.status();
+        let body = response.bytes().await?.to_vec();
+        match status.as_u16() {
+            // What was wrong with a request is an answer, too.
+            _ if serde_json::from_slice::<Value>(&body).is_ok_and(|v| v["jsonrpc"].is_string()) => Ok(body),
+            401 => Err(ApiError::Unauthorized),
+            404 | 501 => Err(ApiError::Unsupported),
+            status => Err(ApiError::Refused { status, message: format!("The agent answered HTTP {status}.") }),
+        }
+    }
+
+    // Benchmark
+    async fn act_slowly<T: serde::de::DeserializeOwned>(&self, uri: &str, body: Value) -> Result<T> {
+        self.send(self.request(Method::POST, uri, body.to_string().into()).timeout(BENCH_TIMEOUT)).await
+    }
+    pub async fn bench_status(&self) -> Result<BenchStatus> {
+        self.get("/api/bench/status").await
+    }
+    /// Stops the streamer that runs and starts this one, even if it is the same.
+    pub async fn bench_streamer(&self, kind: &str) -> Result<BenchSwitch> {
+        self.act_slowly("/api/bench/backend", json!({"kind": kind})).await
+    }
+    pub async fn bench_prepare(&self) -> Result<()> {
+        self.act_slowly::<Value>("/api/bench/prepare", json!({})).await.map(drop)
+    }
+    pub async fn bench_picture(&self, fps: u32) -> Result<()> {
+        self.act_slowly::<Value>("/api/bench/video/start", json!({"fps": fps})).await.map(drop)
+    }
+    pub async fn bench_picture_stops(&self) -> Result<()> {
+        self.act_slowly::<Value>("/api/bench/video/stop", json!({})).await.map(drop)
+    }
+    pub async fn bench_load(&self) -> Result<()> {
+        self.act("/api/bench/load/start", &json!({})).await
+    }
+    pub async fn bench_load_stops(&self) -> Result<Vec<HostLoad>> {
+        #[derive(Deserialize)]
+        struct Load {
+            #[serde(default)]
+            samples: Option<Vec<HostLoad>>,
+        }
+        Ok(self.post::<Load>("/api/bench/load/stop", &json!({})).await?.samples.unwrap_or_default())
+    }
+    /// The machine's clock, in microseconds since 1970. Without the usual
+    /// envelope, to be quick.
+    pub async fn bench_time(&self) -> Result<i64> {
+        let answer: Value = self.request(Method::GET, "/api/bench/time", Vec::new()).send().await?.json().await?;
+        answer["us"].as_i64().filter(|us| *us > 0).ok_or(ApiError::Unsupported)
+    }
+
+    /// How this machine enters text that the streamer cannot: with the keys
+    /// of its layout, or pasted.
+    pub async fn paste_text(&self, pastes: bool) -> Result<()> {
+        self.act("/api/keyboard/text_mode", &json!({"mode": if pastes { "clipboard" } else { "keys" }})).await
     }
 
     // Sharing

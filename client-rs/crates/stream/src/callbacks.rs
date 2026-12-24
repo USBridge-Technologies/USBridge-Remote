@@ -4,12 +4,14 @@
 use std::{
     ffi::{CStr, c_char, c_double, c_float, c_int, c_uchar, c_uint, c_ushort},
     slice,
-    sync::{Arc, PoisonError, RwLock},
+    sync::{Arc, PoisonError, RwLock, atomic::{AtomicI32, Ordering}},
 };
 
-use crate::{ffi, session::Event, smoothing};
+use crate::{ffi, sample, session::Event, smoothing};
 
 type Listener = Arc<dyn Fn(Event) + Send + Sync>;
+/// What the host chose to send.
+pub static FORMAT: AtomicI32 = AtomicI32::new(0);
 static LISTENER: RwLock<Option<Listener>> = RwLock::new(None);
 
 pub fn listen(listener: Option<Listener>) {
@@ -100,6 +102,7 @@ extern "C" fn goMoonlightTerminated(error: c_int) {
 
 #[unsafe(no_mangle)]
 extern "C" fn goVideoFormatNegotiated(format: c_int) {
+    FORMAT.store(format, Ordering::Relaxed);
     send(Event::VideoFormat(format));
 }
 
@@ -174,11 +177,21 @@ extern "C" fn goFrameSmoothingTraceWrite(_concealed: c_int, _t: c_double, _cx: c
 // Drawing over a frame on the CPU happens only without a renderer.
 #[unsafe(no_mangle)]
 extern "C" fn goNetGraphOverlay(_rgba: *mut u8, _width: c_int, _height: c_int, _stride: c_int, _bgr: c_int) {}
+/// Frames the CPU has anyway.
 #[unsafe(no_mangle)]
-extern "C" fn goAIVisionOverlay(_rgba: *mut u8, _width: c_int, _height: c_int, _stride: c_int) {}
+extern "C" fn goAIVisionOverlay(rgba: *mut u8, width: c_int, height: c_int, stride: c_int) {
+    goAIVisionSample(rgba, width, height, stride);
+}
+/// Asked for every frame that stays in the graphics card.
 #[unsafe(no_mangle)]
 extern "C" fn goAIVisionShouldSample() -> c_int {
-    0
+    sample::is_wanted().into()
 }
 #[unsafe(no_mangle)]
-extern "C" fn goAIVisionSample(_rgba: *mut u8, _width: c_int, _height: c_int, _stride: c_int) {}
+extern "C" fn goAIVisionSample(rgba: *mut u8, width: c_int, height: c_int, stride: c_int) {
+    let (Ok(width), Ok(height), Ok(stride)) = (usize::try_from(width), usize::try_from(height), usize::try_from(stride)) else { return };
+    if !rgba.is_null() && sample::is_wanted() {
+        // SAFETY: the C code hands over a picture of this size for the call.
+        sample::offer(unsafe { slice::from_raw_parts(rgba, stride * height) }, width, height, stride);
+    }
+}

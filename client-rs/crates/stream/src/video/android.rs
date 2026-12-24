@@ -1,6 +1,6 @@
 use std::{ffi::{CStr, c_int, c_void}, sync::atomic::{AtomicBool, Ordering}};
 
-use super::{Api, Hole, Input, Rect, Stats, VideoBackend};
+use super::{Api, Hole, Input, NOTE_SIZE, Rect, Stats, VideoBackend, whole};
 use crate::ffi;
 
 /// The renderer keeps its surface in globals.
@@ -108,6 +108,26 @@ impl VideoBackend for Overlay {
     /// Touches go to the app, below it.
     fn next_input(&self) -> Option<Input> {
         None
+    }
+
+    fn set_note(&self, note: Option<&[u8]>, scale: f32) {
+        let whole = (NOTE_SIZE.0 * NOTE_SIZE.1 * 4) as usize;
+        match note.filter(|n| n.len() == whole) {
+            Some(note) => unsafe {
+                ffi::vk_hud_set_scale(scale);
+                ffi::vk_hud_set_pixels(note.as_ptr(), NOTE_SIZE.0 as c_int, NOTE_SIZE.1 as c_int);
+            },
+            None => unsafe { ffi::vk_hud_clear() },
+        }
+    }
+
+    fn set_marks(&self, marks: Option<(&[u8], u32, u32)>) {
+        match whole(marks) {
+            Some((pixels, width, height)) => {
+                unsafe { ffi::vk_aivision_set_pixels(pixels.as_ptr(), width, height) };
+            }
+            None => unsafe { ffi::vk_aivision_clear() },
+        }
     }
 
     fn show(&self, rgba: &mut [u8], width: u32, height: u32) -> bool {

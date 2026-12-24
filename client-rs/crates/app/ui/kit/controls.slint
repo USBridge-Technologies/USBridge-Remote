@@ -1,6 +1,6 @@
 import { Palette, ButtonLook, ButtonLooks, Fade, Type, Space, Size, Motion, Viewport } from "../tokens.slint";
 import { Icons } from "../icons.slint";
-import { Icon, Label, Small, Mono, Divider, Tag, Dot } from "basics.slint";
+import { Icon, Label, Small, Mono, Divider, Badge, Tag, Dot } from "basics.slint";
 
 export enum ButtonKind { primary, secondary, ghost, danger }
 
@@ -124,17 +124,22 @@ export component IconButton inherits Rectangle {
     in property <string> label;
     in property <color> tint: Palette.text-secondary;
     in property <bool> enabled: true;
+    // Its menu is open.
     in property <bool> active;
+    // What it stands for is switched on.
+    in property <bool> on;
+    // One of a toolbar.
+    in property <bool> small;
     callback clicked;
     accessible-role: button;
     accessible-label: root.label;
     accessible-action-default => { if root.enabled { root.clicked(); } }
-    width: Viewport.touch;
-    height: Viewport.touch;
+    width: root.small ? Size.tool-width : Viewport.touch;
+    height: root.small ? Size.tool-height : Viewport.touch;
     border-radius: Size.radius-sm;
     opacity: root.enabled ? 1 : Fade.disabled;
-    background: root.active || (touch.has-hover && root.enabled) ? Palette.hover : transparent;
-    Icon { source: root.icon; size: min(Viewport.icon, root.width - 10px); tint: touch.has-hover || root.active ? Palette.text : root.tint; }
+    background: root.on ? Palette.accent : root.active || (touch.has-hover && root.enabled) ? Palette.hover : transparent;
+    Icon { source: root.icon; size: min(Viewport.icon, root.width - 10px); tint: touch.has-hover || root.active || root.on ? Palette.text : root.tint; }
     touch := TouchArea {
         enabled: root.enabled;
         mouse-cursor: pointer;
@@ -352,8 +357,20 @@ export component MenuItem inherits Rectangle {
     in property <string> text;
     in property <image> icon;
     in property <string> tag;
+    // What is set there now, green while it does something.
+    in property <string> status;
+    in property <bool> active;
+    // Has a menu of its own, which may be the one that is open.
+    in property <bool> opens;
+    in property <bool> open;
     in property <bool> selected;
     in property <bool> danger;
+    // The entry of a main menu, rather than of a list.
+    in property <bool> prominent;
+    // One of a few that exclude each other: the chosen one stands out.
+    in property <bool> choice;
+    // The same with a button to each, for names of devices.
+    in property <bool> radio;
     // Something to do, in a menu with room.
     in property <bool> action;
     in property <bool> enabled: true;
@@ -361,13 +378,13 @@ export component MenuItem inherits Rectangle {
     in property <bool> checked;
     callback clicked;
     private property <bool> lit: root.enabled && touch.has-hover;
-    private property <color> ink: !root.danger ? Palette.text : root.lit ? ButtonLooks.danger.ink-lit : ButtonLooks.danger.ink;
+    private property <color> ink: !root.danger ? (root.choice && !root.selected ? Palette.text-secondary : Palette.text) : root.lit ? ButtonLooks.danger.ink-lit : ButtonLooks.danger.ink;
     accessible-role: button;
     accessible-label: root.text;
     accessible-action-default => { if root.enabled { root.clicked(); } }
-    height: root.action ? Viewport.action-row : Viewport.menu-row;
+    height: root.action ? Viewport.action-row : root.prominent || root.radio ? Viewport.main-menu-row : Viewport.menu-row;
     opacity: root.enabled ? 1 : Fade.disabled;
-    background: root.lit ? Palette.hover : transparent;
+    background: root.lit || root.open || (root.choice && root.selected) ? Palette.hover : transparent;
     touch := TouchArea {
         enabled: root.enabled;
         mouse-cursor: pointer;
@@ -379,20 +396,25 @@ export component MenuItem inherits Rectangle {
         spacing: root.action ? Size.control-padding : 10px;
         if root.icon.width > 0: VerticalLayout {
             alignment: center;
-            Icon { source: root.icon; tint: root.danger ? root.ink : Palette.text-secondary; }
+            Icon { source: root.icon; tint: root.danger ? root.ink : root.prominent ? Palette.text : Palette.text-secondary; }
         }
-        Small {
+        if root.radio: Mono { text: root.text; color: root.ink; horizontal-stretch: 1; overflow: elide; }
+        if root.radio: VerticalLayout { alignment: center; RadioDot { checked: root.selected; } }
+        if !root.radio: Small {
             text: root.text;
             color: root.ink;
-            font-size: root.action ? Type.label : Type.small;
-            font-weight: 500;
+            font-size: root.action || root.prominent ? Type.label : Type.small;
+            font-weight: root.prominent ? 600 : 500;
             horizontal-stretch: 1;
             overflow: elide;
         }
         if root.tag != "": Mono { text: root.tag; color: Palette.text-muted; }
-        if root.selected: VerticalLayout {
+        if root.status != "" && !root.active: Mono { text: root.status; color: Palette.text-muted; }
+        if root.status != "" && root.active: VerticalLayout { alignment: center; Badge { height: 20px; text: root.status; strong: true; } }
+        if root.opens: VerticalLayout { alignment: center; Icon { source: Icons.chevron-right; size: Size.icon-small; } }
+        if root.selected && !root.radio: VerticalLayout {
             alignment: center;
-            Icon { source: Icons.check; size: 14px; tint: Palette.text; }
+            Icon { source: Icons.check; size: Size.icon-small; tint: Palette.accent-hover; }
         }
         if root.switchable: VerticalLayout {
             alignment: center;
@@ -563,6 +585,38 @@ export component ChoiceGrid inherits Rectangle {
     }
 }
 
+// The line and the knob of a slider. It counts from 0 to `last`.
+component SliderTrack inherits Rectangle {
+    in property <string> name;
+    in property <string> value-text;
+    in property <int> value;
+    in property <int> last: 1;
+    callback changed-to(int);
+    height: 24px;
+    accessible-role: slider;
+    accessible-label: root.name;
+    accessible-value: root.value-text;
+    private property <float> share: root.last > 0 ? clamp(root.value / root.last, 0, 1) : 0;
+    Rectangle { height: 4px; border-radius: 2px; background: Palette.outline; }
+    knob := Rectangle {
+        x: (parent.width - self.width) * parent.share;
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        border-width: 2px;
+        border-color: Palette.text;
+        background: Palette.accent;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        function follow() {
+            root.changed-to(round(clamp((self.mouse-x - 8px) / (self.width - 16px), 0, 1) * root.last));
+        }
+        pointer-event(event) => { if event.kind == PointerEventKind.down { self.follow(); } }
+        moved => { self.follow(); }
+    }
+}
+
 // Steps from 0 to `last`, with the value's name above and what the ends mean below.
 export component Slider inherits VerticalLayout {
     in property <string> name;
@@ -577,35 +631,30 @@ export component Slider inherits VerticalLayout {
         Small { text: root.name.to-uppercase(); font-weight: 500; letter-spacing: 0.6px; horizontal-stretch: 1; }
         Mono { text: root.value-text; color: Palette.text; }
     }
-    Rectangle {
-        height: 24px;
-        accessible-role: slider;
-        accessible-label: root.name;
-        accessible-value: root.value-text;
-        private property <float> share: root.last > 0 ? clamp(root.value / root.last, 0, 1) : 0;
-        Rectangle { height: 4px; border-radius: 2px; background: Palette.outline; }
-        knob := Rectangle {
-            x: (parent.width - self.width) * parent.share;
-            width: 16px;
-            height: 16px;
-            border-radius: 8px;
-            border-width: 2px;
-            border-color: Palette.text;
-            background: Palette.accent;
-        }
-        touch := TouchArea {
-            mouse-cursor: pointer;
-            function follow() {
-                root.changed-to(round(clamp((self.mouse-x - 8px) / (self.width - 16px), 0, 1) * root.last));
-            }
-            pointer-event(event) => { if event.kind == PointerEventKind.down { self.follow(); } }
-            moved => { self.follow(); }
-        }
-    }
+    SliderTrack { name: root.name; value-text: root.value-text; value: root.value; last: root.last; changed-to(value) => { root.changed-to(value); } }
     if root.low != "" || root.high != "": HorizontalLayout {
         Small { text: root.low; color: Palette.text-muted; horizontal-stretch: 1; }
         Small { text: root.high; color: Palette.text-muted; }
     }
+}
+
+// The same in one line, for a menu.
+export component SliderLine inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> value-text;
+    in property <int> value;
+    in property <int> last: 1;
+    callback changed-to(int);
+    padding-left: Size.control-padding;
+    padding-right: Size.control-padding;
+    spacing: Space.md;
+    Small { width: 84px; text: root.name; }
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 1;
+        SliderTrack { name: root.name; value-text: root.value-text; value: root.value; last: root.last; changed-to(value) => { root.changed-to(value); } }
+    }
+    Mono { width: 36px; text: root.value-text; horizontal-alignment: right; }
 }
 
 // Has to be held down for a second, for what cannot be taken back.
@@ -644,7 +693,9 @@ export component HoldButton inherits Rectangle {
 
 // Icon buttons that belong together.
 export component Toolbar inherits Rectangle {
-    height: Size.control;
+    // Fingers need more of it.
+    private property <length> above: Viewport.compact ? 1px : (Size.toolbar - Size.tool-height) / 2;
+    height: Viewport.compact ? Size.control : Size.toolbar;
     horizontal-stretch: 0;
     vertical-stretch: 0;
     border-radius: Size.radius;
@@ -652,11 +703,18 @@ export component Toolbar inherits Rectangle {
     border-color: Palette.outline;
     background: Palette.control;
     HorizontalLayout {
-        padding: 1px;
-        padding-left: Space.xs;
-        padding-right: Space.xs;
+        padding: Space.xs;
+        padding-top: root.above;
+        padding-bottom: root.above;
+        spacing: Space.xs;
         @children
     }
+}
+
+// Between the groups of a toolbar.
+export component ToolDivider inherits VerticalLayout {
+    alignment: center;
+    Rectangle { width: 1px; height: Size.tool-divider; background: Palette.outline; }
 }
 
 // A value in a toolbar that opens a menu.
@@ -672,8 +730,8 @@ export component ToolValue inherits Rectangle {
     border-radius: Size.radius-sm;
     background: root.active || touch.has-hover ? Palette.hover : transparent;
     HorizontalLayout {
-        padding-left: Space.sm;
-        padding-right: Space.sm;
+        padding-left: 6px;
+        padding-right: 6px;
         spacing: Space.xs;
         Mono { text: root.text; color: Palette.text; }
         VerticalLayout { alignment: center; Icon { source: Icons.chevron-down; size: 12px; } }

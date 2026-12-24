@@ -1,0 +1,300 @@
+use std::{io::Cursor, thread};
+
+use crate::{Area, Error};
+
+/// Rows of red, green and blue bytes.
+#[derive(Clone, Default)]
+pub struct Picture {
+    pub width: usize,
+    pub height: usize,
+    pub pixels: Vec<u8>,
+}
+
+fn byte(value: f32) -> u8 {
+    (value + 0.5) as u8
+}
+
+/// Lets every core work on some of the rows of `out`, each `row` long.
+pub(crate) fn by_rows<T: Send>(out: &mut [T], row: usize, work: impl Fn(usize, &mut [T]) + Sync) {
+    if out.is_empty() || row == 0 {
+        return;
+    }
+    let cores = thread::available_parallelism().map_or(1, |n| n.get());
+    let rows = (out.len() / row).div_ceil(cores);
+    thread::scope(|scope| {
+        for (part, chunk) in out.chunks_mut(rows * row).enumerate() {
+            let work = &work;
+            scope.spawn(move || {
+                for (i, line) in chunk.chunks_mut(row).enumerate() {
+                    work(part * rows + i, line);
+                }
+            });
+        }
+    });
+}
+
+impl Picture {
+    pub(crate) fn new(width: usize, height: usize, fill: u8) -> Self {
+        Self { width, height, pixels: vec![fill; width * height * 3] }
+    }
+
+    /// `rgba` has rows without gaps.
+    pub fn from_rgba(rgba: &[u8], width: usize, height: usize) -> Self {
+        let mut picture = Self::new(width, height, 0);
+        for (to, from) in picture.pixels.chunks_exact_mut(3).zip(rgba.chunks_exact(4)) {
+            to.copy_from_slice(&from[..3]);
+        }
+        picture
+    }
+
+    pub fn from_png(png: &[u8]) -> Result<Self, Error> {
+        let mut decoder = png::Decoder::new(Cursor::new(png));
+        decoder.set_transformations(png::Transformations::normalize_to_color8());
+        let mut reader = decoder.read_info().map_err(|e| Error::Picture(e.to_string()))?;
+        let mut bytes = vec![0; reader.output_buffer_size()];
+        let info = reader.next_frame(&mut bytes).map_err(|e| Error::Picture(e.to_string()))?;
+        bytes.truncate(info.buffer_size());
+        let color = |pixel: &[u8]| match *pixel {
+            [r, g, b, ..] => [r, g, b],
+            [gray, ..] => [gray; 3],
+            [] => [0; 3],
+        };
+        let pixels = bytes.chunks_exact(info.color_type.samples()).flat_map(color).collect();
+        Ok(Self { width: info.width as usize, height: info.height as usize, pixels })
+    }
+
+    pub fn to_png(&self) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut encoder = png::Encoder::new(&mut out, self.width as u32, self.height as u32);
+        encoder.set_color(png::ColorType::Rgb);
+        encoder.set_depth(png::BitDepth::Eight);
+        // Somebody waits for it, and it does not go far.
+        encoder.set_compression(png::Compression::Fast);
+        encoder.write_header().and_then(|mut w| w.write_image_data(&self.pixels)).expect("written to memory");
+        out
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.width == 0 || self.height == 0
+    }
+
+    /// The part of `area` that is inside.
+    pub(crate) fn crop(&self, area: &Area) -> Self {
+        let inside = |v: f64, size: usize| (v.max(0.0) as usize).min(size);
+        let (x1, x2) = (inside(area.x1, self.width), inside(area.x2, self.width));
+        let (y1, y2) = (inside(area.y1, self.height), inside(area.y2, self.height));
+        if x2 <= x1 || y2 <= y1 {
+            return Self::default();
+        }
+        let pixels = (y1..y2).flat_map(|y| &self.pixels[(y * self.width + x1) * 3..(y * self.width + x2) * 3]).copied().collect();
+        Self { width: x2 - x1, height: y2 - y1, pixels }
+    }
+
+    /// Without the black bars a stream has where the desktop is of another
+    /// shape. Bars are on both sides and about as wide.
+    pub fn without_bars(self) -> Self {
+        const DARK: u8 = 8;
+        let dark = |x: usize, y: usize| self.pixels[(y * self.width + x) * 3..][..3].iter().all(|v| *v <= DARK);
+        let row = |y: usize| (0..self.width).step_by(2).all(|x| dark(x, y));
+        let column = |x: usize| (0..self.height).step_by(2).all(|y| dark(x, y));
+        let bars = |size: usize, is_dark: &dyn Fn(usize) -> bool| {
+            let before = (0..size / 2).take_while(|i| is_dark(*i)).count();
+            let after = (0..size / 2).take_while(|i| is_dark(size - 1 - i)).count();
+            let apart = before.abs_diff(after);
+            let alike = before >= 4 && after >= 4 && (apart <= 4 || apart * 10 <= before.max(after));
+            if alike { (before, size - after) } else { (0, size) }
+        };
+        let ((top, bottom), (left, right)) = (bars(self.height, &row), bars(self.width, &column));
+        if (bottom - top, right - left) == (self.height, self.width) || bottom - top < 32 || right - left < 32 {
+            return self;
+        }
+        self.crop(&Area { x1: left as f64, y1: top as f64, x2: right as f64, y2: bottom as f64 })
+    }
+
+    pub(crate) fn resize(&self, width: usize, height: usize) -> Self {
+        let (width, height) = (width.max(1), height.max(1));
+        let mut out = Self::new(width, height, 0);
+        if self.is_empty() {
+            return out;
+        }
+        // Between which two it lies, and how close to the second.
+        let between = |i: usize, size: usize, of: usize| {
+            let at = ((i as f32 + 0.5) * of as f32 / size as f32 - 0.5).max(0.0);
+            let first = (at as usize).min(of - 1);
+            (first, (first + 1).min(of - 1), at - first as f32)
+        };
+        let columns: Vec<_> = (0..width).map(|x| between(x, width, self.width)).collect();
+        by_rows(&mut out.pixels, width * 3, |y, line| {
+            let (above, below, down) = between(y, height, self.height);
+            let row = |y: usize| &self.pixels[y * self.width * 3..][..self.width * 3];
+            let (above, below) = (row(above), row(below));
+            for (pixel, (left, right, along)) in line.chunks_exact_mut(3).zip(&columns) {
+                for (c, value) in pixel.iter_mut().enumerate() {
+                    let mix = |row: &[u8]| {
+                        let (a, b) = (f32::from(row[left * 3 + c]), f32::from(row[right * 3 + c]));
+                        a + (b - a) * along
+                    };
+                    let (top, bottom) = (mix(above), mix(below));
+                    *value = byte(top + (bottom - top) * down);
+                }
+            }
+        });
+        out
+    }
+
+    pub(crate) fn gray(&self) -> Vec<u8> {
+        let gray = |p: &[u8]| byte(0.299 * f32::from(p[0]) + 0.587 * f32::from(p[1]) + 0.114 * f32::from(p[2]));
+        self.pixels.chunks_exact(3).map(gray).collect()
+    }
+
+    /// Fits it into a gray square, and tells how to get back.
+    pub(crate) fn boxed(&self, size: usize) -> (Self, Boxed) {
+        let scale = (size as f64 / self.height as f64).min(size as f64 / self.width as f64);
+        let fit = |v: usize| ((v as f64 * scale + 0.5) as usize).clamp(1, size);
+        let small = self.resize(fit(self.width), fit(self.height));
+        let (left, top) = ((size - small.width) / 2, (size - small.height) / 2);
+        let mut out = Self::new(size, size, 114);
+        for (y, line) in small.pixels.chunks_exact(small.width * 3).enumerate() {
+            out.pixels[((y + top) * size + left) * 3..][..line.len()].copy_from_slice(line);
+        }
+        (out, Boxed { scale, left: left as f64, top: top as f64 })
+    }
+
+    /// What the models take: all red, then all green, then all blue.
+    pub(crate) fn planes(&self, out: &mut Vec<f32>) {
+        for c in 0..3 {
+            out.extend(self.pixels.iter().skip(c).step_by(3).map(|v| f32::from(*v) / 255.0));
+        }
+    }
+
+    /// Light and dark evened out in each of 8 by 8 parts, which brings out
+    /// what is faint. Keeps the colours only where asked.
+    pub(crate) fn clearer(&self, colors: bool) -> Self {
+        let gray = self.gray();
+        let even = even_out(&gray, self.width);
+        let mut out = self.clone();
+        by_rows(&mut out.pixels, self.width * 3, |y, line| {
+            for (x, pixel) in line.chunks_exact_mut(3).enumerate() {
+                let (was, now) = (gray[y * self.width + x], even[y * self.width + x]);
+                let gain = if was > 1 { f32::from(now) / f32::from(was) } else { 1.0 };
+                for value in pixel {
+                    *value = if colors { byte(f32::from(*value) * gain) } else { now };
+                }
+            }
+        });
+        out
+    }
+}
+
+pub(crate) struct Boxed {
+    scale: f64,
+    left: f64,
+    top: f64,
+}
+
+impl Boxed {
+    pub(crate) fn original(&self, a: &Area) -> Area {
+        let (x, y) = (|v: f64| (v - self.left) / self.scale, |v: f64| (v - self.top) / self.scale);
+        Area { x1: x(a.x1), y1: y(a.y1), x2: x(a.x2), y2: y(a.y2) }
+    }
+}
+
+/// Contrast limited adaptive histogram equalisation, limit 2.
+fn even_out(gray: &[u8], width: usize) -> Vec<u8> {
+    const PARTS: usize = 8;
+    const LIMIT: usize = 2;
+    let height = gray.len() / width.max(1);
+    let (across, down) = (width.div_ceil(PARTS), height.div_ceil(PARTS));
+    let mut curves = vec![[0u8; 256]; PARTS * PARTS];
+    by_rows(&mut curves, PARTS, |py, line| {
+        for (px, curve) in line.iter_mut().enumerate() {
+            let mut counts = [0usize; 256];
+            let (from, to) = ((px * across).min(width), ((px + 1) * across).min(width));
+            for y in py * down..((py + 1) * down).min(height) {
+                for value in &gray[y * width + from..y * width + to] {
+                    counts[usize::from(*value)] += 1;
+                }
+            }
+            let all: usize = counts.iter().sum();
+            if all == 0 {
+                *curve = std::array::from_fn(|i| i as u8);
+                continue;
+            }
+            let most = (LIMIT * all / 256).max(1);
+            let excess: usize = counts.iter().map(|c| c.saturating_sub(most)).sum();
+            let mut sum = 0;
+            for (i, count) in counts.iter().enumerate() {
+                sum += (*count).min(most) + excess / 256 + usize::from(i < excess % 256);
+                curve[i] = byte(sum as f32 * 255.0 / all as f32);
+            }
+        }
+    });
+    // Between the middles of which two parts it lies.
+    let between = |at: usize, part: usize| {
+        let place = at as f32 / part as f32 - 0.5;
+        let first = (place.max(0.0) as usize).min(PARTS - 1);
+        (first, (first + 1).min(PARTS - 1), (place - first as f32).clamp(0.0, 1.0))
+    };
+    let columns: Vec<_> = (0..width).map(|x| between(x, across)).collect();
+    let mut out = vec![0; gray.len()];
+    by_rows(&mut out, width, |y, line| {
+        let (above, below, lower) = between(y, down);
+        for ((value, was), (left, right, along)) in line.iter_mut().zip(&gray[y * width..]).zip(&columns) {
+            let curve = |py: usize, px: usize| f32::from(curves[py * PARTS + px][usize::from(*was)]);
+            let mix = |py: usize| curve(py, *left) + (curve(py, *right) - curve(py, *left)) * along;
+            let (top, bottom) = (mix(above), mix(below));
+            *value = byte(top + (bottom - top) * lower);
+        }
+    });
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn gradient(width: usize, height: usize) -> Picture {
+        let mut p = Picture::new(width, height, 0);
+        for (i, v) in p.pixels.iter_mut().enumerate() {
+            *v = 20 + (i / 3 % width * 200 / width) as u8;
+        }
+        p
+    }
+
+    #[test]
+    fn a_picture_survives_png_and_keeps_its_place_in_a_box() {
+        let picture = gradient(200, 100);
+        let back = Picture::from_png(&picture.to_png()).unwrap();
+        assert!((back.width, back.height) == (200, 100) && back.pixels == picture.pixels);
+        assert!(Picture::from_png(b"no picture").is_err());
+        let (square, place) = picture.boxed(640);
+        assert!(square.width == 640 && square.pixels[0] == 114);
+        // Twice its size would be 400 high; it is 640 wide, so 320 high.
+        let whole = place.original(&Area { x1: 0.0, y1: 160.0, x2: 640.0, y2: 480.0 });
+        assert_eq!(whole, Area { x1: 0.0, y1: 0.0, x2: 200.0, y2: 100.0 });
+    }
+
+    #[test]
+    fn bars_go_and_dark_windows_stay() {
+        let mut padded = Picture::new(200, 120, 0);
+        for y in 10..110 {
+            padded.pixels[y * 600..(y + 1) * 600].fill(90);
+        }
+        let desktop = padded.clone().without_bars();
+        assert_eq!((desktop.width, desktop.height), (200, 100));
+        // Dark on one side only.
+        padded.pixels[..10 * 600].fill(90);
+        assert_eq!(padded.without_bars().height, 120);
+    }
+
+    #[test]
+    fn faint_things_stand_out() {
+        let mut faint = Picture::new(160, 160, 100);
+        for (i, pixel) in faint.pixels.chunks_exact_mut(3).enumerate() {
+            pixel.fill(if i / 4 % 2 == 0 { 100 } else { 110 });
+        }
+        let clear = faint.clearer(false);
+        let range = |p: &Picture| p.pixels.iter().max().unwrap() - p.pixels.iter().min().unwrap();
+        assert!(range(&clear) > range(&faint), "{} {}", range(&clear), range(&faint));
+    }
+}

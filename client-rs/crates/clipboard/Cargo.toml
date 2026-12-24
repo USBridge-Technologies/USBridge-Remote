@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 sha2.workspace = true
 hex.workspace = true
+serde.workspace = true
 tar.workspace = true
 tempfile.workspace = true
 tokio.workspace = true
@@ -28,6 +29,7 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 url.workspace = true
 
 [dev-dependencies]
+serde_json.workspace = true
 png.workspace = true
 
 [lints]

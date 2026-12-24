@@ -1,0 +1,276 @@
+//! Finds things in the video, on this computer: for assistants that ask what
+//! is on the screen, and drawn over the picture for whoever wants to see it.
+
+use std::{sync::{Arc, Mutex, Weak}, time::Duration};
+
+use tokio::{sync::watch, task::{AbortHandle, spawn_blocking}, time::{sleep, timeout}};
+use usbridge_core::{api::AgentClient, mcp};
+use usbridge_stream::{Sample, next_frame};
+use usbridge_vision::{Error, Files, Finder, Icon, MODELS_BYTES, Picture, Screen, Text, download, missing, overlay};
+
+use crate::app::{App, lock};
+
+/// A still screen sends no frames.
+const FRAME: Duration = Duration::from_secs(2);
+const ICONS_EVERY: Duration = Duration::from_millis(500);
+const TEXT_EVERY: Duration = Duration::from_secs(2);
+/// An assistant waits this long for the models, and then hears that it should
+/// ask again.
+const PATIENCE: Duration = Duration::from_secs(20);
+const MB: u64 = 1_000_000;
+
+#[derive(Clone, Default)]
+enum State {
+    #[default]
+    Off,
+    /// Of what has to come, in percent.
+    Downloading(u64),
+    Loading,
+    Ready(Arc<Finder>),
+    Failed(String),
+}
+
+#[derive(Default)]
+struct Work {
+    /// Counts starts and stops: what an earlier one still reports is old.
+    turn: u64,
+    state: State,
+}
+
+#[derive(Default)]
+pub struct Vision {
+    work: watch::Sender<Work>,
+    loading: Mutex<Option<AbortHandle>>,
+    /// The two that draw, while they do.
+    drawing: Mutex<Option<[AbortHandle; 2]>>,
+    marks: Mutex<Marks>,
+}
+
+#[derive(Default)]
+struct Marks {
+    icons: Vec<Icon>,
+    text: Vec<Text>,
+}
+
+impl Vision {
+    pub fn draws(&self) -> bool {
+        lock(&self.drawing).is_some()
+    }
+
+    /// What there is to say of the models, and whether they failed.
+    pub fn note(&self) -> (String, bool) {
+        match &self.work.borrow().state {
+            State::Off => match Files::find().map(|f| missing(&f)) {
+                Ok(0) => (String::new(), false),
+                Ok(_) => (format!("Downloads {} MB once.", MODELS_BYTES / MB), false),
+                Err(error) => (error.to_string(), false),
+            },
+            State::Downloading(percent) => (format!("Downloading… {percent}%"), false),
+            State::Loading => ("Loading…".into(), false),
+            State::Ready(_) => (String::new(), false),
+            State::Failed(why) => (why.clone(), true),
+        }
+    }
+
+    fn set(&self, turn: u64, state: State) {
+        self.work.send_if_modified(|work| {
+            let current = work.turn == turn;
+            if current {
+                work.state = state;
+            }
+            current
+        });
+    }
+
+    /// Once they are loaded, or why they will not be.
+    async fn finder(&self) -> Result<Arc<Finder>, String> {
+        let mut work = self.work.subscribe();
+        let work = work.wait_for(|w| !matches!(w.state, State::Downloading(_) | State::Loading)).await.map_err(|e| e.to_string())?;
+        match &work.state {
+            State::Ready(finder) => Ok(finder.clone()),
+            State::Failed(why) => Err(why.clone()),
+            _ => Err("The local models are switched off.".into()),
+        }
+    }
+}
+
+/// Loads the models if something needs them now, and lets go of them if
+/// nothing does. `changed` hears of every step, on any thread.
+pub fn refresh(app: &Arc<App>, changed: fn(&Arc<App>)) {
+    let vision = &app.vision;
+    let wanted = vision.draws() || app.settings().local_models && lock(&app.mcp).is_some();
+    begin(app, wanted, changed);
+}
+
+/// The same, for a switch that was just turned on: what is missing comes now
+/// and not when it is first needed.
+pub fn prepare(app: &Arc<App>, changed: fn(&Arc<App>)) {
+    begin(app, true, changed);
+}
+
+fn begin(app: &Arc<App>, wanted: bool, changed: fn(&Arc<App>)) {
+    let vision = &app.vision;
+    let mut turn = None;
+    vision.work.send_if_modified(|work| {
+        let idle = matches!(work.state, State::Off | State::Failed(_));
+        let change = if wanted { idle } else { !matches!(work.state, State::Off) };
+        if change {
+            work.turn += 1;
+            work.state = if wanted { State::Loading } else { State::Off };
+            turn = Some(work.turn);
+        }
+        change
+    });
+    let Some(turn) = turn else { return };
+    if let Some(old) = lock(&vision.loading).take() {
+        old.abort();
+    }
+    if wanted {
+        let task = app.runtime.spawn(load(app.clone(), turn, changed));
+        *lock(&vision.loading) = Some(task.abort_handle());
+    }
+    changed(app);
+}
+
+async fn load(app: Arc<App>, turn: u64, changed: fn(&Arc<App>)) {
+    let step = |state| {
+        app.vision.set(turn, state);
+        changed(&app);
+    };
+    let work = async {
+        let files = Files::find()?;
+        let size = missing(&files);
+        if size > 0 {
+            let last = Mutex::new(None);
+            download(&files, |came| {
+                let percent = came * 100 / size;
+                if lock(&last).replace(percent) != Some(percent) {
+                    step(State::Downloading(percent));
+                }
+            })
+            .await?;
+            step(State::Loading);
+        }
+        spawn_blocking(move || Finder::load(&files)).await.unwrap_or_else(|e| Err(Error::Runtime(e.to_string())))
+    };
+    match work.await {
+        Ok(finder) => step(State::Ready(Arc::new(finder))),
+        Err(error) => {
+            tracing::warn!(target: "vision", %error, "no local models");
+            step(State::Failed(error.to_string()));
+        }
+    }
+}
+
+/// Draws what is found over the video, or no longer.
+pub fn draw(app: &Arc<App>, on: bool) {
+    let mut drawing = lock(&app.vision.drawing);
+    if on == drawing.is_some() {
+        return;
+    }
+    if on {
+        let spawn = |text| app.runtime.spawn(look(app.me(), text)).abort_handle();
+        *drawing = Some([spawn(false), spawn(true)]);
+    } else {
+        drawing.take().into_iter().flatten().for_each(|task| task.abort());
+        // Whoever draws holds the marks and then asks whether it still should.
+        drop(drawing);
+        let mut marks = lock(&app.vision.marks);
+        *marks = Marks::default();
+        if let Some(media) = app.remote.media() {
+            media.set_marks(None);
+        }
+    }
+}
+
+/// Icons are found many times faster than text is read, so each has its own
+/// pace.
+async fn look(app: Weak<App>, text: bool) {
+    loop {
+        {
+            let Some(app) = app.upgrade() else { return };
+            if app.remote.media().is_some() && let Ok(finder) = app.vision.finder().await {
+                let looked = spawn_blocking(move || look_once(&app, &finder, text)).await;
+                if let Ok(Err(error)) = looked {
+                    tracing::warn!(target: "vision", %error, "could not look at the video");
+                }
+            }
+        }
+        sleep(if text { TEXT_EVERY } else { ICONS_EVERY }).await;
+    }
+}
+
+fn look_once(app: &Arc<App>, finder: &Finder, text: bool) -> Result<(), Error> {
+    // What is drawn stays on a still screen.
+    let Some(frame) = next_frame(FRAME) else { return Ok(()) };
+    let picture = picture_of(&frame);
+    let publish = |change: &dyn Fn(&mut Marks)| {
+        let mut marks = lock(&app.vision.marks);
+        // It may have been switched off meanwhile.
+        if let (true, Some(media)) = (app.vision.draws(), app.remote.media()) {
+            change(&mut marks);
+            let (width, height) = (frame.width as u32, frame.height as u32);
+            media.set_marks(Some((&overlay(&marks.icons, &marks.text, width, height), width, height)));
+        }
+    };
+    if text {
+        let found = finder.text_near_icons(&picture, |placed| publish(&|m| m.text.clone_from(&placed)))?;
+        publish(&|m| m.text.clone_from(&found));
+    } else {
+        let found = finder.icons(&picture)?;
+        publish(&|m| m.icons.clone_from(&found));
+    }
+    Ok(())
+}
+
+fn picture_of(frame: &Sample) -> Picture {
+    Picture::from_rgba(&frame.pixels, frame.width, frame.height)
+}
+
+/// What the proxy for assistants works with: the machine a session is with.
+pub struct Assisted(pub Weak<App>);
+
+impl mcp::Session for Assisted {
+    fn agent(&self) -> Option<AgentClient> {
+        self.0.upgrade()?.remote.target()?.agent.clone()
+    }
+
+    fn picture(&self) -> Option<Picture> {
+        let app = self.0.upgrade()?;
+        app.remote.media()?;
+        let target = app.remote.target()?;
+        let picture = picture_of(&*next_frame(FRAME)?);
+        // The mouse of such a machine is placed on the desktop alone.
+        Some(if app.runtime.block_on(target.places_on_desktop()) { picture.without_bars() } else { picture })
+    }
+
+    fn finds(&self) -> bool {
+        self.0.upgrade().is_some_and(|app| app.settings().local_models)
+    }
+
+    fn find(&self, picture: &Picture, text: bool) -> Result<Screen, String> {
+        let app = self.0.upgrade().ok_or("The client is closing.")?;
+        let finder = app.runtime.block_on(async { timeout(PATIENCE, app.vision.finder()).await });
+        let finder = finder.map_err(|_| "The local models are still being prepared. Try again in a minute.")??;
+        finder.screen(picture, text).map_err(|e| e.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn what_an_earlier_start_reports_is_not_heard() {
+        let vision = Vision::default();
+        assert!(vision.finder().await.is_err());
+        vision.work.send_modify(|w| *w = Work { turn: 2, state: State::Loading });
+        vision.set(1, State::Failed("old".into()));
+        assert_eq!(vision.note(), ("Loading…".into(), false));
+        vision.set(2, State::Downloading(34));
+        assert_eq!(vision.note(), ("Downloading… 34%".into(), false));
+        assert!(timeout(Duration::from_millis(10), vision.finder()).await.is_err(), "it waits");
+        vision.set(2, State::Failed("no space".into()));
+        assert_eq!((vision.note(), vision.finder().await.err()), (("no space".into(), true), Some("no space".into())));
+    }
+}

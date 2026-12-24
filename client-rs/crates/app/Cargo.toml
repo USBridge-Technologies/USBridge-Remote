@@ -8,13 +8,18 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+ab_glyph.workspace = true
+png.workspace = true
+usbridge-clipboard.workspace = true
 usbridge-core.workspace = true
 usbridge-stream.workspace = true
 usbridge-tailnet.workspace = true
+usbridge-vision.workspace = true
 chrono.workspace = true
 futures-util.workspace = true
 hex.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 sha2.workspace = true
 slint.workspace = true
 thiserror.workspace = true
@@ -34,11 +39,12 @@ jni.workspace = true
 slint = { workspace = true, features = ["backend-android-activity-06"] }
 
 [target.'cfg(windows)'.dependencies]
-windows = { workspace = true, features = ["Win32_Media_MediaFoundation", "Win32_System_Com", "Win32_System_Com_StructuredStorage"] }
+base64.workspace = true
+windows = { workspace = true, features = ["Win32_Media_MediaFoundation", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_Foundation", "Win32_NetworkManagement_WiFi", "Win32_System_Registry", "Win32_System_Threading"] }
 
 [dev-dependencies]
+axum.workspace = true
 i-slint-backend-testing.workspace = true
-png.workspace = true
 qrcodegen.workspace = true
 regex.workspace = true
 tempfile.workspace = true

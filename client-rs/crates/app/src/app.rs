@@ -7,15 +7,17 @@ use tokio::runtime::Handle;
 use usbridge_core::{
     account::Account,
     activity::{self, ActivityLog, Entry},
+    benchmark,
     connection::SavedConnection,
     fleet::Fleet,
     logs::LogBuffer,
+    mcp::Proxy,
     settings::{self, Settings, VideoPreferences},
     storage::Storage,
     sync::{ConnectionBook, SyncEngine, cloud::Cloud},
 };
 
-use crate::{host::Host, pages, session::Remote, tailnet::Tailnet, ui::{AppWindow, Dialog, Shell}};
+use crate::{host::Host, pages::{self, benchmark::Bench}, platform::wifi, session::{Remote, clipboard::Clipboard, vision::Vision}, tailnet::Tailnet, ui::{AppWindow, Dialog, Shell}};
 
 const CLOUD_URL: &str = "https://billing.usbridge.io";
 
@@ -33,6 +35,13 @@ pub struct App {
     /// The connection a session was last opened for.
     pub(crate) opened: Mutex<Option<SavedConnection>>,
     pub(crate) host: Mutex<Host>,
+    pub(crate) bench: Mutex<Bench>,
+    /// For AI assistants, while it is switched on.
+    pub(crate) mcp: Mutex<Option<Proxy>>,
+    pub(crate) vision: Vision,
+    pub(crate) clipboard: Clipboard,
+    /// While something is streamed.
+    pub(crate) wifi: Mutex<Option<wifi::Quiet>>,
     me: Weak<Self>,
     settings: Mutex<Settings>,
     activity: Mutex<ActivityLog>,
@@ -54,6 +63,11 @@ impl App {
             draft: Mutex::default(),
             opened: Mutex::default(),
             host: Mutex::default(),
+            bench: Mutex::new(Bench::new(storage.load(benchmark::FILE))),
+            mcp: Mutex::default(),
+            vision: Vision::default(),
+            clipboard: Clipboard::default(),
+            wifi: Mutex::default(),
             sync: SyncEngine::new(account, book),
             fleet: Fleet::load(storage.clone()),
             tailnet: Arc::new(Tailnet::new(storage.path("tailnet"), runtime.clone())),
@@ -73,6 +87,11 @@ impl App {
     /// Starts the background work: probing machines and syncing.
     pub fn start(self: &Arc<Self>) {
         pages::start(self);
+    }
+
+    /// Puts back what this app changed on a machine, once its window is gone.
+    pub fn close(self: &Arc<Self>) {
+        pages::benchmark::finish(self);
     }
 
     /// For what outlives a call but must not keep the app.
@@ -100,7 +119,7 @@ impl App {
         self.save(activity::FILE, &*activity);
     }
 
-    fn save(&self, file: &str, value: &impl serde::Serialize) {
+    pub(crate) fn save(&self, file: &str, value: &impl serde::Serialize) {
         if let Err(error) = self.storage.save(file, value) {
             tracing::error!(target: "storage", %error, file, "could not save");
         }

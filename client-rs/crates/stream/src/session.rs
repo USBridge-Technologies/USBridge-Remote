@@ -50,6 +50,18 @@ pub struct SessionConfig {
     pub playout_buffer: i32,
 }
 
+/// Counted since the stream began; the counts of packets start over at their
+/// largest.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Network {
+    pub rtt_ms: Option<u32>,
+    pub packets: u32,
+    /// Whether they could be made up for or not.
+    pub lost: u32,
+    /// Of video. Not counted on Android.
+    pub bytes: Option<u64>,
+}
+
 /// Comes from the library's threads. A listener must not drop the session
 /// itself: stopping waits for those threads.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -160,6 +172,27 @@ impl Session {
         }
         std::mem::forget(slot);
         Ok(Self { _text: text })
+    }
+
+    /// What the host chose of the formats it was offered.
+    pub fn format(&self) -> VideoFormats {
+        VideoFormats::from_bits_retain(callbacks::FORMAT.load(Ordering::Relaxed))
+    }
+
+    pub fn network(&self) -> Network {
+        let (mut packets, mut trip) = ([0; 7], [0; 2]);
+        // SAFETY: they fill these many numbers.
+        let known = unsafe {
+            ffi::do_get_rtp_video_stats(packets.as_mut_ptr());
+            ffi::do_get_estimated_rtt_info(trip.as_mut_ptr()) != 0
+        };
+        let [video, correction, recovered, failed, _, invalid, _] = packets;
+        #[cfg(not(target_os = "android"))]
+        // SAFETY: reads a number.
+        let bytes = Some(unsafe { ffi::do_get_total_video_bytes() });
+        #[cfg(target_os = "android")]
+        let bytes = None;
+        Network { rtt_ms: known.then_some(trip[0]), packets: video.wrapping_add(correction), lost: recovered.wrapping_add(failed).wrapping_add(invalid), bytes }
     }
 
     pub fn set_muted(&self, muted: bool) {

@@ -8,9 +8,17 @@ mod callbacks;
 mod ffi;
 pub mod input;
 #[cfg(any(windows, target_os = "android", target_os = "macos"))]
+mod recorder;
+#[cfg(any(windows, target_os = "android", target_os = "macos"))]
+mod sample;
+#[cfg(any(windows, target_os = "android", target_os = "macos"))]
 mod session;
 mod smoothing;
 pub mod video;
 
 #[cfg(any(windows, target_os = "android", target_os = "macos"))]
-pub use session::{Event, KeyAction, MouseButton, Session, SessionConfig, StartError, VideoFormats, interrupt};
+pub use recorder::{Frame, Recorder, wall_clock};
+#[cfg(any(windows, target_os = "android", target_os = "macos"))]
+pub use sample::{Sample, next_frame};
+#[cfg(any(windows, target_os = "android", target_os = "macos"))]
+pub use session::{Event, KeyAction, MouseButton, Network, Session, SessionConfig, StartError, VideoFormats, interrupt};

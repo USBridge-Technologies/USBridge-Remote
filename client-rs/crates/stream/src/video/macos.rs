@@ -1,6 +1,6 @@
 use std::{ffi::{CStr, c_int}, sync::atomic::{AtomicBool, Ordering}};
 
-use super::{Api, Hole, Input, Rect, Stats, VideoBackend};
+use super::{Api, Hole, Input, NOTE_SIZE, Rect, Stats, VideoBackend, whole};
 use crate::ffi;
 
 /// The renderer keeps its view in globals.
@@ -104,6 +104,26 @@ impl VideoBackend for Overlay {
             2 => Some(Input::Pressed { x, y, button }),
             3 => Some(Input::Released { x, y, button }),
             _ => None,
+        }
+    }
+
+    fn set_note(&self, note: Option<&[u8]>, scale: f32) {
+        let whole = (NOTE_SIZE.0 * NOTE_SIZE.1 * 4) as usize;
+        let Some(note) = note.filter(|n| n.len() == whole) else { return unsafe { ffi::metal_video_clear_hud_overlay() } };
+        // Core Graphics wants the colours multiplied by the opacity.
+        let through = |c: u8, a: u8| (u16::from(c) * u16::from(a) / 255) as u8;
+        let note: Vec<u8> = note.as_chunks().0.iter().flat_map(|[r, g, b, a]| [through(*r, *a), through(*g, *a), through(*b, *a), *a]).collect();
+        let (width, height) = (NOTE_SIZE.0 as c_int, NOTE_SIZE.1 as c_int);
+        unsafe {
+            ffi::metal_video_set_hud_overlay(note.as_ptr(), width, height, width * 4);
+            ffi::metal_video_set_hud_scale(scale);
+        }
+    }
+
+    fn set_marks(&self, marks: Option<(&[u8], u32, u32)>) {
+        match whole(marks) {
+            Some((pixels, width, height)) => unsafe { ffi::metal_video_set_overlay(pixels.as_ptr(), width, height, width * 4) },
+            None => unsafe { ffi::metal_video_clear_overlay() },
         }
     }
 

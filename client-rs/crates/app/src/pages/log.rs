@@ -51,7 +51,7 @@ fn text(app: &App, window: &AppWindow) -> String {
 pub fn bind(app: &Arc<App>, window: &AppWindow) {
     on!(app, window, AppLog, on_changed, |app, w| refresh(app, w));
     on!(app, window, AppLog, on_copy, |app, w| super::copy(app, text(app, w), "Log copied"));
-    on!(app, window, AppLog, on_save, |app, w| super::export(app, "usbridge-client", "log", &text(app, w)));
+    on!(app, window, AppLog, on_save, |app, w| super::export(app, "usbridge-client", "log", text(app, w)));
     on!(app, window, AppLog, on_clear, |app, w| {
         app.log.clear();
         refresh(app, w);

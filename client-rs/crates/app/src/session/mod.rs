@@ -1,10 +1,14 @@
 //! One connection to one machine, from finding it to closing it. What the
 //! user sees of it is in `pages::session`.
 
+pub mod bench;
 pub mod choices;
+pub mod clipboard;
 pub mod keyboard;
 pub mod media;
+pub mod note;
 pub mod touch;
+pub mod vision;
 
 use std::{sync::{Arc, Mutex}, time::Duration};
 
@@ -50,6 +54,28 @@ pub struct Target {
     /// `None` for a GameStream host without an agent.
     pub agent: Option<AgentClient>,
     pub info: Option<VideoInfo>,
+    /// In place of what the settings say.
+    pub video: Option<VideoPreferences>,
+    places_on_desktop: OnceCell<bool>,
+}
+
+impl Target {
+    /// Whether the mouse is placed on the desktop alone, without the black
+    /// bars the stream may have around it.
+    async fn places_on_desktop(&self) -> bool {
+        let Some(agent) = &self.agent else { return false };
+        let ask = async || agent.device_info().await.map(|i| matches!(i.agent_protocol.as_str(), "pro" | "free" | "enterprise"));
+        self.places_on_desktop.get_or_try_init(ask).await.copied().unwrap_or(false)
+    }
+
+    /// The same machine, asked anew what it can stream.
+    pub async fn again(&self, video: Option<VideoPreferences>) -> Result<Self, ApiError> {
+        let info = match &self.agent {
+            Some(agent) => Some(agent.video_info().await?),
+            None => None,
+        };
+        Ok(Self { host: self.host.clone(), agent: self.agent.clone(), info, video, places_on_desktop: self.places_on_desktop.clone() })
+    }
 }
 
 /// A virtual screen to make for the stream.
@@ -106,6 +132,11 @@ impl Remote {
 
     pub fn is_current(&self, generation: u64) -> bool {
         lock(&self.state).generation == generation
+    }
+
+    /// Waits until the last stream is over at this end.
+    async fn idle(&self) {
+        drop(self.turn.lock().await);
     }
 
     /// Ends what runs and starts counting anew.
@@ -180,7 +211,7 @@ async fn find(app: &App, connection: SavedConnection) -> Result<Target, ConnectE
         }
         Err(error) => return Err(error.into()),
     };
-    Ok(Target { host, agent, info })
+    Ok(Target { host, agent, info, video: None, places_on_desktop: OnceCell::new() })
 }
 
 /// Starts the stream, or starts it over with other settings.
@@ -224,7 +255,7 @@ async fn run(
     // The one before has to be over, or the host would only resume it.
     let turn = app.remote.turn.clone().lock_owned().await;
     let settings = app.settings();
-    let video = choices::fitted(settings.video, target.info.as_ref());
+    let video = choices::fitted(target.video.unwrap_or(settings.video), target.info.as_ref());
     if let Some(agent) = &target.agent {
         prepare(agent, target.info.as_ref(), screen, &video).await?;
     }

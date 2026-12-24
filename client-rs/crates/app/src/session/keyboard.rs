@@ -11,6 +11,11 @@ const META: u8 = 8;
 
 const ESCAPE: u8 = 0x1B;
 const F11: u8 = 0x7A;
+const F4: u8 = 0x73;
+const TAB: u8 = 0x09;
+const SPACE: u8 = 0x20;
+const LEFT_ALT: u8 = 0xA4;
+const RIGHT_ALT: u8 = 0xA5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Hotkey {
@@ -21,6 +26,7 @@ pub enum Hotkey {
     ReleaseMouse,
     Cursor,
     TypeClipboard,
+    Stats,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,6 +48,37 @@ pub struct Keyboard {
     held: BTreeSet<u8>,
     swap_win_alt: bool,
     pub fullscreen: bool,
+    /// Keys that write something go as what they write here.
+    pub characters: bool,
+}
+
+/// The modifiers held on the host.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct Held {
+    pub shift: bool,
+    pub control: bool,
+    pub alt: bool,
+    pub win: bool,
+}
+
+/// The key that writes `c` on an American keyboard, without Shift.
+pub fn key_of(c: char) -> Option<u8> {
+    Some(match c {
+        'a'..='z' | 'A'..='Z' | '0'..='9' => c.to_ascii_uppercase() as u8,
+        ' ' => SPACE,
+        ';' => 0xBA,
+        '=' => 0xBB,
+        ',' => 0xBC,
+        '-' => 0xBD,
+        '.' => 0xBE,
+        '/' => 0xBF,
+        '`' => 0xC0,
+        '[' => 0xDB,
+        '\\' => 0xDC,
+        ']' => 0xDD,
+        '\'' => 0xDE,
+        _ => return None,
+    })
 }
 
 fn modifier(key: u8) -> u8 {
@@ -86,6 +123,40 @@ impl Keyboard {
         self.held.iter().fold(0, |all, key| all | modifier(*key))
     }
 
+    /// The modifiers held here, whatever they become.
+    fn physical(&self) -> u8 {
+        self.held.iter().fold(0, |all, key| all | modifier(self.sent(*key)))
+    }
+
+    pub fn held(&self) -> Held {
+        let all = self.modifiers();
+        Held { shift: all & SHIFT != 0, control: all & CONTROL != 0, alt: all & ALT != 0, win: all & META != 0 }
+    }
+
+    /// A key of the keyboard on the screen: as it is, and never a hotkey.
+    pub fn press(&mut self, key: u8, pressed: bool) -> Vec<Stroke> {
+        let changed = if pressed { self.held.insert(key) } else { self.held.remove(&key) };
+        if changed { vec![Stroke { key, pressed, modifiers: self.modifiers() }] } else { Vec::new() }
+    }
+
+    /// Whether a key that writes `text` here goes as that text, and what has
+    /// to be let go of before.
+    pub fn types(&mut self, text: &str) -> Option<Vec<Stroke>> {
+        if !self.characters || text.chars().any(char::is_control) {
+            return None;
+        }
+        if self.held.iter().any(|key| self.sent(*key) == RIGHT_ALT) {
+            // AltGr has done its work here.
+            return Some(self.release_all());
+        }
+        (self.physical() & !SHIFT == 0).then(Vec::new)
+    }
+
+    /// Whether the system would act on the key before a window writes with it.
+    pub fn is_for_system(&self, key: u8) -> bool {
+        modifier(key) == META || key == LEFT_ALT || matches!(key, TAB | ESCAPE | SPACE | F4) && self.physical() & (ALT | CONTROL) != 0
+    }
+
     fn hotkey(&self, key: u8, physical: u8) -> Option<Hotkey> {
         if self.fullscreen && (key == F11 || key == ESCAPE && physical == CONTROL) {
             return Some(Hotkey::LeaveFullscreen);
@@ -100,6 +171,7 @@ impl Keyboard {
             b'Z' => Hotkey::ReleaseMouse,
             b'N' => Hotkey::Cursor,
             b'V' => Hotkey::TypeClipboard,
+            b'S' => Hotkey::Stats,
             _ => return None,
         })
     }
@@ -119,8 +191,7 @@ impl Keyboard {
             return Outcome::default();
         }
         // Combinations go by the keys pressed here, whatever they become.
-        let physical = self.held.iter().fold(0, |all, key| all | modifier(self.sent(*key)));
-        let hotkey = self.hotkey(key, physical);
+        let hotkey = self.hotkey(key, self.physical());
         if hotkey.is_some() {
             // Their releases may go to another window.
             return Outcome { strokes: self.release_all(), hotkey };
@@ -187,6 +258,35 @@ mod tests {
         keyboard.stroke(0xA0, true);
         assert_eq!(keyboard.stroke(b'Q', true).hotkey, Some(Hotkey::Quit));
         assert_eq!(keyboard.stroke(0x5B, true), send(0xA4, true, ALT));
+    }
+
+    #[test]
+    fn characters_go_as_text_unless_they_are_shortcuts() {
+        let mut keyboard = Keyboard::default();
+        assert_eq!(keyboard.types("a"), None, "keys go as keys");
+        keyboard.characters = true;
+        keyboard.stroke(0xA0, true);
+        assert_eq!(keyboard.types("A"), Some(Vec::new()));
+        assert_eq!(keyboard.types("\r"), None);
+        keyboard.stroke(0xA2, true);
+        assert_eq!(keyboard.types("a"), None);
+        assert!(keyboard.is_for_system(ESCAPE) && !keyboard.is_for_system(b'C'));
+        keyboard.stroke(RIGHT_ALT, true);
+        assert_eq!(keyboard.types("€").unwrap().len(), 3, "the host holds nothing while it is written");
+        assert_eq!(keyboard.types("€"), Some(Vec::new()));
+        assert!(!keyboard.is_for_system(TAB) && keyboard.is_for_system(LEFT_ALT));
+    }
+
+    #[test]
+    fn keys_on_the_screen_join_those_held() {
+        let mut keyboard = Keyboard { fullscreen: true, ..Keyboard::new(true) };
+        assert_eq!(keyboard.press(0x5B, true), [Stroke { key: 0x5B, pressed: true, modifiers: META }], "not swapped");
+        assert!(keyboard.press(0x5B, true).is_empty());
+        assert_eq!(keyboard.held(), Held { win: true, ..Default::default() });
+        assert_eq!(keyboard.press(F11, true).len(), 1, "no hotkey");
+        assert_eq!(keyboard.press(0x5B, false), [Stroke { key: 0x5B, pressed: false, modifiers: 0 }]);
+        assert!(keyboard.press(b'A', false).is_empty());
+        assert_eq!((key_of('q'), key_of('\\'), key_of('я')), (Some(b'Q'), Some(0xDC), None));
     }
 
     #[test]

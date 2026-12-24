@@ -1,12 +1,38 @@
 //! Limelight.h, the renderers in client/internal/service, and native/.
 
-use std::ffi::{c_char, c_int, c_longlong, c_uchar, c_uint};
-#[cfg(any(windows, target_os = "android"))]
-use std::ffi::c_float;
+use std::ffi::{c_char, c_float, c_int, c_longlong, c_uchar, c_uint};
 #[cfg(target_os = "android")]
 use std::ffi::c_void;
 
+/// bench_frames.h: bench_frame_t.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct BenchFrame {
+    pub number: i32,
+    pub kind: i32,
+    pub bytes: u32,
+    pub host_tenths_ms: u16,
+    pub _pad: u16,
+    pub receive_us: u64,
+    pub enqueue_us: u64,
+    pub submit_us: u64,
+    pub presentation_us: u64,
+}
+
 unsafe extern "C" {
+    /// Packets of video and of its error correction, then those that were
+    /// recovered, failed, came late, were invalid, and invalid corrections.
+    pub fn do_get_rtp_video_stats(out: *mut u32);
+    pub fn do_get_estimated_rtt_info(out: *mut u32) -> c_int;
+    #[cfg(not(target_os = "android"))]
+    pub fn do_get_total_video_bytes() -> u64;
+
+    pub fn bench_frames_enable(on: c_int);
+    pub fn bench_frames_drain(out: *mut BenchFrame, max: c_int) -> c_int;
+    pub fn bench_now_us() -> u64;
+    pub fn bench_wall_us() -> i64;
+    pub fn bench_latency_drain(wall_us: *mut i64, bar: *mut u32, max: c_int) -> c_int;
+
     pub fn us_start(
         address: *const c_char,
         app_version: *const c_char,
@@ -69,6 +95,11 @@ unsafe extern "C" {
         max_gap_ms: *mut c_float,
     );
     pub fn vk_video_set_concealment_enabled(enabled: c_int);
+    pub fn vk_hud_set_pixels(rgba: *const u8, width: c_int, height: c_int) -> c_int;
+    pub fn vk_hud_clear();
+    pub fn vk_aivision_set_pixels(rgba: *const u8, width: c_int, height: c_int) -> c_int;
+    pub fn vk_aivision_clear();
+    pub fn vk_hud_set_scale(scale: c_float);
 }
 
 #[cfg(target_os = "android")]
@@ -84,6 +115,11 @@ unsafe extern "C" {
     pub fn android_vk_try_submit(rgba: *mut u8, width: c_int, height: c_int, stride: c_int) -> c_int;
     pub fn android_vk_get_gpu_name(out: *mut c_char, length: c_int);
     pub fn android_vk_get_stats(fps: *mut c_float, fps_ready: *mut c_int, rendered: *mut c_longlong, submitted: *mut c_longlong);
+    pub fn vk_hud_set_pixels(rgba: *const u8, width: c_int, height: c_int) -> c_int;
+    pub fn vk_hud_clear();
+    pub fn vk_aivision_set_pixels(rgba: *const u8, width: c_int, height: c_int) -> c_int;
+    pub fn vk_aivision_clear();
+    pub fn vk_hud_set_scale(scale: c_float);
     pub fn us_on_vsync(env: *mut c_void, class: *mut c_void, time_ns: i64, period_ns: i64) -> i32;
 }
 
@@ -102,5 +138,10 @@ unsafe extern "C" {
     pub fn metal_video_set_hidden(hidden: c_int);
     pub fn metal_video_set_hide_cursor(hide: c_int);
     pub fn metal_video_rendered_count() -> c_longlong;
+    pub fn metal_video_set_hud_overlay(rgba: *const u8, width: c_int, height: c_int, stride: c_int);
+    pub fn metal_video_clear_hud_overlay();
+    pub fn metal_video_set_overlay(rgba: *const u8, width: c_int, height: c_int, stride: c_int);
+    pub fn metal_video_clear_overlay();
+    pub fn metal_video_set_hud_scale(scale: c_float);
     pub fn metal_video_get_gpu_name(out: *mut c_char, length: c_int);
 }

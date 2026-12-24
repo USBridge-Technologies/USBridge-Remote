@@ -1,7 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Palette, Type, Space, Size, Motion, Viewport } from "../tokens.slint";
 import { Icons } from "../icons.slint";
-import { Headline, Title, Label, Body, Small, Mono, Divider, Icon, Badge } from "basics.slint";
+import { Headline, Title, Label, Body, Small, Mono, Divider, Icon, Badge, StateBadge } from "basics.slint";
 import { IconButton, CloseButton, Link, Button, ButtonKind, HoldButton } from "controls.slint";
 
 // Title, subtitle and actions, the same on every page. On a phone this is
@@ -189,6 +189,10 @@ export component EmptyState inherits VerticalLayout {
 // Dims the window and centres a card with a title, a body and buttons.
 export component Modal inherits Rectangle {
     in property <string> title;
+    // Beside the title, where there is room.
+    in property <string> detail;
+    in property <string> state;
+    in property <bool> state-on;
     in property <string> note;
     in property <string> confirm: @tr("Save");
     in property <bool> confirm-enabled: true;
@@ -252,7 +256,9 @@ export component Modal inherits Rectangle {
                     VerticalLayout {
                         HorizontalLayout {
                             spacing: Space.sm;
-                            Title { text: root.title; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+                            Title { text: root.title; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: root.detail == "" || Viewport.compact ? 1 : 0; }
+                            if root.detail != "" && !Viewport.compact: Mono { text: root.detail; color: Palette.text-muted; horizontal-stretch: 1; }
+                            if root.state != "": VerticalLayout { alignment: center; StateBadge { text: root.state; on: root.state-on; } }
                             VerticalLayout { alignment: start; CloseButton { clicked => { root.dismissed(); } } }
                         }
                         if root.note != "": Small { text: root.note; wrap: word-wrap; }

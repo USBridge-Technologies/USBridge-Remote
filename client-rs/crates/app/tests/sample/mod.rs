@@ -1,8 +1,8 @@
 //! Every page and dialog, filled with something to show.
 
 use slint::{ComponentHandle, ModelRc, SharedString};
-use usbridge_client::{fill_host, host::{Host as Machine, view}, ui::*};
-use usbridge_core::api::types::*;
+use usbridge_client::{fill_benchmark, fill_host, host::{Host as Machine, view}, ui::*};
+use usbridge_core::{api::types::*, benchmark::{Figures, Report}};
 
 pub const PAGES: [(Page, &str); 9] = [
     (Page::Connections, "connections"), (Page::Fleet, "fleet"), (Page::Activity, "activity"), (Page::Application, "application"), (Page::General, "general"),
@@ -12,8 +12,14 @@ pub const DIALOGS: [(Dialog, &str); 7] = [
     (Dialog::Machine, "dialog-machine"), (Dialog::DeleteMachine, "dialog-delete"), (Dialog::PasteLink, "dialog-link"), (Dialog::ScanQr, "dialog-scan"), (Dialog::Share, "dialog-share"),
     (Dialog::ResetPassphrase, "dialog-reset"), (Dialog::DeleteAccount, "dialog-account"),
 ];
-pub const SESSION_DIALOGS: [(Dialog, &str); 5] =
-    [(Dialog::StartStream, "dialog-start"), (Dialog::VideoSettings, "dialog-video"), (Dialog::Host, "dialog-host"), (Dialog::Power, "dialog-power"), (Dialog::Hotkeys, "dialog-hotkeys")];
+pub const SESSION_DIALOGS: [(Dialog, &str); 9] = [
+    (Dialog::Mcp, "dialog-mcp"), (Dialog::Benchmark, "dialog-benchmark"), (Dialog::Appearance, "dialog-appearance"), (Dialog::KvmOnly, "dialog-kvm-only"),
+    (Dialog::StartStream, "dialog-start"), (Dialog::VideoSettings, "dialog-video"), (Dialog::Host, "dialog-host"), (Dialog::Power, "dialog-power"), (Dialog::Hotkeys, "dialog-hotkeys"),
+];
+pub const TOPICS: [(BenchTopic, &str); 6] = [
+    (BenchTopic::Overview, "benchmark"), (BenchTopic::Smoothness, "benchmark-smoothness"), (BenchTopic::Latency, "benchmark-latency"), (BenchTopic::Load, "benchmark-load"),
+    (BenchTopic::Startup, "benchmark-startup"), (BenchTopic::History, "benchmark-history"),
+];
 pub const HOST_PAGES: [(HostPage, &str); 10] = [
     (HostPage::Overview, "overview"), (HostPage::Usb, "usb"), (HostPage::Storage, "storage"), (HostPage::Profile, "profile"), (HostPage::Snapshots, "snapshots"),
     (HostPage::Scripts, "scripts"), (HostPage::Network, "network"), (HostPage::System, "system"), (HostPage::SdCard, "sd-card"), (HostPage::Events, "events"),
@@ -83,6 +89,14 @@ pub fn sample(window: &AppWindow) {
     session.set_size(2);
     session.set_rates(texts(&["120 FPS", "60 FPS", "30 FPS"]));
     session.set_rate(1);
+    let display = |id: &str, name: &str| Display { id: id.into(), name: name.into() };
+    session.set_displays(list(&[display("card1-HDMI-A-2", "card1-HDMI-A-2"), display("", "Virtual Display (1920x1080@60)")]));
+    session.set_display("card1-HDMI-A-2".into());
+    session.set_muted(true);
+    session.set_shares_clipboard(true);
+    session.set_wifi(true);
+    session.set_wifi_driver(true);
+    session.set_held(HeldKeys { shift: true, ..Default::default() });
     session.set_refresh_rates(texts(&["60 Hz"]));
     session.set_codecs(texts(&["H.265"]));
     session.set_bitrates(texts(&["20 Mbit/s"]));
@@ -91,7 +105,25 @@ pub fn sample(window: &AppWindow) {
     session.set_can_be_only(true);
     session.set_hdr_available(true);
 
+    session.set_keep_alive(1);
+    session.set_note(true);
+    session.set_note_size(4);
+    session.set_note_background(20);
+    let mcp = window.global::<Mcp>();
+    mcp.set_running(true);
+    mcp.set_models(true);
+    mcp.set_vision(true);
+    mcp.set_models_note("The models could not be downloaded: icon_detect.onnx is not the file it should be".into());
+    mcp.set_models_failed(true);
+    let bench = window.global::<Bench>();
+    let streamer = |id: &str, name: &str| BenchStreamer { id: id.into(), name: name.into(), on: true };
+    bench.set_streamers(list(&[streamer("sunshine", "Sunshine"), streamer("rustshine", "USBridge Streamer")]));
+    let run = BenchRun { when: "Dec 17, 16:54".into(), setup: "A machine with a long name · 1920×1080 · 120 fps · 30 s · H.265".into(), streamers: "Sunshine, USBridge Streamer, Punktfunk".into() };
+    bench.set_runs(list(&[run.clone(), run]));
+    open_topic(window, BenchTopic::Overview);
+
     let host = window.global::<Host>();
+    host.set_missing("Hardware Settings".into());
     host.set_available(true);
     host.set_kvm(true);
     let users = [("Keyboard", "1 IN"), ("Mouse", "1 IN")].map(|(name, share)| HostUse { name: name.into(), share: share.into() });
@@ -111,6 +143,21 @@ pub fn sample(window: &AppWindow) {
     let line = |level, tag: &str, text: &str| LogRow { time: "14:22:08.120".into(), level, tag: tag.into(), module: "network".into(), text: text.into() };
     log.set_rows(list(&[line(Level::Info, "INF", "connected"), line(Level::Warn, "WRN", "slow answer"), line(Level::Error, "ERR", "connection lost")]));
     log.set_modules(list(&["All modules".into()]));
+}
+
+pub fn open_topic(window: &AppWindow, topic: BenchTopic) {
+    let of = |streamer: &str, by: f64| {
+        let some = |v: f64| Some(v * by);
+        Figures {
+            streamer: streamer.into(), error: String::new(), fps: Some(120.0), low_fps: some(76.4), interval_p95: some(9.1), interval_max: some(48.0), hitches: some(4.0), stalls: Some(0.0),
+            latency_p50: some(24.0), latency_p95: some(37.6), rtt: some(1.2), jitter: some(0.6), loss: Some(0.0), encode: some(3.6), bitrate: some(11.8), cpu: some(22.0), streamer_cpu: some(4.0),
+            gpu_draw: some(31.0), gpu_encode: some(18.0), switch: some(2.1), startup: some(3.9),
+        }
+    };
+    let failed = Figures { streamer: "punktfunk".into(), error: "No picture arrived.".into(), ..Default::default() };
+    let report = Report { at: "2026-12-17T16:54:22Z".parse().unwrap(), machine: "A machine".into(), setup: "1920×1080 · 120 fps · 30 s · H.265".into(), fps: 120, results: vec![of("sunshine", 1.0), of("rustshine", 0.8), failed] };
+    window.global::<Bench>().set_topic(topic);
+    fill_benchmark(window, Some(&report));
 }
 
 /// A KVM with everything on it, and names as long as real ones get.

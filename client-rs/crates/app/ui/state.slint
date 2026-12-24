@@ -2,13 +2,18 @@
 // the callbacks; screens never keep state of their own that matters.
 
 export enum Page { connections, general, user-manager, fleet, activity, application, software-agent, kvm, resource-hub }
-export enum Dialog { none, machine, scan-qr, paste-link, delete-machine, share, reset-passphrase, delete-account, start-stream, video-settings, host, power, hotkeys }
+export enum Dialog { none, machine, scan-qr, paste-link, delete-machine, share, reset-passphrase, delete-account, start-stream, video-settings, host, power, hotkeys, mcp, benchmark, appearance, kvm-only }
 export enum Os { unknown, windows, macos, linux, kvm }
 export enum Presence { checking, online, high-load, offline }
 export enum Level { info, warn, error }
 
 export enum SessionPhase { closed, finding, ready, connecting, live, failed }
-export enum SessionMenu { none, size, rate, more, tools }
+export enum SessionMenu { none, size, rate, more, tools, keep-alive, note, display, layout, mouse, clipboard, wifi }
+export enum KeyboardMode { keys, characters, clipboard }
+// The modifiers held on the machine.
+export struct HeldKeys { shift: bool, control: bool, alt: bool, win: bool, caps: bool }
+// A screen of the machine; one without an id is made when it is chosen.
+export struct Display { id: string, name: string }
 
 export struct MachineRow {
     name: string,
@@ -201,7 +206,7 @@ export global User {
 
 // The machine itself: what is connected to it, and how a KVM is set up.
 // Every page is a list of the same rows; Rust knows them by their ids.
-export enum HostPage { control, overview, usb, storage, profile, network, system, sd-card, events, scripts, snapshots }
+export enum HostPage { control, overview, usb, storage, profile, network, system, sd-card, events, scripts, snapshots, benchmark }
 export enum Sign { none, keyboard, mouse, monitor, sound, network, stick, disc, folder, card, script, history }
 export enum Control { none, switch, radio }
 export enum Asked { none, text, password, choice, switch }
@@ -290,11 +295,73 @@ export global Host {
     callback edit(int, string);
     callback submit;
     callback dismiss;
+    // Something only a KVM has, and this machine is none.
+    in-out property <string> missing;
     callback open-power;
     callback press-power;
 }
 
 export enum TouchPhase { down, moved, up, lost }
+
+// What the bar of a session has.
+export struct ToolbarTools {
+    video: bool, display: bool, rate: bool, size: bool, sound: bool, stats: bool, stats-settings: bool,
+    keyboard: bool, layout: bool, mouse: bool, clipboard: bool, screenshot: bool, hotkeys: bool, keep-alive: bool, benchmark: bool, wifi: bool, mcp: bool,
+    fullscreen: bool, more: bool, route: bool,
+}
+
+// Lets AI assistants on this computer use the machine.
+export global Mcp {
+    in property <bool> running;
+    in property <string> config;
+    // Finds things on the screen here rather than on the machine.
+    in property <bool> models;
+    // What they wait for, or why they do not work.
+    in property <string> models-note;
+    in property <bool> models-failed;
+    in property <bool> vision;
+    callback toggle;
+    callback set-models(bool);
+    callback set-vision(bool);
+    callback copy;
+}
+
+export enum BenchTopic { overview, smoothness, latency, load, startup, history }
+export struct BenchStreamer { id: string, name: string, on: bool }
+export struct BenchBar { name: string, value: string, share: percent, best: bool }
+export struct BenchFigure { title: string, target: string, differ: bool, bars: [BenchBar] }
+export struct BenchRun { when: string, setup: string, streamers: string }
+
+export global Bench {
+    in property <bool> loading;
+    in property <string> problem;
+    in property <[BenchStreamer]> streamers;
+    // Of the lists the session has.
+    in-out property <int> size;
+    in-out property <int> rate;
+    in-out property <int> codec;
+    in property <[string]> windows;
+    in-out property <int> seconds: 1;
+    in property <bool> running;
+    in property <string> progress;
+
+    // Of the comparison on screen; empty when there is none.
+    in property <string> when;
+    in property <string> setup;
+    in property <[string]> failures;
+    in property <[BenchFigure]> figures;
+    in property <BenchTopic> topic;
+    in property <[BenchRun]> runs;
+    in property <int> shown;
+
+    callback ask;
+    callback choose(int, bool);
+    callback start;
+    callback stop;
+    callback look(BenchTopic);
+    callback show(int);
+    callback download;
+}
 
 export global Session {
     in property <SessionPhase> phase;
@@ -313,12 +380,41 @@ export global Session {
 
     // Kept in the window, not in popups: the video leaves a gap for them.
     in-out property <SessionMenu> menu;
+    // Where it begins, or its middle.
     in-out property <length> menu-x;
+    in-out property <bool> menu-centered;
+    // The keyboard on the screen.
+    in-out property <bool> keyboard;
+    in property <HeldKeys> held;
+    in property <KeyboardMode> keyboard-mode;
+    in property <bool> clipboard-sync;
+    // Has a way to share its clipboard.
+    in property <bool> shares-clipboard;
+    // This computer has Wi-Fi. Its driver may look for networks by itself.
+    in property <bool> wifi;
+    in property <bool> wifi-streaming;
+    in property <bool> wifi-driver;
+    in property <bool> wifi-driver-quiet;
+    in property <bool> wifi-busy;
+    // The menu that the menu "More" has opened beside it.
+    in-out property <SessionMenu> submenu;
+
+    // 0 is off, then one more for every time in the menu.
+    in property <int> keep-alive;
+    in property <bool> keep-alive-shift;
+    // The figures over the picture. The sliders count steps of 5%.
+    in property <bool> note;
+    in property <int> note-size;
+    in property <int> note-background;
+    in property <ToolbarTools> tools;
+    in property <int> tools-preset;
 
     in property <[string]> sizes;
     in property <int> size;
     in property <[string]> rates;
     in property <int> rate;
+    in property <[Display]> displays;
+    in property <string> display;
 
     in property <bool> can-virtual;
     in property <bool> can-be-main;
@@ -342,6 +438,8 @@ export global Session {
     callback start(/* virtual */ bool);
     callback retry;
     callback disconnect;
+    callback ask-displays;
+    callback choose-display(string);
     callback set-size(int);
     callback set-rate(int);
     callback set-codec(int);
@@ -358,11 +456,31 @@ export global Session {
     callback toggle-capture;
     callback toggle-fullscreen;
     callback type-clipboard;
+    callback send-clipboard;
+    callback get-clipboard;
+    callback toggle-clipboard-sync;
+    callback choose-keyboard-mode(KeyboardMode);
+    callback take-screenshot;
+    callback ask-wifi;
+    callback toggle-wifi-streaming;
+    callback toggle-wifi-driver;
+    // A key of the keyboard on the screen, by its Windows code.
+    callback press-key(/* key */ int, /* pressed */ bool);
+    // Lets go of what is still held.
+    callback release-keys;
+    callback choose-keep-alive(int);
+    callback choose-nudge(/* Shift */ bool);
+    callback toggle-note;
+    callback size-note(int);
+    callback shade-note(int);
+    callback choose-tools(ToolbarTools);
+    callback choose-preset(int);
     // From the phone's keyboard, see KeyCatcher.
     callback typed(string);
     // A finger on the picture, at a place in the window.
     callback touch(TouchPhase, length, length);
-    // Where video may be drawn, and the menu in front of it.
+    // Where video may be drawn, and what is in front of it: 0 is the menu,
+    // 1 the one beside it, 2 the keyboard.
     callback arrange(/* visible */ bool, /* x */ length, /* y */ length, /* width */ length, /* height */ length);
-    callback cover(/* open */ bool, /* x */ length, /* y */ length, /* width */ length, /* height */ length);
+    callback cover(/* menu */ int, /* open */ bool, /* x */ length, /* y */ length, /* width */ length, /* height */ length);
 }

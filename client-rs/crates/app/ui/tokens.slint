@@ -102,6 +102,14 @@ export global Size {
     // Beside the text of a button or a menu's row.
     out property <length> control-padding: 14px;
     out property <length> top-bar: 48px;
+    // The groups of tools in a session's bar, and one tool.
+    out property <length> toolbar: 32px;
+    out property <length> tool-width: 28px;
+    out property <length> tool-height: 24px;
+    out property <length> tool-divider: 16px;
+    // A key of the keyboard on the screen.
+    out property <length> key: 40px;
+    out property <length> key-gap: 6px;
     out property <length> icon: 16px;
     // The arrow of what opens, the tick of what is chosen.
     out property <length> icon-small: 14px;
@@ -138,6 +146,7 @@ export global Viewport {
     out property <length> margin: self.compact ? Space.lg : 40px;
     // Fingers need taller rows than a mouse.
     out property <length> menu-row: self.compact ? 44px : 32px;
+    out property <length> main-menu-row: self.compact ? 44px : 36px;
     out property <length> touch: self.compact ? 36px : 32px;
     out property <length> icon: self.compact ? 20px : Size.icon;
     // In a menu of things to do, rather than of settings.
