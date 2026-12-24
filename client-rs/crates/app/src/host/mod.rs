@@ -78,6 +78,9 @@ impl Facts {
             HostPage::Storage | HostPage::Snapshots => {
                 let (devices, drives, snapshots, identity, card) = tokio::join!(agent.device_info(), agent.drives(), agent.snapshots(), agent.usb_identity(), agent.sd_card());
                 facts.devices = devices?;
+                if !facts.is_kvm() {
+                    return Ok(facts);
+                }
                 facts.drives = known(drives)?.drives;
                 facts.snapshots = known(snapshots)?;
                 facts.identity = identity.unwrap_or_default();
@@ -86,6 +89,9 @@ impl Facts {
             HostPage::Profile => {
                 let (devices, identity, edid) = tokio::join!(agent.device_info(), agent.usb_identity(), agent.edid());
                 facts.devices = devices?;
+                if !facts.is_kvm() {
+                    return Ok(facts);
+                }
                 facts.identity = known(identity)?;
                 facts.edid = known(edid)?;
             }

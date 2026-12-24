@@ -1,5 +1,6 @@
 import { Palette, Fade, Type, Space, Size, Icons, Icon, Headline, Title, Label, Small, Mono, Badge, Tag, Pill, Overline, Meter, Divider, Button, ButtonKind, IconButton, CloseButton, Toggle, RadioDot, TextField, Select, Segmented, MenuItem, MenuPanel, NavRow, Card, PageBody, EmptyState, Viewport } from "../kit.slint";
 import { Session, Host, HostPage, HostSection, HostRow, HostAction, HostTag, Look, Sign, Control, Asked } from "../state.slint";
+import { KvmOffer } from "offer.slint";
 
 export global Pages {
     out property <bool> about-kvm: Host.page == HostPage.network || Host.page == HostPage.system || Host.page == HostPage.sd-card || Host.page == HostPage.events;
@@ -34,8 +35,8 @@ component DeviceRows inherits VerticalLayout {
     spacing: Space.xs;
     PageRow { nested: root.nested; page: HostPage.overview; icon: Icons.layout-grid; }
     PageRow { nested: root.nested; page: HostPage.usb; icon: Icons.usb; }
-    if Host.kvm: PageRow { nested: root.nested; page: HostPage.storage; icon: Icons.hard-drive; }
-    if Host.kvm: PageRow { nested: root.nested; page: HostPage.profile; icon: Icons.cpu; }
+    PageRow { nested: root.nested; page: HostPage.storage; icon: Icons.hard-drive; }
+    PageRow { nested: root.nested; page: HostPage.profile; icon: Icons.cpu; }
 }
 
 component KvmRows inherits VerticalLayout {
@@ -468,6 +469,7 @@ component EventRow inherits VerticalLayout {
 component AnyRow inherits VerticalLayout {
     in property <HostRow> item;
     in property <bool> first;
+    if root.item.look == Look.offer: KvmOffer { }
     if root.item.look == Look.device: DeviceRow { item: root.item; }
     if root.item.look == Look.status: StatusRow { item: root.item; }
     if root.item.look == Look.setting: ValueRow { item: root.item; }
@@ -535,7 +537,12 @@ component Block inherits VerticalLayout {
         }
     }
     if root.open && root.headed: Rectangle { height: Space.sm; }
-    if root.open: VerticalLayout { for row[i] in root.section.rows: AnyRow { item: row; first: i == 0; } }
+    if root.open: VerticalLayout { for row[i] in root.section.rows: Rectangle {
+        height: any.preferred-height;
+        any := AnyRow { item: row; first: i == 0; opacity: row.example ? Fade.disabled : 1; }
+        // Not for use.
+        if row.example: TouchArea { }
+    } }
     Rectangle { height: 20px; }
 }
 

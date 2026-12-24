@@ -1,7 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use slint::ComponentHandle;
-use usbridge_client::{app::App, ui::AppWindow};
+use usbridge_client::{app::App, platform, ui::AppWindow};
 use usbridge_core::{logs, storage::Storage};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -20,6 +20,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let window = AppWindow::new()?;
     let app = App::new(storage, log, runtime.handle().clone(), &window);
     app.start();
+    platform::placement::open(&app, &window);
     window.run()?;
     app.close();
     Ok(())

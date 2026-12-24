@@ -3,7 +3,7 @@
 use std::{cell::RefCell, sync::{Arc, atomic::Ordering}, time::{Duration, Instant}};
 
 use slint::{ComponentHandle, ModelRc, SharedString};
-use usbridge_core::{activity::{Category, Entry}, api::Capability, benchmark::streamer_name, connection::{Route, SavedConnection}, gamestream::{self, Step}, settings::{Codec, KeepAlive, KeyboardMode, Nudge, StatsOverlay, Toolbar, VideoPreferences}};
+use usbridge_core::{activity::{Category, Entry}, api::Capability, benchmark::streamer_name, connection::{Route, SavedConnection}, gamestream::{self, Step}, settings::{Codec, InputTool, KeepAlive, KeyboardMode, Nudge, StatsOverlay, Toolbar, VideoPreferences}};
 use usbridge_stream::{next_frame, video::{Hole, Rect}};
 
 use super::{on, open_dialog};
@@ -12,7 +12,7 @@ use crate::{
     model,
     platform::{self, KeyGrab, MouseCapture, WindowEvent, wifi, window_handle},
     session::{self, News, Screen, Target, VirtualScreen, choices, clipboard::{self, Ask}, keyboard::{Hotkey, key_of}, media::Media, note, touch::{Finger, Touch}},
-    ui::{AppWindow, Dialog, Display, HeldKeys, Host, HostPage, KeyboardMode as Mode, Session, SessionMenu, SessionPhase, Shell, ToolbarTools, TouchPhase},
+    ui::{self, AppWindow, BarTool, Dialog, Display, HeldKeys, Host, HostPage, KeyboardMode as Mode, Session, SessionMenu, SessionPhase, Shell, ToolChoice, ToolbarTools, TouchPhase},
 };
 
 const STATS_INTERVAL: Duration = Duration::from_secs(1);
@@ -131,7 +131,44 @@ fn show_switches(app: &App, window: &AppWindow) {
     global.set_note_background((background / NOTE_STEP) as i32);
     global.set_tools(tools(&settings.toolbar));
     global.set_tools_preset(PRESETS.iter().position(|p| *p == settings.toolbar).map_or(-1, |i| i as i32));
+    let (on, off) = settings.toolbar.inputs();
+    let all: Vec<_> = on.iter().map(|t| (t, true)).chain(off.iter().map(|t| (t, false))).map(|(t, on)| ToolChoice { tool: shown_tool(*t), on }).collect();
+    global.set_input_tools(all.as_slice().into());
+    global.set_input_tools_on(on.len() as i32);
+    show_bar(&settings.toolbar, window);
 }
+
+fn show_bar(toolbar: &Toolbar, window: &AppWindow) {
+    let global = window.global::<Session>();
+    let wifi = global.get_wifi();
+    let shown = |roomy| bar(toolbar, wifi, roomy).into_iter().map(|(tool, line)| BarTool { tool: shown_tool(tool), line }).collect::<Vec<_>>().as_slice().into();
+    global.set_bar(shown(true));
+    global.set_narrow_bar(shown(false));
+}
+
+/// The tools of the bar, each with whether a line is before it.
+fn bar(toolbar: &Toolbar, wifi: bool, roomy: bool) -> Vec<(InputTool, bool)> {
+    use InputTool::{Clipboard, Keyboard, Layout, Mcp, Mouse, Wifi};
+    let mut before = None;
+    let fits = |tool: &InputTool| (wifi || *tool != Wifi) && (roomy || matches!(tool, Keyboard | Layout | Mouse | Clipboard | Mcp));
+    toolbar.inputs().0.into_iter().filter(fits).map(|tool| {
+        // MCP is not for the user's hands: lines set it apart on both sides.
+        let line = before.replace(tool).is_some_and(|before| before == Mcp || tool == Mcp);
+        (tool, line)
+    }).collect()
+}
+
+macro_rules! same_tools {
+    ($($tool:ident)*) => {
+        fn shown_tool(tool: InputTool) -> ui::InputTool {
+            match tool { $(InputTool::$tool => ui::InputTool::$tool),* }
+        }
+        fn chosen_tool(tool: ui::InputTool) -> InputTool {
+            match tool { $(ui::InputTool::$tool => InputTool::$tool),* }
+        }
+    };
+}
+same_tools!(Keyboard Layout Mouse Clipboard Screenshot Hotkeys KeepAlive Benchmark Wifi Mcp);
 
 const PRESETS: [Toolbar; 3] = [Toolbar::MINIMAL, Toolbar::UNIVERSAL, Toolbar::EVERYTHING];
 
@@ -140,12 +177,12 @@ macro_rules! same_fields {
         fn tools(from: &Toolbar) -> ToolbarTools {
             ToolbarTools { $($field: from.$field),* }
         }
-        fn toolbar(from: &ToolbarTools) -> Toolbar {
-            Toolbar { $($field: from.$field),* }
+        fn choose_tools(from: &ToolbarTools, to: &mut Toolbar) {
+            $(to.$field = from.$field;)*
         }
     };
 }
-same_fields!(video display rate size sound stats stats_settings keyboard layout mouse clipboard screenshot hotkeys keep_alive benchmark wifi mcp fullscreen more route);
+same_fields!(video display rate size sound stats stats_settings fullscreen more route);
 
 /// Changes a setting of the menus and shows it.
 fn set(app: &App, window: &AppWindow, change: impl FnOnce(&mut usbridge_core::settings::Settings)) {
@@ -414,9 +451,10 @@ fn ask_wifi(app: &Arc<App>) {
     let app = app.clone();
     app.runtime.clone().spawn_blocking(move || {
         let found = wifi::look();
-        app.on_ui(move |_, window| {
+        app.on_ui(move |app, window| {
             let global = window.global::<Session>();
             global.set_wifi(found.present);
+            show_bar(&app.settings().toolbar, window);
             global.set_wifi_driver(found.driver_quiet.is_some());
             global.set_wifi_driver_quiet(found.driver_quiet == Some(true));
         });
@@ -671,6 +709,11 @@ fn type_clipboard(app: &Arc<App>) {
 
 /// Before the UI toolkit acts on it. Returns whether that is not to happen.
 fn on_window_event(app: &Arc<App>, window: &AppWindow, event: WindowEvent) -> bool {
+    #[cfg(not(target_os = "android"))]
+    if let WindowEvent::Placed | WindowEvent::Closing = event {
+        platform::placement::changed(app, window, matches!(event, WindowEvent::Closing));
+        return false;
+    }
     let Some(media) = app.remote.media() else { return false };
     match event {
         WindowEvent::Key { key, text, pressed } => {
@@ -695,6 +738,8 @@ fn on_window_event(app: &Arc<App>, window: &AppWindow, event: WindowEvent) -> bo
         }
         // After the toolkit has taken the new scale over.
         WindowEvent::Rescaled => app.on_ui(|app, window| arrange(app, window)),
+        #[cfg(not(target_os = "android"))]
+        WindowEvent::Placed | WindowEvent::Closing => {}
     }
     false
 }
@@ -840,7 +885,13 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
     on!(app, window, Session, on_toggle_note, |app, w| set_stats(app, w, |s| s.shown = !s.shown));
     on!(app, window, Session, on_size_note, |app, w, step| set_stats(app, w, |s| s.size = (NOTE_SMALLEST + step.max(0) as u32 * NOTE_STEP).min(NOTE_LARGEST)));
     on!(app, window, Session, on_shade_note, |app, w, step| set_stats(app, w, |s| s.background = (step.max(0) as u32 * NOTE_STEP).min(100)));
-    on!(app, window, Session, on_choose_tools, |app, w, chosen| set(app, w, |s| s.toolbar = toolbar(&chosen)));
+    on!(app, window, Session, on_choose_tools, |app, w, chosen| set(app, w, |s| choose_tools(&chosen, &mut s.toolbar)));
+    on!(app, window, Session, on_switch_tool, |app, w, tool, on| set(app, w, |s| s.toolbar.switch(chosen_tool(tool), on)));
+    on!(app, window, Session, on_move_tool, |app, w, from, to| {
+        if let (Ok(from), Ok(to)) = (from.try_into(), to.try_into()) {
+            set(app, w, |s| s.toolbar.shift(from, to));
+        }
+    });
     on!(app, window, Session, on_choose_preset, |app, w, preset| {
         if let Some(chosen) = usize::try_from(preset).ok().and_then(|i| PRESETS.get(i)) {
             set(app, w, |s| s.toolbar = *chosen);
@@ -855,6 +906,19 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_is_set_apart_has_lines_on_both_sides() {
+        let lines = |bar: Vec<(InputTool, bool)>| bar.into_iter().filter(|(_, line)| *line).map(|(tool, _)| tool).collect::<Vec<_>>();
+        let mut toolbar = Toolbar::UNIVERSAL;
+        assert_eq!(lines(bar(&toolbar, true, true)), [InputTool::Mcp]);
+        toolbar.shift(6, 1);
+        assert_eq!(lines(bar(&toolbar, true, true)), [InputTool::Mcp, InputTool::Layout]);
+        toolbar.shift(1, 0);
+        assert_eq!(lines(bar(&toolbar, true, true)), [InputTool::Keyboard]);
+        assert_eq!(bar(&toolbar, false, false).len(), 5);
+        assert!(bar(&toolbar, false, true).iter().all(|(tool, _)| *tool != InputTool::Wifi));
+    }
 
     #[test]
     fn a_screenshot_has_the_colours_of_the_frame() {

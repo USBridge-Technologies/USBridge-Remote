@@ -51,6 +51,8 @@ pub fn on_window_event(window: &AppWindow, listener: impl Fn(WindowEvent) -> boo
             }
             Event::Focused(false) => WindowEvent::FocusLost,
             Event::ScaleFactorChanged { .. } => WindowEvent::Rescaled,
+            Event::Moved(_) | Event::Resized(_) => WindowEvent::Placed,
+            Event::CloseRequested => WindowEvent::Closing,
             _ => return EventResult::Propagate,
         };
         if listener(event) { EventResult::PreventDefault } else { EventResult::Propagate }

@@ -219,8 +219,9 @@ export enum Control { none, switch, radio }
 export enum Asked { none, text, password, choice, switch }
 // How a row is drawn. A `device` is something to connect or select, a
 // `status` says how things are, a `setting` has a value, a `card` is one of
-// a few choices that need an explanation, `more` unfolds the rest of a list.
-export enum Look { device, status, setting, card, segments, pills, hint, event, more }
+// a few choices that need an explanation, `more` unfolds the rest of a list, an
+// `offer` says what a KVM is needed for.
+export enum Look { device, status, setting, card, segments, pills, hint, event, more, offer }
 
 export struct HostTag { text: string, lit: bool }
 export struct HostAction { id: string, text: string, strong: bool, danger: bool, locked: bool }
@@ -232,6 +233,8 @@ export struct HostRow {
     note: string,
     // A second note, or the state of a `status`.
     detail: string,
+    // Shows what a KVM would have here; nothing to use.
+    example: bool,
     // Why it cannot be used.
     warning: string,
     tags: [HostTag],
@@ -310,10 +313,15 @@ export global Host {
 
 export enum TouchPhase { down, moved, up, lost }
 
-// What the bar of a session has.
+// The tools of the bar that the user puts in order.
+export enum InputTool { keyboard, layout, mouse, clipboard, screenshot, hotkeys, keep-alive, benchmark, wifi, mcp }
+export struct ToolChoice { tool: InputTool, on: bool }
+// One of them in the bar, with a line before it or not.
+export struct BarTool { tool: InputTool, line: bool }
+
+// What else the bar of a session has.
 export struct ToolbarTools {
     video: bool, display: bool, rate: bool, size: bool, sound: bool, stats: bool, stats-settings: bool,
-    keyboard: bool, layout: bool, mouse: bool, clipboard: bool, screenshot: bool, hotkeys: bool, keep-alive: bool, benchmark: bool, wifi: bool, mcp: bool,
     fullscreen: bool, more: bool, route: bool,
 }
 
@@ -415,6 +423,12 @@ export global Session {
     in property <int> note-background;
     in property <ToolbarTools> tools;
     in property <int> tools-preset;
+    // The ones the bar has come first.
+    in property <[ToolChoice]> input-tools;
+    in property <int> input-tools-on;
+    in property <[BarTool]> bar;
+    // Without the seldom needed ones.
+    in property <[BarTool]> narrow-bar;
 
     in property <[string]> sizes;
     in property <int> size;
@@ -484,6 +498,8 @@ export global Session {
     callback size-note(int);
     callback shade-note(int);
     callback choose-tools(ToolbarTools);
+    callback switch-tool(InputTool, bool);
+    callback move-tool(/* from */ int, /* to */ int);
     callback choose-preset(int);
     // From the phone's keyboard, see KeyCatcher.
     callback typed(string);

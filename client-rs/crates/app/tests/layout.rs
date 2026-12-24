@@ -80,6 +80,10 @@ fn nothing_sticks_out() {
         }
         sample::open_host_page(&window, &computer, HostPage::Overview);
         check("overview-computer");
+        for (page, name) in [(HostPage::Storage, "storage-computer"), (HostPage::Profile, "profile-computer")] {
+            sample::open_host_page(&window, &computer, page);
+            check(name);
+        }
         host.set_page(HostPage::Control);
         host.set_drawer(true);
         check("session-drawer");

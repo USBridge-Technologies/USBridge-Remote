@@ -67,6 +67,32 @@ async fn pair(client: &GameStreamClient, agent: Option<&AgentClient>, report: &i
     }
 }
 
+/// What the host can start. Pairs first when an agent can hand the PIN over:
+/// a host tells a stranger nothing.
+pub async fn offered(client: &GameStreamClient, agent: Option<&AgentClient>) -> Result<Vec<App>, GameStreamError> {
+    if !client.server_info().await?.paired {
+        let agent = agent.ok_or(GameStreamError::NotPaired)?;
+        let pin = generate_pin();
+        let hand_over = async {
+            tokio::time::sleep(PIN_DELAY).await;
+            match agent.submit_pin(&pin, &client.identity.fingerprint()).await {
+                Ok(()) => std::future::pending().await,
+                Err(error) => error,
+            }
+        };
+        let failed = tokio::select! {
+            result = client.pair(&pin) => { result?; None }
+            error = hand_over => Some(error),
+        };
+        if let Some(error) = failed {
+            // Someone would have to type it: that waits until a stream starts.
+            client.forget().await;
+            return Err(GameStreamError::Refused(error.to_string()));
+        }
+    }
+    client.apps().await
+}
+
 /// Dropping the future gives up at any point. `app` of `options` is a wish;
 /// 0 means the desktop.
 pub async fn negotiate(client: &GameStreamClient, agent: Option<&AgentClient>, mut options: LaunchOptions, report: impl Fn(Step)) -> Result<Negotiated, GameStreamError> {
@@ -105,6 +131,24 @@ mod tests {
         assert_eq!((id(None), id(Some(3)), id(Some(9))), (2, 3, 2));
         assert_eq!(pick(&apps[..1], None).unwrap().id, 1);
         assert!(pick(&[], None).is_none());
+    }
+
+    #[tokio::test]
+    async fn a_host_tells_what_it_offers_only_to_whom_it_knows() {
+        let host = async |paired: u8| {
+            let port = serve_tls(move |r| {
+                Reply::text(200, if r.path.starts_with("/applist") {
+                    "<root status_code=\"200\"><App><AppTitle>Desktop</AppTitle><ID>1</ID></App><App><AppTitle>Steam Big Picture</AppTitle><ID>2</ID></App></root>".to_owned()
+                } else {
+                    format!("<root status_code=\"200\"><PairStatus>{paired}</PairStatus></root>")
+                })
+            })
+            .await;
+            GameStreamClient::new("127.0.0.1", Ports { http: 1, https: port }, Arc::new(Identity::generate().unwrap())).unwrap()
+        };
+        let titles: Vec<_> = offered(&host(1).await, None).await.unwrap().into_iter().map(|a| a.title).collect();
+        assert_eq!(titles, ["Desktop", "Steam Big Picture"]);
+        assert!(matches!(offered(&host(0).await, None).await, Err(GameStreamError::NotPaired)));
     }
 
     #[tokio::test]

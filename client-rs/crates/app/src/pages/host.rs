@@ -116,6 +116,7 @@ fn drawn_row(r: &view::Row) -> HostRow {
         title: r.title.as_str().into(),
         note: r.note.as_str().into(),
         detail: r.detail.as_str().into(),
+        example: r.example,
         warning: r.warning.as_str().into(),
         tags: list(&r.tags, |t| HostTag { text: t.text.as_str().into(), lit: t.lit }),
         control: r.control,

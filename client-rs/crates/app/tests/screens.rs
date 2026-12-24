@@ -106,6 +106,10 @@ fn every_page_draws_at_both_widths() {
         }
         sample::open_host_page(&window, &sample::computer(), HostPage::Overview);
         shot("host-computer");
+        for (page, name) in [(HostPage::Storage, "host-computer-storage"), (HostPage::Profile, "host-computer-profile")] {
+            sample::open_host_page(&window, &sample::computer(), page);
+            shot(name);
+        }
         host.set_page(HostPage::Control);
         host.set_drawer(true);
         shot("session-drawer");

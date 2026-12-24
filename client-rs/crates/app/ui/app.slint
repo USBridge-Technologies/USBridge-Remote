@@ -1,5 +1,5 @@
 import { Palette, Type, Space, Size, Motion, Icons, Toast, Viewport, Charts } from "kit.slint";
-import { Shell, Page, Dialog, Os, Presence, Level, Machines, UsbSearch, Fleet, Activity, AppLog, Preferences, User, Session, SessionPhase, SessionMenu, TouchPhase, ToolbarTools, Display, KeyboardMode, HeldKeys, Mcp, Bench, BenchTopic, BenchStreamer, BenchBar, BenchFigure, BenchRun, Host, HostPage, HostSection, HostRow, HostTag, HostAction, HostUse, HostPort, HostField, Look, Sign, Control, Asked, MachineRow, FleetRow, Gauge, Chart, ActivityRow, Detail, LogRow, License } from "state.slint";
+import { Shell, Page, Dialog, Os, Presence, Level, Machines, UsbSearch, Fleet, Activity, AppLog, Preferences, User, Session, SessionPhase, SessionMenu, TouchPhase, ToolbarTools, InputTool, ToolChoice, BarTool, Display, KeyboardMode, HeldKeys, Mcp, Bench, BenchTopic, BenchStreamer, BenchBar, BenchFigure, BenchRun, Host, HostPage, HostSection, HostRow, HostTag, HostAction, HostUse, HostPort, HostField, Look, Sign, Control, Asked, MachineRow, FleetRow, Gauge, Chart, ActivityRow, Detail, LogRow, License } from "state.slint";
 import { Sidebar } from "screens/sidebar.slint";
 import { ConnectionsScreen } from "screens/connections.slint";
 import { FleetScreen, ActivityScreen, ApplicationScreen } from "screens/logs.slint";
@@ -8,7 +8,7 @@ import { SoftwareAgentScreen, KvmScreen, ResourceHubScreen } from "screens/resou
 import { SessionScreen } from "screens/session.slint";
 import { Dialogs } from "screens/dialogs.slint";
 
-export { ToolbarTools, Display, KeyboardMode, HeldKeys, Mcp, Bench, BenchTopic, BenchStreamer, BenchBar, BenchFigure, BenchRun, Charts, Viewport, Shell, Page, Dialog, Os, Presence, Level, Machines, UsbSearch, Fleet, Activity, AppLog, Preferences, User, Session, SessionPhase, SessionMenu, TouchPhase, Host, HostPage, HostSection, HostRow, HostTag, HostAction, HostUse, HostPort, HostField, Look, Sign, Control, Asked, MachineRow, FleetRow, Gauge, Chart, ActivityRow, Detail, LogRow, License }
+export { ToolbarTools, InputTool, ToolChoice, BarTool, Display, KeyboardMode, HeldKeys, Mcp, Bench, BenchTopic, BenchStreamer, BenchBar, BenchFigure, BenchRun, Charts, Viewport, Shell, Page, Dialog, Os, Presence, Level, Machines, UsbSearch, Fleet, Activity, AppLog, Preferences, User, Session, SessionPhase, SessionMenu, TouchPhase, Host, HostPage, HostSection, HostRow, HostTag, HostAction, HostUse, HostPort, HostField, Look, Sign, Control, Asked, MachineRow, FleetRow, Gauge, Chart, ActivityRow, Detail, LogRow, License }
 
 export component AppWindow inherits Window {
     title: Session.phase == SessionPhase.closed ? "USBridge" : Session.machine + " – USBridge";

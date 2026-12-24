@@ -10,6 +10,8 @@ mod camera;
 mod desktop;
 #[cfg(not(target_os = "android"))]
 pub use desktop::*;
+#[cfg(not(target_os = "android"))]
+pub mod placement;
 
 pub mod wifi;
 
@@ -23,4 +25,9 @@ pub enum WindowEvent {
     Key { key: Option<u8>, text: Option<String>, pressed: bool },
     FocusLost,
     Rescaled,
+    /// Moved, or of another size.
+    #[cfg(not(target_os = "android"))]
+    Placed,
+    #[cfg(not(target_os = "android"))]
+    Closing,
 }

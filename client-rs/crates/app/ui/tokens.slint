@@ -127,6 +127,9 @@ export global Motion {
     out property <duration> enter: 200ms;
     // A note comes in from the edge of the window and leaves the same way.
     out property <duration> slide: 300ms;
+    // What has just been done stays lit, then fades.
+    out property <duration> glow: 250ms;
+    out property <duration> fade: 700ms;
     // How long a note stays: at least this, and longer for a long text.
     out property <duration> note: 5s;
     out property <duration> note-per-letter: 70ms;

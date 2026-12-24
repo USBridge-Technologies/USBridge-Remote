@@ -35,6 +35,8 @@ pub struct Row {
     pub title: String,
     pub note: String,
     pub detail: String,
+    /// Of what a KVM would have here.
+    pub example: bool,
     pub warning: String,
     pub tags: Vec<Tag>,
     pub control: Control,
@@ -138,6 +140,13 @@ impl Row {
     }
     fn locked(self, locked: bool) -> Self {
         Self { locked, ..self }
+    }
+    /// It takes a KVM.
+    fn offer() -> Self {
+        Self::new(Look::Offer, "", "")
+    }
+    fn example(self) -> Self {
+        Self { example: true, ..self }
     }
 }
 

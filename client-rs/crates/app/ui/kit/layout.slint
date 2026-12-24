@@ -209,6 +209,8 @@ export component Modal inherits Rectangle {
     in property <bool> sheet;
     // The button has to be held.
     in property <bool> hold;
+    // Dragging is for what is inside: only the wheel scrolls.
+    in property <bool> steady;
     private property <bool> low: root.sheet && Viewport.compact;
     callback confirmed;
     callback other-chosen;
@@ -265,6 +267,7 @@ export component Modal inherits Rectangle {
                     }
                     // Scrolls in a low window; the title and the buttons stay.
                     Flickable {
+                        interactive: !root.steady;
                         preferred-height: fields.preferred-height;
                         min-height: min(80px, fields.preferred-height);
                         content-height: fields.preferred-height;

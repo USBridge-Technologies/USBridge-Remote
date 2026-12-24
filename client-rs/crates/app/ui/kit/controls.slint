@@ -186,6 +186,8 @@ export component IconButton inherits Rectangle {
     in property <bool> on;
     // One of a toolbar.
     in property <bool> small;
+    // Lights up at once, and fades when it is no longer set.
+    in property <bool> glows;
     callback clicked;
     accessible-role: button;
     accessible-label: root.label;
@@ -195,7 +197,13 @@ export component IconButton inherits Rectangle {
     border-radius: Size.radius-sm;
     opacity: root.enabled ? 1 : Fade.disabled;
     background: root.on ? Palette.accent : root.active || (touch.has-hover && root.enabled) ? Palette.hover : transparent;
-    Icon { source: root.icon; size: min(Viewport.icon, root.width - 10px); tint: touch.has-hover || root.active || root.on ? Palette.text : root.tint; }
+    Rectangle {
+        border-radius: root.border-radius;
+        background: Palette.accent;
+        opacity: root.glows ? 1 : 0;
+        animate opacity { duration: root.glows ? 0ms : Motion.fade; easing: ease-out; }
+    }
+    Icon { source: root.icon; size: min(Viewport.icon, root.width - 10px); tint: touch.has-hover || root.active || root.on || root.glows ? Palette.text : root.tint; }
     touch := TouchArea {
         enabled: root.enabled;
         mouse-cursor: pointer;

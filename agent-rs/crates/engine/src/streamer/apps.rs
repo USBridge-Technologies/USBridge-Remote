@@ -53,11 +53,15 @@ pub fn save(places: &Places, apps: Vec<HostApp>) -> Result<(), StreamerError> {
     Ok(files::replace(&places.apps(), &serde_json::to_vec_pretty(&list).map_err(io::Error::from)?)?)
 }
 
-/// Sunshine had a list of its own once.
+/// Sunshine had a list of its own once. A streamer offers only what is in the
+/// file, so the first list is written, too.
 pub fn adopt(places: &Places) {
     let old = places.data(Family::Sunshine).join("apps.json");
     if !places.apps().exists() && fs::read(&old).is_ok_and(|text| serde_json::from_slice::<List>(&text).is_ok()) {
         let _ = fs::copy(old, places.apps());
+    }
+    if !places.apps().exists() && let Err(error) = save(places, at_first()) {
+        tracing::warn!(target: "streamer", %error, "could not write the first list of apps");
     }
 }
 
@@ -120,6 +124,18 @@ mod tests {
         assert_eq!((&written["env"]["PATH"], &written["version"], &written["apps"][0]["output"]), (&"x".into(), &2.into(), &"a.log".into()));
         assert!(save(&places, vec![HostApp::default()]).is_err());
         assert_eq!(load(&places).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn streamers_find_the_first_list_in_the_file() {
+        let folder = tempfile::tempdir().unwrap();
+        let places = Places { state: folder.path().into(), program: "".into(), settings: "".into(), signalling: 0 };
+        adopt(&places);
+        let names = |places: &Places| read(places).unwrap().unwrap().apps.into_iter().map(|a| a.name).collect::<Vec<_>>();
+        assert_eq!(names(&places), at_first().into_iter().map(|a| a.name).collect::<Vec<_>>());
+        save(&places, vec![HostApp { name: "Doom".into(), ..Default::default() }]).unwrap();
+        adopt(&places);
+        assert_eq!(names(&places), ["Doom"], "the user's own stays");
     }
 
     #[test]

@@ -1,5 +1,6 @@
-import { Palette, Space, Size, Icons, Icon, Label, Badge, Dot, Code, Tag, IconButton, Link, Toggle, Card, Small, Mono, Overline, TextField, Select, Segmented, ChoiceGrid, Slider, SwitchLine, Viewport, Modal, Field, Divider, Button, ButtonKind } from "../kit.slint";
-import { Shell, Dialog, Machines, UsbSearch, User, Session, ToolbarTools, Host, HostPage, Asked, Mcp, Bench } from "../state.slint";
+import { Palette, Fade, Motion, Space, Size, Icons, Icon, Label, Badge, Dot, Code, Tag, IconButton, Link, Toggle, Card, Small, Mono, Overline, TextField, Select, Segmented, ChoiceGrid, Slider, SwitchLine, Viewport, Modal, Field, Divider, Button, ButtonKind } from "../kit.slint";
+import { Shell, Dialog, Machines, UsbSearch, User, Session, ToolbarTools, InputTool, Host, HostPage, Asked, Mcp, Bench } from "../state.slint";
+import { KvmOffer } from "offer.slint";
 import { FullscreenTool, MoreTool, VideoTools, InputTools } from "tools.slint";
 
 component AppModal inherits Modal {
@@ -21,7 +22,7 @@ component Named inherits VerticalLayout {
 component Beside inherits GridLayout {
     in property <string> name;
     spacing: Viewport.compact ? Space.sm : Space.md;
-    Overline { row: 0; col: 0; width: Viewport.compact ? self.preferred-width : 68px; name: root.name; font-weight: 500; }
+    Overline { row: 0; col: 0; min-width: Viewport.compact ? 0px : 68px; max-width: Viewport.compact ? 10000px : 68px; horizontal-stretch: 1; name: root.name; font-weight: 500; }
     HorizontalLayout {
         row: Viewport.compact ? 1 : 0;
         col: Viewport.compact ? 0 : 1;
@@ -92,12 +93,7 @@ component McpDialog inherits AppModal {
 component KvmDialog inherits AppModal {
     title: Host.missing;
     confirm: "";
-    HorizontalLayout {
-        spacing: Space.md;
-        VerticalLayout { alignment: center; Icon { source: Icons.cpu; } }
-        Small { text: @tr("Available with USBridge Hardware KVM"); color: Palette.text; wrap: word-wrap; horizontal-stretch: 1; }
-        Link { icon: Icons.external-link; text: @tr("Learn more"); clicked => { Shell.open-url("https://www.usbridge.io/"); } }
-    }
+    KvmOffer { }
 }
 
 component BenchmarkDialog inherits AppModal {
@@ -138,15 +134,101 @@ component BenchmarkDialog inherits AppModal {
 // A column of what the bar can have.
 component Column inherits Card {
     in property <string> name;
+    in property <string> tag;
     horizontal-stretch: 1;
     preferred-width: 0px;
     VerticalLayout {
         padding: Space.lg;
         spacing: Space.md;
         alignment: start;
-        Small { text: root.name; }
+        HorizontalLayout {
+            // The same with a tag and without.
+            height: 20px;
+            Small { text: root.name; vertical-alignment: center; horizontal-stretch: 1; }
+            if root.tag != "": Tag { text: root.tag; }
+        }
         Divider { }
         @children
+    }
+}
+
+global ToolNames {
+    pure public function of(tool: InputTool) -> string {
+        tool == InputTool.keyboard ? @tr("Virtual Keyboard")
+            : tool == InputTool.layout ? @tr("Keyboard Layout")
+            : tool == InputTool.mouse ? @tr("Mouse Mode")
+            : tool == InputTool.clipboard ? @tr("Clipboard Sync")
+            : tool == InputTool.screenshot ? @tr("Screenshot")
+            : tool == InputTool.hotkeys ? @tr("Hotkeys (Ctrl+Esc)")
+            : tool == InputTool.keep-alive ? @tr("Keep-alive")
+            : tool == InputTool.benchmark ? @tr("Run Benchmark")
+            : tool == InputTool.wifi ? @tr("Wi-Fi Mode") : @tr("MCP Proxy")
+    }
+}
+
+// The tools of the bar, which can be dragged into another order, then the rest.
+component ToolList inherits Rectangle {
+    private property <length> line: 32px;
+    // The one being dragged, how far, and where it would go.
+    private property <int> from: -1;
+    private property <length> way;
+    private property <int> to: clamp(root.from + round(root.way / root.line), 0, Session.input-tools-on - 1);
+    height: Session.input-tools.length * root.line;
+    for item[i] in Session.input-tools: Rectangle {
+        private property <bool> carried: root.from == i;
+        private property <length> aside: root.from < 0 || self.carried ? 0px
+            : i > root.from && i <= root.to ? -root.line
+            : i < root.from && i >= root.to ? root.line : 0px;
+        x: 0;
+        y: i * root.line + (self.carried ? root.way : self.aside);
+        animate y { duration: root.from < 0 || self.carried ? 0ms : Motion.state; easing: ease-out; }
+        width: root.width;
+        height: root.line;
+        border-radius: Size.radius-sm;
+        background: self.carried ? Palette.hover : transparent;
+        HorizontalLayout {
+            spacing: Space.sm;
+            if item.on: VerticalLayout {
+                alignment: center;
+                accessible-role: spinbox;
+                accessible-label: @tr("Place of {}", ToolNames.of(item.tool));
+                accessible-value: i + 1;
+                accessible-action-increment => { Session.move-tool(i, i + 1); }
+                accessible-action-decrement => { Session.move-tool(i, i - 1); }
+                Icon { source: Icons.grip-vertical; size: 14px; tint: Palette.text-muted; }
+            }
+            SwitchLine {
+                horizontal-stretch: 1;
+                opacity: item.on ? 1 : Fade.disabled;
+                text: ToolNames.of(item.tool);
+                checked: item.on;
+                toggled(on) => { Session.switch-tool(item.tool, on); }
+            }
+        }
+    }
+    // Beside the switches, and still while a row moves.
+    TouchArea {
+        x: 0;
+        y: 0;
+        width: root.width - 48px;
+        height: Session.input-tools-on * root.line;
+        mouse-cursor: self.pressed ? grabbing : grab;
+        moved => {
+            if root.from < 0 { root.from = floor(self.pressed-y / root.line); }
+            root.way = clamp(self.mouse-y - self.pressed-y, -root.from * root.line, (Session.input-tools-on - 1 - root.from) * root.line);
+        }
+        pointer-event(event) => {
+            if root.from >= 0 && event.kind != PointerEventKind.move && event.kind != PointerEventKind.down {
+                root.drop(event.kind == PointerEventKind.up);
+            }
+        }
+    }
+    function drop(stays: bool) {
+        let from = root.from;
+        let to = root.to;
+        root.from = -1;
+        root.way = 0px;
+        if stays && from != to { Session.move-tool(from, to); }
     }
 }
 
@@ -156,6 +238,7 @@ component AppearanceDialog inherits AppModal {
     title: @tr("Toolbar Appearance");
     note: @tr("Choose which controls the bar of a session has. All of them stay in the menu.");
     card-width: 960px;
+    steady: !Viewport.compact;
     confirm: @tr("Done");
     other: @tr("Reset to Universal");
     other-chosen => { Session.choose-preset(1); root.chosen = Session.tools; }
@@ -195,32 +278,24 @@ component AppearanceDialog inherits AppModal {
         spacing: Space.md;
         Column {
             name: @tr("Stream & Telemetry");
-            SwitchLine { text: @tr("Video settings"); checked: root.chosen.video; toggled(on) => { root.chosen.video = on; root.save(); } }
-            SwitchLine { text: @tr("Display"); checked: root.chosen.display; toggled(on) => { root.chosen.display = on; root.save(); } }
-            SwitchLine { text: @tr("Frame rate"); checked: root.chosen.rate; toggled(on) => { root.chosen.rate = on; root.save(); } }
+            SwitchLine { text: @tr("Video Settings"); checked: root.chosen.video; toggled(on) => { root.chosen.video = on; root.save(); } }
+            SwitchLine { text: @tr("Display Source"); checked: root.chosen.display; toggled(on) => { root.chosen.display = on; root.save(); } }
+            SwitchLine { text: @tr("Frame Rate (FPS)"); checked: root.chosen.rate; toggled(on) => { root.chosen.rate = on; root.save(); } }
             SwitchLine { text: @tr("Resolution"); checked: root.chosen.size; toggled(on) => { root.chosen.size = on; root.save(); } }
-            SwitchLine { text: @tr("Sound"); checked: root.chosen.sound; toggled(on) => { root.chosen.sound = on; root.save(); } }
-            SwitchLine { text: @tr("Statistics over the picture"); checked: root.chosen.stats; toggled(on) => { root.chosen.stats = on; root.save(); } }
-            SwitchLine { text: @tr("Stats Overlay Settings"); checked: root.chosen.stats-settings; toggled(on) => { root.chosen.stats-settings = on; root.save(); } }
+            SwitchLine { text: @tr("Audio Mute"); checked: root.chosen.sound; toggled(on) => { root.chosen.sound = on; root.save(); } }
+            SwitchLine { text: @tr("Telemetry Graph"); checked: root.chosen.stats; toggled(on) => { root.chosen.stats = on; root.save(); } }
+            SwitchLine { text: @tr("Stats Settings"); checked: root.chosen.stats-settings; toggled(on) => { root.chosen.stats-settings = on; root.save(); } }
         }
         Column {
             name: @tr("Input & Tools");
-            SwitchLine { text: @tr("Virtual keyboard"); checked: root.chosen.keyboard; toggled(on) => { root.chosen.keyboard = on; root.save(); } }
-            SwitchLine { text: @tr("Keyboard layout"); checked: root.chosen.layout; toggled(on) => { root.chosen.layout = on; root.save(); } }
-            SwitchLine { text: @tr("Mouse mode"); checked: root.chosen.mouse; toggled(on) => { root.chosen.mouse = on; root.save(); } }
-            SwitchLine { text: @tr("Clipboard sync"); checked: root.chosen.clipboard; toggled(on) => { root.chosen.clipboard = on; root.save(); } }
-            SwitchLine { text: @tr("Take screenshot"); checked: root.chosen.screenshot; toggled(on) => { root.chosen.screenshot = on; root.save(); } }
-            SwitchLine { text: @tr("Hotkeys"); checked: root.chosen.hotkeys; toggled(on) => { root.chosen.hotkeys = on; root.save(); } }
-            SwitchLine { text: @tr("Keep-alive"); checked: root.chosen.keep-alive; toggled(on) => { root.chosen.keep-alive = on; root.save(); } }
-            SwitchLine { text: @tr("Benchmark"); checked: root.chosen.benchmark; toggled(on) => { root.chosen.benchmark = on; root.save(); } }
-            SwitchLine { text: @tr("Wi-Fi Streaming Mode"); checked: root.chosen.wifi; toggled(on) => { root.chosen.wifi = on; root.save(); } }
-            SwitchLine { text: @tr("MCP"); checked: root.chosen.mcp; toggled(on) => { root.chosen.mcp = on; root.save(); } }
+            tag: @tr("Reorderable");
+            ToolList { }
         }
         Column {
             name: @tr("Network & Window");
             SwitchLine { text: @tr("Fullscreen"); checked: root.chosen.fullscreen; toggled(on) => { root.chosen.fullscreen = on; root.save(); } }
-            SwitchLine { text: @tr("All tools"); checked: root.chosen.more; toggled(on) => { root.chosen.more = on; root.save(); } }
-            SwitchLine { text: @tr("Connection method"); checked: root.chosen.route; toggled(on) => { root.chosen.route = on; root.save(); } }
+            SwitchLine { text: @tr("More Tools (···)"); checked: root.chosen.more; toggled(on) => { root.chosen.more = on; root.save(); } }
+            SwitchLine { text: @tr("Connection Method"); checked: root.chosen.route; toggled(on) => { root.chosen.route = on; root.save(); } }
         }
     }
 }

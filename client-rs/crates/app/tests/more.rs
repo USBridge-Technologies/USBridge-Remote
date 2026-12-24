@@ -131,4 +131,32 @@ fn every_entry_does_something() {
     shell.set_dialog(Dialog::Appearance);
     press("Reset to Universal");
     assert_eq!(saved().toolbar, Toolbar::UNIVERSAL);
+
+    // The tools of the bar change places, by the keyboard and by dragging.
+    use settings::InputTool as Tool;
+    let order = || saved().toolbar.inputs().0;
+    control(&window, "Place of Virtual Keyboard").unwrap().invoke_accessible_increment_action();
+    assert_eq!(order()[..2], [Tool::Layout, Tool::Keyboard]);
+    press("Hotkeys (Ctrl+Esc)");
+    assert_eq!((order().len(), order()[7]), (8, Tool::Hotkeys));
+    assert!(control(&window, "Place of Keep-alive").is_none(), "only what the bar has");
+    let grip = control(&window, "Place of MCP Proxy").unwrap();
+    let (at, size) = (grip.absolute_position(), grip.size());
+    let position = |rows: f32| slint::LogicalPosition::new(at.x + size.width / 2.0, at.y + size.height / 2.0 - rows * 32.0);
+    let button = slint::platform::PointerEventButton::Left;
+    use slint::platform::WindowEvent;
+    window.window().dispatch_event(WindowEvent::PointerPressed { position: position(0.0), button });
+    window.window().dispatch_event(WindowEvent::PointerMoved { position: position(2.0) });
+    window.window().dispatch_event(WindowEvent::PointerMoved { position: position(5.1) });
+    window.window().dispatch_event(WindowEvent::PointerReleased { position: position(5.1), button });
+    assert_eq!(order()[..3], [Tool::Layout, Tool::Mcp, Tool::Keyboard]);
+    assert_eq!(session.get_tools_preset(), -1);
+    press("Mouse Mode");
+    assert!(!order().contains(&Tool::Mouse));
+    shell.set_dialog(Dialog::None);
+
+    // About the picture, so it leads back to it.
+    window.global::<Host>().set_page(HostPage::Overview);
+    press("Virtual keyboard");
+    assert!(session.get_keyboard() && window.global::<Host>().get_page() == HostPage::Control);
 }

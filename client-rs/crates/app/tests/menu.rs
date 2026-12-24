@@ -57,7 +57,7 @@ fn every_page_is_a_press_away() {
 
     press("Menu");
     assert!(host.get_drawer());
-    assert!(control(&window, "Device Profile").is_none(), "a computer has none");
+    assert!(control(&window, "Device Profile").is_some() && control(&window, "Scripts").is_none(), "a computer is told what a KVM has");
     host.set_kvm(true);
     host.set_drawer(false);
     let pages = [

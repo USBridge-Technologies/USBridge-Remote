@@ -1,7 +1,7 @@
 // What the bars and the menus of a session are made of.
 
-import { Palette, Fade, Space, Size, Icons, Icon, Small, Mono, IconButton, Toolbar, ToolDivider, ToolValue, MenuItem, Toggle, Type, Divider, SliderLine, Viewport } from "../kit.slint";
-import { Shell, Dialog, Session, SessionPhase, SessionMenu, KeyboardMode, Host, HostPage, Mcp, Bench, BenchTopic } from "../state.slint";
+import { Palette, Fade, Space, Size, Icons, Icon, Small, Mono, IconButton, Motion, Toolbar, ToolDivider, ToolValue, MenuItem, Toggle, Type, Divider, SliderLine, Viewport } from "../kit.slint";
+import { Shell, Dialog, Session, SessionPhase, SessionMenu, KeyboardMode, Host, HostPage, Mcp, Bench, BenchTopic, InputTool, BarTool } from "../state.slint";
 
 export global KeepAlive {
     out property <[string]> times: [@tr("After 30 s idle"), @tr("After 1 min idle"), @tr("After 2 min idle"), @tr("After 5 min idle"), @tr("After 10 min idle")];
@@ -60,6 +60,21 @@ global Menus {
         Shell.dialog-error = "";
         Shell.dialog = dialog;
     }
+    // Both are about the picture, so they lead back to it.
+    public function keyboard() {
+        Session.menu = SessionMenu.none;
+        if Host.page != HostPage.control {
+            Host.open(HostPage.control);
+            Session.keyboard = true;
+        } else {
+            Session.keyboard = !Session.keyboard;
+        }
+    }
+    public function fullscreen() {
+        Session.menu = SessionMenu.none;
+        if Host.page != HostPage.control { Host.open(HostPage.control); }
+        Session.toggle-fullscreen();
+    }
     public function benchmark() {
         Session.menu = SessionMenu.none;
         if Bench.running {
@@ -107,11 +122,8 @@ component SoundTool inherits Tool {
 export component KeyboardTool inherits Tool {
     icon: Icons.keyboard;
     label: @tr("Virtual keyboard");
-    on: Session.keyboard;
-    clicked => {
-        Session.menu = SessionMenu.none;
-        Session.keyboard = !Session.keyboard;
-    }
+    on: Session.keyboard && Host.page == HostPage.control;
+    clicked => { Menus.keyboard(); }
 }
 
 export component LayoutTool inherits MenuTool {
@@ -138,7 +150,19 @@ export component ClipboardTool inherits MenuTool {
 component ScreenshotTool inherits Tool {
     icon: Icons.camera;
     label: @tr("Take screenshot");
-    clicked => { Session.take-screenshot(); }
+    clicked => {
+        Session.take-screenshot();
+        root.glows = true;
+        lit.restart();
+    }
+    lit := Timer {
+        interval: Motion.glow;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.glows = false;
+        }
+    }
 }
 
 component WifiTool inherits MenuTool {
@@ -161,7 +185,7 @@ export component FullscreenTool inherits Tool {
     label: @tr("Fullscreen");
     // It stands alone.
     small: false;
-    clicked => { Session.toggle-fullscreen(); }
+    clicked => { Menus.fullscreen(); }
 }
 
 component StatsTool inherits Tool {
@@ -235,22 +259,27 @@ export component VideoTools inherits Toolbar {
     if Session.tools.stats-settings && Viewport.roomy: NoteTool { }
 }
 
+component BarEntry inherits HorizontalLayout {
+    in property <BarTool> entry;
+    spacing: Space.xs;
+    if root.entry.line: ToolDivider { }
+    if root.entry.tool == InputTool.keyboard: KeyboardTool { }
+    if root.entry.tool == InputTool.layout: LayoutTool { }
+    if root.entry.tool == InputTool.mouse: MouseTool { }
+    if root.entry.tool == InputTool.clipboard: ClipboardTool { }
+    if root.entry.tool == InputTool.screenshot: ScreenshotTool { }
+    if root.entry.tool == InputTool.hotkeys: HotkeysTool { }
+    if root.entry.tool == InputTool.keep-alive: KeepAliveTool { }
+    if root.entry.tool == InputTool.benchmark: BenchmarkTool { }
+    if root.entry.tool == InputTool.wifi: WifiTool { }
+    if root.entry.tool == InputTool.mcp: McpTool { }
+}
+
 // A narrower window has the seldom needed ones in its menu only.
 export component InputTools inherits Toolbar {
-    out property <bool> any: self.input || Session.tools.mcp;
-    private property <bool> input: Session.tools.keyboard || Session.tools.layout || Session.tools.mouse || Session.tools.clipboard
-        || (Viewport.roomy && (Session.tools.screenshot || Session.tools.hotkeys || Session.tools.keep-alive || Session.tools.benchmark || (Session.tools.wifi && Session.wifi)));
-    if Session.tools.keyboard: KeyboardTool { }
-    if Session.tools.layout: LayoutTool { }
-    if Session.tools.mouse: MouseTool { }
-    if Session.tools.clipboard: ClipboardTool { }
-    if Session.tools.screenshot && Viewport.roomy: ScreenshotTool { }
-    if Session.tools.hotkeys && Viewport.roomy: HotkeysTool { }
-    if Session.tools.keep-alive && Viewport.roomy: KeepAliveTool { }
-    if Session.tools.benchmark && Viewport.roomy: BenchmarkTool { }
-    if Session.tools.wifi && Session.wifi && Viewport.roomy: WifiTool { }
-    if Session.tools.mcp && root.input: ToolDivider { }
-    if Session.tools.mcp: McpTool { }
+    private property <[BarTool]> entries: Viewport.roomy ? Session.bar : Session.narrow-bar;
+    out property <bool> any: self.entries.length > 0;
+    for entry in root.entries: BarEntry { entry: entry; }
 }
 
 component Tile inherits Rectangle {
@@ -305,7 +334,7 @@ export component Tools inherits VerticalLayout {
     }
     TileRow {
         Tile { width: root.tile; icon: Icons.sliders-vertical; text: @tr("Stats Opts"); clicked => { Menus.open(SessionMenu.note); } }
-        Tile { width: root.tile; icon: Icons.keyboard; text: @tr("Keyboard"); active: Session.keyboard; enabled: root.live; clicked => { Session.menu = SessionMenu.none; if Viewport.compact { root.type(); } else { Session.keyboard = !Session.keyboard; } } }
+        Tile { width: root.tile; icon: Icons.keyboard; text: @tr("Keyboard"); active: Session.keyboard && Host.page == HostPage.control; enabled: root.live; clicked => { if Viewport.compact { Session.menu = SessionMenu.none; root.type(); } else { Menus.keyboard(); } } }
         Tile { width: root.tile; icon: Icons.square-a; text: @tr("Layout"); clicked => { Menus.open(SessionMenu.layout); } }
         Tile { width: root.tile; icon: Icons.mouse; text: @tr("Mouse"); active: Session.mouse-captured; enabled: root.live; clicked => { Menus.open(SessionMenu.mouse); } }
     }
@@ -319,7 +348,7 @@ export component Tools inherits VerticalLayout {
         Tile { width: root.tile; icon: Icons.gauge; text: @tr("Benchmark"); active: Bench.running; clicked => { Menus.benchmark(); } }
         Tile { width: root.tile; icon: Icons.wifi; text: @tr("Wi-Fi"); enabled: Session.wifi; clicked => { Menus.open(SessionMenu.wifi); } }
         Tile { width: root.tile; icon: Icons.bot; text: @tr("MCP"); active: Mcp.running; clicked => { Menus.dialog(Dialog.mcp); } }
-        Tile { width: root.tile; icon: Icons.maximize; text: @tr("Fullscreen"); active: Session.fullscreen; enabled: root.live; clicked => { Session.menu = SessionMenu.none; Session.toggle-fullscreen(); } }
+        Tile { width: root.tile; icon: Icons.maximize; text: @tr("Fullscreen"); active: Session.fullscreen; enabled: root.live; clicked => { Menus.fullscreen(); } }
     }
     // A phone has no menu "More" for them.
     if Viewport.compact && Host.kvm: TileRow {

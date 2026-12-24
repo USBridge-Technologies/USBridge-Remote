@@ -171,8 +171,25 @@ pub(super) fn passthrough(facts: &Facts) -> Vec<Section> {
     vec![Section::new("", rows)]
 }
 
+/// What a KVM would have here, on a machine without one.
+fn storage_of_a_kvm() -> Vec<Section> {
+    let image = |sign, name: &str, note: &str| Row::device(sign, "", name).note(note).switch(false).example();
+    let images = vec![
+        image(Sign::Stick, "Windows11_Client_x64_en-us_26300_9457.iso", "8.4 GB · USB Stick"),
+        image(Sign::Disc, "ubuntu-24.04.1-live-server-amd64.iso", "2.6 GB · CD-ROM"),
+    ];
+    vec![
+        Section::new("", vec![Row::offer(), Row::hint("Boot the machine from an image, reinstall its system, or give it a backup folder, all over its USB port.")]),
+        Section::new("Virtual Mass Storage & ISO Media", images),
+        Section::new("Backups", vec![image(Sign::Folder, "Backup Flash", "3 snapshots")]),
+    ]
+}
+
 pub(super) fn storage(host: &Host) -> Vec<Section> {
     let facts = &host.facts;
+    if !facts.is_kvm() {
+        return storage_of_a_kvm();
+    }
     let (mut images, mut backups) = (Vec::new(), Vec::new());
     for file in &facts.drives {
         let shared = file.source_type == "mtp";
@@ -271,8 +288,39 @@ pub fn preset_name(preset: &EdidPreset) -> String {
     name
 }
 
+const FULL: &str = "All KVM functions unlocked: HID, USB audio, storage/ISO, network (RNDIS), MTP backups & snapshots.";
+const PARTS: [(&str, Kind); 8] = [
+    ("Keyboard", Kind::Keyboard), ("Mouse", Kind::Mouse), ("USB Audio", Kind::Sound), ("Mic / MIDI", Kind::Other), ("Storage / ISO", Kind::Drive),
+    ("Network (RNDIS)", Kind::Network), ("Backups (MTP)", Kind::Mtp), ("Snapshots", Kind::Mtp),
+];
+
+fn parts(profile: Profile) -> Row {
+    PARTS.into_iter().fold(Row::new(Look::Pills, "", ""), |row, (name, kind)| row.tag(name, profile.allows(kind)))
+}
+
+fn emulation(on: bool) -> Row {
+    Row { detail: "Anti-Cheat".into(), ..Row::new(Look::Segments, "emulation", "Profile").options(texts(&["Full", "High Emulate"]), usize::from(on)) }
+}
+
+/// The same for a machine without a KVM.
+fn profile_of_a_kvm() -> Vec<Section> {
+    let example = |title: &str, value: &str| Row::choice("", title, texts(&[value]), 0).example();
+    vec![
+        Section::new("", vec![Row::offer()]),
+        Section::new("Anti-cheat friendly", vec![
+            Row::hint("Games with kernel-level anti-cheat often block streaming programs and virtual input drivers. A KVM needs neither: it is connected by cable, and the machine sees an ordinary monitor, keyboard and mouse."),
+            Row::hint("Its device profile decides what exactly the machine sees: every function, or only a keyboard and a mouse of a known make."),
+        ]),
+        Section::new("Device profile", vec![Row { id: String::new(), ..emulation(false) }.example(), Row::hint(FULL).example(), parts(Profile::Full).example()]),
+        Section::new("", vec![example("USB ID", "Perixx PERIPAD-504 (PTP)"), example("Monitor EDID", "ASUS VG259QM · 240Hz")]),
+    ]
+}
+
 pub(super) fn profile(host: &Host) -> Vec<Section> {
     let facts = &host.facts;
+    if !facts.is_kvm() {
+        return profile_of_a_kvm();
+    }
     let current = facts.profile();
     let known = !facts.identity.identities.is_empty();
     // Looking at the other profiles changes nothing yet.
@@ -281,17 +329,13 @@ pub(super) fn profile(host: &Host) -> Vec<Section> {
 
     let mut mode = Vec::new();
     if known {
-        mode.push(Row { detail: "Anti-Cheat".into(), ..Row::new(Look::Segments, "emulation", "Profile").options(texts(&["Full", "High Emulate"]), usize::from(emulates)) });
+        mode.push(emulation(emulates));
         mode.push(Row::hint(if emulates {
             "Anti-cheat friendly profile: reduced USB footprint. Storage/ISO, network (RNDIS), MTP backups & snapshots are locked."
         } else {
-            "All KVM functions unlocked: HID, USB audio, storage/ISO, network (RNDIS), MTP backups & snapshots."
+            FULL
         }));
-        let parts = [
-            ("Keyboard", Kind::Keyboard), ("Mouse", Kind::Mouse), ("USB Audio", Kind::Sound), ("Storage / ISO", Kind::Drive),
-            ("Network (RNDIS)", Kind::Network), ("Backups (MTP)", Kind::Mtp), ("Snapshots", Kind::Mtp),
-        ];
-        mode.push(parts.into_iter().fold(Row::new(Look::Pills, "", ""), |row, (name, kind)| row.tag(name, shown.allows(kind))));
+        mode.push(parts(shown));
     }
 
     let setting = |title: &str, picker: Picker| Row::choice(picker.id, title, picker.options, picker.choice).locked(picker.locked);
@@ -353,6 +397,17 @@ mod tests {
         assert!(page[0].picker.is_none() && page[1].actions[0].id == "add-display");
         assert!(row(&page, "keyboard").on && row(&page, "mouse").on && row(&page, "mouse").options.is_empty());
         assert!(row(&page, "monitor:a").on && !row(&page, "monitor:a").locked);
+    }
+
+    #[test]
+    fn a_computer_sees_what_a_kvm_would_have() {
+        let pc = host("windows", Vec::new());
+        for page in [HostPage::Storage, HostPage::Profile] {
+            let page = sections(&pc, page);
+            assert_eq!(page[0].rows[0].look, Look::Offer);
+            let rows: Vec<_> = page.iter().flat_map(|s| &s.rows).collect();
+            assert!(rows.iter().any(|r| r.example) && rows.iter().all(|r| r.id.is_empty() && (r.example || matches!(r.look, Look::Offer | Look::Hint))));
+        }
     }
 
     #[test]

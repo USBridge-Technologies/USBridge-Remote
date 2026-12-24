@@ -1,0 +1,10 @@
+import { Palette, Space, Icons, Icon, Small, Link } from "../kit.slint";
+import { Shell } from "../state.slint";
+
+// Says what it takes, and where to read about it.
+export component KvmOffer inherits HorizontalLayout {
+    spacing: Space.md;
+    VerticalLayout { alignment: center; Icon { source: Icons.cpu; } }
+    Small { text: @tr("Available with USBridge Hardware KVM"); color: Palette.text; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+    Link { icon: Icons.external-link; text: @tr("Learn more"); clicked => { Shell.open-url("https://www.usbridge.io/"); } }
+}

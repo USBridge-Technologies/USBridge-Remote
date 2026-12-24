@@ -108,6 +108,8 @@ struct State {
 pub struct Remote {
     state: Mutex<State>,
     turn: Arc<tokio::sync::Mutex<()>>,
+    /// A streamer pairs with one at a time.
+    pairing: tokio::sync::Mutex<()>,
     identity: OnceCell<Arc<Identity>>,
     /// The app to start, 0 for the desktop.
     pub app: AtomicU32,
@@ -274,7 +276,9 @@ async fn run(
         show_cursor: (!stock).then_some(settings.show_remote_cursor),
         extra: if stock && video.hdr { vec![("hdrMode".into(), "1".into())] } else { Vec::new() },
     };
+    let pairing = app.remote.pairing.lock().await;
     let launched = negotiate(&client, target.agent.as_ref(), options, |step| report(app, generation, News::Step(step))).await?;
+    drop(pairing);
 
     let (address, rtsp, forward) = app.tailnet.session(&target.host, &launched.session.rtsp_url).await.ok_or(ConnectError::NoTailnet)?;
     let request = Request {
@@ -323,13 +327,14 @@ async fn run(
 }
 
 /// What the machine can start. Nothing when this computer is not paired with
-/// it yet, which happens as the first stream starts.
+/// it and there is no agent to help with that.
 pub async fn apps(app: &App, target: &Target) -> Vec<gamestream::App> {
     let ask = async {
         let ports = Ports::beside(target.info.as_ref().map_or(0, |i| i.sunshine_port));
         let streamer = app.tailnet.streamer(&target.host, ports).await?;
         let client = GameStreamClient::new(&streamer.host, streamer.ports, app.remote.identity(&app.storage).await.ok()?).ok()?;
-        client.apps().await.inspect_err(|error| tracing::info!(target: "video", %error, "no list of apps")).ok()
+        let _pairing = app.remote.pairing.lock().await;
+        gamestream::offered(&client, target.agent.as_ref()).await.inspect_err(|error| tracing::info!(target: "video", %error, "no list of apps")).ok()
     };
     timeout(PREPARE, ask).await.ok().flatten().unwrap_or_default()
 }

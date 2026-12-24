@@ -84,10 +84,14 @@ impl GameStreamClient {
     pub async fn pair(&self, pin: &str) -> Result<(), GameStreamError> {
         let result = self.pair_steps(pin).await;
         if result.is_err() {
-            // Otherwise the streamer waits on this attempt and refuses the next.
-            let _ = self.call(false, "/unpair", &[], Duration::from_secs(5)).await;
+            self.forget().await;
         }
         result
+    }
+
+    /// Otherwise the streamer waits on this attempt and refuses the next.
+    pub(super) async fn forget(&self) {
+        let _ = self.call(false, "/unpair", &[], Duration::from_secs(5)).await;
     }
 
     async fn pair_steps(&self, pin: &str) -> Result<(), GameStreamError> {
