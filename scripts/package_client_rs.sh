@@ -28,7 +28,9 @@ complete() {
     for file in "${RUNTIME_FILES[@]}"; do [ -f "$1/$file" ] || return 1; done
 }
 
-bash "$ROOT/scripts/build_client_rs.sh" "$KIND"
+# With the compiler the libraries are for, not another one on the PATH; the
+# Rust of rustup goes before the one MSYS2 may have.
+PATH="$HOME/.cargo/bin:$LIBRARIES:$PATH" bash "$ROOT/scripts/build_client_rs.sh" "$KIND"
 complete "$RUNTIME" || bash "$ROOT/client/scripts/fetch_onnxruntime.sh" "$RUNTIME" windows
 complete "$RUNTIME" || { echo "ONNX Runtime is not complete in $RUNTIME" >&2; exit 1; }
 
