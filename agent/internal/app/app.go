@@ -34,7 +34,6 @@ import (
 	"usbridge_agent/internal/capture"
 	"usbridge_agent/internal/clipboard"
 	"usbridge_agent/internal/config"
-	"usbridge_agent/internal/devicecert"
 	"usbridge_agent/internal/displaypower"
 	"usbridge_agent/internal/entitlement"
 	"usbridge_agent/internal/forkrelease"
@@ -114,10 +113,6 @@ type App struct {
 	// once at Run() startup if HTTPS starts enabled, or once from
 	// restartTLS if the user turns it on later; whichever happens first.
 	tlsWatchdogOnce sync.Once
-	// dnsReleased: this process already asked the backend to drop the
-	// device.usbridge.io record because the tailnet cert covers browsers
-	// (see tickDeviceCert). Reset once the tailnet cert goes away.
-	dnsReleased atomic.Bool
 	// tailnetCertErr: the last tailnet-cert failure logged, so a tailnet
 	// without HTTPS certificates logs once, not every heartbeat.
 	tailnetCertErr atomic.Value // string
@@ -963,11 +958,9 @@ func (a *App) Run(headless, startHidden bool) error {
 	if a.cfg.TLSEnabledOK() {
 		// Self-signed baseline generated synchronously, before the TLS
 		// listener starts accepting -- deviceCertWatchdog's first tick
-		// (below) then upgrades to its own per-device Let's Encrypt cert once the
-		// backend round trip completes, but a self-signed fallback must
-		// already exist so the very first TLS handshake (offline, or before
-		// that tick lands) doesn't hit tlshost.Manager's "no certificate
-		// available yet" error.
+		// (below) then adds Tailscale's cert for the tailnet name, but a
+		// self-signed one must already exist for the very first TLS handshake
+		// not to hit tlshost.Manager's "no certificate available yet" error.
 		selfSignedIPs := []net.IP{net.ParseIP("127.0.0.1")}
 		if ip := net.ParseIP(netutil.PreferredIPv4()); ip != nil {
 			selfSignedIPs = append(selfSignedIPs, ip)
@@ -3190,267 +3183,73 @@ func (a *App) tickTurnCredentials(ctx context.Context) {
 	}
 }
 
-// deviceCertRegisterInterval is how often deviceCertWatchdog re-registers
-// this machine's current LAN IP with the backend (see internal/devicecert)
-// as a periodic heartbeat even when no IP change has been detected.
-const deviceCertRegisterInterval = 5 * time.Minute
-
-// deviceCertPendingRetry is how soon deviceCertWatchdog asks again after the
-// backend answered "pending" (CSR queued for the external issuer, see
-// devicecert.ErrPending).
-const deviceCertPendingRetry = time.Minute
+// deviceCertCheckInterval is how often deviceCertWatchdog looks at the
+// certificates when no address has changed (tsnet renews Tailscale's).
+const deviceCertCheckInterval = 5 * time.Minute
 
 // deviceCertPollInterval is how frequently deviceCertWatchdog checks the local
 // routing table for IP address / interface changes.
 const deviceCertPollInterval = 3 * time.Second
 
-// deviceDNSEnabled: hand out <label>.device.usbridge.io names (a record in
-// usbridge.io's Cloudflare zone plus a Let's Encrypt cert per machine). Off
-// for now: the free plan's zone holds 200 records and is full ("Record
-// quota exceeded"); the names come back on another DNS provider. Until
-// then a machine is trusted only by its Tailscale name. A var for tests.
-var deviceDNSEnabled = false
-
-// tailnetStartGrace: how long after the agent starts device-cert waits for
-// a Tailscale that is still starting before falling back to
-// device.usbridge.io anyway (a node that never comes up).
+// tailnetStartGrace: how long after the agent starts a Tailscale that is
+// still starting is asked again at every poll (a node may never come up).
 const tailnetStartGrace = 2 * time.Minute
 
 // errTailnetStarting: tickDeviceCert is waiting for Tailscale to come up.
 var errTailnetStarting = errors.New("waiting for Tailscale to start")
 
-// deviceCertDemandWindow: a device cert is requested (or renewed) only if a
-// browser reached this machine's name within this window -- see
-// tlshost.Manager's registeredHostname doc comment for why.
-const deviceCertDemandWindow = 30 * 24 * time.Hour
-
-// deviceCertTickOutcome decides how deviceCertWatchdog's runTick should
-// update its retry bookkeeping after one attempt at ip, given the error (if
-// any) tickDeviceCert returned. Pulled out as a pure function so this
-// decision is unit-testable without a real 3-second ticker.
-//
-// Every outcome other than ErrPending backs off the full
-// deviceCertRegisterInterval, success or not -- this function must ALWAYS
-// return a non-zero registerTime and the attempted ip, never the zero
-// values, on every path. An earlier version only did this for err == nil,
-// ErrPending, and ErrRateLimited; any OTHER error (a network failure, a
-// non-JSON response such as an edge/WAF block page, hwid unavailable, ...)
-// fell through without updating either return value. Since the caller's
-// outer ticker loop retries whenever registeredIP != the current IP OR
-// registerTime is its zero value, leaving both untouched made that
-// "never registered yet" condition permanently true for as long as the
-// error kept recurring -- retrying on every single deviceCertPollInterval
-// (3s) tick forever instead of backing off. That turned a transient
-// backend problem into a self-reinforcing request storm: more failures (an
-// account-wide rate limit, say) produced more non-JSON error responses,
-// which produced more unthrottled retries, which kept the backend further
-// over its limit. See usbridge-entitlement-backend's 2026-10-04 incident
-// writeup. Fixed by making the fallback case identical to the success case.
-func deviceCertTickOutcome(err error, ip string, now time.Time) (registeredIP string, registerTime time.Time) {
+// deviceCertTickOutcome decides what deviceCertWatchdog remembers after one
+// attempt at ip, given the error (if any) tickDeviceCert returned: only a
+// Tailscale that is still starting is asked again at the next poll, every
+// other outcome waits deviceCertCheckInterval.
+func deviceCertTickOutcome(err error, ip string, now time.Time) (checkedIP string, checkTime time.Time) {
 	if errors.Is(err, errTailnetStarting) {
-		// Nothing decided yet: the next poll (deviceCertPollInterval) asks
-		// Tailscale again.
 		return "", time.Time{}
-	}
-	if errors.Is(err, devicecert.ErrPending) {
-		// Registered fine, cert just not issued yet: poll again in
-		// ~deviceCertPendingRetry instead of waiting a full
-		// deviceCertRegisterInterval.
-		return ip, now.Add(deviceCertPendingRetry - deviceCertRegisterInterval)
 	}
 	return ip, now
 }
 
-// deviceCertWatchdog keeps this machine's <label>.device.usbridge.io DNS
-// record and per-device TLS cert (see internal/tlshost,
-// internal/devicecert) up to date -- what lets the browser-based web
-// client (client/web, loaded from https://web.usbridge.io) reach this
-// agent's HTTPS listener (a.tlsServer) at all.
-//
-// Actively monitors the local IP address of the egress network interface:
-// when a DHCP lease change, Wi-Fi switch, or manual IP change occurs, the new
-// LAN IP is immediately registered with the domain backend so the browser web
-// client can connect without waiting for the 5-minute fallback heartbeat.
+// deviceCertWatchdog keeps the HTTPS listener's certificates (see
+// internal/tlshost) up to date: Tailscale's for this node's ts.net name and
+// the self-signed one for the addresses. It looks at once when the LAN
+// address changes (DHCP lease, another Wi-Fi) and every
+// deviceCertCheckInterval otherwise.
 func (a *App) deviceCertWatchdog(ctx context.Context) {
-	var lastRegisteredIP string
-	var lastRegisterTime time.Time
+	var lastIP string
+	var lastCheck time.Time
 
-	runTick := func() {
-		ip := netutil.PreferredIPv4()
-		if ip == "" {
-			return
-		}
-		err := a.tickDeviceCert(ctx)
-		if err == nil && lastRegisteredIP != "" && lastRegisteredIP != ip {
-			log.Printf("🌐 [app] device-cert: local IP changed (%s -> %s), registered domain", lastRegisteredIP, ip)
-		}
-		lastRegisteredIP, lastRegisterTime = deviceCertTickOutcome(err, ip, time.Now())
-	}
-
-	runTick()
 	ticker := time.NewTicker(deviceCertPollInterval)
 	defer ticker.Stop()
 
 	for {
+		if ip := netutil.PreferredIPv4(); ip != "" && (ip != lastIP || time.Since(lastCheck) >= deviceCertCheckInterval) {
+			lastIP, lastCheck = deviceCertTickOutcome(a.tickDeviceCert(ctx), ip, time.Now())
+		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-a.tlsMgr.DemandC():
-			// A browser asked for this machine's name: get the cert now
-			// rather than at the next heartbeat (at most once a minute --
-			// a browser retries its handshake).
-			if _, needs := a.tlsMgr.DeviceCertStatus(); needs && time.Since(lastRegisterTime) >= time.Minute {
-				runTick()
-			}
 		case <-ticker.C:
-			currentIP := netutil.PreferredIPv4()
-			if currentIP == "" {
-				continue
-			}
-			// Trigger registration if:
-			// 1. IP changed from last successfully registered IP
-			// 2. OR registration hasn't succeeded yet (lastRegisterTime is zero)
-			// 3. OR periodic heartbeat interval (5m) has elapsed
-			if currentIP != lastRegisteredIP || lastRegisterTime.IsZero() || time.Since(lastRegisterTime) >= deviceCertRegisterInterval {
-				runTick()
-			}
 		}
 	}
 }
 
-// tickDeviceCert registers this machine's current LAN IP, then -- only if
-// the hostname changed or the installed device cert is missing/expiring
-// soon (tlshost.Manager.DeviceCertStatus, a cheap in-memory check) --
-// fetches and installs a fresh cert. The common case is register-only: no
-// cert fetch, since the device cert changes far less often than
-// this ticks. Best-effort throughout: any failure here just leaves the
-// self-signed fallback (or whatever device cert is already installed) in
-// place until the next tick, never blocks or crashes the agent.
+// tickDeviceCert brings both certificates up to date once. Best-effort: a
+// failure leaves what is installed in place until the next tick.
 func (a *App) tickDeviceCert(ctx context.Context) error {
-	hwID, err := hwid.Get()
-	if err != nil {
-		log.Printf("[app] device-cert: hwid unavailable: %v", err)
-		return fmt.Errorf("hwid unavailable: %w", err)
-	}
 	ip := netutil.PreferredIPv4()
 	if ip == "" {
 		return fmt.Errorf("no LAN interface up")
 	}
-	// The self-signed fallback covers every address this machine is reached
-	// at by IP: loopback, the LAN, and the tailnet (where a self-hosted
+	// The self-signed cert covers every address this machine is reached at
+	// by IP: loopback, the LAN, and the tailnet (where a self-hosted
 	// Headscale leaves it as the only cert).
 	if err := a.tlsMgr.EnsureSelfSigned(a.selfSignedIPs(ip), nil); err != nil {
 		log.Printf("[app] device-cert: update self-signed TLS cert: %v", err)
 	}
-
-	// The owner's own Headscale: no trusted cert from it (Headscale issues
-	// none), and device.usbridge.io names come out of a 200-record zone
-	// shared by every install -- self-signed and IP addresses only.
-	if a.cfg.TailscaleEnabled && a.cfg.OwnControlServer() {
-		a.tickTailnetCert(ctx) // clears any tailnet cert state
-		a.releaseDeviceDNS(ctx, hwID, "own control server (Headscale): self-signed cert, IP addresses")
-		return nil
-	}
-
-	// On a tailnet with HTTPS certificates the browser gets its trusted
-	// cert from Tailscale, for the node's ts.net name: no record in
-	// usbridge.io's zone (200 records on the free Cloudflare plan -- one
-	// per install filled it). Everyone else keeps device.usbridge.io.
-	if a.tickTailnetCert(ctx) {
-		a.releaseDeviceDNS(ctx, hwID, "reached by tailnet name "+a.tlsMgr.TailnetHostname())
-		return nil
-	}
-	if a.tailnetStarting.Load() {
-		// Tailscale is still coming up right after the agent started: wait
-		// for its answer rather than falling back to device.usbridge.io for
-		// a tailnet that does hand out certs (confirmed live: the fallback
-		// then failed on the shared zone's record quota, and the tailnet
-		// cert came back only at the next 5-minute heartbeat).
+	if !a.tickTailnetCert(ctx) && a.tailnetStarting.Load() {
 		return errTailnetStarting
 	}
-	if !deviceDNSEnabled {
-		// device.usbridge.io is off for now (see deviceDNSEnabled):
-		// self-signed for everyone off a tailnet with HTTPS certificates,
-		// and this machine's old record, if any, goes back to the zone.
-		a.tlsMgr.SetDeviceNamesOff(true)
-		a.releaseDeviceDNS(ctx, hwID, "device.usbridge.io names are off")
-		return nil
-	}
-	a.tlsMgr.SetDeviceNamesOff(false)
-	a.dnsReleased.Store(false)
-
-	accountToken := strings.TrimSpace(a.cfg.AccountToken)
-	regCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	hostname, published, err := devicecert.RegisterIP(regCtx, hwID, ip, accountToken)
-	cancel()
-	if err != nil {
-		log.Printf("[app] device-cert: register IP failed: %v", err)
-		if accountToken != "" {
-			// An account-side refusal (name owned by another account,
-			// weekly new-device limit) is something the user can act on.
-			a.tlsMgr.SetDeviceCertError(err)
-		}
-		return fmt.Errorf("register IP failed: %w", err)
-	}
-	if !published {
-		// No account owns the name, so the backend keeps no record for it
-		// (and would issue no cert): don't hand out a name that doesn't
-		// resolve.
-		a.tlsMgr.WithdrawRegisteredHostname()
-		return nil
-	}
-	a.tlsMgr.SetRegisteredHostname(hostname)
-
-	currentHostname, needsRefresh := a.tlsMgr.DeviceCertStatus()
-	if currentHostname == hostname && !needsRefresh {
-		return nil
-	}
-	// No browser has come for this name lately: don't spend a certificate
-	// from the shared Let's Encrypt budget on it.
-	if !a.tlsMgr.DeviceCertDemanded(deviceCertDemandWindow) {
-		return nil
-	}
-
-	csrDER, err := a.tlsMgr.DeviceCSR(hostname)
-	if err != nil {
-		log.Printf("[app] device-cert: generate CSR failed: %v", err)
-		a.tlsMgr.SetDeviceCertError(err)
-		return fmt.Errorf("generate CSR failed: %w", err)
-	}
-
-	certCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	cert, err := devicecert.RequestCert(certCtx, hwID, csrDER, accountToken)
-	cancel()
-	if err != nil {
-		log.Printf("[app] device-cert: request cert failed: %v", err)
-		a.tlsMgr.SetDeviceCertError(err)
-		return fmt.Errorf("request cert failed: %w", err)
-	}
-	if err := a.tlsMgr.InstallDeviceCert(hostname, cert.CertPEM); err != nil {
-		log.Printf("[app] device-cert: install cert failed: %v", err)
-		a.tlsMgr.SetDeviceCertError(err)
-		return fmt.Errorf("install cert failed: %w", err)
-	}
 	return nil
-}
-
-// releaseDeviceDNS stops handing out this machine's device.usbridge.io name
-// and, once per process (until it is needed again), asks the backend to
-// delete its record -- why says what reaches the machine instead.
-func (a *App) releaseDeviceDNS(ctx context.Context, hwID, why string) {
-	a.tlsMgr.WithdrawRegisteredHostname()
-	if a.dnsReleased.Load() {
-		return
-	}
-	relCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	err := devicecert.ReleaseDNS(relCtx, hwID)
-	cancel()
-	if err != nil {
-		log.Printf("[app] device-cert: release device.usbridge.io record: %v", err)
-		return
-	}
-	a.dnsReleased.Store(true)
-	log.Printf("🌐 [app] device-cert: %s; device.usbridge.io record released", why)
 }
 
 // selfSignedIPs: loopback, the LAN address ip and, when up, this node's
@@ -3489,7 +3288,6 @@ func (a *App) SetTailscaleControlURL(raw string) (config.Config, error) {
 	}
 	a.tlsMgr.ClearTailnetCert()
 	a.tlsMgr.SetTailnetHTTPSOff(false, "")
-	a.dnsReleased.Store(false)
 	if a.cfg.TailscaleEnabled {
 		a.restartStreamProxy()
 		go a.startTailscaleHTTP(a.runCtx)
@@ -3514,6 +3312,7 @@ func (a *App) tickTailnetCert(ctx context.Context) bool {
 	// Headscale issues no node certificates, so there's nothing to ask a
 	// self-hosted control server for (and no "enable HTTPS" to suggest).
 	if a.ts == nil || !a.cfg.TailscaleEnabled || a.cfg.OwnControlServer() {
+		a.tailnetStarting.Store(false)
 		a.tlsMgr.ClearTailnetCert()
 		a.tlsMgr.SetTailnetHTTPSOff(false, "")
 		return false
@@ -3532,7 +3331,7 @@ func (a *App) tickTailnetCert(ctx context.Context) bool {
 	if err != nil {
 		if msg := err.Error(); a.tailnetCertErr.Load() != msg {
 			a.tailnetCertErr.Store(msg)
-			log.Printf("[app] device-cert: no tailnet cert (%v) -- using device.usbridge.io", err)
+			log.Printf("[app] device-cert: no tailnet cert: %v", err)
 		}
 		if errors.Is(err, tailscale.ErrHTTPSCertsDisabled) {
 			a.tlsMgr.ClearTailnetCert()
@@ -3564,14 +3363,12 @@ func (a *App) TailnetHostname() string {
 }
 
 // RetryDeviceCert re-runs tickDeviceCert immediately, outside its normal
-// poll/heartbeat schedule -- what the Status UI's certificate-error retry
-// button calls. Safe to call any time: tickDeviceCert itself is idempotent
-// (it no-ops once a fresh device cert is already installed) and already
-// runs concurrently with the watchdog's own ticks without any shared state
-// beyond tlsMgr, which is already safe for concurrent use.
+// schedule -- what the certificate dialog's "Check again" calls. Safe to call
+// any time: tickDeviceCert is idempotent and shares only tlsMgr, which is
+// safe for concurrent use.
 func (a *App) RetryDeviceCert() {
-	if a.tlsMgr != nil {
-		a.tlsMgr.NoteDeviceCertDemand()
+	if a.tlsMgr == nil {
+		return
 	}
 	go func() {
 		if err := a.tickDeviceCert(context.Background()); err != nil {
@@ -4731,25 +4528,10 @@ func applyStreamUSBPassBridgeAddr(stream streamhost.Backend, addr string) {
 	}
 }
 
-// DeviceHostname returns this machine's <label>.device.usbridge.io
-// hostname (see internal/tlshost, internal/devicecert) once
-// deviceCertWatchdog has registered one, "" otherwise or when the HTTPS
-// listener is disabled -- nothing answers on that name without it. Shared
-// by QRLink and the GUI's token dialog (ui.TokenProvider) so both hand out
-// the same link.
-func (a *App) DeviceHostname() string {
-	if a.tlsMgr == nil || !a.cfg.TLSEnabledOK() {
-		return ""
-	}
-	// The registered name, cert or not: a browser that comes to it is what
-	// gets the cert issued (tlshost.Manager.GetCertificate).
-	return a.tlsMgr.RegisteredHostname()
-}
-
 // CertStatus reports the HTTPS listener's current certificate -- see
-// tlshost.Manager.CertStatus. Zero value (no hostname, LetsEncrypt false)
-// when HTTPS is disabled or the manager hasn't been created yet, which the
-// Status UI's cert row reads as "HTTPS off".
+// tlshost.Manager.CertStatus. Zero value when HTTPS is
+// disabled or the manager hasn't been created yet, which the Status UI's
+// cert row reads as "HTTPS off".
 func (a *App) CertStatus() tlshost.CertStatus {
 	if a.tlsMgr == nil || !a.cfg.TLSEnabledOK() {
 		return tlshost.CertStatus{}

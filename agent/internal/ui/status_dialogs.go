@@ -123,10 +123,8 @@ func (w *Window) showWebClientInfoDialog(parent fyne.Window) {
 }
 
 // showCertStatusDialog is the Status-card certificate row's info glyph:
-// explains why the agent needs a browser-trusted certificate at all (see
-// internal/tlshost's own top doc comment -- client/web can't reach a
-// self-signed-HTTPS origin), and shows whichever cert is currently active,
-// live from w.token.CertStatus() at the moment the dialog opens.
+// explains what browsers need a trusted certificate for, and shows whichever
+// one is active, live from w.token.CertStatus() when the dialog opens.
 func (w *Window) showCertStatusDialog(parent fyne.Window) {
 	if parent == nil {
 		return
@@ -153,7 +151,7 @@ func (w *Window) showCertStatusDialog(parent fyne.Window) {
 	switch {
 	case st.TailnetHostname != "":
 		// Tailscale-issued cert for the node's ts.net name: trusted by any
-		// browser on the same tailnet, no device.usbridge.io name needed.
+		// browser on the same tailnet.
 		labelW := dialogFormLabelWidth(loc().CertHostnameLabel, loc().CertExpiresLabel)
 		tailnetURL := fmt.Sprintf("https://%s:%d", st.TailnetHostname, w.cfg.TLSPort)
 		rows = append(rows,
@@ -165,44 +163,7 @@ func (w *Window) showCertStatusDialog(parent fyne.Window) {
 				_ = w.app.OpenURL(parsed)
 			}
 		}))
-	case st.LetsEncrypt:
-		labelW := dialogFormLabelWidth(loc().CertHostnameLabel, loc().CertExpiresLabel)
-		deviceURL := "https://" + st.Hostname
-		rows = append(rows,
-			newDialogCopyRow(loc().CertHostnameLabel, st.Hostname, labelW, func() string { return st.Hostname }, parent),
-			newDialogFormRow(loc().CertExpiresLabel, labelW, widget.NewLabel(st.ExpiresAt.Local().Format("2006-01-02"))),
-		)
-		certFooter = container.NewCenter(newDialogCTA(loc().OpenInBrowser, func() {
-			if parsed, err := url.Parse(deviceURL); err == nil && w.app != nil {
-				_ = w.app.OpenURL(parsed)
-			}
-		}))
-	case w.token != nil && !w.token.AccountStatus().LoggedIn:
-		// Signed out: the backend won't issue this machine a certificate
-		// (devicecert.ErrAccountRequired), so retrying can't help.
-		signIn := widget.NewLabel(loc().CertSignInHint)
-		signIn.Wrapping = fyne.TextWrapWord
-		rows = append(rows, wrapDialogLabel(signIn, 11, design.ColorAlert))
-		certFooter = container.NewCenter(newDialogCTA(loc().SignIn, func() {
-			closeDialog()
-			w.showAccountLoginDialog(parent)
-		}))
-	case st.LastError != "":
-		// Distinct from the CertPending case below: this is "the last
-		// attempt actually failed" (e.g. Let's Encrypt rate-limited the
-		// order), not "still waiting on the normal registration round
-		// trip" -- the retry button re-runs tickDeviceCert immediately
-		// instead of leaving the user to guess whether it's still working.
-		errLabel := widget.NewLabel(loc().CertErrorPrefix + st.LastError)
-		errLabel.Wrapping = fyne.TextWrapWord
-		rows = append(rows, wrapDialogLabel(errLabel, 11, design.ColorAlert))
-		certFooter = container.NewCenter(newDialogCTA(loc().CertRetry, func() {
-			if w.token != nil {
-				w.token.RetryDeviceCert()
-			}
-			closeDialog()
-		}))
-	case !st.ExpiresAt.IsZero():
+	case !st.TailnetHTTPSOff && !st.ExpiresAt.IsZero():
 		pending := widget.NewLabel(loc().CertPending)
 		pending.Wrapping = fyne.TextWrapWord
 		rows = append(rows, wrapDialogLabel(pending, 11, design.ColorAlert))
@@ -332,7 +293,7 @@ func (w *Window) showEditHTTPAddrDialog(parent fyne.Window, valLabel *canvas.Tex
 	portEntry := widget.NewEntry()
 	portEntry.SetText(strconv.Itoa(w.cfg.HTTPPort))
 
-	// HTTPS listener (internal/tlshost, internal/devicecert) -- required for
+	// HTTPS listener (internal/tlshost) -- required for
 	// the browser-based web client (loaded from https://web.usbridge.io) to
 	// reach this agent at all; see config.Config's TLSPort/TLSEnabled doc
 	// comments. Checked by default (TLSEnabledOK's nil-means-true

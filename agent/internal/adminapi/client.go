@@ -383,12 +383,6 @@ func (c *Client) StreamerName() string {
 	return body.Value
 }
 
-func (c *Client) DeviceHostname() string {
-	var body stringBody
-	_ = c.do(http.MethodGet, "/token/device-hostname", nil, &body)
-	return body.Value
-}
-
 func (c *Client) CertStatus() tlshost.CertStatus {
 	var status tlshost.CertStatus
 	_ = c.do(http.MethodGet, "/token/cert-status", nil, &status)
@@ -396,9 +390,7 @@ func (c *Client) CertStatus() tlshost.CertStatus {
 }
 
 // RetryDeviceCert mirrors CancelPurchase's own "always safe to call, no
-// error surfaced" contract -- the Status UI's cert-error retry button
-// doesn't need to know or care whether the retry it triggered ends up
-// succeeding; CertStatus's next poll reflects that.
+// error surfaced" contract: CertStatus's next poll shows what came of it.
 func (c *Client) RetryDeviceCert() {
 	_ = c.do(http.MethodPost, "/token/retry-device-cert", nil, nil)
 }

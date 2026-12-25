@@ -83,11 +83,8 @@ type TokenBackend interface {
 	AdminPass() string
 	SunshineStreamHost() string
 	StreamerName() string
-	DeviceHostname() string
 	CertStatus() tlshost.CertStatus
-	// RetryDeviceCert mirrors app.App's own doc comment -- re-runs device
-	// cert issuance immediately instead of waiting for its normal poll
-	// schedule, for the Status UI's cert-error retry button.
+	// RetryDeviceCert looks at the certificates now, see app.App.
 	RetryDeviceCert()
 	StreamerRunning() bool
 	SessionActive() bool
@@ -296,7 +293,6 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /token/admin-credentials", s.handleAdminCredentials)
 	mux.HandleFunc("GET /token/sunshine-stream-host", s.handleSunshineStreamHost)
 	mux.HandleFunc("GET /token/streamer-name", s.handleStreamerName)
-	mux.HandleFunc("GET /token/device-hostname", s.handleDeviceHostname)
 	mux.HandleFunc("GET /token/cert-status", s.handleCertStatus)
 	mux.HandleFunc("GET /token/streamer-running", s.handleStreamerRunning)
 	mux.HandleFunc("GET /token/session-active", s.handleSessionActive)
@@ -709,10 +705,6 @@ func (s *Server) handleSunshineStreamHost(w http.ResponseWriter, r *http.Request
 
 func (s *Server) handleStreamerName(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, stringBody{Value: s.token.StreamerName()})
-}
-
-func (s *Server) handleDeviceHostname(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, stringBody{Value: s.token.DeviceHostname()})
 }
 
 func (s *Server) handleCertStatus(w http.ResponseWriter, r *http.Request) {

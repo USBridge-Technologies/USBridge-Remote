@@ -16,8 +16,8 @@ type Config struct {
 	AppName    string `yaml:"app_name"`
 	ListenHost string `yaml:"listen_host"`
 	HTTPPort   int    `yaml:"http_port"`
-	// TLSPort is the second HTTPS listener (see internal/tlshost,
-	// internal/devicecert) serving the SAME handler as HTTPPort's plain-HTTP
+	// TLSPort is the second HTTPS listener (see internal/tlshost)
+	// serving the SAME handler as HTTPPort's plain-HTTP
 	// one -- exists so the browser-based web client (client/web, loaded from
 	// https://web.usbridge.io) can reach this agent at all: a page served
 	// over https can't fetch()/WebSocket to a plain-http origin (mixed
@@ -40,9 +40,8 @@ type Config struct {
 	GuestOwnTailscale bool `yaml:"guest_own_tailscale,omitempty"`
 	// TailscaleControlURL: the owner's own control server (a self-hosted
 	// Headscale) for this computer's Tailscale; "" = Tailscale's own.
-	// Headscale gives nodes no HTTPS certificates, and device.usbridge.io
-	// names are a scarce shared budget, so with one set the HTTPS listener
-	// keeps its self-signed cert (LAN and tailnet IPs).
+	// Headscale gives nodes no HTTPS certificates, so with one set the HTTPS
+	// listener keeps its self-signed cert (LAN and tailnet IPs).
 	TailscaleControlURL string `yaml:"tailscale_control_url,omitempty"`
 	NBDMountCommand     string `yaml:"nbd_mount_command"`
 	StateDir            string `yaml:"state_dir"`
