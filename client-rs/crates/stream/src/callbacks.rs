@@ -195,3 +195,9 @@ extern "C" fn goAIVisionSample(rgba: *mut u8, width: c_int, height: c_int, strid
         sample::offer(unsafe { slice::from_raw_parts(rgba, stride * height) }, width, height, stride);
     }
 }
+/// Whether OpenGL is to be given frames the CPU has, too.
+#[cfg(target_os = "linux")]
+#[unsafe(no_mangle)]
+extern "C" fn goCPUOverlayWanted() -> c_int {
+    sample::is_wanted().into()
+}

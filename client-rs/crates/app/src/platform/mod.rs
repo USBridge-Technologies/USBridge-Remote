@@ -30,6 +30,9 @@ pub enum WindowEvent {
     /// here: nothing yet, for an accent that waits for its letter.
     Key { key: Option<u8>, text: Option<String>, pressed: bool },
     FocusLost,
+    /// The keys the desktop acts on are only held on to meanwhile.
+    #[cfg(target_os = "linux")]
+    FocusGained,
     Rescaled,
     /// Moved, or of another size.
     #[cfg(not(any(target_os = "android", target_os = "ios")))]

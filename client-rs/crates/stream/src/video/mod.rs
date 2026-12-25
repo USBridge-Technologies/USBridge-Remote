@@ -17,6 +17,11 @@ mod ios;
 #[cfg(target_os = "ios")]
 pub use ios::{Overlay, hdr_supported, set_audio_session};
 
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+pub use linux::{Overlay, hdr_supported};
+
 /// In physical pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Rect {
@@ -40,6 +45,7 @@ pub enum Api {
     /// Drawn by the CPU.
     Gdi,
     Metal,
+    OpenGl,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -69,7 +75,7 @@ pub enum Input {
 pub const NOTE_SIZE: (u32, u32) = (640, 400);
 
 /// Marks whose pixels are all there, as the renderers take them.
-#[cfg(any(windows, target_os = "android", target_os = "macos"))]
+#[cfg(any(windows, target_os = "android", target_os = "macos", target_os = "linux"))]
 fn whole(marks: Option<(&[u8], u32, u32)>) -> Option<(&[u8], i32, i32)> {
     let (pixels, width, height) = marks?;
     let size = width as usize * height as usize * 4;
@@ -82,6 +88,8 @@ pub trait VideoBackend {
     fn api(&self) -> Option<Api>;
     fn gpu(&self) -> String;
     fn place(&self, area: Rect);
+    /// Pixels per unit of the desktop, for one that places windows in those.
+    fn set_scale(&self, _scale: f32) {}
     fn set_visible(&self, visible: bool);
     fn set_cursor_visible(&self, visible: bool);
     fn set_holes(&self, holes: &[Hole]);
@@ -89,6 +97,11 @@ pub trait VideoBackend {
     /// Fills gaps between late frames; see `smoothing`.
     fn set_smoothing(&self, on: bool);
     fn stats(&self) -> Stats;
+    /// Whether the mouse over the picture is the video window's, and not the
+    /// app's as if there were none.
+    fn takes_pointer(&self) -> bool {
+        true
+    }
     /// The next event the video window got in place of the app's.
     fn next_input(&self) -> Option<Input>;
     /// Draws `NOTE_SIZE` pixels of RGBA in the bottom right corner of the

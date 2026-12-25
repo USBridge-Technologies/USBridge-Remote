@@ -271,6 +271,7 @@ mod tests {
 
     #[tokio::test]
     async fn what_was_copied_here_wins_and_then_the_newest() {
+        usbridge_core::init_tls();
         let there = There::default();
         lock(&there.0).0.copy(Raw::Text("old there".into()));
         let router = Router::new()

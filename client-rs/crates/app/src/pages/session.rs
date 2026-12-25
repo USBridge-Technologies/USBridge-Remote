@@ -4,7 +4,7 @@ use std::{cell::RefCell, sync::{Arc, atomic::Ordering}, time::{Duration, Instant
 
 use slint::{ComponentHandle, ModelRc, SharedString};
 use usbridge_core::{activity::{Category, Entry}, api::Capability, benchmark::streamer_name, connection::{Route, SavedConnection}, gamestream::{self, Step}, settings::{Codec, InputTool, KeepAlive, KeyboardMode, Nudge, StatsOverlay, Toolbar, VideoPreferences}};
-use usbridge_stream::{next_frame, video::{Hole, Rect}};
+use usbridge_stream::{next_frame, video::{Hole, Input, Rect}};
 
 use super::{on, open_dialog};
 use crate::{
@@ -21,6 +21,8 @@ const STATS_INTERVAL: Duration = Duration::from_millis(100);
 const LABEL_TICKS: u32 = 10;
 /// A still screen sends no frames.
 const FRAME: Duration = Duration::from_millis(1500);
+/// A click of the wheel is 60 logical pixels for the toolkit, 120 for a host.
+const WHEEL: f32 = 2.0;
 const MENU_RADIUS: f32 = 8.0;
 /// How often it is seen to that the machine stays awake.
 const WATCH: Duration = Duration::from_secs(5);
@@ -64,7 +66,10 @@ pub(super) fn arrange(app: &App, window: &AppWindow) {
         let Layout { room, covers } = LAYOUT.with_borrow(|l| *l);
         let covers = covers.into_iter().flatten().map(|c| (c, MENU_RADIUS)).chain(super::game::covers(app));
         let covers: Vec<_> = covers.map(|(area, radius)| Hole { area: physical(area, scale), radius: (radius * scale) as i32 }).collect();
-        media.arrange(room.map(|r| physical(r, scale)), &covers);
+        media.arrange(room.map(|r| physical(r, scale)), &covers, scale);
+        // On Wayland the picture moves with the window's next one.
+        #[cfg(target_os = "linux")]
+        window.window().request_redraw();
     }
 }
 
@@ -521,6 +526,10 @@ fn tell(app: &Arc<App>, window: &AppWindow, generation: u64, news: News) {
                 app.record(Entry::user(Category::Connection, "Connected", window.global::<Session>().get_machine().as_str()));
             }
             set_fullscreen(app, window, window.window().is_fullscreen());
+            if let Some(media) = app.remote.media() {
+                window.global::<Session>().set_pointer_here(!media.takes_pointer());
+                show_cursor(window, &media, !app.settings().show_remote_cursor);
+            }
             measure(app, generation);
             keep_awake(app, generation);
             apply_keyboard_mode(app);
@@ -626,12 +635,18 @@ fn leave_modes(app: &Arc<App>, window: &AppWindow) {
     set_fullscreen(app, window, false);
 }
 
+/// This computer's pointer over the picture.
+fn show_cursor(window: &AppWindow, media: &Media, visible: bool) {
+    media.set_cursor_visible(visible);
+    window.global::<Session>().set_pointer_hidden(!visible);
+}
+
 pub(super) fn release_mouse(app: &App, window: &AppWindow) {
     if HOOKS.with_borrow_mut(|h| h.mouse.take()).is_some() {
         window.global::<Session>().set_mouse_captured(false);
         if let Some(media) = app.remote.media() {
             media.set_relative(false);
-            media.set_cursor_visible(!app.settings().show_remote_cursor);
+            show_cursor(window, &media, !app.settings().show_remote_cursor);
         }
     }
 }
@@ -651,7 +666,7 @@ fn toggle_capture(app: &Arc<App>, window: &AppWindow) {
         return app.notify("The mouse could not be captured.");
     }
     media.set_relative(true);
-    media.set_cursor_visible(false);
+    show_cursor(window, &media, false);
     HOOKS.with_borrow_mut(|h| h.mouse = capture);
     window.global::<Session>().set_mouse_captured(true);
     app.notify("Mouse captured. Ctrl+Alt+Shift+Z releases it.");
@@ -685,6 +700,15 @@ pub(super) fn set_fullscreen(app: &App, window: &AppWindow, on: bool) {
     HOOKS.with_borrow_mut(|h| h.keys = grab);
 }
 
+#[cfg(target_os = "linux")]
+fn follow_focus(focused: bool) {
+    HOOKS.with_borrow(|h| {
+        if let Some(keys) = &h.keys {
+            keys.follow_focus(focused);
+        }
+    });
+}
+
 fn act(app: &Arc<App>, window: &AppWindow, hotkey: Hotkey) {
     // It has let go of the others.
     show_held(window, None);
@@ -708,7 +732,7 @@ fn toggle_cursor(app: &App, window: &AppWindow) {
         app.change_settings(|s| s.show_remote_cursor = !s.show_remote_cursor);
         show_switches(app, window);
         if HOOKS.with_borrow(|h| h.mouse.is_none()) {
-            media.set_cursor_visible(!app.settings().show_remote_cursor);
+            show_cursor(window, &media, !app.settings().show_remote_cursor);
         }
     }
 }
@@ -726,6 +750,15 @@ fn on_window_event(app: &Arc<App>, window: &AppWindow, event: WindowEvent) -> bo
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if let WindowEvent::Placed | WindowEvent::Closing = event {
         platform::placement::changed(app, window, matches!(event, WindowEvent::Closing));
+        // They are gone with the window, and what is on it has to go before.
+        #[cfg(target_os = "linux")]
+        if let WindowEvent::Closing = event {
+            HOOKS.take();
+            if let Some(media) = app.remote.media() {
+                media.arrange(None, &[], window.window().scale_factor());
+            }
+            session::halt(app);
+        }
         return false;
     }
     let Some(media) = app.remote.media() else { return false };
@@ -749,7 +782,11 @@ fn on_window_event(app: &Arc<App>, window: &AppWindow, event: WindowEvent) -> bo
             media.release_keys();
             show_held(window, None);
             release_mouse(app, window);
+            #[cfg(target_os = "linux")]
+            follow_focus(false);
         }
+        #[cfg(target_os = "linux")]
+        WindowEvent::FocusGained => follow_focus(true),
         // After the toolkit has taken the new scale over.
         WindowEvent::Rescaled => app.on_ui(|app, window| arrange(app, window)),
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -877,6 +914,22 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
             for input in TOUCH.with_borrow_mut(|t| t.act(finger, (x, y), Instant::now())) {
                 media.touch(input.scaled(scale));
             }
+        }
+    });
+    on!(app, window, Session, on_point, |app, w, phase, button, x, y| {
+        if let Some(media) = app.remote.media() {
+            let scale = w.window().scale_factor();
+            let (x, y) = ((x * scale).round() as i32, (y * scale).round() as i32);
+            media.pointer(match phase {
+                TouchPhase::Down => Input::Pressed { x, y, button },
+                TouchPhase::Moved => Input::Moved { x, y },
+                TouchPhase::Up | TouchPhase::Lost => Input::Released { x, y, button },
+            });
+        }
+    });
+    on!(app, window, Session, on_wheel, |app, _w, right, up| {
+        if let Some(media) = app.remote.media() {
+            media.wheel((up * WHEEL).round() as i32, (right * WHEEL).round() as i32);
         }
     });
     on!(app, window, Session, on_arrange, |app, w, visible, x, y, width, height| {

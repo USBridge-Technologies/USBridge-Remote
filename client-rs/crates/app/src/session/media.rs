@@ -5,7 +5,7 @@ use std::{sync::{Arc, Mutex, Weak, atomic::{AtomicBool, Ordering}}, thread::Join
 
 use tokio::sync::OwnedMutexGuard;
 use usbridge_core::{game::Pad, settings::{Codec, Nudge, StatsOverlay, VideoPreferences}};
-use usbridge_stream::{Event, KeyAction, MouseButton, Network, Session, SessionConfig, StartError, VideoFormats, input::MouseEvent, video::{Hole, Input, Overlay, Rect, Stats, VideoBackend, hdr_supported}};
+use usbridge_stream::{Event, KeyAction, MouseButton, Network, Session, SessionConfig, StartError, VideoFormats, Window, input::MouseEvent, video::{Hole, Input, Overlay, Rect, Stats, VideoBackend, hdr_supported}};
 use usbridge_tailnet::Forward;
 
 use super::{choices::fit, keyboard::{Held, Hotkey, Keyboard, Stroke, combination}, note};
@@ -32,7 +32,7 @@ pub enum MediaError {
 
 pub struct Request {
     pub config: SessionConfig,
-    pub parent: usize,
+    pub parent: Window,
     pub vsync: bool,
     pub smooth_gaps: bool,
     pub muted: bool,
@@ -382,9 +382,31 @@ impl Media {
         self.overlay.set_cursor_visible(visible);
     }
 
+    /// Whether the mouse over the picture is not the app's.
+    pub fn takes_pointer(&self) -> bool {
+        self.overlay.takes_pointer()
+    }
+
+    /// The mouse, at a place in the app's window.
+    pub fn pointer(&self, input: Input) {
+        if !self.relative.load(Ordering::Relaxed) {
+            self.touch(input);
+        }
+    }
+
+    /// The wheel over the app's window, in 120ths of a click.
+    pub fn wheel(&self, vertical: i32, horizontal: i32) {
+        if !self.relative.load(Ordering::Relaxed) {
+            self.note_activity();
+            self.session.scroll(short(vertical), short(horizontal));
+        }
+    }
+
     /// Fits the picture into `room`, or hides it. `covers` are the parts
-    /// menus are drawn in. All in physical pixels of the window.
-    pub fn arrange(&self, room: Option<Rect>, covers: &[Hole]) {
+    /// menus are drawn in. All in physical pixels of the window, of which
+    /// `scale` are one of the desktop's.
+    pub fn arrange(&self, room: Option<Rect>, covers: &[Hole], scale: f32) {
+        self.overlay.set_scale(scale);
         let Some(room) = room else { return self.overlay.set_visible(false) };
         let (x, y, width, height) = fit((room.x, room.y, room.width, room.height), self.picture);
         let area = Rect { x, y, width, height };

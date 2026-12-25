@@ -9,6 +9,10 @@ pub use windows::{KeyGrab, MouseCapture};
 mod macos;
 #[cfg(target_os = "macos")]
 pub use macos::{KeyGrab, MouseCapture};
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+pub use linux::{KeyGrab, MouseCapture};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MouseEvent {

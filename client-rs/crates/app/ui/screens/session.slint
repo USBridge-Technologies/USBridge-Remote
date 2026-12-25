@@ -222,14 +222,42 @@ export component SessionScreen inherits FocusScope {
             background: Session.phase == SessionPhase.live ? Palette.letterbox : Palette.surface;
             changed width => { root.arrange(); root.arrange-game(); }
             changed height => { root.arrange(); root.arrange-game(); }
-            // A mouse is the business of the video window above.
+            // A mouse is the business of the video window above, where that takes it.
             if Session.phase == SessionPhase.live: glass := TouchArea {
                 private property <bool> touched;
+                private property <int> held;
+                mouse-cursor: Session.pointer-here && Session.pointer-hidden ? none : default;
+                function point(phase: TouchPhase, button: int) {
+                    Session.point(phase, button, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                }
+                pure function number(button: PointerEventButton) -> int {
+                    button == PointerEventButton.left ? 1
+                        : button == PointerEventButton.middle ? 2
+                        : button == PointerEventButton.right ? 3
+                        : button == PointerEventButton.back ? 8
+                        : button == PointerEventButton.forward ? 9 : 0
+                }
+                scroll-event(event) => {
+                    if !Session.pointer-here { return reject; }
+                    Session.wheel(-event.delta-x, event.delta-y);
+                    accept
+                }
                 function tell(phase: TouchPhase) {
                     Session.touch(phase, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
                 }
                 pointer-event(event) => {
-                    if event.touch-finger-id != 0 && event.kind == PointerEventKind.down {
+                    if Session.pointer-here && event.touch-finger-id == 0 && !self.touched {
+                        if event.kind == PointerEventKind.move {
+                            self.point(TouchPhase.moved, 0);
+                        } else if event.kind == PointerEventKind.down {
+                            self.held = self.number(event.button);
+                            self.point(TouchPhase.down, self.held);
+                        } else if event.kind == PointerEventKind.up {
+                            self.point(TouchPhase.up, self.number(event.button));
+                        } else if event.kind == PointerEventKind.cancel {
+                            self.point(TouchPhase.lost, self.held);
+                        }
+                    } else if event.touch-finger-id != 0 && event.kind == PointerEventKind.down {
                         self.touched = true;
                         self.tell(TouchPhase.down);
                     } else if self.touched && event.kind == PointerEventKind.up {

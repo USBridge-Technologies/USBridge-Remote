@@ -1,4 +1,4 @@
-#![cfg(windows)]
+#![cfg(any(windows, target_os = "linux"))]
 //! Sessions against hosts that are not there, through the real library.
 
 use std::{net::TcpListener, sync::mpsc, thread, time::{Duration, Instant}};

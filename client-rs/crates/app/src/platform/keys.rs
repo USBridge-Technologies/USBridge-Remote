@@ -1,16 +1,30 @@
 //! Keys and the window of winit, on the desktop and on iPhones and iPads.
 
 use slint::{ComponentHandle, winit_030::{EventResult, WinitWindowAccessor, winit::{event::{ElementState, WindowEvent as Event}, keyboard::{Key, KeyCode, PhysicalKey}, raw_window_handle::{HasWindowHandle, RawWindowHandle}}}};
+#[cfg(target_os = "linux")]
+use slint::winit_030::winit::raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
+use usbridge_stream::Window;
 
 use super::WindowEvent;
 use crate::ui::AppWindow;
 
 /// The system's handle of the window.
-pub fn window_handle(window: &AppWindow) -> Option<usize> {
+#[cfg(not(target_os = "linux"))]
+pub fn window_handle(window: &AppWindow) -> Option<Window> {
     window.window().with_winit_window(|w| match w.window_handle().ok()?.as_raw() {
         RawWindowHandle::Win32(handle) => Some(handle.hwnd.get().cast_unsigned()),
         RawWindowHandle::AppKit(handle) => Some(handle.ns_view.as_ptr() as usize),
         RawWindowHandle::UiKit(handle) => Some(handle.ui_view.as_ptr() as usize),
+        _ => None,
+    })?
+}
+
+/// The system's handle of the window.
+#[cfg(target_os = "linux")]
+pub fn window_handle(window: &AppWindow) -> Option<Window> {
+    window.window().with_winit_window(|w| match (w.display_handle().ok()?.as_raw(), w.window_handle().ok()?.as_raw()) {
+        (RawDisplayHandle::Xlib(display), RawWindowHandle::Xlib(handle)) => Some(Window::X11 { display: display.display?.as_ptr() as usize, window: handle.window as usize }),
+        (RawDisplayHandle::Wayland(display), RawWindowHandle::Wayland(handle)) => Some(Window::Wayland { display: display.display.as_ptr() as usize, surface: handle.surface.as_ptr() as usize }),
         _ => None,
     })?
 }
@@ -51,6 +65,8 @@ pub fn on_window_event(window: &AppWindow, listener: impl Fn(WindowEvent) -> boo
                 WindowEvent::Key { key, text, pressed: event.state == ElementState::Pressed }
             }
             Event::Focused(false) => WindowEvent::FocusLost,
+            #[cfg(target_os = "linux")]
+            Event::Focused(true) => WindowEvent::FocusGained,
             Event::ScaleFactorChanged { .. } => WindowEvent::Rescaled,
             #[cfg(not(target_os = "ios"))]
             Event::Moved(_) | Event::Resized(_) => WindowEvent::Placed,

@@ -490,6 +490,9 @@ export global Session {
     in property <bool> remote-cursor;
     in property <bool> mouse-captured;
     in property <bool> can-capture: true;
+    // The mouse over the picture comes here, not to a window of the video.
+    in property <bool> pointer-here;
+    in property <bool> pointer-hidden;
 
     // Kept in the window, not in popups: the video leaves a gap for them.
     in-out property <SessionMenu> menu;
@@ -603,6 +606,9 @@ export global Session {
     callback typed(string);
     // A finger on the picture, at a place in the window.
     callback touch(TouchPhase, length, length);
+    // The same for the mouse, with the number of a button as X11 has them.
+    callback point(TouchPhase, /* button */ int, length, length);
+    callback wheel(/* right */ length, /* up */ length);
     // Where video may be drawn, and what is in front of it: 0 is the menu,
     // 1 the one beside it, 2 the keyboard.
     callback arrange(/* visible */ bool, /* x */ length, /* y */ length, /* width */ length, /* height */ length);

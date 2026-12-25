@@ -4,6 +4,7 @@ use std::{sync::Arc, time::Duration};
 
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use usbridge_core::{activity::{Category, Entry}, benchmark::{History, Report, Topic, streamer_name}};
+use usbridge_stream::Window;
 
 use super::{on, open_dialog};
 use crate::{
@@ -223,7 +224,7 @@ fn start(app: &Arc<App>, window: &AppWindow) {
     lock(&app.bench).running = Some((stop, work));
 }
 
-fn resume(app: &Arc<App>, window: &AppWindow, target: Option<Target>, parent: usize) {
+fn resume(app: &Arc<App>, window: &AppWindow, target: Option<Target>, parent: Window) {
     let Some(target) = target else {
         return super::session::show(window, SessionPhase::Failed, "The machine does not answer after the benchmark.");
     };

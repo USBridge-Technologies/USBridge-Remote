@@ -12,6 +12,7 @@ fn main() {
         "android" => android(&client),
         "macos" => macos(&client),
         "ios" => ios(&client),
+        "linux" => linux(&client),
         _ => {}
     }
 }
@@ -154,6 +155,77 @@ fn windows(client: &Path) {
         "stdc++", "vulkan-1", "gdi32", "user32", "dwmapi", "ws2_32", "winmm", "ole32", "oleaut32", "uuid", "mfplat", "mfuuid", "d3d11", "dxgi",
     ];
     for name in system {
+        println!("cargo:rustc-link-lib={name}");
+    }
+}
+
+fn linux(client: &Path) {
+    let out = PathBuf::from(env::var("OUT_DIR").unwrap());
+    let service = client.join("internal/service");
+    let controller = client.join("internal/gui/controller");
+    fs::write(out.join("session_preamble.h"), extract_preamble(&service.join("moonlight_cgo_linux.go"))).unwrap();
+
+    let mut config = pkg_config::Config::new();
+    config.cargo_metadata(false);
+    // The distribution's, as for the Go client.
+    let names = [
+        "libavcodec", "libswscale", "libavutil", "opus", "openssl", "libpulse-simple", "libva", "libva-drm", "vulkan", "x11", "xext", "wayland-client", "wayland-egl", "egl", "gl",
+    ];
+    let libraries: Vec<_> = names.iter().map(|name| config.probe(name).unwrap_or_else(|e| panic!("{e}"))).collect();
+    let mut includes: Vec<_> = libraries.iter().flat_map(|l| l.include_paths.clone()).collect();
+    includes.sort();
+    includes.dedup();
+
+    let pyrowave = client.join("third_party/pyrowave");
+    let archive = pyrowave.join("build/libusbridge-pyrowave.a");
+    assert!(archive.exists(), "{} is missing: run client/scripts/build_pyrowave.sh", archive.display());
+    println!("cargo:rerun-if-changed={}", archive.display());
+
+    let sources = [
+        "vk_video_impl_linux.c",
+        "vk_video_wl_linux.c",
+        "gl_video_impl_linux.c",
+        "pyrowave_decode_linux.c",
+        "phase_probe_linux.c",
+        "presentation_time_protocol_linux.c",
+        "phase_report.c",
+        "bench_frames.c",
+        "audio_level.c",
+    ];
+    cc::Build::new()
+        .file("native/session_linux.c")
+        .file("native/keys_wayland_linux.c")
+        .file("native/wl-shortcuts-inhibit-protocol.c")
+        .files(sources.map(|name| service.join(name)))
+        .files(["mouse_capture_linux.c", "mouse_capture_wl_linux.c"].map(|name| controller.join(name)))
+        .include(&out)
+        .include(&service)
+        .include(client.join("moonlight-common-c/src"))
+        .include(client.join("moonlight-common-c/enet/include"))
+        .include(pyrowave.join("vendor/pyrowave"))
+        .includes(&includes)
+        // As cgo builds them.
+        .define("_GNU_SOURCE", None)
+        .opt_level(2)
+        .warnings(false)
+        .compile("usbridge-stream-native");
+    moonlight(&client.join("moonlight-common-c"), &includes, &[]);
+    println!("cargo:rerun-if-changed=native");
+    println!("cargo:rerun-if-changed={}", service.display());
+    println!("cargo:rerun-if-changed={}", controller.join("mouse_capture_linux.c").display());
+    println!("cargo:rerun-if-changed={}", controller.join("mouse_capture_wl_linux.c").display());
+
+    println!("cargo:rustc-link-search=native={}", pyrowave.join("build").display());
+    println!("cargo:rustc-link-lib=static=usbridge-pyrowave");
+    for library in &libraries {
+        for path in &library.link_paths {
+            println!("cargo:rustc-link-search=native={}", path.display());
+        }
+        for name in &library.libs {
+            println!("cargo:rustc-link-lib={name}");
+        }
+    }
+    for name in ["stdc++", "m", "dl", "pthread"] {
         println!("cargo:rustc-link-lib={name}");
     }
 }

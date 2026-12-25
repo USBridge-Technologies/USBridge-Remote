@@ -3,6 +3,8 @@
 #[cfg(not(target_os = "ios"))]
 use std::ffi::c_longlong;
 use std::ffi::{c_char, c_float, c_int, c_uchar, c_uint};
+#[cfg(target_os = "linux")]
+use std::ffi::c_ulong;
 #[cfg(target_os = "android")]
 use std::ffi::c_void;
 
@@ -172,4 +174,59 @@ unsafe extern "C" {
     pub fn metal_video_clear_hud_overlay();
     pub fn metal_video_set_hud_scale(scale: c_float);
     pub fn metal_video_get_gpu_name(out: *mut c_char, length: c_int);
+}
+
+#[cfg(target_os = "linux")]
+unsafe extern "C" {
+    pub fn usbridge_mouse_capture_start(window: usize) -> c_int;
+    pub fn usbridge_mouse_capture_stop();
+    pub fn usbridge_mouse_capture_wl_start(display: usize, surface: usize) -> c_int;
+    pub fn usbridge_mouse_capture_wl_stop();
+    pub fn us_wl_keys_grab(display: usize, surface: usize) -> c_int;
+    pub fn us_wl_keys_release();
+    // Xlib.
+    pub fn XGrabKeyboard(display: usize, window: c_ulong, owner_events: c_int, pointer_mode: c_int, keyboard_mode: c_int, time: c_ulong) -> c_int;
+    pub fn XUngrabKeyboard(display: usize, time: c_ulong) -> c_int;
+    pub fn XFlush(display: usize) -> c_int;
+
+    pub fn vk_video_hdr_supported() -> c_int;
+    pub fn vk_video_create(window: usize, x: c_int, y: c_int, w: c_int, h: c_int) -> c_int;
+    pub fn vk_video_create_wayland(display: usize, surface: usize, x: c_int, y: c_int, w: c_int, h: c_int, scale: c_float) -> c_int;
+    pub fn vk_video_destroy();
+    pub fn vk_video_update_frame(x: c_int, y: c_int, w: c_int, h: c_int);
+    pub fn vk_video_set_wl_scale(scale: c_float);
+    pub fn vk_video_set_hidden(hidden: c_int);
+    pub fn vk_video_set_hide_cursor(hide: c_int);
+    pub fn vk_video_set_holes(xywh: *const c_int, count: c_int);
+    pub fn vk_video_try_submit(rgba: *mut u8, width: c_int, height: c_int, stride: c_int) -> c_int;
+    pub fn vk_video_next_event(kind: *mut c_int, x: *mut c_int, y: *mut c_int, button: *mut c_int) -> c_int;
+    pub fn vk_video_get_gpu_name(out: *mut c_char, length: c_int);
+    pub fn vk_video_clear_pending_stats();
+    pub fn vk_video_get_stats(
+        rendered: *mut c_longlong,
+        submitted: *mut c_longlong,
+        fps: *mut c_float,
+        fps_ready: *mut c_int,
+        first_frame: *mut c_int,
+        width: *mut c_int,
+        height: *mut c_int,
+        max_gap_ms: *mut c_float,
+    );
+    pub fn vk_hud_set_pixels(rgba: *const u8, width: c_int, height: c_int) -> c_int;
+    pub fn vk_hud_clear();
+    pub fn vk_hud_set_scale(scale: c_float);
+    pub fn vk_aivision_set_pixels(rgba: *const u8, width: c_int, height: c_int) -> c_int;
+    pub fn vk_aivision_clear();
+
+    pub fn gl_video_create(window: usize, x: c_int, y: c_int, w: c_int, h: c_int, vsync: c_int) -> c_int;
+    pub fn gl_video_create_wayland(display: usize, surface: usize, x: c_int, y: c_int, w: c_int, h: c_int, scale: c_float, vsync: c_int) -> c_int;
+    pub fn gl_video_destroy();
+    pub fn gl_video_update_frame(x: c_int, y: c_int, w: c_int, h: c_int);
+    pub fn gl_video_set_wl_scale(scale: c_float);
+    pub fn gl_video_set_hidden(hidden: c_int);
+    pub fn gl_video_set_holes(xywh: *const c_int, count: c_int);
+    pub fn gl_video_try_submit(rgba: *mut u8, width: c_int, height: c_int, stride: c_int) -> c_int;
+    pub fn gl_video_get_stats(rendered: *mut c_longlong, submitted: *mut c_longlong, fps: *mut c_float, fps_ready: *mut c_int, first_frame: *mut c_int, width: *mut c_int, height: *mut c_int);
+    pub fn gl_video_hud_set_pixels(rgba: *const u8, width: c_int, height: c_int, scale: c_float);
+    pub fn gl_video_hud_clear();
 }

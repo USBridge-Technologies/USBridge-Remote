@@ -5,7 +5,7 @@ use std::{sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}}, time::{Duration, I
 
 use tokio::{sync::{Notify, mpsc::{UnboundedReceiver, unbounded_channel}}, time::{sleep, timeout}};
 use usbridge_core::{api::{AgentClient, ApiError}, benchmark::{Clock, Figures, Frame, Recording, Tick, streamer_name}, settings::VideoPreferences};
-use usbridge_stream::{Recorder, wall_clock};
+use usbridge_stream::{Recorder, Window, wall_clock};
 
 use super::{ConnectError, News, Screen, Target};
 use crate::app::{App, lock};
@@ -65,7 +65,7 @@ pub trait Audience: Clone + Send + Sync + 'static {
 
 /// Everything measured until the end, or until it was stopped. The machine has
 /// its own streamer back afterwards; the stream itself is up to the caller.
-pub async fn run(app: &Arc<App>, target: &Arc<Target>, plan: &Plan, parent: usize, stop: &Stop, audience: &impl Audience) -> Result<Vec<Figures>, ApiError> {
+pub async fn run(app: &Arc<App>, target: &Arc<Target>, plan: &Plan, parent: Window, stop: &Stop, audience: &impl Audience) -> Result<Vec<Figures>, ApiError> {
     let agent = target.agent.clone().ok_or(ApiError::Unsupported)?;
     let before = agent.bench_status().await?.active_backend;
     let (done, current) = (Mutex::new(Vec::new()), Mutex::new(before.clone()));
@@ -112,7 +112,7 @@ async fn tidy(agent: &AgentClient) {
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn one(app: &Arc<App>, target: &Target, agent: &AgentClient, kind: &str, plan: &Plan, parent: usize, step: &impl Fn(&str), audience: &impl Audience) -> Result<Recording, BenchError> {
+async fn one(app: &Arc<App>, target: &Target, agent: &AgentClient, kind: &str, plan: &Plan, parent: Window, step: &impl Fn(&str), audience: &impl Audience) -> Result<Recording, BenchError> {
     super::halt(app);
     step("starting the streamer");
     app.remote.idle().await;

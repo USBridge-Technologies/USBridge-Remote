@@ -9,7 +9,9 @@
 #            colours, sizes and layout change as soon as a file is saved. New
 #            properties and callbacks need a build.
 #
-# Prints where the binary is.
+# Prints where the binary is. Linux needs, with their headers: FFmpeg, Opus,
+# OpenSSL, PulseAudio, VA-API, Vulkan, EGL and GL, X11 and Xext, Wayland; and
+# cmake for PyroWave.
 # Android has its own script: client-rs/android/build.sh.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -27,6 +29,9 @@ fi
 
 EXE=""; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) EXE=".exe" ;; esac
 BIN="$TARGET/$FOLDER/usbridge-client$EXE"
+
+# The codec is a library of its own; built once.
+[ "$(uname -s)" = Linux ] && "$ROOT/client/scripts/build_pyrowave.sh" >&2
 
 (cd "$ROOT/client-rs" && cargo build -p usbridge-client --profile "$PROFILE" --target-dir "$TARGET" ${EXTRA[@]+"${EXTRA[@]}"})
 echo "=> $BIN"

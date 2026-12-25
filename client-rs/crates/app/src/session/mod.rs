@@ -22,7 +22,7 @@ use usbridge_core::{
     route::Router,
     settings::VideoPreferences,
 };
-use usbridge_stream::{Event, SessionConfig, VideoFormats};
+use usbridge_stream::{Event, SessionConfig, VideoFormats, Window};
 
 use crate::app::{App, lock};
 use media::{Media, MediaError, Request};
@@ -220,7 +220,7 @@ async fn find(app: &App, connection: SavedConnection) -> Result<Target, ConnectE
 }
 
 /// Starts the stream, or starts it over with other settings.
-pub fn stream(app: &Arc<App>, target: Arc<Target>, screen: Screen, parent: usize, report: impl Fn(&Arc<App>, u64, News) + Clone + Send + Sync + 'static) -> u64 {
+pub fn stream(app: &Arc<App>, target: Arc<Target>, screen: Screen, parent: Window, report: impl Fn(&Arc<App>, u64, News) + Clone + Send + Sync + 'static) -> u64 {
     let generation = app.remote.next(app);
     lock(&app.remote.state).target = Some(target.clone());
     let this = app.clone();
@@ -252,7 +252,7 @@ async fn run(
     app: &Arc<App>,
     target: &Target,
     screen: Screen,
-    parent: usize,
+    parent: Window,
     generation: u64,
     report: &(impl Fn(&Arc<App>, u64, News) + Clone + Send + Sync + 'static),
 ) -> Result<Arc<Media>, ConnectError> {

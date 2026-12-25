@@ -11,7 +11,7 @@ on this computer (`crates/vision`, `crates/core/src/mcp.rs`).
       MSYS2, the VC++ runtime and `~/.usbridge`. It puts ONNX Runtime and
       DirectML beside the program.
 - [ ] **macOS:** see below.
-- [ ] **Linux:** see below; needs the video first.
+- [ ] **Linux:** see below.
 - [ ] **Android:** ONNX Runtime is not part of the app, so the window says "Not
       available on Android yet". Either ship it, or hide the two switches.
 - [ ] `ui.parse` through a real agent and a real assistant; so far with a
@@ -40,19 +40,22 @@ The code is written, but the newest parts were never compiled on a Mac.
 
 ## Linux
 
-The client cannot stream here yet: `crates/stream` has no video and no input for
-Linux.
+The client streams on X11 and on Wayland, with Vulkan, or OpenGL where that
+does not work.
 
-- [ ] Video: a backend next to `video/windows.rs`, with the C code of the Go
-      client (`vk_video_impl_linux.c`), on X11 and Wayland.
-- [ ] Input: `MouseCapture` and `KeyGrab` in `crates/stream/src/input`.
-- [ ] The parts of `build.rs` for FFmpeg, Opus and PyroWave.
+- [ ] The marks of the local models over the picture are drawn with Vulkan only.
+- [ ] Captured mouse: the side buttons and the sideways wheel, in the C code of
+      the Go client (`mouse_capture_linux.c`, `mouse_capture_wl_linux.c`).
 - [ ] Local models: CUDA, and OpenVINO on Intel graphics; ONNX Runtime and its
       libraries in the package.
 - [ ] Scanning a QR code with the camera.
 - [ ] Packages: deb, rpm, Arch, Flatpak, Snap, AppImage, as for the Go client.
-- [ ] Agent: try it on GNOME, KDE and X11. Pictures of the screen are for the
-      streamer only, since the desktop asks the user each time.
+- [ ] Agent: pictures of the screen on Wayland are for the streamer only, since
+      the desktop asks the user each time. On X11 everybody gets them.
+- [ ] Agent on GNOME: it tells the language of the keyboard, but nobody except
+      the user may switch it.
+- [ ] Agent: a whole day of use on a real GNOME and a real X11 desktop; so far
+      with a compositor and an X server started for it.
 
 ## Windows
 
