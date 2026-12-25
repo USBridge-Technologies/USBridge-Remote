@@ -31,6 +31,10 @@ extern "C" fn goMouseCaptureButton(button: c_int, pressed: c_int) {
 extern "C" fn goMouseCaptureScroll(vertical: c_int) {
     mouse(MouseEvent::Scrolled { vertical, horizontal: 0 });
 }
+#[unsafe(no_mangle)]
+extern "C" fn goMouseCaptureHScroll(horizontal: c_int) {
+    mouse(MouseEvent::Scrolled { vertical: 0, horizontal });
+}
 
 /// Hides the pointer, keeps it in the window and reports how the mouse moves:
 /// raw events of XInput 2, or a locked pointer on Wayland. Events come on a

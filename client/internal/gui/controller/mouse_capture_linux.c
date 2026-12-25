@@ -47,6 +47,7 @@
 extern void goMouseCaptureMove(int dx, int dy);
 extern void goMouseCaptureButton(int button, int pressed);
 extern void goMouseCaptureScroll(int delta);
+extern void goMouseCaptureHScroll(int delta);
 
 typedef Status (*xi_query_version_fn)(Display *, int *, int *);
 typedef int (*xi_select_events_fn)(Display *, Window, XIEventMask *, int);
@@ -141,11 +142,15 @@ static void usbridge_raw_event(XGenericEventCookie *cookie) {
     case XI_RawButtonRelease: {
         int pressed = (cookie->evtype == XI_RawButtonPress) ? 1 : 0;
         // Button numbers match Limelight.h's BUTTON_LEFT/MIDDLE/RIGHT
-        // (1/2/3) directly -- X11's own Button1/2/3 already line up.
+        // (1/2/3) directly -- X11's own Button1/2/3 already line up. Its 8
+        // and 9 are the side buttons, BUTTON_X1/X2 (4/5).
         switch (re->detail) {
         case 1: case 2: case 3: goMouseCaptureButton(re->detail, pressed); break;
         case 4: if (pressed) goMouseCaptureScroll(1);  break; // wheel up
         case 5: if (pressed) goMouseCaptureScroll(-1); break; // wheel down
+        case 6: if (pressed) goMouseCaptureHScroll(-1); break; // wheel left
+        case 7: if (pressed) goMouseCaptureHScroll(1);  break; // wheel right
+        case 8: case 9: goMouseCaptureButton(re->detail - 4, pressed); break;
         default: break;
         }
         break;

@@ -38,6 +38,7 @@
 extern void goMouseCaptureMove(int dx, int dy);
 extern void goMouseCaptureButton(int button, int pressed);
 extern void goMouseCaptureScroll(int delta);
+extern void goMouseCaptureHScroll(int delta);
 
 static struct wl_display *m_dpy = NULL;
 static struct wl_event_queue *m_queue = NULL;
@@ -60,8 +61,9 @@ static volatile int m_locked = 0;
 static uint32_t m_enter_serial = 0;
 static int m_has_enter = 0;
 static double m_rem_x = 0, m_rem_y = 0;
-static double m_axis_acc = 0;
-static int m_frame_discrete = 0;
+// By axis: vertical, horizontal.
+static double m_axis_acc[2] = {0, 0};
+static int m_frame_discrete[2] = {0, 0};
 
 static void hide_cursor(void) {
     if (m_pointer && m_has_enter) wl_pointer_set_cursor(m_pointer, m_enter_serial, NULL, 0, 0);
@@ -119,42 +121,49 @@ static void p_button(void *data, struct wl_pointer *p, uint32_t serial, uint32_t
     (void)data; (void)p; (void)serial; (void)t;
     if (!m_active || !m_locked) return;
     int pressed = state == WL_POINTER_BUTTON_STATE_PRESSED;
-    // Limelight.h BUTTON_LEFT/MIDDLE/RIGHT = 1/2/3, as on X11.
+    // Limelight.h BUTTON_LEFT/MIDDLE/RIGHT/X1/X2 = 1-5, as on X11.
     switch (button) {
     case BTN_LEFT:   goMouseCaptureButton(1, pressed); break;
     case BTN_MIDDLE: goMouseCaptureButton(2, pressed); break;
     case BTN_RIGHT:  goMouseCaptureButton(3, pressed); break;
+    case BTN_SIDE:   goMouseCaptureButton(4, pressed); break;
+    case BTN_EXTRA:  goMouseCaptureButton(5, pressed); break;
     default: break;
     }
 }
+// Steps of the wheel: down is negative for Limelight.h, right is positive.
+static void scroll(uint32_t axis, int down_or_right) {
+    if (axis == WL_POINTER_AXIS_HORIZONTAL_SCROLL) goMouseCaptureHScroll(down_or_right);
+    else goMouseCaptureScroll(-down_or_right);
+}
 static void p_axis(void *data, struct wl_pointer *p, uint32_t t, uint32_t axis, wl_fixed_t value) {
     (void)data; (void)p; (void)t;
-    if (!m_active || !m_locked || axis != WL_POINTER_AXIS_VERTICAL_SCROLL) return;
-    if (m_seat_version >= 5 && m_frame_discrete) return; // the wheel came as axis_discrete
+    if (!m_active || !m_locked || axis > WL_POINTER_AXIS_HORIZONTAL_SCROLL) return;
+    if (m_seat_version >= 5 && m_frame_discrete[axis]) return; // the wheel came as axis_discrete
     // Touchpads / smooth wheels: one step per 10 units (a libinput wheel
-    // detent is ~15), positive = down.
-    m_axis_acc += wl_fixed_to_double(value);
-    while (m_axis_acc >= 10.0)  { goMouseCaptureScroll(-1); m_axis_acc -= 10.0; }
-    while (m_axis_acc <= -10.0) { goMouseCaptureScroll(1);  m_axis_acc += 10.0; }
+    // detent is ~15), positive = down or right.
+    m_axis_acc[axis] += wl_fixed_to_double(value);
+    while (m_axis_acc[axis] >= 10.0)  { scroll(axis, 1);  m_axis_acc[axis] -= 10.0; }
+    while (m_axis_acc[axis] <= -10.0) { scroll(axis, -1); m_axis_acc[axis] += 10.0; }
 }
 static void p_frame(void *data, struct wl_pointer *p) {
     (void)data; (void)p;
-    m_frame_discrete = 0;
+    m_frame_discrete[0] = m_frame_discrete[1] = 0;
 }
 static void p_axis_source(void *data, struct wl_pointer *p, uint32_t src) {
     (void)data; (void)p; (void)src;
 }
 static void p_axis_stop(void *data, struct wl_pointer *p, uint32_t t, uint32_t axis) {
     (void)data; (void)p; (void)t;
-    if (axis == WL_POINTER_AXIS_VERTICAL_SCROLL) m_axis_acc = 0;
+    if (axis <= WL_POINTER_AXIS_HORIZONTAL_SCROLL) m_axis_acc[axis] = 0;
 }
 static void p_axis_discrete(void *data, struct wl_pointer *p, uint32_t axis, int32_t discrete) {
     (void)data; (void)p;
-    if (axis != WL_POINTER_AXIS_VERTICAL_SCROLL) return;
+    if (axis > WL_POINTER_AXIS_HORIZONTAL_SCROLL) return;
     // axis_discrete precedes its axis event in the same frame.
-    m_frame_discrete = 1;
+    m_frame_discrete[axis] = 1;
     if (!m_active || !m_locked || discrete == 0) return;
-    goMouseCaptureScroll(discrete > 0 ? -1 : 1);
+    scroll(axis, discrete > 0 ? 1 : -1);
 }
 static const struct wl_pointer_listener pointer_listener = {
     .enter = p_enter, .leave = p_leave, .motion = p_motion, .button = p_button,
@@ -239,7 +248,7 @@ static void destroy_objects(void) {
     m_dpy = NULL; m_surface = NULL;
     m_seat_version = 0; m_seat_caps = 0;
     m_locked = 0; m_has_enter = 0;
-    m_rem_x = m_rem_y = 0; m_axis_acc = 0;
+    m_rem_x = m_rem_y = 0; m_axis_acc[0] = m_axis_acc[1] = 0;
 }
 
 int usbridge_mouse_capture_wl_start(uintptr_t display, uintptr_t surface) {

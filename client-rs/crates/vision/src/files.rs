@@ -46,11 +46,21 @@ impl Files {
         let own = home.join(".usbridge/localui");
         // The last two are inside a macOS application.
         let first = |places: [PathBuf; 3]| places.into_iter().find(|p| p.exists());
-        let library = first([program.join(LIBRARY), program.join("../Frameworks").join(LIBRARY), own.join("runtime").join(LIBRARY)]).ok_or(Error::NoRuntime)?;
+        let nvidia = cfg!(target_os = "linux") && Path::new("/proc/driver/nvidia/version").exists();
+        let library = nvidia.then(|| cuda(&own.join("runtime-cuda"))).flatten().or_else(|| first([program.join(LIBRARY), program.join("../Frameworks").join(LIBRARY), own.join("runtime").join(LIBRARY)])).ok_or(Error::NoRuntime)?;
         let models = own.join("models");
         let models = first([program.join("localui/models"), program.join("../Resources/localui/models"), models.clone()]).unwrap_or(models);
         Ok(Self { models, library })
     }
+}
+
+/// The runtime for NVIDIA cards, if this user has it: the one packed with the
+/// program is for Intel's (client/scripts/fetch_onnxruntime_cuda.sh).
+fn cuda(folder: &Path) -> Option<PathBuf> {
+    let names = fs::read_dir(folder).ok()?.flatten().map(|f| f.path());
+    // Its version may be in its name.
+    let library = names.filter(|f| f.file_name().is_some_and(|n| n.to_string_lossy().starts_with(LIBRARY))).min()?;
+    folder.join("libonnxruntime_providers_cuda.so").exists().then_some(library)
 }
 
 fn is_there(folder: &Path, model: &Download) -> bool {

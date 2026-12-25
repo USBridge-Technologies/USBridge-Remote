@@ -77,6 +77,10 @@ pub fn refresh(app: &Arc<App>, window: &AppWindow) {
     account::refresh(app, window);
 }
 
+pub fn open_link(app: &App, window: &AppWindow, link: &str) {
+    machines::open_link(app, window, link);
+}
+
 pub fn start(app: &Arc<App>) {
     machines::resume_tailscale(app);
     let fleet = app.clone();

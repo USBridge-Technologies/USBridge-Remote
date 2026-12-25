@@ -100,6 +100,11 @@ impl App {
         pages::start(self);
     }
 
+    /// Shows what a `usbridge://` link would add; the user decides.
+    pub fn open_link(&self, window: &AppWindow, link: &str) {
+        pages::open_link(self, window, link);
+    }
+
     /// Puts back what this app changed on a machine, once its window is gone.
     pub fn close(self: &Arc<Self>) {
         pages::benchmark::finish(self);

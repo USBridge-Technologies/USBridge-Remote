@@ -2,11 +2,13 @@
 
 use super::Picture;
 
+#[cfg(target_os = "linux")]
+mod linux;
 #[cfg(windows)]
 mod windows;
 
 /// Built for this system.
-pub const AVAILABLE: bool = cfg!(windows);
+pub const AVAILABLE: bool = cfg!(any(windows, target_os = "linux"));
 
 /// Looks through the camera until it sees a code. Every picture goes to
 /// `show`, which answers whether to go on; `None` if it did not.
@@ -22,10 +24,12 @@ pub fn scan(show: impl Fn(&Picture) -> bool) -> Result<Option<String>, String> {
     Ok(found)
 }
 
+#[cfg(target_os = "linux")]
+use linux::watch;
 #[cfg(windows)]
 use windows::watch;
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 fn watch(_see: &mut dyn FnMut(Picture) -> bool) -> Result<(), String> {
     Err("The camera cannot be used on this system yet.".into())
 }

@@ -41,15 +41,17 @@ The code is written, but the newest parts were never compiled on a Mac.
 ## Linux
 
 The client streams on X11 and on Wayland, with Vulkan, or OpenGL where that
-does not work.
+does not work. `scripts/package_client_rs.sh` packs it as AppImage, deb, rpm,
+Arch package, Flatpak and snap; GitHub does the same (`client-rs-linux`).
 
-- [ ] The marks of the local models over the picture are drawn with Vulkan only.
-- [ ] Captured mouse: the side buttons and the sideways wheel, in the C code of
-      the Go client (`mouse_capture_linux.c`, `mouse_capture_wl_linux.c`).
-- [ ] Local models: CUDA, and OpenVINO on Intel graphics; ONNX Runtime and its
-      libraries in the package.
-- [ ] Scanning a QR code with the camera.
-- [ ] Packages: deb, rpm, Arch, Flatpak, Snap, AppImage, as for the Go client.
+- [ ] The packages are new: install and try each of them.
+- [ ] Publishing the packages: the release workflows still take the Go client.
+- [ ] Local models on NVIDIA cards need ONNX Runtime with CUDA, which is too
+      large to pack: `client/scripts/fetch_onnxruntime_cuda.sh`, and CUDA 12 with
+      cuDNN 9 from the system. The client could get them by itself.
+- [ ] Local models on Intel graphics (OpenVINO, packed): not tried on such a
+      computer yet.
+- [ ] Scanning a QR code: cameras that only send MJPEG; try some real cameras.
 - [ ] Agent: pictures of the screen on Wayland are for the streamer only, since
       the desktop asks the user each time. On X11 everybody gets them.
 - [ ] Agent on GNOME: it tells the language of the keyboard, but nobody except

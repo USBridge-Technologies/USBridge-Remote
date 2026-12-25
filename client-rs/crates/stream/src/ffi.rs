@@ -229,4 +229,6 @@ unsafe extern "C" {
     pub fn gl_video_get_stats(rendered: *mut c_longlong, submitted: *mut c_longlong, fps: *mut c_float, fps_ready: *mut c_int, first_frame: *mut c_int, width: *mut c_int, height: *mut c_int);
     pub fn gl_video_hud_set_pixels(rgba: *const u8, width: c_int, height: c_int, scale: c_float);
     pub fn gl_video_hud_clear();
+    pub fn gl_video_marks_set_pixels(rgba: *const u8, width: c_int, height: c_int) -> c_int;
+    pub fn gl_video_marks_clear();
 }

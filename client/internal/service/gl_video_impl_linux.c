@@ -323,6 +323,86 @@ static void gl_hud_draw(int fw, int fh, float x0, float y0, float x1, float y1) 
     glDisable(GL_BLEND);
 }
 
+// Marks of the local models: a picture with transparency as large as the video, drawn
+// over all of it until it is replaced or cleared. The Go client burns its own marks into
+// the frame; the Rust client (client-rs) uses this layer, as it does Vulkan's.
+static pthread_mutex_t g_marks_mu = PTHREAD_MUTEX_INITIALIZER;
+static uint8_t *g_marks_px;
+static int g_marks_w, g_marks_h, g_marks_dirty, g_marks_on;
+static GLuint g_marks_tex;
+
+static void gl_marks_changed(void) {
+    g_redraw = 1; // a picture that stands still has to show them too
+    if (atomic_load(&g_active) && g_pipe_w >= 0) pipe_wake(g_pipe_w, 1);
+}
+
+int gl_video_marks_set_pixels(const uint8_t *rgba, int w, int h) {
+    if (!rgba || w <= 0 || h <= 0) return 0;
+    size_t n = (size_t)w * (size_t)h * 4;
+    pthread_mutex_lock(&g_marks_mu);
+    if (w != g_marks_w || h != g_marks_h || !g_marks_px) {
+        free(g_marks_px);
+        g_marks_px = (uint8_t *)malloc(n);
+        g_marks_w = w; g_marks_h = h;
+    }
+    int ok = g_marks_px != NULL;
+    if (ok) memcpy(g_marks_px, rgba, n);
+    g_marks_on = g_marks_dirty = ok;
+    pthread_mutex_unlock(&g_marks_mu);
+    gl_marks_changed();
+    return ok;
+}
+
+void gl_video_marks_clear(void) {
+    pthread_mutex_lock(&g_marks_mu);
+    int was = g_marks_on;
+    g_marks_on = 0;
+    pthread_mutex_unlock(&g_marks_mu);
+    if (was) gl_marks_changed();
+}
+
+static void gl_marks_draw(float x0, float y0, float x1, float y1) {
+    pthread_mutex_lock(&g_marks_mu);
+    int on = g_marks_on;
+    if (on) {
+        if (!g_marks_tex) {
+            glGenTextures(1, &g_marks_tex);
+            glBindTexture(GL_TEXTURE_2D, g_marks_tex);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            g_marks_dirty = 1;
+        }
+        glBindTexture(GL_TEXTURE_2D, g_marks_tex);
+        if (g_marks_dirty) {
+            glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+            glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, g_marks_w, g_marks_h, 0, GL_RGBA, GL_UNSIGNED_BYTE, g_marks_px);
+            g_marks_dirty = 0;
+        }
+    }
+    pthread_mutex_unlock(&g_marks_mu);
+    if (!on) return;
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glEnable(GL_TEXTURE_2D);
+    gl_quad(x0, y0, x1, y1);
+    glDisable(GL_TEXTURE_2D);
+    glDisable(GL_BLEND);
+}
+
+// The textures go with the context; the next one starts with none.
+static void gl_layers_destroy(void) {
+    pthread_mutex_lock(&g_hud_mu);
+    if (g_hud_tex) { glDeleteTextures(1, &g_hud_tex); g_hud_tex = 0; }
+    g_hud_dirty = g_hud_px != NULL;
+    pthread_mutex_unlock(&g_hud_mu);
+    pthread_mutex_lock(&g_marks_mu);
+    if (g_marks_tex) { glDeleteTextures(1, &g_marks_tex); g_marks_tex = 0; }
+    pthread_mutex_unlock(&g_marks_mu);
+}
+
 static void gl_render_frame(void) {
     int fw = 0, fh = 0, fs = 0;
     uint8_t *tmp = NULL;
@@ -402,6 +482,7 @@ static void gl_render_frame(void) {
         glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, g_ytex);
         gl_quad(x0, y0, x1, y1);
         glUseProgram(0);
+        gl_marks_draw(x0, y0, x1, y1);
         // The RGBA path below has the HUD burnt in already.
         gl_hud_draw(fw, fh, x0, y0, x1, y1);
     } else {
@@ -409,6 +490,7 @@ static void gl_render_frame(void) {
         glBindTexture(GL_TEXTURE_2D, g_tex);
         gl_quad(x0, y0, x1, y1);
         glDisable(GL_TEXTURE_2D);
+        gl_marks_draw(x0, y0, x1, y1);
     }
 
     if (g_is_wl && g_egl_alpha) {
@@ -517,6 +599,7 @@ static void *render_thread_fn(void *unused) {
     }
     if (g_tex) { glDeleteTextures(1, &g_tex); g_tex=0; }
     gl_nv12_destroy();
+    gl_layers_destroy();
     if (g_is_wl) eglMakeCurrent(g_egl_dpy, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
     else glXMakeCurrent(g_dpy, None, NULL);
     return NULL;

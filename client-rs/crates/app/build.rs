@@ -11,6 +11,13 @@ fn main() {
         println!("cargo:rerun-if-changed=app-icon.ico");
         winresource::WindowsResource::new().set_icon("app-icon.ico").compile().expect("the icon is added");
     }
+    // The camera of the Go client, for reading QR codes.
+    if std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "linux") {
+        let camera = "../../../client/internal/gui/controller/v4l2camera_impl_linux";
+        println!("cargo:rerun-if-changed={camera}.c");
+        println!("cargo:rerun-if-changed={camera}.h");
+        cc::Build::new().file(format!("{camera}.c")).opt_level(2).compile("usbridge-app-camera");
+    }
     // What the app asks of UIKit: src/platform/ios.rs.
     if std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "ios") {
         println!("cargo:rerun-if-changed=native/ios.m");

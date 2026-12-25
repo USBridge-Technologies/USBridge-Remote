@@ -208,16 +208,14 @@ impl VideoBackend for Overlay {
         }
     }
 
-    /// Vulkan alone has a layer for them.
     fn set_marks(&self, marks: Option<(&[u8], u32, u32)>) {
-        if !self.vulkan() {
-            return;
-        }
+        let (draw, clear): (unsafe extern "C" fn(_, _, _) -> _, unsafe extern "C" fn()) =
+            if self.vulkan() { (ffi::vk_aivision_set_pixels, ffi::vk_aivision_clear) } else { (ffi::gl_video_marks_set_pixels, ffi::gl_video_marks_clear) };
         match whole(marks) {
             Some((pixels, width, height)) => {
-                unsafe { ffi::vk_aivision_set_pixels(pixels.as_ptr(), width, height) };
+                unsafe { draw(pixels.as_ptr(), width, height) };
             }
-            None => unsafe { ffi::vk_aivision_clear() },
+            None => unsafe { clear() },
         }
     }
 
