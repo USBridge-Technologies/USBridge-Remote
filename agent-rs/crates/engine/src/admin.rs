@@ -385,8 +385,6 @@ fn permits() -> Routes {
         }))
         .route("/token/gpus", get(async |State(e): Engined| Json(e.gpus().await)))
         .route("/token/nvidia-power-prefs-supported", get(async || Json(json!({ "value": cfg!(not(target_os = "macos")) }))))
-        // Names under device.usbridge.io are given to nobody.
-        .route("/token/device-hostname", get(async || Json(json!({ "value": "" }))))
 }
 
 /// The agent itself.

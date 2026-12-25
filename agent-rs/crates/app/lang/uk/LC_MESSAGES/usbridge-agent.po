@@ -599,9 +599,6 @@ msgstr "Вимкнено. Пристрої клієнта залишаються
 msgid "Off. The web client cannot reach this computer."
 msgstr "Вимкнено. Вебклієнт не може підключитися до цього компʼютера."
 
-msgid "On its way. This can take a minute after the first start."
-msgstr "Уже в дорозі. Після першого запуску це може тривати хвилину."
-
 msgid "One command per line, such as steam://open/bigpicture."
 msgstr "Одна команда на рядок, наприклад steam://open/bigpicture."
 
@@ -827,9 +824,6 @@ msgstr "Увійти"
 msgid "Sign in to reach this computer from anywhere."
 msgstr "Увійдіть, щоб мати доступ до цього компʼютера звідусіль."
 
-msgid "Sign in to your USBridge account to get a free certificate."
-msgstr "Увійдіть в обліковий запис USBridge, щоб отримати безкоштовний сертифікат."
-
 msgid "Sign out"
 msgstr "Вийти"
 
@@ -977,6 +971,9 @@ msgstr "Токен перестане діяти, а поточний сеанс
 msgid "This computer"
 msgstr "Цей компʼютер"
 
+msgid "This computer uses a certificate of its own. Browsers ask once whether to accept it."
+msgstr "Цей компʼютер використовує власний сертифікат. Браузери один раз запитують, чи прийняти його."
+
 msgid "This computer goes back to the free plan. A subscription goes on: cancel it in the License Manager."
 msgstr "Цей компʼютер повернеться до безкоштовного плану. Підписка триває: скасуйте її в керуванні ліцензіями."
 
@@ -1012,9 +1009,6 @@ msgstr "Пробний період закінчився"
 
 msgid "Trusted by browsers in your tailnet"
 msgstr "Йому довіряють браузери у вашій tailnet"
-
-msgid "Trusted by browsers, until {}"
-msgstr "Браузери довіряють йому до {}"
 
 msgid "Try again"
 msgstr "Спробувати ще"

@@ -243,16 +243,11 @@ type LocalizedStrings struct {
 	WebClientHint      string
 	Certificate        string
 	CertSelfSigned     string
-	CertLetsEncrypt    string
 	CertificateTitle   string
 	CertificateHint    string
 	CertHostnameLabel  string
 	CertExpiresLabel   string
 	CertPending        string
-	CertErrorPrefix    string
-	CertRetry          string
-	CertSignInRequired string
-	CertSignInHint     string
 	// Tailscale signed in, HTTPS certificates off for its tailnet.
 	CertTailnetHTTPSOff    string
 	CertTailnetEnableSteps string // one-click page offered by Tailscale
@@ -602,17 +597,12 @@ func EN() *LocalizedStrings {
 		WebClientHint:          "Open this link in a browser on any device to stream via USBridge-streamer's built-in WebRTC client — no Moonlight app needed. Uses the same pairing/master key as everything else in this agent.",
 		Certificate:            "Certificate",
 		CertSelfSigned:         "self-signed",
-		CertLetsEncrypt:        "Let's Encrypt",
 		CertificateTitle:       "HTTPS Certificate",
-		CertificateHint:        "This agent's HTTPS listener needs a certificate a browser will trust without a warning — that's the only way the browser-based Web Client (client/web, loaded from https://web.usbridge.io) is allowed to reach it at all; a self-signed certificate can't be used there, only clicked through manually on this device's own LAN address. Once this device registers with USBridge's backend, it gets a real Let's Encrypt-issued certificate for its own <label>.device.usbridge.io hostname, and the Web Client starts working automatically — no action needed here. Until then, or if registration ever fails, this falls back to a self-signed certificate: everything else (Sunshine, Moonlight, the native app) keeps working normally, only the browser-based Web Client is affected.",
+		CertificateHint:        "Browsers open the Web Client on this computer without a warning only by its Tailscale name: Tailscale gives it a certificate they trust. By IP address the agent uses its own, self-signed certificate, which a browser asks you to accept once. Sunshine, Moonlight and the native app work either way.",
 		CertHostnameLabel:      "Hostname",
 		CertExpiresLabel:       "Valid until",
-		CertPending:            "Registering with USBridge's backend for a trusted hostname — this can take a minute after first launch or a network change.",
-		CertErrorPrefix:        "Couldn't get a trusted certificate: ",
-		CertRetry:              "Retry",
-		CertSignInRequired:     "sign in to get a free one",
-		CertSignInHint:         "Sign in to your USBridge account to get a free trusted certificate for this device. Without it the browser-based Web Client can't reach this device; everything else keeps working.",
-		CertTailnetHTTPSOff:    "Tailscale is signed in, but HTTPS certificates are turned off for this tailnet, so this device can't get a trusted certificate for its Tailscale name. With them on, browsers on your tailnet open the Web Client at <name>.ts.net with no warning, and this device no longer needs a usbridge.io name.",
+		CertPending:            "No Tailscale certificate yet. Sign in to Tailscale on this computer to get one; it can take a minute after that.",
+		CertTailnetHTTPSOff:    "Tailscale is signed in, but HTTPS certificates are turned off for this tailnet, so this device can't get a trusted certificate for its Tailscale name. With them on, browsers on your tailnet open the Web Client at <name>.ts.net with no warning.",
 		CertTailnetEnableSteps: "Press \"Enable HTTPS in Tailscale\": a Tailscale page opens, sign in there as an admin of this tailnet and confirm. This device picks up its certificate within 5 minutes, or press \"Check again\". Note: certificate names (<name>.<tailnet>.ts.net) appear in public Certificate Transparency logs.",
 		CertTailnetManualSteps: "To turn them on, an admin of this tailnet: 1) opens login.tailscale.com/admin/dns in a browser; 2) checks that MagicDNS is enabled; 3) under \"HTTPS Certificates\" presses \"Enable HTTPS\" and confirms. This device picks up its certificate within 5 minutes, or press \"Check again\". Note: certificate names (<name>.<tailnet>.ts.net) appear in public Certificate Transparency logs.",
 		CertTailnetEnable:      "Enable HTTPS in Tailscale",
@@ -906,17 +896,12 @@ func ES() *LocalizedStrings {
 	locale.WebClientHint = "Abre este enlace en un navegador para transmitir con el cliente WebRTC de USBridge-streamer — sin la app Moonlight. Usa la misma master key que el resto del agent."
 	locale.Certificate = "Certificado"
 	locale.CertSelfSigned = "autofirmado"
-	locale.CertLetsEncrypt = "Let's Encrypt"
 	locale.CertificateTitle = "Certificado HTTPS"
-	locale.CertificateHint = "El listener HTTPS de este agente necesita un certificado en el que un navegador confie sin advertencias — es la unica forma de que el Web Client (client/web, cargado desde https://web.usbridge.io) pueda alcanzarlo. Un certificado autofirmado no sirve ahi, solo aceptandolo a mano en la direccion LAN de este dispositivo. En cuanto este dispositivo se registra con el backend de USBridge, recibe un certificado real emitido por Let's Encrypt para su propio nombre <label>.device.usbridge.io, y el Web Client empieza a funcionar solo — no hace falta nada aqui. Hasta entonces, o si el registro falla, se usa un certificado autofirmado: todo lo demas (Sunshine, Moonlight, la app nativa) sigue funcionando normal, solo el Web Client se ve afectado."
+	locale.CertificateHint = "Los navegadores abren el Web Client de este equipo sin advertencias solo por su nombre de Tailscale: Tailscale le da un certificado en el que confian. Por direccion IP el agente usa su propio certificado autofirmado, que el navegador pide aceptar una vez. Sunshine, Moonlight y la app nativa funcionan en ambos casos."
 	locale.CertHostnameLabel = "Host"
 	locale.CertExpiresLabel = "Valido hasta"
-	locale.CertPending = "Registrando con el backend de USBridge para obtener un host de confianza — puede tardar un minuto tras el primer arranque o un cambio de red."
-	locale.CertErrorPrefix = "No se pudo obtener un certificado de confianza: "
-	locale.CertRetry = "Reintentar"
-	locale.CertSignInRequired = "inicia sesion para obtener uno gratis"
-	locale.CertSignInHint = "Inicia sesion en tu cuenta de USBridge para obtener un certificado de confianza gratuito para este dispositivo. Sin el, el Web Client del navegador no puede alcanzar este dispositivo; todo lo demas sigue funcionando."
-	locale.CertTailnetHTTPSOff = "Tailscale tiene la sesion iniciada, pero los certificados HTTPS estan desactivados en esta tailnet, asi que este dispositivo no puede obtener un certificado de confianza para su nombre de Tailscale. Con ellos activados, los navegadores de tu tailnet abren el Web Client en <nombre>.ts.net sin advertencias, y este dispositivo ya no necesita un nombre de usbridge.io."
+	locale.CertPending = "Todavia no hay certificado de Tailscale. Inicia sesion en Tailscale en este equipo para obtenerlo; puede tardar un minuto."
+	locale.CertTailnetHTTPSOff = "Tailscale tiene la sesion iniciada, pero los certificados HTTPS estan desactivados en esta tailnet, asi que este dispositivo no puede obtener un certificado de confianza para su nombre de Tailscale. Con ellos activados, los navegadores de tu tailnet abren el Web Client en <nombre>.ts.net sin advertencias."
 	locale.CertTailnetEnableSteps = "Pulsa \"Activar HTTPS en Tailscale\": se abre una pagina de Tailscale; inicia sesion ahi como administrador de esta tailnet y confirma. Este dispositivo obtiene su certificado en 5 minutos, o pulsa \"Comprobar de nuevo\". Nota: los nombres de los certificados (<nombre>.<tailnet>.ts.net) aparecen en los registros publicos de Certificate Transparency."
 	locale.CertTailnetManualSteps = "Para activarlos, un administrador de esta tailnet: 1) abre login.tailscale.com/admin/dns en un navegador; 2) comprueba que MagicDNS este activado; 3) en \"HTTPS Certificates\" pulsa \"Enable HTTPS\" y confirma. Este dispositivo obtiene su certificado en 5 minutos, o pulsa \"Comprobar de nuevo\". Nota: los nombres de los certificados (<nombre>.<tailnet>.ts.net) aparecen en los registros publicos de Certificate Transparency."
 	locale.CertTailnetEnable = "Activar HTTPS en Tailscale"
@@ -1192,17 +1177,12 @@ func UK() *LocalizedStrings {
 	locale.WebClientHint = "Відкрийте це посилання в браузері, щоб стрімити через WebRTC-клієнт USBridge-streamer — без застосунку Moonlight. Той самий master key, що й у решти agent."
 	locale.Certificate = "Сертифікат"
 	locale.CertSelfSigned = "самопідписаний"
-	locale.CertLetsEncrypt = "Let's Encrypt"
 	locale.CertificateTitle = "HTTPS-сертифікат"
-	locale.CertificateHint = "HTTPS-слухачу цього агента потрібен сертифікат, якому браузер довіряє без попередження — лише так Web Client (client/web, завантажений з https://web.usbridge.io) може взагалі до нього достукатися. Самопідписаний сертифікат тут не підходить — його можна прийняти вручну лише за LAN-адресою цього пристрою. Щойно пристрій зареєструється в бекенді USBridge, він отримує справжній сертифікат Let's Encrypt для власного імені <label>.device.usbridge.io, і Web Client запрацює сам — тут нічого робити не треба. До того часу, або якщо реєстрація не вдасться, використовується самопідписаний сертифікат: усе інше (Sunshine, Moonlight, нативний застосунок) працює як завжди, лише Web Client буде недоступний."
+	locale.CertificateHint = "Браузери відкривають Web Client на цьому комп'ютері без попередження лише за його іменем у Tailscale: Tailscale дає йому сертифікат, якому вони довіряють. За IP-адресою агент використовує власний самопідписаний сертифікат, який браузер один раз просить прийняти. Sunshine, Moonlight і нативний застосунок працюють в обох випадках."
 	locale.CertHostnameLabel = "Хост"
 	locale.CertExpiresLabel = "Дійсний до"
-	locale.CertPending = "Реєстрація в бекенді USBridge для отримання довіреного хоста — це може зайняти хвилину після першого запуску або зміни мережі."
-	locale.CertErrorPrefix = "Не вдалося отримати довірений сертифікат: "
-	locale.CertRetry = "Повторити"
-	locale.CertSignInRequired = "увійдіть, щоб отримати безкоштовний"
-	locale.CertSignInHint = "Увійдіть в обліковий запис USBridge, щоб отримати безкоштовний довірений сертифікат для цього пристрою. Без нього Web Client у браузері не може достукатися до пристрою; усе інше працює як завжди."
-	locale.CertTailnetHTTPSOff = "Вхід у Tailscale виконано, але HTTPS-сертифікати в цій tailnet вимкнено, тож пристрій не може отримати довірений сертифікат для свого імені в Tailscale. Коли їх увімкнено, браузери у вашій tailnet відкривають Web Client за адресою <ім'я>.ts.net без попереджень, а пристрою більше не потрібне ім'я в usbridge.io."
+	locale.CertPending = "Сертифіката Tailscale ще немає. Увійдіть у Tailscale на цьому комп'ютері, щоб отримати його; після цього це може тривати хвилину."
+	locale.CertTailnetHTTPSOff = "Вхід у Tailscale виконано, але HTTPS-сертифікати в цій tailnet вимкнено, тож пристрій не може отримати довірений сертифікат для свого імені в Tailscale. Коли їх увімкнено, браузери у вашій tailnet відкривають Web Client за адресою <ім'я>.ts.net без попереджень."
 	locale.CertTailnetEnableSteps = "Натисніть «Увімкнути HTTPS у Tailscale»: відкриється сторінка Tailscale, увійдіть там як адміністратор цієї tailnet і підтвердьте. Пристрій отримає сертифікат протягом 5 хвилин, або натисніть «Перевірити ще раз». Зауважте: імена сертифікатів (<ім'я>.<tailnet>.ts.net) потрапляють у публічні журнали Certificate Transparency."
 	locale.CertTailnetManualSteps = "Щоб їх увімкнути, адміністратор цієї tailnet: 1) відкриває login.tailscale.com/admin/dns у браузері; 2) перевіряє, що MagicDNS увімкнено; 3) у розділі «HTTPS Certificates» натискає «Enable HTTPS» і підтверджує. Пристрій отримає сертифікат протягом 5 хвилин, або натисніть «Перевірити ще раз». Зауважте: імена сертифікатів (<ім'я>.<tailnet>.ts.net) потрапляють у публічні журнали Certificate Transparency."
 	locale.CertTailnetEnable = "Увімкнути HTTPS у Tailscale"

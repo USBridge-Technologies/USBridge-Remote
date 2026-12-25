@@ -15,7 +15,6 @@ pub struct Snapshot {
     pub running: bool,
     pub active: bool,
     pub streamer: String,
-    pub hostname: String,
     pub certificate: Certificate,
     pub entitlement: Entitlement,
     pub tailscale: Tailscale,
@@ -122,7 +121,7 @@ impl Snapshot {
                 None => Slow::read(admin).await,
             }
         };
-        let (link, slow, running, active, streamer, hostname) = tokio::join!(link(&config), slow, admin.streamer_running(), admin.session_active(), admin.streamer_name(), admin.device_hostname());
+        let (link, slow, running, active, streamer) = tokio::join!(link(&config), slow, admin.streamer_running(), admin.session_active(), admin.streamer_name());
         let (certificate, entitlement, tailscale, usb, account) = tokio::join!(admin.certificate(), admin.entitlement(), admin.tailscale(), admin.usb(), admin.account());
         let (waiting, guests, security, permissions) = tokio::join!(admin.guests_waiting(), admin.guests(), admin.security(), admin.permissions());
         // Whether to lock the window is not to be guessed.
@@ -133,7 +132,6 @@ impl Snapshot {
             running: or_empty(running),
             active: or_empty(active),
             streamer: or_empty(streamer),
-            hostname: or_empty(hostname),
             certificate: or_empty(certificate),
             entitlement: or_empty(entitlement),
             tailscale: or_empty(tailscale),

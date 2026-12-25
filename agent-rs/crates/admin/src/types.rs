@@ -103,21 +103,14 @@ pub struct Entitlement {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Certificate {
-    pub hostname: String,
-    #[serde(rename = "letsEncrypt")]
-    pub trusted: bool,
     #[serde(rename = "expiresAt", deserialize_with = "real_time")]
     pub expires_at: Option<DateTime<Utc>>,
-    #[serde(rename = "lastError")]
-    pub last_error: String,
     #[serde(rename = "tailnetHostname")]
     pub tailnet_hostname: String,
     #[serde(rename = "tailnetHttpsOff")]
     pub tailnet_https_off: bool,
     #[serde(rename = "tailnetHttpsEnableUrl")]
     pub tailnet_enable_url: String,
-    #[serde(rename = "deviceNamesOff")]
-    pub device_names_off: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -539,8 +532,8 @@ mod tests {
         assert_eq!((status.me.ip4.as_str(), status.peers.len()), ("100.64.0.1", 0));
         let paid: Entitlement = serde_json::from_str(r#"{"linked":true,"tier":"free","expires_at":"0001-01-01T00:00:00Z","progress":-1}"#).unwrap();
         assert_eq!(paid.expires_at, None);
-        let certificate: Certificate = serde_json::from_str(r#"{"hostname":"x","letsEncrypt":true,"expiresAt":"2027-01-01T00:00:00.123+02:00"}"#).unwrap();
-        assert!(certificate.trusted && certificate.expires_at.is_some());
+        let certificate: Certificate = serde_json::from_str(r#"{"hostname":"","tailnetHostname":"pc.example.ts.net","expiresAt":"2027-01-01T00:00:00.123+02:00"}"#).unwrap();
+        assert!(certificate.tailnet_hostname == "pc.example.ts.net" && certificate.expires_at.is_some());
     }
 
     #[test]

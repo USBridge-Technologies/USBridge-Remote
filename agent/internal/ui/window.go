@@ -106,22 +106,11 @@ type TokenProvider interface {
 	AdminUser() string
 	AdminPass() string
 	StreamerName() string
-	// DeviceHostname is this machine's <label>.device.usbridge.io name (see
-	// app.App.DeviceHostname), "" until one is registered -- put in the
-	// token dialog's quick-connect link so the browser web client connects
-	// by that trusted-cert hostname instead of the bare LAN IP.
-	DeviceHostname() string
-	// CertStatus reports what the HTTPS listener is currently presenting --
-	// see app.App.CertStatus / tlshost.Manager.CertStatus -- for the Status
-	// card's certificate row: whether a real Let's Encrypt cert for
-	// DeviceHostname is active yet, or it's still on the self-signed
-	// fallback (the thing that makes client/web unreachable until it
-	// lands, see internal/tlshost's own top doc comment).
+	// CertStatus reports what the HTTPS listener is currently presenting, for
+	// the Status card's certificate row -- see tlshost.Manager.CertStatus.
 	CertStatus() tlshost.CertStatus
-	// RetryDeviceCert re-runs the device-cert issuance flow immediately
-	// instead of waiting for its normal poll schedule -- see app.App's own
-	// doc comment. Called by the cert dialog's retry button when
-	// CertStatus().LastError is non-empty.
+	// RetryDeviceCert looks at the certificates now instead of at the next
+	// check: the certificate dialog's "Check again".
 	RetryDeviceCert()
 	// StreamerRunning reports whether the active streaming host's own child
 	// process is alive right now -- for the status traffic light next to
@@ -384,14 +373,11 @@ type Window struct {
 	sunWebRustshineRow *fyne.Container
 
 	// certRow is the Status panel's HTTPS-certificate line: certVal shows
-	// either the trusted <label>.device.usbridge.io hostname (Let's
-	// Encrypt-issued, see internal/tlshost) once one is active, or a plain
-	// "self-signed" while the agent is still falling back -- certWarn
+	// either the machine's Tailscale name while Tailscale's cert for it is
+	// served (see internal/tlshost), or a plain "self-signed" -- certWarn
 	// matches httpRow/sunStreamRow's own warning-badge pattern for the
 	// self-signed case. Hidden entirely while HTTPS itself is off (see
-	// refreshCertStatusUI) -- there's no certificate of any kind to report
-	// then. certInfoBtn opens showCertStatusDialog, explaining what the two
-	// states mean and why client/web needs the trusted one.
+	// refreshCertStatusUI). certInfoBtn opens showCertStatusDialog.
 	certRow     *fyne.Container
 	certVal     *canvas.Text
 	certWarn    *canvas.Text
@@ -1046,15 +1032,11 @@ func (w *Window) finishStreamerUpdateCheck(before entitlement.Status, checkErr e
 }
 
 // refreshCertStatusUI keeps certRow in sync with w.token.CertStatus():
-// hidden while HTTPS is off (ExpiresAt zero -- tlshost never generated even
-// the self-signed fallback yet), the trusted device hostname in the normal
-// address color once a real Let's Encrypt cert is active, or a plain
-// "self-signed" with the same warning badge httpRow/sunStreamRow use for a
-// LAN-exposed address otherwise -- the two states an agent can be in are
-// "client/web will work" and "client/web can't reach this device yet".
-// Signed out with no trusted cert, it says to sign in instead: the backend
-// issues a desktop's certificate only to a signed-in account.
-func (w *Window) refreshCertStatusUI(st tlshost.CertStatus, loggedIn bool) {
+// hidden while HTTPS is off (ExpiresAt zero), the machine's Tailscale name in
+// the normal address color while Tailscale's cert for it is served, or a
+// plain "self-signed" with the same warning badge httpRow/sunStreamRow use
+// for a LAN-exposed address otherwise.
+func (w *Window) refreshCertStatusUI(st tlshost.CertStatus) {
 	if w.certRow == nil || w.certVal == nil || w.certWarn == nil {
 		return
 	}
@@ -1069,20 +1051,6 @@ func (w *Window) refreshCertStatusUI(st tlshost.CertStatus, loggedIn bool) {
 		if w.certVal.Text != st.TailnetHostname || w.certVal.Color != design.ColorAddress {
 			w.certVal.Text = st.TailnetHostname
 			w.certVal.Color = design.ColorAddress
-			w.certVal.Refresh()
-		}
-	} else if st.LetsEncrypt {
-		w.certWarn.Hide()
-		if w.certVal.Text != st.Hostname || w.certVal.Color != design.ColorAddress {
-			w.certVal.Text = st.Hostname
-			w.certVal.Color = design.ColorAddress
-			w.certVal.Refresh()
-		}
-	} else if !loggedIn && !st.DeviceNamesOff {
-		w.certWarn.Hide()
-		if w.certVal.Text != loc().CertSignInRequired || w.certVal.Color != design.ColorAlert {
-			w.certVal.Text = loc().CertSignInRequired
-			w.certVal.Color = design.ColorAlert
 			w.certVal.Refresh()
 		}
 	} else {
@@ -3074,7 +3042,6 @@ func (w *Window) performRefresh() {
 		}
 		var entStatus entitlement.Status
 		var certStatus tlshost.CertStatus
-		var certLoggedIn bool
 		var activeRestricted []guestauth.Session
 		var pinConfigured bool
 		var remoteLockPref bool
@@ -3092,7 +3059,6 @@ func (w *Window) performRefresh() {
 			pinConfigured, _, _ = w.token.AdminPINStatus()
 			remoteLockPref = w.token.RemoteWindowLockEnabled()
 			certStatus = w.token.CertStatus()
-			certLoggedIn = w.token.AccountStatus().LoggedIn
 		}
 		fyne.Do(func() {
 			w.syncSessionLock(activeRestricted, pinConfigured, remoteLockPref)
@@ -3105,7 +3071,7 @@ func (w *Window) performRefresh() {
 			w.refreshUSBPassthroughUI(entStatus, status.usbStatus)
 			w.refreshWiFiTuneUI(status.wifiTune)
 			w.refreshKWinPlanesUI(status.kwinPlanes)
-			w.refreshCertStatusUI(certStatus, certLoggedIn)
+			w.refreshCertStatusUI(certStatus)
 			setStatusDot(w.streamerStatusDot, status.streamerRunning)
 			if w.token != nil {
 				w.setStreamerDisplay(w.token.StreamerName())

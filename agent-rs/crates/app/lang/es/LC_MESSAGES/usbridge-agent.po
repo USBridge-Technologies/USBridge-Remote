@@ -599,9 +599,6 @@ msgstr "Desactivado. Los dispositivos del cliente se quedan en el cliente."
 msgid "Off. The web client cannot reach this computer."
 msgstr "Desactivado. El cliente web no puede llegar a este equipo."
 
-msgid "On its way. This can take a minute after the first start."
-msgstr "En camino. Puede tardar un minuto tras el primer inicio."
-
 msgid "One command per line, such as steam://open/bigpicture."
 msgstr "Un comando por línea, por ejemplo steam://open/bigpicture."
 
@@ -827,9 +824,6 @@ msgstr "Iniciar sesión"
 msgid "Sign in to reach this computer from anywhere."
 msgstr "Inicia sesión para llegar a este equipo desde cualquier lugar."
 
-msgid "Sign in to your USBridge account to get a free certificate."
-msgstr "Inicia sesión en tu cuenta USBridge para obtener un certificado gratuito."
-
 msgid "Sign out"
 msgstr "Cerrar sesión"
 
@@ -977,6 +971,9 @@ msgstr "Su token deja de funcionar y la sesión en curso termina."
 msgid "This computer"
 msgstr "Este equipo"
 
+msgid "This computer uses a certificate of its own. Browsers ask once whether to accept it."
+msgstr "Este equipo usa un certificado propio. Los navegadores preguntan una vez si aceptarlo."
+
 msgid "This computer goes back to the free plan. A subscription goes on: cancel it in the License Manager."
 msgstr "Este equipo vuelve al plan gratuito. La suscripción sigue: cancélala en el gestor de licencias."
 
@@ -1012,9 +1009,6 @@ msgstr "Prueba terminada"
 
 msgid "Trusted by browsers in your tailnet"
 msgstr "Los navegadores de tu tailnet confían en él"
-
-msgid "Trusted by browsers, until {}"
-msgstr "Los navegadores confían en él hasta {}"
 
 msgid "Try again"
 msgstr "Reintentar"

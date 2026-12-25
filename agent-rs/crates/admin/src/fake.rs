@@ -58,7 +58,7 @@ fn answer(state: &State, method: &Method, path: &str, body: &Value) -> Result<Va
             "/token/streamer-channel" => json!({ "channel": "release" }),
             "/token/admin-credentials" => json!({ "user": "", "pass": "" }),
             "/token/access/active" | "/token/guest-pending" | "/token/clients" | "/token/apps" | "/token/gpus" => Value::Null,
-            "/token/device-hostname" | "/token/sunshine-stream-host" => json!({ "value": "" }),
+            "/token/sunshine-stream-host" => json!({ "value": "" }),
             "/token/remote-window-lock" | "/token/nvenc-two-pass" => json!({ "value": false }),
             _ => empty,
         }));
