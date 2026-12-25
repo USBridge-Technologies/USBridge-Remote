@@ -1,6 +1,6 @@
 //! Game Mode: which controls lie over the picture, and their editor.
 
-use std::sync::Arc;
+use std::{collections::BTreeSet, sync::Arc};
 
 use slint::{ComponentHandle, Image, Rgb8Pixel, SharedPixelBuffer, SharedString};
 use usbridge_core::{connection::SavedConnection, game::{Control, FILE, FreeMode, Kind, Layout, Library, MOST_KEYS, Mode, PAD_BUTTONS, Phase, Shape, keys}};
@@ -57,6 +57,8 @@ pub struct Game {
     draft: Option<Draft>,
     /// Where the controls are, in logical pixels of the window.
     area: Option<[f32; 4]>,
+    /// The fingers that came down in it.
+    fingers: BTreeSet<i32>,
 }
 
 impl Game {
@@ -437,7 +439,7 @@ pub(super) fn leave(app: &Arc<App>, window: &AppWindow) {
 fn switch(app: &Arc<App>, window: &AppWindow, on: bool) {
     set(app, window, |game| (game.on, game.folded) = (on, false));
     // A phone is held sideways for a game.
-    if platform::GAME_LAYER {
+    if platform::HANDHELD {
         super::session::set_fullscreen(app, window, on);
     }
 }
@@ -469,7 +471,7 @@ fn paste(app: &Arc<App>, window: &AppWindow) {
 }
 
 fn edit(app: &Arc<App>, window: &AppWindow) {
-    if platform::GAME_LAYER {
+    if platform::HANDHELD {
         super::session::set_fullscreen(app, window, true);
     }
     begin(app, window, None);
@@ -520,7 +522,7 @@ fn finish(app: &Arc<App>, window: &AppWindow, save: bool) {
     } else {
         let on = lock(&app.game).on;
         show(app, window);
-        if platform::GAME_LAYER {
+        if platform::HANDHELD {
             super::session::set_fullscreen(app, window, on);
         }
     }
@@ -535,6 +537,39 @@ fn redraw(app: &App, window: &AppWindow, change: impl FnOnce(&mut Draft)) {
     }
 }
 
+/// A finger at a place in the window, in logical pixels. Returns whether it is
+/// one for the game, where the UI toolkit is not to act on it as well. Where the
+/// video window takes touches, only those on the controls come here.
+pub fn touched(app: &Arc<App>, window: &AppWindow, finger: i32, phase: Phase, (x, y): (f32, f32)) -> bool {
+    if phase == Phase::Down {
+        let session = window.global::<Session>();
+        // These lie above the controls, and a press beside a menu closes it.
+        if session.get_menu() != SessionMenu::None || session.get_keyboard() {
+            return false;
+        }
+        let mut game = lock(&app.game);
+        let within = |[left, top, width, height]: [f32; 4]| (left..left + width).contains(&x) && (top..top + height).contains(&y);
+        if platform::GAME_LAYER || !game.on || !game.area.is_some_and(within) {
+            return false;
+        }
+        game.fingers.insert(finger);
+    }
+    let area = {
+        let mut game = lock(&app.game);
+        let ours = if matches!(phase, Phase::Up | Phase::Lost) { game.fingers.remove(&finger) } else { game.fingers.contains(&finger) };
+        if !ours {
+            return false;
+        }
+        game.area
+    };
+    // Without an area they were let go of when it went.
+    if let Some([left, top, ..]) = area {
+        app.controls.touch(finger, phase, (x - left, y - top));
+        mark(app, window);
+    }
+    true
+}
+
 fn mark(app: &App, window: &AppWindow) {
     let global = window.global::<Page>();
     let controls = lock(&app.game).shown().controls;
@@ -544,6 +579,7 @@ fn mark(app: &App, window: &AppWindow) {
 
 pub fn bind(app: &Arc<App>, window: &AppWindow) {
     window.global::<Page>().set_layer(platform::GAME_LAYER);
+    window.global::<Page>().set_handheld(platform::HANDHELD);
     let controls = app.controls.clone();
     platform::on_controls_touched(move |finger, phase, at| {
         controls.touch(finger, phase, at);

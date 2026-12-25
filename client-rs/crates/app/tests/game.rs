@@ -3,7 +3,7 @@
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::{ComponentHandle, LogicalPosition, LogicalSize, Model, platform::{PointerEventButton, WindowEvent}};
 use usbridge_client::{app::App, ui::*};
-use usbridge_core::{game::{FILE, Library}, logs::LogBuffer, storage::Storage};
+use usbridge_core::{game::{FILE, Library, Phase}, logs::LogBuffer, storage::Storage};
 
 fn control(window: &AppWindow, label: &str) -> ElementHandle {
     let found = ElementHandle::find_by_accessible_label(window, label).filter(|e| e.accessible_role() != Some(AccessibleRole::Text)).last();
@@ -24,7 +24,7 @@ fn a_layout_is_chosen_changed_and_used() {
     let window = AppWindow::new().unwrap();
     // A phone held sideways.
     window.window().set_size(LogicalSize::new(844.0, 480.0));
-    let _app = App::new(Storage::open(data.path()).unwrap(), LogBuffer::default(), runtime.handle().clone(), &window);
+    let app = App::new(Storage::open(data.path()).unwrap(), LogBuffer::default(), runtime.handle().clone(), &window);
     window.show().unwrap();
     let saved = || Storage::open(data.path()).unwrap().load::<Library>(FILE);
     let settle = || i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(50));
@@ -59,6 +59,16 @@ fn a_layout_is_chosen_changed_and_used() {
     assert_eq!(lit(), ["Y"]);
     pointer(WindowEvent::PointerReleased { position, button });
     assert!(lit().is_empty());
+
+    // Several fingers, each on a button of its own; one above the picture is the toolkit's.
+    let finger = |id, phase, at: LogicalPosition| usbridge_client::touched(&app, &window, id, phase, (at.x, at.y));
+    let (y, x) = (middle(&control(&window, "Y")), middle(&control(&window, "X")));
+    assert!(finger(1, Phase::Down, y) && finger(2, Phase::Down, x));
+    assert_eq!(lit().len(), 2);
+    assert!(!finger(3, Phase::Down, LogicalPosition::new(422.0, 10.0)) && !finger(3, Phase::Up, y));
+    assert!(finger(1, Phase::Up, y));
+    assert_eq!(lit(), ["X"]);
+    assert!(finger(2, Phase::Up, x) && lit().is_empty());
 
     // The button over the picture, which needs an event loop to open its menu.
     session.set_menu(SessionMenu::GameQuick);
@@ -110,4 +120,12 @@ fn a_layout_is_chosen_changed_and_used() {
     settle();
     press("Exit Game Mode");
     assert!(!game.get_on());
+
+    // A tablet is as wide as a desktop.
+    window.window().set_size(LogicalSize::new(1280.0, 800.0));
+    settle();
+    press("All tools");
+    assert!(ElementHandle::find_by_accessible_label(&window, "Hotkeys").next().is_some());
+    press("Game Mode");
+    assert!(session.get_menu() == SessionMenu::Game);
 }

@@ -752,6 +752,11 @@ fn on_window_event(app: &Arc<App>, window: &AppWindow, event: WindowEvent) -> bo
         }
         // After the toolkit has taken the new scale over.
         WindowEvent::Rescaled => app.on_ui(|app, window| arrange(app, window)),
+        #[cfg(not(target_os = "android"))]
+        WindowEvent::Touch { finger, phase, at } => {
+            let scale = window.window().scale_factor();
+            return super::game::touched(app, window, finger, phase, (at.0 / scale, at.1 / scale));
+        }
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         WindowEvent::Placed | WindowEvent::Closing => {}
     }

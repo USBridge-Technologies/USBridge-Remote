@@ -21,6 +21,9 @@ pub mod placement;
 
 pub mod wifi;
 
+/// A phone or a tablet: held in the hands, without a keyboard.
+pub const HANDHELD: bool = cfg!(any(target_os = "android", target_os = "ios"));
+
 /// What the camera sees.
 pub type Picture = slint::SharedPixelBuffer<slint::Rgb8Pixel>;
 
@@ -30,6 +33,9 @@ pub enum WindowEvent {
     /// here: nothing yet, for an accent that waits for its letter.
     Key { key: Option<u8>, text: Option<String>, pressed: bool },
     FocusLost,
+    /// One of several fingers, at a place in physical pixels.
+    #[cfg(not(target_os = "android"))]
+    Touch { finger: i32, phase: usbridge_core::game::Phase, at: (f32, f32) },
     Rescaled,
     /// Moved, or of another size.
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
