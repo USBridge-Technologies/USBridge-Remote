@@ -4,9 +4,12 @@ import (
 	"net/http"
 	"runtime"
 
-	"usbridge_agent/internal/adminapi"
 	"usbridge_agent/internal/hoststat"
 )
+
+// AgentVersion is this engine's version, set by app.Start. (Not taken from
+// adminapi, which imports this package through update.)
+var AgentVersion string
 
 // hostMetrics is the client's fleet view of this machine. A percentage is
 // absent (null) when it is not known, which is not the same as 0.
@@ -29,7 +32,7 @@ type hostMetrics struct {
 func (s *Server) hostMetrics(w http.ResponseWriter, _ *http.Request) {
 	stat := hoststat.Read()
 	m := hostMetrics{
-		Version:       adminapi.AgentVersion,
+		Version:       AgentVersion,
 		OS:            runtime.GOOS,
 		UptimeSec:     int64(stat.Uptime.Seconds()),
 		MemUsed:       stat.MemUsed,
