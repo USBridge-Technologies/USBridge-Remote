@@ -8,7 +8,7 @@ pub mod platform;
 mod session;
 mod tailnet;
 
-pub use pages::{benchmark::fill as fill_benchmark, host::fill as fill_host};
+pub use pages::{benchmark::fill as fill_benchmark, game::touched, host::fill as fill_host};
 
 pub mod ui {
     slint::include_modules!();

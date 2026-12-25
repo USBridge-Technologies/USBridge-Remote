@@ -1,8 +1,9 @@
 //! Keys and the window of winit, on the desktop and on iPhones and iPads.
 
-use slint::{ComponentHandle, winit_030::{EventResult, WinitWindowAccessor, winit::{event::{ElementState, WindowEvent as Event}, keyboard::{Key, KeyCode, PhysicalKey}, raw_window_handle::{HasWindowHandle, RawWindowHandle}}}};
+use slint::{ComponentHandle, winit_030::{EventResult, WinitWindowAccessor, winit::{event::{ElementState, TouchPhase, WindowEvent as Event}, keyboard::{Key, KeyCode, PhysicalKey}, raw_window_handle::{HasWindowHandle, RawWindowHandle}}}};
 #[cfg(target_os = "linux")]
 use slint::winit_030::winit::raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
+use usbridge_core::game::Phase;
 use usbridge_stream::Window;
 
 use super::WindowEvent;
@@ -64,6 +65,18 @@ pub fn on_window_event(window: &AppWindow, listener: impl Fn(WindowEvent) -> boo
                 let text = if let Key::Dead(_) = event.logical_key { Some(String::new()) } else { event.text.as_ref().map(ToString::to_string) };
                 WindowEvent::Key { key, text, pressed: event.state == ElementState::Pressed }
             }
+            // The UI toolkit follows the first finger only.
+            Event::Touch(touch) => WindowEvent::Touch {
+                // 0 is the mouse.
+                finger: (touch.id % 0x7FFF_FFFF) as i32 + 1,
+                phase: match touch.phase {
+                    TouchPhase::Started => Phase::Down,
+                    TouchPhase::Moved => Phase::Moved,
+                    TouchPhase::Ended => Phase::Up,
+                    TouchPhase::Cancelled => Phase::Lost,
+                },
+                at: (touch.location.x as f32, touch.location.y as f32),
+            },
             Event::Focused(false) => WindowEvent::FocusLost,
             #[cfg(target_os = "linux")]
             Event::Focused(true) => WindowEvent::FocusGained,

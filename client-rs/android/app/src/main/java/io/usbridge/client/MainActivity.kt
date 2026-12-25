@@ -24,6 +24,8 @@ import java.util.concurrent.CompletableFuture
 class MainActivity : NativeActivity() {
     companion object {
         private const val SCAN = 1
+        /** The shorter side, in dp. */
+        private const val TABLET = 600
         @Volatile private var current: MainActivity? = null
 
         /** For the video bridges. */
@@ -111,7 +113,9 @@ class MainActivity : NativeActivity() {
 
     fun hideControls() = runOnUiThread { controls.hide() }
 
+    /** Turns a phone. A tablet has room either way, and stays as it is held. */
     fun setLandscape(on: Boolean) = runOnUiThread {
+        if (resources.configuration.smallestScreenWidthDp >= TABLET) return@runOnUiThread
         requestedOrientation = if (on) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     }
 }

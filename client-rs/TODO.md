@@ -93,7 +93,7 @@ Session:
 - [ ] Phone: touchpad, virtual cursor and gyroscope modes, scrolling with two
       fingers, zoom. Now a finger is a mouse that taps and drags.
 - [ ] Game Mode: try it on a phone against a real streamer, with several
-      fingers. Outside Android the controls take one pointer at a time.
+      fingers. Also on a Windows tablet.
 - [ ] Android holds no Wi-Fi lock while streaming; the tips on Wi-Fi settings.
 - [ ] Error correction (FEC): `set_fec` is there, the setting is not.
 - [ ] Phase sync, part of the screen as the source, scroll speed.

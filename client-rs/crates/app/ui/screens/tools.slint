@@ -27,7 +27,9 @@ export global MenuSizes {
     out property <length> tile-gap: 6px;
     out property <length> tiles-padding: 10px;
     out property <length> tools-width: 348px;
-    private property <int> tile-rows: Viewport.compact && Host.kvm ? 5 : 4;
+    // For who has a keyboard, not for phones and tablets.
+    out property <bool> hotkeys: !Viewport.compact && !Game.handheld;
+    private property <int> tile-rows: (Viewport.compact && Host.kvm) || self.hotkeys ? 5 : 4;
     out property <length> tools: self.tile-rows * self.tile + (self.tile-rows - 1) * self.tile-gap + 2 * self.tiles-padding + 2px;
     out property <length> layout: 3 * Viewport.main-menu-row + self.around;
     out property <length> mouse: (Session.can-capture ? 3 : 2) * Viewport.main-menu-row + self.divider + self.around;
@@ -313,6 +315,15 @@ component Tile inherits Rectangle {
     }
 }
 
+// On every system: tablets are as wide as desktops, and may run Windows.
+component GameTile inherits Tile {
+    icon: Icons.gamepad;
+    text: @tr("Game Mode");
+    active: Game.on;
+    enabled: Session.phase == SessionPhase.live;
+    clicked => { Menus.open(SessionMenu.game); }
+}
+
 component TileRow inherits HorizontalLayout {
     alignment: start;
     spacing: MenuSizes.tile-gap;
@@ -344,9 +355,8 @@ export component Tools inherits VerticalLayout {
     TileRow {
         Tile { width: root.tile; icon: Icons.clipboard-sync; text: @tr("Clipboard"); enabled: root.live; clicked => { Menus.open(SessionMenu.clipboard); } }
         Tile { width: root.tile; icon: Icons.camera; text: @tr("Capture"); enabled: root.live; clicked => { Session.menu = SessionMenu.none; Session.take-screenshot(); } }
-        // A phone has no use for hotkeys, and a desktop none for controls to touch.
-        if !Viewport.compact: Tile { width: root.tile; icon: Icons.command; text: @tr("Hotkeys"); clicked => { Menus.dialog(Dialog.hotkeys); } }
-        if Viewport.compact: Tile { width: root.tile; icon: Icons.gamepad; text: @tr("Game Mode"); active: Game.on; enabled: root.live; clicked => { Menus.open(SessionMenu.game); } }
+        if MenuSizes.hotkeys: Tile { width: root.tile; icon: Icons.command; text: @tr("Hotkeys"); clicked => { Menus.dialog(Dialog.hotkeys); } }
+        if !MenuSizes.hotkeys: GameTile { width: root.tile; }
         Tile { width: root.tile; icon: Icons.coffee; text: Session.keep-alive > 0 ? KeepAlive.status : @tr("Keep-alive"); active: Session.keep-alive > 0; clicked => { Menus.open(SessionMenu.keep-alive); } }
     }
     TileRow {
@@ -355,6 +365,7 @@ export component Tools inherits VerticalLayout {
         Tile { width: root.tile; icon: Icons.bot; text: @tr("MCP"); active: Mcp.running; clicked => { Menus.dialog(Dialog.mcp); } }
         Tile { width: root.tile; icon: Icons.maximize; text: @tr("Fullscreen"); active: Session.fullscreen; enabled: root.live; clicked => { Menus.fullscreen(); } }
     }
+    if MenuSizes.hotkeys: TileRow { GameTile { width: root.tile; } }
     // A phone has no menu "More" for them.
     if Viewport.compact && Host.kvm: TileRow {
         Tile { width: root.tile; icon: Icons.terminal; text: @tr("Scripts"); clicked => { Session.menu = SessionMenu.none; Host.open(HostPage.scripts); } }
