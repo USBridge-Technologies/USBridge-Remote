@@ -16,13 +16,15 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 # shellcheck source=../../scripts/arch/lib.sh
 source "$REPO_ROOT/../scripts/arch/lib.sh"
 
-VERSION="$(tr -d ' \t\n\r' < "$REPO_ROOT/VERSION")"
-APPDIR="$REPO_ROOT/dist/linux/AppDir"
+# Set by scripts/package_client_rs.sh, for the Rust client.
+VERSION="${USBRIDGE_PACKAGE_VERSION:-$(tr -d ' \t\n\r' < "$REPO_ROOT/VERSION")}"
+DIST="${USBRIDGE_PACKAGE_DIST:-$REPO_ROOT/dist}"
+APPDIR="$DIST/linux/AppDir"
 LIBDIR="$(arch_libdir usbridge-client)"
 
 [[ -x "$APPDIR/usr/bin/usbridge-client" ]] || { echo "missing $APPDIR/usr/bin/usbridge-client — run build_linux.sh first" >&2; exit 1; }
 
-ROOT="$REPO_ROOT/dist/linux/arch"
+ROOT="$DIST/linux/arch"
 rm -rf "$ROOT"
 mkdir -p "$ROOT$LIBDIR" "$ROOT/usr/bin" "$ROOT/usr/share/applications" "$ROOT/usr/share/icons/hicolor/256x256/apps"
 
@@ -45,8 +47,8 @@ Categories=Network;RemoteAccess;
 MimeType=x-scheme-handler/usbridge;
 DESKTOP
 
-arch_build "$ROOT" "$REPO_ROOT/dist" usbridge-client "$VERSION" \
-    "glibc libglvnd libx11 fontconfig freetype2 harfbuzz fribidi libva libvdpau vulkan-icd-loader libdrm" \
+arch_build "$ROOT" "$DIST" usbridge-client "$VERSION" \
+    "glibc libglvnd libx11 fontconfig freetype2 harfbuzz fribidi libva libvdpau vulkan-icd-loader libdrm${USBRIDGE_PACKAGE_DEPENDS:+ $USBRIDGE_PACKAGE_DEPENDS}" \
     "usbridge-agent: let this computer be reached too
 polkit: in-app updates" \
     "USBridge Client - remote desktop and USB passthrough"

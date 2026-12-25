@@ -19,13 +19,15 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 # shellcheck source=../../scripts/rpm/lib.sh
 source "$REPO_ROOT/../scripts/rpm/lib.sh"
 
-VERSION="$(tr -d ' \t\n\r' < "$REPO_ROOT/VERSION")"
-APPDIR="$REPO_ROOT/dist/linux/AppDir"
+# Set by scripts/package_client_rs.sh, for the Rust client.
+VERSION="${USBRIDGE_PACKAGE_VERSION:-$(tr -d ' \t\n\r' < "$REPO_ROOT/VERSION")}"
+DIST="${USBRIDGE_PACKAGE_DIST:-$REPO_ROOT/dist}"
+APPDIR="$DIST/linux/AppDir"
 LIBDIR=/opt/usbridge-client
 
 [[ -x "$APPDIR/usr/bin/usbridge-client" ]] || { echo "missing $APPDIR/usr/bin/usbridge-client — run build_linux.sh first" >&2; exit 1; }
 
-ROOT="$REPO_ROOT/dist/linux/rpm"
+ROOT="$DIST/linux/rpm"
 rm -rf "$ROOT"
 mkdir -p "$ROOT$LIBDIR" "$ROOT/usr/bin" "$ROOT/usr/share/applications" "$ROOT/usr/share/icons/hicolor/256x256/apps"
 
@@ -48,8 +50,8 @@ Categories=Network;RemoteAccess;
 MimeType=x-scheme-handler/usbridge;
 DESKTOP
 
-rpm_build "$ROOT" "$REPO_ROOT/dist" usbridge-client "$VERSION" \
-    "libc, libGL.so.1()(64bit), libX11.so.6()(64bit), libfontconfig.so.1()(64bit), libfreetype.so.6()(64bit), libharfbuzz.so.0()(64bit), libfribidi.so.0()(64bit), libva.so.2()(64bit), libva-drm.so.2()(64bit), libva-x11.so.2()(64bit), libvdpau.so.1()(64bit), libvulkan.so.1()(64bit), libdrm.so.2()(64bit)" \
+rpm_build "$ROOT" "$DIST" usbridge-client "$VERSION" \
+    "libc, libGL.so.1()(64bit), libX11.so.6()(64bit), libfontconfig.so.1()(64bit), libfreetype.so.6()(64bit), libharfbuzz.so.0()(64bit), libfribidi.so.0()(64bit), libva.so.2()(64bit), libva-drm.so.2()(64bit), libva-x11.so.2()(64bit), libvdpau.so.1()(64bit), libvulkan.so.1()(64bit), libdrm.so.2()(64bit)${USBRIDGE_PACKAGE_DEPENDS:+, $USBRIDGE_PACKAGE_DEPENDS}" \
     "usbridge-agent, polkit" \
     "USBridge Client - remote desktop and USB passthrough" \
     "Connects to computers running USBridge Agent: low-latency desktop

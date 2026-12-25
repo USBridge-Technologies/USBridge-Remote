@@ -29,6 +29,10 @@ OUT="$(realpath -m "$3")"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
+# The Rust client draws on Wayland too (scripts/package_client_rs_linux.sh).
+sockets=()
+for socket in ${USBRIDGE_FLATPAK_SOCKETS:-x11}; do sockets+=(--socket="$socket"); done
+
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 build="$work/build"
@@ -47,7 +51,7 @@ flatpak build-finish "$build" \
     --command=usbridge-client \
     --share=network \
     --share=ipc \
-    --socket=x11 \
+    "${sockets[@]}" \
     --socket=pulseaudio \
     --device=all \
     --filesystem=home \

@@ -1,0 +1,133 @@
+name: client-rs-linux
+
+# Builds, tests and packs the Rust client for Linux: AppImage, .deb, Arch
+# package, RPM, Flatpak and snap, uploaded as the client-rs-linux artifacts.
+# Nothing is published. scripts/package_client_rs_linux.sh does the packing.
+#
+# Ubuntu 22.04 and our own FFmpeg for the same reasons as in client-linux.yml.
+
+on:
+  push:
+    paths:
+      - ".github/workflows/client-rs-linux.yml"
+      - "scripts/package_client_rs*.sh"
+      - "client-rs/Cargo.lock"
+  workflow_dispatch: {}
+
+concurrency:
+  group: client-rs-linux-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install build deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libgl1-mesa-dev libegl-dev xorg-dev libxkbcommon-dev libwayland-dev libpulse-dev \
+            libva-dev libva-drm2 libvdpau-dev libdrm-dev libx264-dev \
+            nasm meson ninja-build ocl-icd-libopencl1 \
+            libopus-dev libssl-dev pkg-config cmake libvulkan-dev libfontconfig-dev \
+            libarchive-tools zstd rpm
+      - name: Cache FFmpeg
+        id: ffmpeg-cache
+        uses: actions/cache@v4
+        with:
+          path: client/dist/linux/ffmpeg
+          key: ffmpeg-ubuntu22.04-${{ hashFiles('client/scripts/build_ffmpeg_linux.sh') }}
+      - name: Build FFmpeg 6.1
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        working-directory: client
+        run: ./scripts/build_ffmpeg_linux.sh
+      - name: Cache Rust packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: cargo-linux-${{ hashFiles('client-rs/Cargo.lock') }}
+      - name: Build and pack
+        env:
+          USBRIDGE_FFMPEG_PREFIX: ${{ github.workspace }}/client/dist/linux/ffmpeg
+          USBRIDGE_SNAP_FOLDER_ONLY: "1"
+        run: |
+          rustup update stable && rustup default stable
+          scripts/package_client_rs.sh release appimage deb arch rpm snap
+          tar -C client-rs/target/package/linux -cf snap.tar snap
+      - uses: actions/upload-artifact@v4
+        with:
+          name: client-rs-linux
+          path: |
+            client-rs/target/package/*.AppImage
+            client-rs/target/package/*.deb
+            client-rs/target/package/*.pkg.tar.zst
+            client-rs/target/package/*.rpm
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: client-rs-linux-folder
+          path: snap.tar
+          retention-days: 1
+
+  flatpak:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: client-rs-linux-folder
+      - name: Pack it, install it and check that it starts
+        run: |
+          set -euo pipefail
+          sudo apt-get update && sudo apt-get install -y flatpak
+          tar -xf snap.tar
+          runtime="$(sed -n 's/^RUNTIME_VERSION=//p' scripts/flatpak/build_bundle.sh)"
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub "org.freedesktop.Platform//$runtime"
+          version="$(cat snap/VERSION)"
+          out="USBridgeClient-Linux-x86_64-$version.flatpak"
+          USBRIDGE_FLATPAK_SOCKETS="wayland x11" scripts/flatpak/build_bundle.sh snap/dist/linux/AppDir "$version" "$out"
+          flatpak install --user -y --noninteractive --bundle "$out"
+          [ "$(flatpak run --user io.usbridge.Client --version)" = "$version" ]
+      - uses: actions/upload-artifact@v4
+        with:
+          name: client-rs-linux-flatpak
+          path: "*.flatpak"
+          if-no-files-found: error
+          retention-days: 7
+
+  snap:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: client-rs-linux-folder
+      - run: tar -xf snap.tar
+      - name: Pack the snap
+        id: pack
+        uses: snapcore/action-build@v1
+        with:
+          path: snap
+      - name: Install it and check that it starts
+        env:
+          SNAP_FILE: ${{ steps.pack.outputs.snap }}
+        run: |
+          sudo snap install --dangerous "$SNAP_FILE"
+          [ "$(usbridge-client --version)" = "$(cat snap/VERSION)" ]
+      - uses: actions/upload-artifact@v4
+        with:
+          name: client-rs-linux-snap
+          path: ${{ steps.pack.outputs.snap }}
+          if-no-files-found: error
+          retention-days: 7

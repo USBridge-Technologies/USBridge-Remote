@@ -1,5 +1,6 @@
 #!/bin/bash
-# Packs the Rust client for Windows: the program and every library it needs,
+# Packs the Rust client. On Linux: see package_client_rs_linux.sh, which it
+# hands over to. On Windows: the program and every library it needs,
 # ready to run on a computer that has none of them.
 #
 #   scripts/package_client_rs.sh [release|fast]
@@ -11,8 +12,9 @@
 # Result: client-rs/target/package/USBridgeClient-Windows.zip
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+[ "$(uname -s)" != Linux ] || exec bash "$ROOT/scripts/package_client_rs_linux.sh" "$@"
 KIND="${1:-release}"
-case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) ;; *) echo "This packs for Windows, on Windows." >&2; exit 1 ;; esac
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) ;; *) echo "This packs on Windows and on Linux." >&2; exit 1 ;; esac
 # Git for Windows has a prefix as well, without the libraries.
 for LIBRARIES in "${MINGW_PREFIX:-/ucrt64}/bin" /c/msys64/ucrt64/bin; do
     if [ -x "$LIBRARIES/objdump.exe" ] && [ -f "$LIBRARIES/libopus-0.dll" ]; then break; fi
