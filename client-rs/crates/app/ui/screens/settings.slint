@@ -56,7 +56,7 @@ export component UserScreen inherits VerticalLayout {
             if User.email == "": SettingRow {
                 first: true;
                 title: User.signing-in ? @tr("Finish signing in with your browser") : @tr("Not signed in");
-                note: @tr("An account syncs your connections and holds your licenses. Everything else works without one.");
+                note: Shell.sells ? @tr("An account syncs your connections and holds your licenses. Everything else works without one.") : @tr("An account syncs your connections. Everything else works without one.");
                 Button { kind: primary; text: User.signing-in ? @tr("Open again") : @tr("Sign in"); clicked => { User.sign-in(); } }
             }
             if User.email != "": SettingRow {
@@ -70,7 +70,7 @@ export component UserScreen inherits VerticalLayout {
                     Button { icon: Icons.log-out; text: @tr("Log out"); clicked => { User.sign-out(); } }
                 }
             }
-            if User.email != "": SettingRow { title: @tr("Licenses"); note: @tr("Rebind a license or check payment dates."); Link { icon: Icons.external-link; text: @tr("License Manager"); clicked => { Shell.open-url("https://billing.usbridge.io/"); } } }
+            if User.email != "" && Shell.sells: SettingRow { title: @tr("Licenses"); note: @tr("Rebind a license or check payment dates."); Link { icon: Icons.external-link; text: @tr("License Manager"); clicked => { Shell.open-url("https://billing.usbridge.io/"); } } }
             for license in User.licenses: SettingRow { title: license.name; note: license.key; Badge { text: license.status; } }
         }
         if User.email != "": Section {

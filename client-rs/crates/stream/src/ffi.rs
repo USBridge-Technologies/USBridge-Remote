@@ -61,6 +61,10 @@ unsafe extern "C" {
     pub fn us_supports_pad_extensions() -> c_int;
     pub fn us_supports_raw_hid() -> c_int;
 
+    pub fn LiGetHostFeatureFlags() -> u32;
+    pub fn LiSendMidiEvent(data: *const u8, length: u16) -> c_int;
+    pub fn LiSendMicAudio(number: u16, data: *const u8, length: u16) -> c_int;
+    pub fn LiSendCameraFrame(number: u16, flags: u8, data: *const u8, length: u32) -> c_int;
     pub fn LiGetStageName(stage: c_int) -> *const c_char;
     pub fn LiSendKeyboardEvent(key: i16, action: c_char, modifiers: c_char) -> c_int;
     pub fn LiSendUtf8TextEvent(text: *const c_char, length: c_uint) -> c_int;

@@ -17,14 +17,15 @@ fn span(element: &ElementHandle) -> (f32, f32) {
 }
 
 fn check(window: &AppWindow, name: &str, width: f32, found: &mut Vec<String>) {
-    let card = ElementHandle::find_by_element_id(window, "Modal::card").last();
-    let in_card = card.as_ref().map(|c| c.query_descendants().find_all()).unwrap_or_default();
-    // The padding is part of the card, and not to be drawn on.
-    let inside = card.map(|c| span(&c)).map(|(left, right)| (left + 24.0, right - 24.0));
-    let all = ElementQuery::from_root(window).match_descendants().find_all();
-    let bounds = all.iter().map(|e| (e, (0.0, width))).chain(in_card.iter().filter_map(|e| Some((e, inside?))));
-    for (element, (from, to)) in bounds {
-        let (left, right) = span(element);
+    // The line between them goes from edge to edge; both keep their padding free.
+    let parts = ["Modal::body", "Modal::buttons"].map(|id| ElementHandle::find_by_element_id(window, id).last());
+    let in_card = parts.into_iter().flatten().flat_map(|part| {
+        let (left, right) = span(&part);
+        part.query_descendants().find_all().into_iter().map(move |e| (e, (left + 24.0, right - 24.0)))
+    });
+    let all = ElementQuery::from_root(window).match_descendants().find_all().into_iter().map(|e| (e, (0.0, width)));
+    for (element, (from, to)) in all.chain(in_card) {
+        let (left, right) = span(&element);
         // Layouts and touch areas only repeat what the visible part says.
         if element.accessible_role().is_none() {
             continue;

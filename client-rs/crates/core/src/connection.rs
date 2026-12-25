@@ -176,6 +176,12 @@ impl SavedConnection {
         }
     }
 
+    /// What this computer keeps its own choices for the machine under: the
+    /// address, which is no secret.
+    pub fn place(&self) -> &str {
+        first_non_empty([&self.internal_host, &self.tailscale_host, &self.host])
+    }
+
     pub fn addresses(&self) -> impl Iterator<Item = String> {
         [&self.host, &self.internal_host, &self.tailscale_host]
             .into_iter()

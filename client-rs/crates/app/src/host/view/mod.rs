@@ -12,6 +12,25 @@ pub use setup::{address_of, networks};
 use super::{Facts, Host, devices};
 use crate::ui::{Asked, Control, HostPage, Look, Sign};
 
+/// Of a row's menu. A switch shows what is set and turns it over.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Entry {
+    pub text: String,
+    pub sign: Sign,
+    pub switch: Option<bool>,
+    pub danger: bool,
+    pub locked: bool,
+}
+
+impl Entry {
+    fn new(text: &str) -> Self {
+        Self { text: text.into(), ..Self::default() }
+    }
+    fn danger(self) -> Self {
+        Self { danger: true, ..self }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Tag {
     pub text: String,
@@ -48,7 +67,7 @@ pub struct Row {
     pub options: Vec<String>,
     pub choice: usize,
     pub actions: Vec<Action>,
-    pub menu: Vec<String>,
+    pub menu: Vec<Entry>,
     /// How much is taken, in percent.
     pub share: Option<f32>,
 }
@@ -132,8 +151,8 @@ impl Row {
     fn options(self, options: Vec<String>, choice: usize) -> Self {
         Self { options, choice, ..self }
     }
-    fn menu(self, menu: Vec<String>) -> Self {
-        Self { menu, ..self }
+    fn menu(self, menu: impl Into<Vec<Entry>>) -> Self {
+        Self { menu: menu.into(), ..self }
     }
     fn actions(self, actions: impl Into<Vec<Action>>) -> Self {
         Self { actions: actions.into(), ..self }

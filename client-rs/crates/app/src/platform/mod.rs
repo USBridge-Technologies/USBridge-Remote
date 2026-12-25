@@ -24,6 +24,10 @@ pub mod wifi;
 /// A phone or a tablet: held in the hands, without a keyboard.
 pub const HANDHELD: bool = cfg!(any(target_os = "android", target_os = "ios"));
 
+/// May say where licenses are bought. The App Store and Google Play do not let an
+/// app lead to a purchase outside of them, so there it only says what Pro does.
+pub const SELLS: bool = !HANDHELD;
+
 /// What the camera sees.
 pub type Picture = slint::SharedPixelBuffer<slint::Rgb8Pixel>;
 

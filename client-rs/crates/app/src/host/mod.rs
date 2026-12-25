@@ -9,6 +9,7 @@ use std::{collections::HashMap, time::Duration};
 
 use usbridge_core::api::{AgentClient, ApiError, types::*};
 
+pub use crate::session::uplink::Here;
 use crate::ui::HostPage;
 
 const EVENTS: u32 = 100;
@@ -143,6 +144,8 @@ pub type Modes = HashMap<String, usize>;
 pub struct Host {
     pub facts: Facts,
     pub modes: Modes,
+    /// The devices of this computer that the machine may be given.
+    pub here: Here,
     /// What was typed into rows and not used yet.
     pub typing: HashMap<String, String>,
     /// What the last scan found.

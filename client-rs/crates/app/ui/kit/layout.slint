@@ -186,7 +186,8 @@ export component EmptyState inherits VerticalLayout {
     Body { text: root.note; horizontal-alignment: center; wrap: word-wrap; }
 }
 
-// Dims the window and centres a card with a title, a body and buttons.
+// Dims the window and centres a card with a title, a body and, below a line,
+// buttons. The ✕ leaves it without doing anything.
 export component Modal inherits Rectangle {
     in property <string> title;
     // Beside the title, where there is room.
@@ -197,10 +198,8 @@ export component Modal inherits Rectangle {
     in property <string> confirm: @tr("Save");
     in property <bool> confirm-enabled: true;
     in property <image> confirm-icon;
-    // A second thing to do, in place of Cancel.
+    // A second thing to do.
     in property <string> other;
-    // Without a Cancel only the ✕ leaves it.
-    in property <bool> cancels: true;
     in property <bool> dangerous;
     in property <bool> busy;
     in property <string> error;
@@ -247,44 +246,50 @@ export component Modal inherits Rectangle {
             drop-shadow-blur: 32px;
             drop-shadow-color: Palette.shadow;
             card := VerticalLayout {
-                padding: Space.xl;
-                // The row of the title is taller than its text.
-                padding-top: Space.md;
-                spacing: Space.lg;
-                VerticalLayout {
-                    // None without fields.
-                    spacing: fields.preferred-height > 0 ? Space.lg : 0px;
-                    // The ✕ is level with the title, whatever is below it.
+                body := VerticalLayout {
+                    vertical-stretch: 1;
+                    padding: Space.xl;
+                    // The row of the title is taller than its text.
+                    padding-top: Space.md;
+                    spacing: Space.lg;
                     VerticalLayout {
-                        HorizontalLayout {
-                            spacing: Space.sm;
-                            Title { text: root.title; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: root.detail == "" || Viewport.compact ? 1 : 0; }
-                            if root.detail != "" && !Viewport.compact: Mono { text: root.detail; color: Palette.text-muted; horizontal-stretch: 1; }
-                            if root.state != "": VerticalLayout { alignment: center; StateBadge { text: root.state; on: root.state-on; } }
-                            VerticalLayout { alignment: start; CloseButton { clicked => { root.dismissed(); } } }
+                        // None without fields.
+                        spacing: fields.preferred-height > 0 ? Space.lg : 0px;
+                        // The ✕ is level with the title, whatever is below it.
+                        VerticalLayout {
+                            HorizontalLayout {
+                                spacing: Space.sm;
+                                Title { text: root.title; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: root.detail == "" || Viewport.compact ? 1 : 0; }
+                                if root.detail != "" && !Viewport.compact: Mono { text: root.detail; color: Palette.text-muted; horizontal-stretch: 1; }
+                                if root.state != "": VerticalLayout { alignment: center; StateBadge { text: root.state; on: root.state-on; } }
+                                VerticalLayout { alignment: start; CloseButton { clicked => { root.dismissed(); } } }
+                            }
+                            if root.note != "": Small { text: root.note; wrap: word-wrap; }
                         }
-                        if root.note != "": Small { text: root.note; wrap: word-wrap; }
-                    }
-                    // Scrolls in a low window; the title and the buttons stay.
-                    Flickable {
-                        interactive: !root.steady;
-                        preferred-height: fields.preferred-height;
-                        min-height: min(80px, fields.preferred-height);
-                        content-height: fields.preferred-height;
-                        vertical-stretch: 1;
-                        fields := VerticalLayout {
-                            spacing: Space.lg;
-                            @children
+                        // Scrolls in a low window; the title and the buttons stay.
+                        Flickable {
+                            interactive: !root.steady;
+                            preferred-height: fields.preferred-height;
+                            min-height: min(80px, fields.preferred-height);
+                            content-height: fields.preferred-height;
+                            vertical-stretch: 1;
+                            fields := VerticalLayout {
+                                spacing: Space.lg;
+                                @children
+                            }
                         }
                     }
+                    if root.error != "": Small { text: root.error; color: Palette.danger; wrap: word-wrap; }
                 }
-                if root.error != "": Small { text: root.error; color: Palette.danger; wrap: word-wrap; }
-                // A phone's button is as wide as the card, and the ✕ cancels.
-                if root.confirm != "": HorizontalLayout {
+                if root.confirm != "": Divider { }
+                // A phone's button is as wide as the card.
+                if root.confirm != "": buttons := HorizontalLayout {
+                    padding: Space.lg;
+                    padding-left: Space.xl;
+                    padding-right: Space.xl;
                     alignment: Viewport.compact && root.other == "" ? stretch : end;
                     spacing: Space.sm;
                     if root.other != "": Button { kind: ghost; text: root.other; enabled: root.confirm-enabled && !root.busy; clicked => { root.other-chosen(); } }
-                    if root.cancels && root.other == "" && !Viewport.compact: Button { kind: ghost; text: @tr("Cancel"); clicked => { root.dismissed(); } }
                     if !root.hold: Button {
                         horizontal-stretch: 1;
                         icon: root.confirm-icon;

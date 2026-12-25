@@ -1,5 +1,7 @@
 //! Client preferences.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use serde::{Deserialize, Serialize};
 
 pub const FILE: &str = "settings.json";
@@ -248,6 +250,14 @@ pub struct WindowPlace {
     pub maximized: bool,
 }
 
+/// One of this computer's, and its name for while it is unplugged.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Microphone {
+    pub id: String,
+    pub name: String,
+}
+
 /// Every field has a default, so files from older and newer builds load.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -274,6 +284,10 @@ pub struct Settings {
     pub local_models: bool,
     pub stats: StatsOverlay,
     pub toolbar: Toolbar,
+    /// `None` for whichever the system uses.
+    pub microphone: Option<Microphone>,
+    /// Devices of this computer that each machine was given, by its address.
+    pub uplinks: BTreeMap<String, BTreeSet<String>>,
     /// `None` until the app has been open once.
     pub window: Option<WindowPlace>,
 }
@@ -299,6 +313,8 @@ impl Default for Settings {
             local_models: false,
             stats: StatsOverlay::default(),
             toolbar: Toolbar::default(),
+            microphone: None,
+            uplinks: BTreeMap::new(),
             window: None,
         }
     }

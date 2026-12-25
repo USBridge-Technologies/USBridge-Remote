@@ -4,14 +4,14 @@ use std::{cell::RefCell, sync::{Arc, atomic::Ordering}, time::{Duration, Instant
 
 use slint::{ComponentHandle, ModelRc, SharedString};
 use usbridge_core::{activity::{Category, Entry}, api::Capability, benchmark::streamer_name, connection::{Route, SavedConnection}, gamestream::{self, Step}, settings::{Codec, InputTool, KeepAlive, KeyboardMode, Nudge, StatsOverlay, Toolbar, VideoPreferences}};
-use usbridge_stream::{next_frame, video::{Hole, Input, Rect}};
+use usbridge_stream::{next_frame, uplink::Takes, video::{Hole, Input, Rect}};
 
 use super::{on, open_dialog};
 use crate::{
     app::{App, lock},
     model,
     platform::{self, KeyGrab, MouseCapture, WindowEvent, wifi, window_handle},
-    session::{self, News, Screen, Target, VirtualScreen, choices, clipboard::{self, Ask}, keyboard::{Hotkey, key_of}, media::Media, note, touch::{Finger, Touch}},
+    session::{self, News, Screen, Target, VirtualScreen, choices, clipboard::{self, Ask}, keyboard::{Hotkey, key_of}, media::Media, note, touch::{Finger, Touch}, uplink},
     ui::{self, AppWindow, BarTool, Dialog, Display, HeldKeys, Host, HostPage, KeyboardMode as Mode, Session, SessionMenu, SessionPhase, Shell, ToolChoice, ToolbarTools, TouchPhase},
 };
 
@@ -230,6 +230,7 @@ pub fn open(app: &Arc<App>, window: &AppWindow, connection: SavedConnection) {
     show_switches(app, window);
     clipboard::stop(app);
     super::game::meet(app, window, &connection);
+    uplink::meet(app, &connection);
     *lock(&app.draft) = None;
     *lock(&app.opened) = Some(connection.clone());
     session::open(app, connection, |app, generation, result| {
@@ -535,6 +536,7 @@ fn tell(app: &Arc<App>, window: &AppWindow, generation: u64, news: News) {
             apply_keyboard_mode(app);
             show_held(window, None);
             clipboard::start(app);
+            uplink::resume(app);
             hold_wifi(app, true);
         }
         News::Ended => stopped(app, window, "The machine ended the stream."),
@@ -546,6 +548,7 @@ fn tell(app: &Arc<App>, window: &AppWindow, generation: u64, news: News) {
 fn stopped(app: &Arc<App>, window: &AppWindow, reason: impl Into<SharedString>) {
     leave_modes(app, window);
     clipboard::stop(app);
+    uplink::stop(app);
     hold_wifi(app, false);
     session::halt(app);
     window.global::<Session>().set_stats(SharedString::default());
@@ -623,6 +626,7 @@ fn disconnect(app: &Arc<App>, window: &AppWindow) {
     }
     super::host::leave(app, window);
     clipboard::stop(app);
+    uplink::stop(app);
     hold_wifi(app, false);
     global.set_keyboard(false);
     session::close(app);
@@ -721,7 +725,25 @@ fn act(app: &Arc<App>, window: &AppWindow, hotkey: Hotkey) {
         Hotkey::Cursor => toggle_cursor(app, window),
         Hotkey::TypeClipboard => type_clipboard(app),
         Hotkey::Stats => set_stats(app, window, |s| s.shown = !s.shown),
+        Hotkey::Microphone => toggle_microphone(app, window),
     }
+}
+
+fn toggle_microphone(app: &Arc<App>, window: &AppWindow) {
+    let here = uplink::here(app);
+    if !here.supported {
+        return app.notify("The microphone of this system cannot be sent yet.");
+    }
+    if here.profile.is_none() {
+        return app.notify("The machine has not said yet what it can take. Try again in a moment.");
+    }
+    // Off is always possible.
+    let refusal = here.refusal(Takes::MICROPHONE, window.global::<Host>().get_kvm()).filter(|_| !here.on.contains(uplink::MICROPHONE));
+    app.notify(match refusal {
+        Some(reason) => reason,
+        None if uplink::toggle(app, uplink::MICROPHONE) => "The microphone is on: the machine hears you.",
+        None => "The microphone is off.",
+    });
 }
 
 /// The streamer has no call for it, only the combination.

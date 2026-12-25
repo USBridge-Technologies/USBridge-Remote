@@ -54,7 +54,9 @@ fn field(name: &str, hint: &str, input: Input, value: impl Into<String>) -> Fiel
     Field { name: name.into(), hint: hint.into(), input, value: value.into(), when: None }
 }
 
-const SIZES: [(u32, u32); 3] = [(1920, 1080), (2560, 1440), (3840, 2160)];
+const SIZES: [(&str, u32, u32); 3] = [("1080p", 1920, 1080), ("1440p", 2560, 1440), ("4K", 3840, 2160)];
+/// Of these sizes. Another is typed with a size of one's own.
+const RATE: u32 = 60;
 const OWN_SIZE: &str = "3";
 
 impl Form {
@@ -73,12 +75,12 @@ impl Form {
         match &act {
             Act::AddDisplay => {
                 let own = |name, value: &str| Field { when: Some((0, OWN_SIZE)), ..field(name, "", Input::Text, value) };
-                let sizes = SIZES.iter().map(|(w, h)| format!("{w}×{h}")).chain(["Other…".into()]).collect();
-                let mut fields = vec![field("Resolution", "", Input::Choice(sizes), "0"), own("Width", "1920"), own("Height", "1080"), field("Frame rate", "", Input::Text, "60")];
+                let sizes = SIZES.iter().map(|(name, w, h)| format!("{name} ({w}x{h}) @ {RATE}Hz")).chain(["Custom...".into()]).collect();
+                let mut fields = vec![field("Preset", "", Input::Choice(sizes), "0"), own("Width", "1920"), own("Height", "1080"), own("FPS", "60")];
                 if can_be_main {
-                    fields.push(field("Make it the main display", "The taskbar and new windows open on it.", Input::Switch, "1"));
+                    fields.push(field("Make it the main display", "The taskbar and new windows open on it. Turn it off any time with the display's Main switch.", Input::Switch, "1"));
                 }
-                Self::new(act, "Add virtual display", "", "Add").fields(fields)
+                Self::new(act, "Add virtual display", "Pick a preset or enter a custom resolution for the video pipe.", "Add").fields(fields)
             }
             Act::RemoveDisplay(_) => Self::new(act, "Remove the virtual display?", "Its windows move to the other screens. You can add it again at any time.", "Remove").dangerous(),
             Act::DeleteImage(name) => {
@@ -133,11 +135,11 @@ impl Form {
     }
 
     fn display(&self) -> Result<VirtualDisplay, String> {
-        let (width, height) = match self.value(0).parse().ok().and_then(|i: usize| SIZES.get(i)) {
-            Some(size) => *size,
-            None => (self.number(1)?, self.number(2)?),
+        let (width, height, fps) = match self.value(0).parse().ok().and_then(|i: usize| SIZES.get(i)) {
+            Some((_, width, height)) => (*width, *height, RATE),
+            None => (self.number(1)?, self.number(2)?, self.number(3)?),
         };
-        Ok(VirtualDisplay { width, height, fps: self.number(3)?, primary: self.value(4) == "1", exclusive: false })
+        Ok(VirtualDisplay { width, height, fps, primary: self.value(4) == "1", exclusive: false })
     }
 
     pub async fn submit(self, agent: &AgentClient, facts: &Facts) -> Result<(), String> {
@@ -207,11 +209,13 @@ mod tests {
     #[test]
     fn a_display_of_any_size() {
         let mut form = Form::of(Act::AddDisplay, &Facts::default(), true);
-        assert_eq!(form.asked().count(), 3);
-        set(&mut form, &[(0, "2"), (3, "120")]);
+        assert_eq!(form.asked().map(|(_, f)| f.name.as_str()).collect::<Vec<_>>(), ["Preset", "Make it the main display"]);
+        set(&mut form, &[(0, "2")]);
         let made = form.display().unwrap();
-        assert_eq!((made.width, made.height, made.fps, made.primary), (3840, 2160, 120, true));
-        set(&mut form, &[(0, OWN_SIZE), (1, "1000"), (2, "0")]);
+        assert_eq!((made.width, made.height, made.fps, made.primary), (3840, 2160, 60, true));
+        set(&mut form, &[(0, OWN_SIZE), (3, "120")]);
+        assert_eq!((form.asked().count(), form.display().unwrap().fps), (5, 120));
+        set(&mut form, &[(1, "1000"), (2, "0")]);
         assert!(form.display().unwrap_err().starts_with("Height"));
     }
 

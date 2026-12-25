@@ -14,6 +14,7 @@ mod sample;
 #[cfg(any(windows, target_os = "android", target_os = "macos", target_os = "ios", target_os = "linux"))]
 mod session;
 mod smoothing;
+pub mod uplink;
 pub mod video;
 
 #[cfg(any(windows, target_os = "android", target_os = "macos", target_os = "ios", target_os = "linux"))]

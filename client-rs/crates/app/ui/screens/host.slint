@@ -274,13 +274,16 @@ component Actions inherits HorizontalLayout {
     in property <[HostAction]> actions;
     // Share the whole width.
     in property <bool> wide;
+    // Beside a heading: no larger than it needs, and the strong one adds to the list.
+    in property <bool> heading;
     horizontal-stretch: root.wide ? 1 : 0;
     spacing: Space.sm;
     for action in root.actions: VerticalLayout {
         alignment: center;
         Button {
             horizontal-stretch: root.wide ? 1 : 0;
-            min-width: max(self.preferred-width, 96px);
+            min-width: root.heading ? self.preferred-width : max(self.preferred-width, 96px);
+            icon: root.heading && action.strong ? Icons.plus : @image-url("");
             kind: action.strong ? ButtonKind.primary : action.danger ? ButtonKind.danger : ButtonKind.secondary;
             text: action.text;
             enabled: !action.locked && !Host.busy;
@@ -289,18 +292,28 @@ component Actions inherits HorizontalLayout {
     }
 }
 
+global Signs {
+    pure public function icon(sign: Sign) -> image {
+        sign == Sign.keyboard ? Icons.keyboard
+            : sign == Sign.mouse ? Icons.mouse
+            : sign == Sign.monitor ? Icons.monitor
+            : sign == Sign.sound ? Icons.volume-2
+            : sign == Sign.network ? Icons.network
+            : sign == Sign.stick ? Icons.folder
+            : sign == Sign.disc ? Icons.disc
+            : sign == Sign.folder ? Icons.database
+            : sign == Sign.script ? Icons.square-terminal
+            : sign == Sign.history ? Icons.history
+            : sign == Sign.video ? Icons.video
+            : sign == Sign.mic ? Icons.mic
+            : sign == Sign.music ? Icons.music
+            : sign == Sign.bin ? Icons.trash-2 : Icons.hard-drive
+    }
+}
+
 component SignIcon inherits Icon {
     in property <Sign> sign;
-    source: root.sign == Sign.keyboard ? Icons.keyboard
-        : root.sign == Sign.mouse ? Icons.mouse
-        : root.sign == Sign.monitor ? Icons.monitor
-        : root.sign == Sign.sound ? Icons.volume-2
-        : root.sign == Sign.network ? Icons.network
-        : root.sign == Sign.stick ? Icons.folder
-        : root.sign == Sign.disc ? Icons.disc
-        : root.sign == Sign.folder ? Icons.database
-        : root.sign == Sign.script ? Icons.square-terminal
-        : root.sign == Sign.history ? Icons.history : Icons.hard-drive;
+    source: Signs.icon(root.sign);
 }
 
 component Tags inherits HorizontalLayout {
@@ -322,15 +335,33 @@ component RowMenu inherits Rectangle {
         x: root.width - self.width;
         y: root.height + Space.xs;
         width: 240px;
-        height: (root.choices + root.item.menu.length) * Viewport.menu-row + (root.parted ? 1px : 0px) + 10px;
+        height: (root.choices + root.item.menu.length) * Viewport.main-menu-row + (root.parted ? 1px : 0px) + 10px;
+        // A switch leaves it open.
+        close-policy: close-on-click-outside;
         MenuPanel {
             for i in root.choices: MenuItem {
+                height: Viewport.main-menu-row;
                 text: root.item.options[i];
                 selected: i == root.item.choice;
-                clicked => { Host.choose(root.item.id, i); }
+                clicked => {
+                    popup.close();
+                    Host.choose(root.item.id, i);
+                }
             }
             if root.parted: Divider { }
-            for entry[i] in root.item.menu: MenuItem { text: entry; clicked => { Host.pick(root.item.id, i); } }
+            for entry[i] in root.item.menu: MenuItem {
+                height: Viewport.main-menu-row;
+                text: entry.text;
+                icon: entry.sign == Sign.none ? @image-url("") : Signs.icon(entry.sign);
+                switchable: entry.switchable;
+                checked: entry.checked;
+                danger: entry.danger;
+                enabled: !entry.locked && !Host.busy;
+                clicked => {
+                    if !entry.switchable { popup.close(); }
+                    Host.pick(root.item.id, i);
+                }
+            }
         }
     }
 }
@@ -386,7 +417,8 @@ component DeviceRow inherits Rectangle {
                 checked: root.item.on;
                 opacity: root.usable || root.item.on ? 1 : Fade.disabled;
                 accessible-role: radio-button;
-                accessible-label: root.item.title;
+                // Several may share a title.
+                accessible-label: root.item.note == "" ? root.item.title : root.item.title + ", " + root.item.note;
                 accessible-checked: root.item.on;
                 accessible-action-default => { if root.usable && !root.item.on { Host.activate(root.item.id); } }
             }
@@ -574,7 +606,7 @@ component Block inherits VerticalLayout {
                 enabled: !root.section.locked && !Host.busy;
                 selected(i) => { Host.choose(root.section.picker, i); }
             }
-            if root.section.actions.length > 0: Actions { actions: root.section.actions; }
+            if root.section.actions.length > 0: Actions { heading: true; actions: root.section.actions; }
             if root.section.folds && Viewport.compact: VerticalLayout { alignment: center; Icon { source: root.open ? Icons.chevron-up : Icons.chevron-down; } }
         }
         if root.section.folds && Viewport.compact: TouchArea {

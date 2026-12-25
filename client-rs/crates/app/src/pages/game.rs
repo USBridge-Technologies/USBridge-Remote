@@ -424,8 +424,7 @@ pub(crate) fn open_menu(_app: &Arc<App>, window: &AppWindow) {
 
 /// Another machine: it has a layout of its own, and starts without.
 pub(super) fn meet(app: &Arc<App>, window: &AppWindow, connection: &SavedConnection) {
-    let machine = [&connection.internal_host, &connection.tailscale_host, &connection.host].into_iter().find(|h| !h.is_empty()).cloned().unwrap_or_default();
-    lock(&app.game).machine = machine;
+    lock(&app.game).machine = connection.place().to_owned();
     leave(app, window);
 }
 

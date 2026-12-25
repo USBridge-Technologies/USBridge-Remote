@@ -8,9 +8,10 @@ use usbridge_core::{activity::{Category, Entry}, api::{AgentClient, ApiError, Ca
 use super::on;
 use crate::{
     app::{App, lock},
+    session::uplink,
     host::{Facts, Host as State, devices::{self, Kind, Profile}, forms::{self, Act, Form, Input}, view::{self, MonitorAct}},
     model,
-    ui::{AppWindow, Asked, Dialog, Host, HostAction, HostField, HostPage, HostPort, HostRow, HostSection, HostTag, HostUse, Shell},
+    ui::{AppWindow, Asked, Dialog, Host, HostAction, HostEntry, HostField, HostPage, HostPort, HostRow, HostSection, HostTag, HostUse, Shell},
 };
 
 /// Until the KVM's system has noticed a sound card connected anew.
@@ -75,7 +76,12 @@ fn visit(app: &Arc<App>, window: &AppWindow, page: HostPage) {
     let app = app.clone();
     app.runtime.clone().spawn(async move {
         while lock(&app.host).visit == visit {
-            let facts = Facts::load(&agent, page).await;
+            let with_uplinks = async {
+                if page == HostPage::Overview {
+                    uplink::look(&app).await;
+                }
+            };
+            let (facts, ()) = tokio::join!(Facts::load(&agent, page), with_uplinks);
             let wait = facts.as_ref().map_or(Duration::from_secs(5), Facts::poll);
             app.on_ui(move |app, window| {
                 if lock(&app.host).visit != visit {
@@ -87,7 +93,13 @@ fn visit(app: &Arc<App>, window: &AppWindow, page: HostPage) {
                         if global.get_loading() {
                             global.set_problem(SharedString::default());
                         }
-                        lock(&app.host).facts = facts;
+                        if page == HostPage::Overview {
+                            uplink::set_profile(app, facts.profile());
+                        }
+                        {
+                            let mut host = lock(&app.host);
+                            (host.facts, host.here) = (facts, uplink::here(app));
+                        }
                         show(app, window);
                     }
                     // What was read before stays on screen.
@@ -106,6 +118,10 @@ fn list<T: Clone + 'static, S>(all: &[S], make: impl Fn(&S) -> T) -> ModelRc<T> 
 
 fn drawn_actions(all: &[view::Action]) -> ModelRc<HostAction> {
     list(all, |a| HostAction { id: a.id.as_str().into(), text: a.text.as_str().into(), strong: a.strong, danger: a.danger, locked: a.locked })
+}
+
+fn drawn_entry(e: &view::Entry) -> HostEntry {
+    HostEntry { text: e.text.as_str().into(), sign: e.sign, switchable: e.switch.is_some(), checked: e.switch == Some(true), danger: e.danger, locked: e.locked }
 }
 
 fn drawn_row(r: &view::Row) -> HostRow {
@@ -128,7 +144,7 @@ fn drawn_row(r: &view::Row) -> HostRow {
         options: texts(&r.options),
         choice: r.choice as i32,
         actions: drawn_actions(&r.actions),
-        menu: texts(&r.menu),
+        menu: list(&r.menu, drawn_entry),
         metered: r.share.is_some(),
         share: r.share.unwrap_or_default(),
     }
@@ -188,6 +204,14 @@ fn show(app: &App, window: &AppWindow) {
             users: list(&port.users, |(name, share)| HostUse { name: name.as_str().into(), share: share.as_str().into() }),
         };
         global.set_port(port);
+    }
+}
+
+/// The devices of this computer that the machine is given have changed.
+pub fn show_uplinks(app: &Arc<App>, window: &AppWindow) {
+    let here = uplink::here(app);
+    if std::mem::replace(&mut lock(&app.host).here, here.clone()) != here && window.global::<Host>().get_page() == HostPage::Overview && !window.global::<Host>().get_loading() {
+        show(app, window);
     }
 }
 
@@ -288,6 +312,10 @@ fn activate(app: &Arc<App>, window: &AppWindow, id: &str) {
             });
         }
         ("usbaudio", _) => return use_sound_card(app, window, choice),
+        ("uplink", key) => {
+            uplink::toggle(app, key);
+            return show_uplinks(app, window);
+        }
         ("outputs", _) => {
             lock(&app.host).modes.insert(id.to_owned(), usize::from(!on));
             return show(app, window);
@@ -449,6 +477,10 @@ fn choose(app: &Arc<App>, window: &AppWindow, id: &str, index: usize) {
         // Going back to the full profile needs no further choice.
         ("emulation", _) if index == 0 && facts.profile() != Profile::Full => ask(app, window, Act::Profile(Profile::Full)),
         ("usbaudio", _) if on => use_sound_card(app, window, index),
+        ("uplink", _) => {
+            uplink::choose_microphone(app, index);
+            show_uplinks(app, window);
+        }
         _ if on => {
             if let Some((kind, start)) = device(id, index) {
                 let name = start.server.clone();

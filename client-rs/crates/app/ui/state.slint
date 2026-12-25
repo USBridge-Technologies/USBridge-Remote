@@ -58,6 +58,8 @@ export global Shell {
     in property <string> dialog-error;
     in property <bool> dialog-busy;
     in property <string> version;
+    // May say what is sold, and link to it: not in apps from a store.
+    in property <bool> sells;
     // A short note at the bottom of the window; empty hides it.
     in property <string> notice;
     callback open-url(string);
@@ -214,7 +216,7 @@ export global User {
 // The machine itself: what is connected to it, and how a KVM is set up.
 // Every page is a list of the same rows; Rust knows them by their ids.
 export enum HostPage { control, overview, usb, storage, profile, network, system, sd-card, events, scripts, snapshots, benchmark }
-export enum Sign { none, keyboard, mouse, monitor, sound, network, stick, disc, folder, card, script, history }
+export enum Sign { none, keyboard, mouse, monitor, sound, network, stick, disc, folder, card, script, history, video, bin, mic, music }
 export enum Control { none, switch, radio }
 export enum Asked { none, text, password, choice, switch }
 // How a row is drawn. A `device` is something to connect or select, a
@@ -225,6 +227,8 @@ export enum Look { device, status, setting, card, segments, pills, hint, event, 
 
 export struct HostTag { text: string, lit: bool }
 export struct HostAction { id: string, text: string, strong: bool, danger: bool, locked: bool }
+// Of a row's menu.
+export struct HostEntry { text: string, sign: Sign, switchable: bool, checked: bool, danger: bool, locked: bool }
 export struct HostRow {
     id: string,
     look: Look,
@@ -247,7 +251,7 @@ export struct HostRow {
     options: [string],
     choice: int,
     actions: [HostAction],
-    menu: [string],
+    menu: [HostEntry],
     metered: bool,
     share: percent,
 }

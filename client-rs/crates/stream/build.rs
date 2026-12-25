@@ -96,6 +96,9 @@ fn windows(client: &Path) {
     let service = client.join("internal/service");
     fs::write(out.join("session_preamble.h"), extract_preamble(&service.join("moonlight_cgo_windows.go"))).unwrap();
 
+    let devices = client.join("internal/platform");
+    fs::write(out.join("mic_preamble.h"), extract_preamble(&devices.join("uplink_mic_windows.go"))).unwrap();
+
     println!("cargo:rerun-if-env-changed=FFMPEG_ROOT");
     let mut config = pkg_config::Config::new();
     // The minimal FFmpeg of client/scripts/build_ffmpeg_windows.sh, for releases.
@@ -124,10 +127,12 @@ fn windows(client: &Path) {
     let includes: Vec<_> = libraries.iter().flat_map(|l| l.include_paths.clone()).collect();
     let mut build = cc::Build::new();
     build
-        .file("native/session_windows.c")
+        .files(["native/session_windows.c", "native/uplink_windows.c"])
+        .file(devices.join("uplink_camera_windows.c"))
         .files(sources.map(|name| service.join(name)))
         .file(client.join("internal/gui/controller/mouse_capture_windows.c"))
         .include(&out)
+        .include(&devices)
         .include(&service)
         .include(client.join("moonlight-common-c/src"))
         .include(client.join("moonlight-common-c/enet/include"))
@@ -139,6 +144,9 @@ fn windows(client: &Path) {
         .compile("usbridge-stream-native");
     // After its user: the linker resolves names in this order.
     moonlight(&client.join("moonlight-common-c"), &includes, &["HAS_QOS_FLOWID", "HAS_PQOS_FLOWID"]);
+    for name in ["uplink_camera_windows.c", "uplink_camera_windows.h", "uplink_mic_ring.h"] {
+        println!("cargo:rerun-if-changed={}", devices.join(name).display());
+    }
     println!("cargo:rerun-if-changed=native");
     println!("cargo:rerun-if-changed={}", service.display());
 
@@ -152,7 +160,7 @@ fn windows(client: &Path) {
         }
     }
     let system = [
-        "stdc++", "vulkan-1", "gdi32", "user32", "dwmapi", "ws2_32", "winmm", "ole32", "oleaut32", "uuid", "mfplat", "mfuuid", "d3d11", "dxgi",
+        "stdc++", "vulkan-1", "gdi32", "user32", "dwmapi", "ws2_32", "winmm", "ole32", "oleaut32", "uuid", "mf", "mfplat", "mfreadwrite", "mfuuid", "d3d11", "dxgi",
     ];
     for name in system {
         println!("cargo:rustc-link-lib={name}");

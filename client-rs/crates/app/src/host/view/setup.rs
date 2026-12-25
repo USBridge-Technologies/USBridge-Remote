@@ -2,7 +2,7 @@
 
 use usbridge_core::api::types::{IpConfig, WifiNetwork};
 
-use super::{Action, Row, Section, first, size, texts};
+use super::{Action, Entry, Row, Section, first, size, texts};
 use crate::{host::{Facts, Host}, ui::{Look, Sign}};
 
 const ADDRESS_PARTS: [(&str, &str, &str); 4] =
@@ -62,7 +62,7 @@ pub(super) fn network(host: &Host) -> Vec<Section> {
         let names = found.iter().map(|n| if n.connected || n.signal <= 0 { n.ssid.clone() } else { format!("{} ({}%)", n.ssid, n.signal) }).collect();
         let held = wifi.connected || wifi.connecting;
         let list = Row::choice("wifi", "Network", names, chosen).actions([Action::new("scan", "Scan")]);
-        air.push(if held { list.menu(texts(&["Disconnect", "Forget"])) } else { list });
+        air.push(if held { list.menu([Entry::new("Disconnect"), Entry::new("Forget")]) } else { list });
         if !found.is_empty() {
             air.push(Row::password("wifi-password", "Password", host.typed("wifi-password").unwrap_or_default(), "Wi-Fi password").actions([Action::new("join", "Connect").strong().locked(wifi.connecting)]));
         }
@@ -135,7 +135,7 @@ pub(super) fn scripts(facts: &Facts) -> Vec<Section> {
         if running {
             row.tag("Running", true).actions([Action::new(format!("stop:{}", script.path), "Stop")])
         } else {
-            row.actions([Action::new(format!("run:{}", script.path), "Run")]).menu(texts(&["Delete…"]))
+            row.actions([Action::new(format!("run:{}", script.path), "Run")]).menu([Entry::new("Delete…").danger()])
         }
     }).collect();
     vec![Section::new("", rows)]

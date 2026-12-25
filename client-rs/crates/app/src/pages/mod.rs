@@ -26,6 +26,7 @@ const LOG_INTERVAL: Duration = Duration::from_millis(500);
 pub fn bind(app: &Arc<App>, window: &AppWindow) {
     let shell = window.global::<Shell>();
     shell.set_version(env!("CARGO_PKG_VERSION").into());
+    shell.set_sells(platform::SELLS);
     shell.on_open_url({
         let app = app.clone();
         move |url| open_url(&app, &url)

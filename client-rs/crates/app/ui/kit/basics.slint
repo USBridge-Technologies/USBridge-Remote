@@ -152,14 +152,16 @@ export component Tag inherits Rectangle {
     min-width: layout.min-width;
     horizontal-stretch: 0;
     vertical-stretch: 0;
-    border-radius: 5px;
+    border-radius: self.height / 2;
     background: root.alarming ? Palette.warning.with-alpha(0.14) : root.lit ? Palette.accent : Palette.control;
     layout := HorizontalLayout {
-        padding-left: 6px;
-        padding-right: 6px;
-        Mono {
+        padding-left: 8px;
+        padding-right: 8px;
+        Small {
             text: root.text;
-            font-size: Type.tiny;
+            font-size: Type.caption;
+            font-weight: 600;
+            vertical-alignment: center;
             color: root.alarming ? Palette.warning : root.lit ? Palette.text : Palette.text-secondary;
         }
     }

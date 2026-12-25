@@ -1,12 +1,13 @@
 //! What the machine is given: input, picture, sound, network, storage, and
 //! what a KVM passes for.
 
-use usbridge_core::api::types::{EdidPreset, SystemDevice, UsbIdentity};
+use usbridge_core::api::types::{EdidPreset, EndpointCount, SystemDevice, UsbIdentity};
+use usbridge_stream::uplink::Takes;
 
-use super::{Action, Picker, Row, Section, endpoints, first, size, texts};
+use super::{Action, Entry, Picker, Row, Section, endpoints, first, size, texts};
 use crate::{
     host::{Facts, Host, devices::{self, Kind, Profile}},
-    session::choices::is_virtual,
+    session::{choices::is_virtual, uplink},
     ui::{Look, Sign},
 };
 
@@ -32,47 +33,54 @@ pub enum MonitorAct {
     Remove,
 }
 
-pub fn monitor_menu(monitor: &SystemDevice) -> Vec<(MonitorAct, &'static str)> {
-    let mut menu = vec![(MonitorAct::StreamSettings, "Stream settings")];
+pub fn monitor_menu(monitor: &SystemDevice) -> Vec<(MonitorAct, Entry)> {
+    let switch = |text, on, locked| Entry { switch: Some(on), locked, ..Entry::new(text) };
+    let mut menu = vec![(MonitorAct::StreamSettings, Entry { sign: Sign::Video, ..Entry::new("Video settings") })];
     if !monitor.monitor_id.is_empty() {
         if let Some(on) = monitor.enabled {
-            menu.push((MonitorAct::Enable(!on), if on { "Turn off" } else { "Turn on" }));
+            menu.push((MonitorAct::Enable(!on), switch("Enable display", on, false)));
         }
-        if monitor.monitor_primary == Some(false) {
-            menu.push((MonitorAct::MakeMain, "Make main display"));
+        if let Some(main) = monitor.monitor_primary {
+            // One display is always the main one: another has to take over.
+            menu.push((MonitorAct::MakeMain, switch("Main display", main, main || monitor.enabled == Some(false))));
         }
     }
     if is_virtual(&monitor.path) {
         // One that is a monitor of the system has the entry above.
         if let (Some(main), None) = (monitor.primary, monitor.monitor_primary) {
-            menu.push((MonitorAct::VirtualMain(!main), if main { "No longer main display" } else { "Make main display" }));
+            menu.push((MonitorAct::VirtualMain(!main), switch("Main display", main, false)));
         }
-        menu.push((MonitorAct::Remove, "Remove"));
+        menu.push((MonitorAct::Remove, Entry { sign: Sign::Bin, ..Entry::new("Remove").danger() }));
     }
     menu
 }
 
 /// Why a device cannot be switched on, if it cannot.
-fn refusal(facts: &Facts, kind: Kind, cost: &str) -> Option<String> {
+fn refusal(facts: &Facts, kind: Kind, cost: Option<&EndpointCount>, replaces: &str) -> Option<String> {
     if !facts.is_kvm() {
         return None;
     }
     if !facts.profile().allows(kind) {
         return Some("Not part of the current device profile.".into());
     }
-    let (cost, free) = devices::lacking(&facts.devices, cost, if kind == Kind::Sound { "usbaudio" } else { "" })?;
-    Some(format!("Needs {} of the KVM's USB port, {} free. Turn another device off first.", devices::endpoints(&cost), devices::endpoints(&free)))
+    let free = devices::lacking(&facts.devices, cost?, replaces)?;
+    Some(format!("Needs {} of the KVM's USB port, {} free. Turn another device off first.", devices::endpoints(cost?), devices::endpoints(&free)))
 }
 
 /// `row` with what it takes of the USB port, and locked with the reason when
 /// it cannot be had. What is on can always go off.
-fn guarded(facts: &Facts, mut row: Row, kind: Kind, cost: &str) -> Row {
+fn guarded(facts: &Facts, row: Row, kind: Kind, cost: &str) -> Row {
+    limited(facts, row, kind, devices::cost(&facts.devices, cost), if kind == Kind::Sound { "usbaudio" } else { "" })
+}
+
+/// `replaces` is what on the port makes room for it.
+fn limited(facts: &Facts, mut row: Row, kind: Kind, cost: Option<EndpointCount>, replaces: &str) -> Row {
     // Images come and go; saying it of each would only be noise.
-    if kind != Kind::Drive && let Some(cost) = facts.devices.usb_endpoints.as_ref().and_then(|port| port.costs.get(cost)) {
+    if kind != Kind::Drive && let Some(cost) = &cost {
         let on = row.on;
         row = row.tag(endpoints(cost), on);
     }
-    match refusal(facts, kind, cost).filter(|_| !row.on) {
+    match refusal(facts, kind, cost.as_ref(), replaces).filter(|_| !row.on) {
         Some(reason) => Row { warning: reason, locked: true, ..row },
         None => row,
     }
@@ -105,20 +113,22 @@ fn input(host: &Host) -> Vec<Row> {
 
 fn screens(facts: &Facts) -> Vec<Row> {
     let several = facts.monitors.len() > 1;
-    let row = |m: &SystemDevice| {
+    let row = |(i, m): (usize, &SystemDevice)| {
         let used = m.path == facts.video.device;
-        let made = is_virtual(&m.path);
-        let title = if made { "Virtual" } else { first(&[&m.name, &m.description, &m.path]) };
-        let note = if made { first(&[&m.name, &m.path]) } else { first(&[&m.path, &m.description]) };
-        let mut row = Row::device(Sign::None, format!("monitor:{}", m.path), title).note(if note == title { "" } else { note }).radio(used);
+        let (title, name) = match m.path.strip_prefix("virtual:") {
+            Some(size) => ("Virtual", size.replace('x', "×")),
+            None => ("Physical", first(&[&m.name, &m.description, &m.path]).to_owned()),
+        };
+        // The number tells two of the same make apart.
+        let mut row = Row::device(Sign::None, format!("monitor:{}", m.path), title).note(format!("{name} ({})", i + 1)).radio(used);
         if m.enabled == Some(false) {
             row = row.tag("Off", false);
         } else if m.monitor_primary.or(m.primary) == Some(true) {
             row = row.tag("Main", true);
         }
-        row.menu(monitor_menu(m).into_iter().map(|(_, text)| text.to_owned()).collect()).locked(!used && (!several || !m.connected))
+        row.menu(monitor_menu(m).into_iter().map(|(_, entry)| entry).collect::<Vec<_>>()).locked(!used && (!several || !m.connected))
     };
-    facts.monitors.iter().map(row).collect()
+    facts.monitors.iter().enumerate().map(row).collect()
 }
 
 fn sound(host: &Host) -> Vec<Row> {
@@ -144,6 +154,28 @@ fn sound(host: &Host) -> Vec<Row> {
         let row = Row::device(Sign::Sound, "usbaudio", "USB Audio Codec").radio(card.is_some()).options(texts(&["UAC1", "UAC2"]), version);
         rows.push(guarded(facts, row, Kind::Sound, if version == 1 { "usbaudio_uac2" } else { "usbaudio_uac1" }));
     }
+    rows.extend(uplinks(host));
+    rows
+}
+
+/// The devices of this computer that the machine may be given.
+fn uplinks(host: &Host) -> Vec<Row> {
+    let (facts, here) = (&host.facts, &host.here);
+    if !here.supported {
+        return Vec::new();
+    }
+    let row = |sign, key: &str, title: String, needs: Takes| {
+        let refusal = here.refusal(needs, facts.is_kvm());
+        let row = Row::device(sign, format!("uplink:{key}"), title).switch(here.on.contains(key) && refusal.is_none());
+        match refusal {
+            Some(reason) => Row { warning: reason.into(), locked: true, ..row },
+            None => limited(facts, row, uplink::kind(needs), devices::uplink_cost(&facts.devices, needs), ""),
+        }
+    };
+    let (microphones, chosen) = here.microphones();
+    let mut rows = vec![row(Sign::Mic, uplink::MICROPHONE, "Microphone → remote PC".into(), Takes::MICROPHONE).options(microphones, chosen)];
+    rows.extend(here.inputs.midi.iter().map(|i| row(Sign::Music, &format!("{}{}", uplink::MIDI, i.id), format!("MIDI → remote PC: {}", i.name), Takes::MIDI)));
+    rows.extend(here.inputs.cameras.iter().map(|i| row(Sign::Video, &format!("{}{}", uplink::CAMERA, i.id), format!("Camera → remote PC: {}", i.name), Takes::CAMERA)));
     rows
 }
 
@@ -206,7 +238,7 @@ pub(super) fn storage(host: &Host) -> Vec<Section> {
         let mode = device.and_then(|d| DRIVE_MODES.iter().position(|m| *m == d.drive_mode)).or_else(|| host.modes.get(&id).copied()).unwrap_or(by_name);
         let (sign, shape) = if mode == 1 { (Sign::Disc, "CD-ROM") } else { (Sign::Stick, "USB Stick") };
         let row = Row::device(sign, id, &file.name).note(format!("{human} · {shape}")).switch(device.is_some()).options(texts(&["USB Stick", "CD-ROM"]), mode);
-        let row = if device.is_none() { row.menu(texts(&["Delete…"])) } else { row };
+        let row = if device.is_none() { row.menu([Entry::new("Delete…").danger()]) } else { row };
         images.push(guarded(facts, row, wanted, "drive"));
     }
     if images.is_empty() {
@@ -385,8 +417,10 @@ pub(super) fn function_name(kind: &str) -> &str {
 mod tests {
     use usbridge_core::api::types::*;
 
+    use usbridge_stream::uplink::{Input, Inputs};
+
     use super::{super::{sections, tests::{device, host, row}}, *};
-    use crate::ui::HostPage;
+    use crate::{session::uplink::Here, ui::HostPage};
 
     #[test]
     fn a_computer_has_no_equipment_of_a_kvm() {
@@ -398,6 +432,10 @@ mod tests {
         assert!(page[0].picker.is_none() && page[1].actions[0].id == "add-display");
         assert!(row(&page, "keyboard").on && row(&page, "mouse").on && row(&page, "mouse").options.is_empty());
         assert!(row(&page, "monitor:a").on && !row(&page, "monitor:a").locked);
+        pc.facts.monitors.push(SystemDevice { name: "Virtual Display (1920x1080@60)".into(), path: "virtual:1920x1080@60".into(), connected: true, ..Default::default() });
+        let page = sections(&pc, HostPage::Overview);
+        let named: Vec<_> = page[1].rows.iter().map(|r| (r.title.as_str(), r.note.as_str())).collect();
+        assert_eq!(named, [("Physical", "Dell (1)"), ("Virtual", "1920×1080@60 (2)")]);
     }
 
     #[test]
@@ -427,6 +465,32 @@ mod tests {
         kvm.facts.devices.usb_endpoints = Some(UsbEndpoints { budget: one.clone(), used: one.clone(), costs: [("keyboard".to_owned(), one)].into(), ..Default::default() });
         let keyboard = row(&sections(&kvm, HostPage::Overview), "keyboard");
         assert!(keyboard.warning.contains("1 IN") && keyboard.tags[0].text == "1 IN" && !keyboard.tags[0].lit);
+    }
+
+    #[test]
+    fn a_machine_is_given_this_computer_s_devices() {
+        let input = |id: &str, name: &str| Input { id: id.into(), name: name.into() };
+        let mut kvm = host("USBridge", Vec::new());
+        assert!(!sections(&kvm, HostPage::Overview).iter().any(|s| s.rows.iter().any(|r| r.id.starts_with("uplink:"))), "not from a system without a capture");
+        kvm.here = Here {
+            supported: true,
+            inputs: Inputs { microphones: vec![input("m", "USB Audio Mic")], midi: vec![input("Keys#0", "Keys")], cameras: vec![input("c", "USB Camera")] },
+            on: ["mic", "cam:c"].map(String::from).into(),
+            ..Default::default()
+        };
+        let page = sections(&kvm, HostPage::Overview);
+        let of = |id: &str| row(&page, id);
+        assert_eq!([of("uplink:mic").title, of("uplink:midi:Keys#0").title, of("uplink:cam:c").title], ["Microphone → remote PC", "MIDI → remote PC: Keys", "Camera → remote PC: USB Camera"]);
+        assert_eq!((of("uplink:mic").options, of("uplink:mic").choice), (texts(&["Auto", "USB Audio Mic"]), 0));
+        assert_eq!([of("uplink:mic").on, of("uplink:midi:Keys#0").on, of("uplink:cam:c").on], [true, false, true]);
+
+        kvm.here.takes = Some(Takes::MICROPHONE);
+        let camera = row(&sections(&kvm, HostPage::Overview), "uplink:cam:c");
+        assert!(camera.locked && !camera.on && !camera.warning.is_empty(), "it does not claim to send what the machine cannot take");
+        kvm.here.takes = None;
+        kvm.facts.identity.profile = Profile::KeyboardMouseSound.id().into();
+        let page = sections(&kvm, HostPage::Overview);
+        assert!(!row(&page, "uplink:mic").locked && row(&page, "uplink:midi:Keys#0").locked);
     }
 
     #[test]
@@ -468,7 +532,9 @@ mod tests {
     fn a_monitor_offers_what_it_can_do() {
         let acts = |m: &SystemDevice| monitor_menu(m).iter().map(|(act, _)| *act).collect::<Vec<_>>();
         let real = SystemDevice { path: "x".into(), monitor_id: "1".into(), enabled: Some(true), monitor_primary: Some(true), ..Default::default() };
-        assert_eq!(acts(&real), [MonitorAct::StreamSettings, MonitorAct::Enable(false)]);
+        assert_eq!(acts(&real), [MonitorAct::StreamSettings, MonitorAct::Enable(false), MonitorAct::MakeMain]);
+        let main = &monitor_menu(&real)[2].1;
+        assert_eq!((main.switch, main.locked), (Some(true), true), "only another display can take over");
         let made = SystemDevice { path: "virtual:1x1@60".into(), primary: Some(false), ..Default::default() };
         assert_eq!(acts(&made), [MonitorAct::StreamSettings, MonitorAct::VirtualMain(true), MonitorAct::Remove]);
     }

@@ -5,7 +5,7 @@ use std::{sync::{Arc, Mutex, Weak, atomic::{AtomicBool, Ordering}}, thread::Join
 
 use tokio::sync::OwnedMutexGuard;
 use usbridge_core::{game::Pad, settings::{Codec, Nudge, StatsOverlay, VideoPreferences}};
-use usbridge_stream::{Event, KeyAction, MouseButton, Network, Session, SessionConfig, StartError, VideoFormats, Window, input::MouseEvent, video::{Hole, Input, Overlay, Rect, Stats, VideoBackend, hdr_supported}};
+use usbridge_stream::{Event, KeyAction, MouseButton, Network, Session, SessionConfig, StartError, VideoFormats, Window, input::MouseEvent, uplink::{Piece, Takes}, video::{Hole, Input, Overlay, Rect, Stats, VideoBackend, hdr_supported}};
 use usbridge_tailnet::Forward;
 
 use super::{choices::fit, keyboard::{Held, Hotkey, Keyboard, Stroke, combination}, note};
@@ -303,11 +303,21 @@ impl Media {
         }
     }
 
+    /// The devices of this computer the host has a place for.
+    pub fn takes(&self) -> Takes {
+        self.session.takes()
+    }
+
+    /// Whether it went out.
+    pub fn send(&self, piece: Piece) -> bool {
+        self.session.send(piece)
+    }
+
     pub fn set_relative(&self, on: bool) {
         self.relative.store(on, Ordering::Relaxed);
     }
 
-    fn send(&self, strokes: &[Stroke]) {
+    fn send_keys(&self, strokes: &[Stroke]) {
         if !strokes.is_empty() {
             self.note_activity();
         }
@@ -320,7 +330,7 @@ impl Media {
         let mut keyboard = lock(&self.keyboard);
         let outcome = keyboard.stroke(key, pressed);
         // Sent under the lock, so strokes from two threads keep their order.
-        self.send(&outcome.strokes);
+        self.send_keys(&outcome.strokes);
         outcome.hotkey
     }
 
@@ -328,7 +338,7 @@ impl Media {
     pub fn press(&self, key: u8, pressed: bool) {
         let mut keyboard = lock(&self.keyboard);
         let strokes = keyboard.press(key, pressed);
-        self.send(&strokes);
+        self.send_keys(&strokes);
     }
 
     pub fn held(&self) -> Held {
@@ -339,7 +349,7 @@ impl Media {
     pub fn types(&self, text: &str) -> bool {
         let strokes = lock(&self.keyboard).types(text);
         if let Some(strokes) = &strokes {
-            self.send(strokes);
+            self.send_keys(strokes);
             if !text.is_empty() {
                 self.text(text);
             }
@@ -356,13 +366,13 @@ impl Media {
 
     pub fn press_together(&self, keys: &[u8]) {
         self.release_keys();
-        self.send(&combination(keys));
+        self.send_keys(&combination(keys));
     }
 
     pub fn release_keys(&self) {
         let mut keyboard = lock(&self.keyboard);
         let strokes = keyboard.release_all();
-        self.send(&strokes);
+        self.send_keys(&strokes);
     }
 
     pub fn set_keyboard(&self, change: impl FnOnce(&mut Keyboard)) {

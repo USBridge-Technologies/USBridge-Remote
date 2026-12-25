@@ -197,12 +197,14 @@ export component SoftwareAgentScreen inherits VerticalLayout {
                         alignment: start;
                         spacing: Space.sm;
                         Label { text: "USBridge Streamer"; vertical-alignment: center; }
-                        Badge { text: @tr("Free"); }
-                        Badge { text: "Pro"; strong: true; }
+                        if Shell.sells: Badge { text: @tr("Free"); }
+                        if Shell.sells: Badge { text: "Pro"; strong: true; }
                     }
-                    Small { text: @tr("Proprietary USBridge protocol; Pro adds Wacom pen tablet support and connection sharing."); wrap: word-wrap; }
+                    Small { text: Shell.sells ? @tr("Proprietary USBridge protocol; Pro adds Wacom pen tablet support and connection sharing.") : @tr("Proprietary USBridge protocol with Wacom pen tablet support and connection sharing. Advanced features are set up on the host computer."); wrap: word-wrap; }
+                    // The page has prices and a button to buy.
+                    if Shell.sells: HorizontalLayout { alignment: start; Link { icon: Icons.external-link; text: @tr("Learn more"); clicked => { Shell.open-url("https://www.usbridge.io/software-agent/"); } } }
                 }
-                VerticalLayout {
+                if Shell.sells: VerticalLayout {
                     row: Viewport.compact ? 1 : 0;
                     col: Viewport.compact ? 0 : 1;
                     alignment: center;

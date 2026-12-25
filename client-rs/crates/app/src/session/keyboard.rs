@@ -27,6 +27,7 @@ pub enum Hotkey {
     Cursor,
     TypeClipboard,
     Stats,
+    Microphone,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -172,6 +173,7 @@ impl Keyboard {
             b'N' => Hotkey::Cursor,
             b'V' => Hotkey::TypeClipboard,
             b'S' => Hotkey::Stats,
+            b'I' => Hotkey::Microphone,
             _ => return None,
         })
     }

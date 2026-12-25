@@ -9,6 +9,7 @@ pub mod keyboard;
 pub mod media;
 pub mod note;
 pub mod touch;
+pub mod uplink;
 pub mod vision;
 
 use std::{sync::{Arc, Mutex, atomic::{AtomicU32, Ordering}}, time::Duration};

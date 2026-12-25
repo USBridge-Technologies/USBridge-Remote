@@ -3,6 +3,7 @@
 //! what stays connected has to be asked for again.
 
 use usbridge_core::api::{AgentClient, ApiError, types::{Device, DeviceInfo, DeviceStart, EndpointCount, UsbIdentity, UsbIdentityStatus}};
+use usbridge_stream::uplink::Takes;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -154,18 +155,40 @@ pub async fn apply(agent: &AgentClient, change: Change) -> Result<(), ApiError> 
     }
 }
 
-/// What a device takes of the KVM's USB port and what is free, when it does
-/// not fit. `replaces` is a kind whose share comes back first.
-pub fn lacking(info: &DeviceInfo, cost: &str, replaces: &str) -> Option<(EndpointCount, EndpointCount)> {
+/// What a device takes of the KVM's USB port, if that is known.
+pub fn cost(info: &DeviceInfo, device: &str) -> Option<EndpointCount> {
+    info.usb_endpoints.as_ref()?.costs.get(device).cloned()
+}
+
+/// The same for a device of this computer, which the KVM makes one of its own
+/// for. All of a sort share it.
+pub fn uplink_cost(info: &DeviceInfo, needs: Takes) -> Option<EndpointCount> {
+    let has = |kind: &str| info.usb_endpoints.as_ref().is_some_and(|port| port.functions.iter().any(|f| f.kind == kind));
+    let name = if needs == Takes::MICROPHONE { "microphone" } else if needs == Takes::MIDI { "midi" } else { "uvc" };
+    if has(name) {
+        return None;
+    }
+    if needs == Takes::MICROPHONE {
+        if has("usbaudio") {
+            // It joins the sound card.
+            return Some(EndpointCount { input: 1, output: 0 });
+        }
+        return cost(info, "microphone_alone").or_else(|| cost(info, name));
+    }
+    cost(info, name)
+}
+
+/// What is free of the KVM's USB port, when that is less than `cost`.
+/// `replaces` is a kind whose share comes back first.
+pub fn lacking(info: &DeviceInfo, cost: &EndpointCount, replaces: &str) -> Option<EndpointCount> {
     let port = info.usb_endpoints.as_ref()?;
-    let cost = port.costs.get(cost)?.clone();
     let back = port.functions.iter().filter(|f| !replaces.is_empty() && f.kind.starts_with(replaces));
     let (input, output) = back.fold((0, 0), |(i, o), f| (i + f.input, o + f.output));
     let free = EndpointCount {
         input: (port.budget.input + input).saturating_sub(port.used.input),
         output: (port.budget.output + output).saturating_sub(port.used.output),
     };
-    (cost.input > free.input || cost.output > free.output).then_some((cost, free))
+    (cost.input > free.input || cost.output > free.output).then_some(free)
 }
 
 /// "1 IN + 1 OUT"
@@ -317,10 +340,25 @@ mod tests {
             costs: [("rndis".to_owned(), count(2, 1)), ("usbaudio_uac2".to_owned(), count(1, 4))].into(),
         };
         let full = DeviceInfo { usb_endpoints: Some(port), ..Default::default() };
-        assert_eq!(lacking(&full, "rndis", "").unwrap(), (count(2, 1), count(1, 3)));
-        assert!(lacking(&full, "usbaudio_uac2", "").is_some() && lacking(&full, "usbaudio_uac2", "usbaudio").is_none());
-        assert!(lacking(&full, "unknown", "").is_none() && lacking(&DeviceInfo::default(), "rndis", "").is_none());
+        assert_eq!(cost(&full, "rndis"), Some(count(2, 1)));
+        assert_eq!(lacking(&full, &count(2, 1), ""), Some(count(1, 3)));
+        assert!(lacking(&full, &count(1, 4), "").is_some() && lacking(&full, &count(1, 4), "usbaudio").is_none());
+        assert!(cost(&full, "unknown").is_none() && lacking(&DeviceInfo::default(), &count(2, 1), "").is_none());
         assert_eq!(endpoints(&count(2, 1)), "2 IN + 1 OUT");
+    }
+
+    #[test]
+    fn devices_from_here_share_what_the_port_has() {
+        let count = |input, output| EndpointCount { input, output };
+        let with = |functions: &[&str]| {
+            let functions = functions.iter().map(|kind| EndpointUse { kind: (*kind).into(), ..Default::default() }).collect();
+            let costs = [("microphone_alone", count(2, 0)), ("microphone", count(3, 0)), ("midi", count(1, 1))].map(|(k, v)| (k.to_owned(), v)).into();
+            DeviceInfo { usb_endpoints: Some(UsbEndpoints { functions, costs, ..Default::default() }), ..Default::default() }
+        };
+        assert_eq!(uplink_cost(&with(&[]), Takes::MICROPHONE), Some(count(2, 0)));
+        assert_eq!(uplink_cost(&with(&["usbaudio"]), Takes::MICROPHONE), Some(count(1, 0)));
+        assert_eq!((uplink_cost(&with(&[]), Takes::MIDI), uplink_cost(&with(&["midi"]), Takes::MIDI)), (Some(count(1, 1)), None));
+        assert_eq!(uplink_cost(&with(&[]), Takes::CAMERA), None, "a KVM that does not say");
     }
 
     #[test]

@@ -1,7 +1,8 @@
 //! Every page and dialog, filled with something to show.
 
 use slint::{ComponentHandle, ModelRc, SharedString};
-use usbridge_client::{fill_benchmark, fill_host, host::{Host as Machine, view}, ui::*};
+use usbridge_client::{fill_benchmark, fill_host, host::{Here, Host as Machine, view}, ui::*};
+use usbridge_stream::uplink::{Input, Inputs};
 use usbridge_core::{api::types::*, benchmark::{Figures, Report}};
 
 pub const PAGES: [(Page, &str); 9] = [
@@ -205,6 +206,13 @@ pub fn kvm() -> Machine {
     facts.passthrough = Some(PassthroughStatus { available: true, driver_hint: "usbip-win2 is not installed.".into(), ..Default::default() });
     facts.scripts = vec![script("Boot menu", "/a/boot.py"), script("Wake", "/a/wake.py")];
     facts.script_states = vec![ScriptStatus { path: "/a/wake.py".into(), running: true, ..Default::default() }];
+    let input = |id: &str, name: &str| Input { id: id.into(), name: name.into() };
+    host.here = Here {
+        supported: true,
+        inputs: Inputs { microphones: vec![input("a", "Built-in Microphone"), input("b", "Headset Microphone (Jabra Evolve2 65)")], midi: vec![input("m", "USBridge MIDI")], cameras: vec![input("c", "USB Camera")] },
+        on: ["mic".to_owned()].into(),
+        ..Default::default()
+    };
     host.modes = [("emulation".to_owned(), 1), ("address:ethernet".to_owned(), 1)].into();
     host
 }

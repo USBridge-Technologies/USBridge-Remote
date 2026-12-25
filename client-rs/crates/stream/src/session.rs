@@ -3,7 +3,7 @@ use std::{
     sync::{Arc, Mutex, PoisonError, atomic::{AtomicBool, Ordering}},
 };
 
-use crate::{callbacks, ffi};
+use crate::{callbacks, ffi, uplink::{Piece, Takes}};
 
 /// moonlight-common-c keeps its session in globals: one at a time, and never
 /// starting while another stops.
@@ -244,6 +244,12 @@ impl Session {
         unsafe { ffi::us_supports_raw_hid() != 0 }
     }
 
+    /// The devices of this computer the host has a place for.
+    pub fn takes(&self) -> Takes {
+        // SAFETY: as above.
+        Takes::from_bits_truncate(unsafe { ffi::LiGetHostFeatureFlags() })
+    }
+
     // SAFETY, for all input below: the calls only put an event in a queue, and
     // a session is running for as long as `self` exists.
 
@@ -293,6 +299,18 @@ impl Session {
     /// Sticks have right and up positive.
     pub fn pad(&self, buttons: u32, triggers: [u8; 2], left: [i16; 2], right: [i16; 2]) {
         unsafe { ffi::LiSendMultiControllerEvent(0, 1, buttons.cast_signed(), triggers[0], triggers[1], left[0], left[1], right[0], right[1]) };
+    }
+
+    /// Whether it went out. A host without such a device gets nothing.
+    pub fn send(&self, piece: Piece) -> bool {
+        let takes = |what| self.takes().contains(what);
+        let result = match piece {
+            Piece::Midi(data) if takes(Takes::MIDI) => data.len().try_into().map(|length| unsafe { ffi::LiSendMidiEvent(data.as_ptr(), length) }),
+            Piece::Voice { number, opus } if takes(Takes::MICROPHONE) => opus.len().try_into().map(|length| unsafe { ffi::LiSendMicAudio(number, opus.as_ptr(), length) }),
+            Piece::Picture { number, key, data } if takes(Takes::CAMERA) => data.len().try_into().map(|length| unsafe { ffi::LiSendCameraFrame(number, key.into(), data.as_ptr(), length) }),
+            _ => return false,
+        };
+        result.is_ok_and(|code| code == 0)
     }
 
     pub fn unplug_pad(&self) {

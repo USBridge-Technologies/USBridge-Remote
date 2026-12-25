@@ -18,7 +18,7 @@ use usbridge_core::{
     sync::{ConnectionBook, SyncEngine, cloud::Cloud},
 };
 
-use crate::{host::Host, pages::{self, benchmark::Bench, game::Game}, platform::wifi, session::{Remote, clipboard::Clipboard, controls::Controls, vision::Vision}, tailnet::Tailnet, ui::{AppWindow, Dialog, Shell}};
+use crate::{host::Host, pages::{self, benchmark::Bench, game::Game}, platform::wifi, session::{Remote, uplink::Uplinks, clipboard::Clipboard, controls::Controls, vision::Vision}, tailnet::Tailnet, ui::{AppWindow, Dialog, Shell}};
 
 const CLOUD_URL: &str = "https://billing.usbridge.io";
 
@@ -47,6 +47,7 @@ pub struct App {
     pub(crate) mcp: Mutex<Option<Proxy>>,
     pub(crate) vision: Vision,
     pub(crate) clipboard: Clipboard,
+    pub(crate) uplinks: Uplinks,
     /// While something is streamed.
     pub(crate) wifi: Mutex<Option<wifi::Quiet>>,
     me: Weak<Self>,
@@ -78,6 +79,7 @@ impl App {
             mcp: Mutex::default(),
             vision: Vision::default(),
             clipboard: Clipboard::default(),
+            uplinks: Uplinks::default(),
             wifi: Mutex::default(),
             sync: SyncEngine::new(account, book),
             fleet: Fleet::load(storage.clone()),

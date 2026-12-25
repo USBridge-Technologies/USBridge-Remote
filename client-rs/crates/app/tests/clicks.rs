@@ -121,3 +121,28 @@ fn adding_editing_and_deleting_a_machine() {
     let saved = std::fs::read_to_string(data.path().join("activity.json")).unwrap();
     assert!(!saved.contains("secret-token"));
 }
+
+#[test]
+fn an_app_from_a_store_names_no_price() {
+    i_slint_backend_testing::init_no_event_loop();
+    usbridge_core::init_tls();
+    let data = tempfile::tempdir().unwrap();
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let window = AppWindow::new().unwrap();
+    window.window().set_size(LogicalSize::new(1280.0, 1600.0));
+    let _app = App::new(Storage::open(data.path()).unwrap(), LogBuffer::default(), runtime.handle().clone(), &window);
+    let (shell, user) = (window.global::<Shell>(), window.global::<User>());
+    user.set_email("me@example.com".into());
+    let shown = |page: Page, label: &str| {
+        shell.set_page(page);
+        ElementHandle::find_by_accessible_label(&window, label).next().is_some()
+    };
+    for sells in [true, false] {
+        shell.set_sells(sells);
+        for (page, label) in [(Page::SoftwareAgent, "Get Pro"), (Page::SoftwareAgent, "Pro"), (Page::SoftwareAgent, "Learn more"), (Page::UserManager, "License Manager")] {
+            assert_eq!(shown(page, label), sells, "{label}");
+        }
+        assert!(shown(Page::SoftwareAgent, "USBridge Streamer"));
+        assert!(shown(Page::UserManager, "Delete account"));
+    }
+}

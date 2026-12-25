@@ -19,12 +19,15 @@ fn span(element: &ElementHandle) -> (f32, f32) {
 }
 
 fn check(window: &AgentWindow, name: &str, width: f32, found: &mut Vec<String>) {
-    let card = ElementHandle::find_by_element_id(window, "Modal::card").last();
-    let in_card = card.as_ref().map(|c| c.query_descendants().find_all()).unwrap_or_default();
-    let inside = card.map(|c| span(&c)).map(|(left, right)| (left + 24.0, right - 24.0));
-    let all = ElementQuery::from_root(window).match_descendants().find_all();
-    for (element, (from, to)) in all.iter().map(|e| (e, (0.0, width))).chain(in_card.iter().filter_map(|e| Some((e, inside?)))) {
-        let (left, right) = span(element);
+    // The line between them goes from edge to edge; both keep their padding free.
+    let parts = ["Modal::body", "Modal::buttons"].map(|id| ElementHandle::find_by_element_id(window, id).last());
+    let in_card = parts.into_iter().flatten().flat_map(|part| {
+        let (left, right) = span(&part);
+        part.query_descendants().find_all().into_iter().map(move |e| (e, (left + 24.0, right - 24.0)))
+    });
+    let all = ElementQuery::from_root(window).match_descendants().find_all().into_iter().map(|e| (e, (0.0, width)));
+    for (element, (from, to)) in all.chain(in_card) {
+        let (left, right) = span(&element);
         if element.accessible_role().is_some() && right > left && (left < from - ROUNDING || right > to + ROUNDING) {
             let what = element.accessible_label().or(element.id()).unwrap_or_default();
             found.push(format!("{name} at {width}: {} {what:?} takes {left}..{right} of {from}..{to}", element.type_name().unwrap_or_default()));

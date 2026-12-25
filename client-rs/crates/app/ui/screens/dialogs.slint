@@ -18,6 +18,14 @@ component Named inherits VerticalLayout {
     @children
 }
 
+// A short name before its field, on a phone too.
+component Inline inherits HorizontalLayout {
+    in property <string> name;
+    spacing: Space.lg;
+    Mono { min-width: 64px; text: root.name; vertical-alignment: center; }
+    @children
+}
+
 // The same with the name before it where there is room.
 component Beside inherits GridLayout {
     in property <string> name;
@@ -104,7 +112,6 @@ component BenchmarkDialog inherits AppModal {
     confirm-icon: Bench.running ? Icons.stop : Icons.play;
     confirm-enabled: Bench.running || root.ready;
     dangerous: Bench.running;
-    cancels: false;
     card-width: 520px;
     confirmed => { if Bench.running { Bench.stop(); } else { Bench.start(); } }
     if Bench.running: Mono { text: Bench.progress; color: Palette.text; wrap: word-wrap; }
@@ -438,7 +445,6 @@ export component Dialogs inherits Rectangle {
         confirm-enabled: (Machines.form-lan != "" || Machines.form-tailscale != "") && Machines.form-token != "";
         confirmed => { Machines.save(); }
         other: self.new || Machines.over-usb ? @tr("Connect") : "";
-        cancels: false;
         other-chosen => { Machines.try-out(); }
         if Machines.over-usb: UsbCard { }
         NameField { }
@@ -615,6 +621,7 @@ export component Dialogs inherits Rectangle {
                 { keys: "Ctrl+Alt+Shift+N", does: @tr("Show the machine's own pointer") },
                 { keys: "Ctrl+Alt+Shift+V", does: @tr("Type the clipboard's text") },
                 { keys: "Ctrl+Alt+Shift+S", does: @tr("Statistics over the picture") },
+                { keys: "Ctrl+Alt+Shift+I", does: @tr("Microphone for the machine") },
             ]: HorizontalLayout {
                 height: 34px;
                 spacing: Space.md;
@@ -632,14 +639,15 @@ export component Dialogs inherits Rectangle {
         note: Host.form-note;
         confirm: Host.form-confirm;
         dangerous: Host.form-dangerous;
+        card-width: Host.fields.length > 0 ? 500px : 460px;
         confirmed => { Host.submit(); }
         dismissed => { Host.dismiss(); }
         for field in Host.fields: VerticalLayout {
             if field.asked == Asked.switch: SwitchLine { text: field.name; note: field.hint; checked: field.value == "1"; toggled(on) => { Host.edit(field.index, on ? "1" : "0"); } }
-            if field.asked == Asked.choice: Field { name: field.name; hint: field.hint; Select { options: field.options; index: field.choice; selected(i) => { Host.edit(field.index, i); } } }
-            if field.asked == Asked.text || field.asked == Asked.password: Field {
+            if field.asked == Asked.choice: Inline { name: field.name; Select { horizontal-stretch: 1; mono: true; options: field.options; index: field.choice; selected(i) => { Host.edit(field.index, i); } } }
+            if field.asked == Asked.text || field.asked == Asked.password: Inline {
                 name: field.name;
-                TextField { text: field.value; placeholder: field.hint; mono: true; password: field.asked == Asked.password; edited(text) => { Host.edit(field.index, text); } }
+                TextField { label: field.name; text: field.value; placeholder: field.hint; mono: true; password: field.asked == Asked.password; edited(text) => { Host.edit(field.index, text); } }
             }
         }
     }
