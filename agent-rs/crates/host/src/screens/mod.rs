@@ -12,6 +12,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 #[cfg(target_os = "macos")]
 pub(crate) use platform::main_area;
+#[cfg(target_os = "linux")]
+pub(crate) use platform::is_x11;
 
 use made::{Changes, Maker, Named, Shape};
 
@@ -147,7 +149,7 @@ impl Picture {
 }
 
 /// From blue, green, red and nothing for each pixel.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 fn encode(width: u32, height: u32, pixels: &[u8]) -> Result<Picture> {
     let colors: Vec<u8> = pixels.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0]]).collect();
     let mut png = Vec::new();

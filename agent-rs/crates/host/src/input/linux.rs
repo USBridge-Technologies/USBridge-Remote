@@ -135,10 +135,10 @@ fn key_for(letter: char, russian: bool) -> Option<(u8, bool)> {
     None
 }
 
-/// KDE tells and changes the language. Others have no way to do it.
-struct Layouts(zbus::blocking::Connection);
+/// KDE tells and changes the language.
+struct Kde(zbus::blocking::Connection);
 
-impl Layouts {
+impl Kde {
     fn new() -> io::Result<Self> {
         zbus::blocking::Connection::session().map(Self).map_err(|e| io::Error::new(io::ErrorKind::Unsupported, e))
     }
@@ -160,29 +160,147 @@ impl Layouts {
     }
 }
 
+/// X11 has up to four of them for a keyboard.
+struct X11 {
+    connection: x11rb::rust_connection::RustConnection,
+    root: u32,
+}
+
+fn unknown(error: impl Into<Box<dyn std::error::Error + Send + Sync>>) -> io::Error {
+    io::Error::new(io::ErrorKind::Unsupported, error)
+}
+
+/// `evdev`, the keyboard, the layouts, their variants and the options, each
+/// with a zero behind it.
+fn names(rules: &[u8]) -> Vec<String> {
+    let layouts = rules.split(|b| *b == 0).nth(2).unwrap_or_default();
+    String::from_utf8_lossy(layouts).split(',').map(|n| n.trim().to_owned()).filter(|n| !n.is_empty()).collect()
+}
+
+impl X11 {
+    fn new() -> io::Result<Self> {
+        use x11rb::{connection::Connection, protocol::xkb::ConnectionExt};
+        let (connection, screen) = x11rb::connect(None).map_err(unknown)?;
+        connection.xkb_use_extension(1, 0).map_err(unknown)?.reply().map_err(unknown)?;
+        let root = connection.setup().roots[screen].root;
+        Ok(Self { connection, root })
+    }
+
+    fn list(&self) -> io::Result<(Vec<String>, usize)> {
+        use x11rb::protocol::{xkb::{ConnectionExt as _, ID}, xproto::{AtomEnum, ConnectionExt as _}};
+        let x = &self.connection;
+        let property = x.intern_atom(false, b"_XKB_RULES_NAMES").map_err(unknown)?.reply().map_err(unknown)?.atom;
+        let rules = x.get_property(false, self.root, property, AtomEnum::STRING, 0, 1024).map_err(unknown)?.reply().map_err(unknown)?;
+        let state = x.xkb_get_state(ID::USE_CORE_KBD.into()).map_err(unknown)?.reply().map_err(unknown)?;
+        Ok((names(&rules.value), u8::from(state.group).into()))
+    }
+
+    fn switch(&self, place: usize) -> io::Result<()> {
+        use x11rb::protocol::{xkb::{ConnectionExt, Group, ID}, xproto::ModMask};
+        let group = Group::from(u8::try_from(place).ok().filter(|p| *p < 4).ok_or(io::ErrorKind::NotFound)?);
+        let none = ModMask::from(0u8);
+        self.connection.xkb_latch_lock_state(ID::USE_CORE_KBD.into(), none, none, true, group, none, false, 0).map_err(unknown)?.check().map_err(unknown)
+    }
+}
+
+/// `[('xkb', 'us'), ('xkb', 'ru+phonetic')]`, the last one used first.
+fn sources(text: &str) -> Vec<String> {
+    let mut quoted = text.split('\'').skip(1).step_by(2);
+    let mut all = Vec::new();
+    while let (Some(kind), Some(name)) = (quoted.next(), quoted.next()) {
+        if kind == "xkb" {
+            all.push(name.split('+').next().unwrap_or(name).to_owned());
+        }
+    }
+    all
+}
+
+/// GNOME tells its settings, but nobody else may switch.
+fn of_gnome() -> io::Result<String> {
+    let ask = |key: &str| {
+        let answer = std::process::Command::new("gsettings").args(["get", "org.gnome.desktop.input-sources", key]).output().map_err(unknown)?;
+        io::Result::Ok(sources(&String::from_utf8_lossy(&answer.stdout)))
+    };
+    // Empty until the user has switched for the first time.
+    let mut used = ask("mru-sources")?;
+    if used.is_empty() {
+        used = ask("sources")?;
+    }
+    used.into_iter().next().ok_or_else(|| io::ErrorKind::Unsupported.into())
+}
+
+fn is_gnome() -> bool {
+    std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|names| names.split(':').any(|n| n.eq_ignore_ascii_case("gnome")))
+}
+
+/// The present one. The same names mean English to people.
+fn is_wanted(name: &str, language: &str) -> bool {
+    name.eq_ignore_ascii_case(language) || (language.eq_ignore_ascii_case("en") && ["us", "gb", "au", "ca"].contains(&name.to_lowercase().as_str()))
+}
+
 /// The language keys type in.
 pub fn layout() -> io::Result<String> {
-    let (all, now) = Layouts::new()?.list()?;
+    if let Ok((all, now)) = Kde::new().and_then(|k| k.list()) {
+        return all.into_iter().nth(now).ok_or_else(|| io::ErrorKind::NotFound.into());
+    }
+    if is_gnome() {
+        return of_gnome();
+    }
+    if !crate::screens::is_x11() {
+        return Err(io::ErrorKind::Unsupported.into());
+    }
+    let (all, now) = X11::new()?.list()?;
     all.into_iter().nth(now).ok_or_else(|| io::ErrorKind::NotFound.into())
 }
 
-pub fn set_layout(language: &str) -> io::Result<String> {
-    let layouts = Layouts::new()?;
-    let (all, now) = layouts.list()?;
-    let wanted = |name: &String| name.eq_ignore_ascii_case(language) || (language.eq_ignore_ascii_case("en") && ["us", "gb", "au", "ca"].contains(&name.to_lowercase().as_str()));
-    if let Some(present) = all.get(now).filter(|n| wanted(n)) {
+/// Switches to it with `switch`, unless it is the present one.
+fn choose(all: &[String], now: usize, language: &str, switch: impl FnOnce(usize) -> io::Result<()>) -> io::Result<String> {
+    if let Some(present) = all.get(now).filter(|n| is_wanted(n, language)) {
         return Ok(present.clone());
     }
-    let place = all.iter().position(wanted).ok_or(io::ErrorKind::NotFound)?;
-    if !layouts.call::<bool>("setLayout", &(place as u32))? {
-        return Err(io::Error::other("the desktop did not change the language"));
-    }
+    let place = all.iter().position(|n| is_wanted(n, language)).ok_or(io::ErrorKind::NotFound)?;
+    switch(place)?;
     Ok(all[place].clone())
+}
+
+pub fn set_layout(language: &str) -> io::Result<String> {
+    if let Ok(kde) = Kde::new()
+        && let Ok((all, now)) = kde.list()
+    {
+        return choose(&all, now, language, |place| if kde.call("setLayout", &(place as u32))? { Ok(()) } else { Err(io::Error::other("the desktop did not change the language")) });
+    }
+    if is_gnome() {
+        return of_gnome().and_then(|now| if is_wanted(&now, language) { Ok(now) } else { Err(io::ErrorKind::Unsupported.into()) });
+    }
+    if !crate::screens::is_x11() {
+        return Err(io::ErrorKind::Unsupported.into());
+    }
+    let x11 = X11::new()?;
+    let (all, now) = x11.list()?;
+    choose(&all, now, language, |place| x11.switch(place))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn desktops_tell_their_languages() {
+        assert_eq!(names(b"evdev\0pc105\0us,ru\0,winkeys\0grp:alt_shift_toggle\0"), ["us", "ru"]);
+        assert_eq!(sources("[('xkb', 'ru+phonetic'), ('ibus', 'mozc-jp'), ('xkb', 'us')]\n"), ["ru", "us"]);
+        assert!(sources("@a(ss) []").is_empty() && names(b"").is_empty());
+    }
+
+    #[test]
+    fn a_language_is_switched_only_when_it_is_another() {
+        let all = ["us", "ru"].map(str::to_owned);
+        let refuse = |_| -> io::Result<()> { panic!("it is there already") };
+        assert_eq!(choose(&all, 0, "en", refuse).unwrap(), "us");
+        let mut to = None;
+        assert_eq!(choose(&all, 0, "RU", |place| { to = Some(place); Ok(()) }).unwrap(), "ru");
+        assert_eq!(to, Some(1));
+        assert_eq!(choose(&all, 0, "de", |_| Ok(())).unwrap_err().kind(), io::ErrorKind::NotFound);
+    }
 
     #[test]
     fn letters_are_on_their_keys() {
@@ -193,5 +311,18 @@ mod tests {
             assert_eq!(key_for(letter, true), Some((code, shift)), "{letter}");
         }
         assert_eq!(key_for('字', false), None);
+    }
+
+    /// Switches the language of an X server with `us,ru`, made for it.
+    #[test]
+    #[ignore = "switches the language"]
+    fn x11_switches_the_language() {
+        let x11 = X11::new().unwrap();
+        assert_eq!(x11.list().unwrap(), (vec!["us".to_owned(), "ru".to_owned()], 0));
+        x11.switch(1).unwrap();
+        assert_eq!(x11.list().unwrap().1, 1);
+        x11.switch(0).unwrap();
+        assert_eq!(x11.list().unwrap().1, 0);
+        assert!(x11.switch(4).is_err());
     }
 }

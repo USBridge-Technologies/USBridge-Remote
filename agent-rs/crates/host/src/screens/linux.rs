@@ -1,14 +1,19 @@
-//! Linux: the plugs of the graphics cards, and what KDE lets one do with the
-//! monitors. Other desktops have no common way.
+//! Linux: the plugs of the graphics cards, and what KDE, GNOME and X11 let one
+//! do with the monitors.
 
+#[path = "linux_desktop.rs"]
+mod desktop;
+#[path = "linux_gnome.rs"]
+mod gnome;
 #[path = "linux_made.rs"]
 mod made;
 
+pub(crate) use desktop::is_x11;
 pub(super) use made::RULE;
 
 use std::{fs, path::Path, process::Command};
 
-use serde::Deserialize;
+use desktop::{Change, Desktop, Output};
 
 use super::{Area, Monitor, Picture, Plug, Result, ScreenError, Screens};
 
@@ -16,42 +21,6 @@ use super::{Area, Monitor, Picture, Plug, Result, ScreenError, Screens};
 pub struct System {}
 
 const CARDS: &str = "/sys/class/drm";
-
-#[derive(Default, Deserialize)]
-#[serde(default)]
-struct Size {
-    width: i32,
-    height: i32,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(default)]
-struct Place {
-    x: i32,
-    y: i32,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(default)]
-struct Mode {
-    id: String,
-    #[serde(rename = "refreshRate")]
-    refresh: f64,
-    size: Size,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(default)]
-struct Output {
-    id: u32,
-    name: String,
-    enabled: bool,
-    connected: bool,
-    priority: u32,
-    size: Size,
-    pos: Place,
-    modes: Vec<Mode>,
-}
 
 impl Output {
     fn is_ours(&self) -> bool {
@@ -66,23 +35,8 @@ fn is_made_up(folder: &Path) -> bool {
     name.contains("-Virtual-") && !folder.canonicalize().is_ok_and(|p| p.to_string_lossy().contains("/pci"))
 }
 
-fn outputs(json: &[u8]) -> Result<Vec<Output>> {
-    #[derive(Deserialize)]
-    struct All {
-        outputs: Vec<Output>,
-    }
-    let all: All = serde_json::from_slice(json).map_err(|e| ScreenError::from("KDE's answer about the monitors makes no sense", e))?;
-    Ok(all.outputs.into_iter().filter(|o| o.connected).collect())
-}
-
-/// KDE's own tool for its monitors.
-fn kde(args: &[String]) -> Result<Vec<u8>> {
-    let answer = Command::new("kscreen-doctor").args(args).output().map_err(|_| ScreenError::Unsupported)?;
-    if answer.status.success() { Ok(answer.stdout) } else { Err(ScreenError::from("KDE did not take the change", String::from_utf8_lossy(&answer.stderr).trim())) }
-}
-
 fn now() -> Result<Vec<Output>> {
-    outputs(&kde(&["-j".into()])?)
+    Desktop::find().map(|(_, all)| all)
 }
 
 fn find<'a>(all: &'a [Output], id: &str) -> Result<&'a Output> {
@@ -126,6 +80,26 @@ fn from_x11(list: &str) -> Vec<Plug> {
     }).collect()
 }
 
+/// The part of the X11 screen, or all of it.
+fn look(of: Option<Area>) -> Result<Picture> {
+    use x11rb::{connection::Connection, protocol::xproto::{ConnectionExt, ImageFormat, ImageOrder}};
+    let failed = |e: &dyn std::fmt::Display| ScreenError::from("the screen cannot be seen", e);
+    let (x, number) = x11rb::connect(None).map_err(|e| failed(&e))?;
+    let (setup, screen) = (x.setup(), &x.setup().roots[number]);
+    let whole = Area { x: 0, y: 0, width: screen.width_in_pixels.into(), height: screen.height_in_pixels.into() };
+    let wanted = of.unwrap_or(whole);
+    // Asking for what is not there gets nothing at all.
+    let (left, top) = (wanted.x.clamp(0, whole.width - 1), wanted.y.clamp(0, whole.height - 1));
+    let (right, bottom) = ((wanted.x + wanted.width).clamp(left + 1, whole.width), (wanted.y + wanted.height).clamp(top + 1, whole.height));
+    let (width, height) = ((right - left) as u16, (bottom - top) as u16);
+    let four_bytes = setup.pixmap_formats.iter().any(|f| f.depth == screen.root_depth && f.bits_per_pixel == 32);
+    if !four_bytes || screen.root_depth < 24 || setup.image_byte_order != ImageOrder::LSB_FIRST {
+        return Err(ScreenError::Unsupported);
+    }
+    let image = x.get_image(ImageFormat::Z_PIXMAP, screen.root, left as i16, top as i16, width, height, !0).map_err(|e| failed(&e))?.reply().map_err(|e| failed(&e))?;
+    super::encode(width.into(), height.into(), &image.data)
+}
+
 impl Screens for System {
     fn list(&self) -> Result<Vec<Monitor>> {
         Ok(now()?.into_iter().map(|o| {
@@ -144,26 +118,25 @@ impl Screens for System {
     }
 
     fn set_on(&self, id: &str, on: bool) -> Result<()> {
-        let all = now()?;
+        let (desktop, all) = Desktop::find()?;
         if find(&all, id)?.enabled == on {
             return Ok(());
         }
         if !on && all.iter().filter(|o| o.enabled).count() == 1 {
             return Err(ScreenError::LastOne);
         }
-        kde(&[format!("output.{id}.{}", if on { "enable" } else { "disable" })]).map(drop)
+        desktop.change(&[if on { Change::On(id.into()) } else { Change::Off(id.into()) }])
     }
 
     fn make_primary(&self, id: &str) -> Result<()> {
-        let all = now()?;
+        let (desktop, all) = Desktop::find()?;
         let output = find(&all, id)?;
-        let mut args = vec![format!("output.{id}.priority.1")];
-        if !output.enabled {
-            args.insert(0, format!("output.{id}.enable"));
-        } else if output.priority == 1 {
-            return Ok(());
+        let primary = Change::Primary(id.into());
+        match output {
+            Output { enabled: false, .. } => desktop.change(&[Change::On(id.into()), primary]),
+            Output { priority: 1, .. } => Ok(()),
+            _ => desktop.change(&[primary]),
         }
-        kde(&args).map(drop)
     }
 
     fn plugs(&self) -> Vec<Plug> {
@@ -175,10 +148,14 @@ impl Screens for System {
         answer.map(|a| from_x11(&String::from_utf8_lossy(&a.stdout))).unwrap_or_default()
     }
 
-    /// Only the streamer may look at the screen here: the desktop asks the
-    /// user each time somebody else wants to.
-    fn picture(&self, _: Option<Area>) -> Result<Picture> {
-        Err(ScreenError::Unsupported)
+    /// On X11 every program may look. On Wayland only the streamer does: the
+    /// desktop asks the user each time somebody else wants to.
+    fn picture(&self, of: Option<Area>) -> Result<Picture> {
+        if !desktop::is_x11() {
+            return Err(ScreenError::Unsupported);
+        }
+        let main = || now().ok()?.into_iter().find(|o| o.enabled && o.priority == 1).map(|o| Area { x: o.pos.x, y: o.pos.y, width: o.size.width, height: o.size.height });
+        look(of.or_else(main))
     }
 }
 
@@ -208,8 +185,53 @@ mod tests {
 
     #[test]
     fn kde_tells_what_is_plugged_in() {
-        let all = outputs(br#"{"outputs":[{"id":1,"name":"DP-1","connected":true,"enabled":true,"priority":1,"size":{"width":2560,"height":1440},"pos":{"x":0,"y":0}},{"name":"DP-2","connected":false}],"screen":{}}"#).unwrap();
+        let all = desktop::kde_outputs(br#"{"outputs":[{"id":1,"name":"DP-1","connected":true,"enabled":true,"priority":1,"size":{"width":2560,"height":1440},"pos":{"x":0,"y":0}},{"name":"DP-2","connected":false}],"screen":{}}"#);
         assert_eq!((all.len(), all[0].priority, all[0].size.width), (1, 1, 2560));
         assert!(matches!(find(&all, "DP-2"), Err(ScreenError::NotFound)));
+    }
+
+    /// Switches the monitors of the desktop it is started on, which has to have
+    /// two: `USBRIDGE_TRY_SCREENS=1`, with `--ignored`, on a desktop made for it.
+    #[test]
+    #[ignore = "switches monitors"]
+    fn a_desktop_does_what_it_is_told() {
+        if std::env::var_os("USBRIDGE_TRY_SCREENS").is_none() {
+            return;
+        }
+        let (desktop, before) = Desktop::find().unwrap();
+        println!("{desktop:?}: {:?}", System::default().list().unwrap());
+        assert_eq!(before.iter().filter(|o| o.enabled).count(), 2);
+        let primary = |all: &[Output]| all.iter().find(|o| o.priority == 1).unwrap().name.clone();
+        let (first, screens) = (primary(&before), System::default());
+        let other = before.iter().find(|o| o.name != first).unwrap().name.clone();
+
+        screens.make_primary(&other).unwrap();
+        assert_eq!(primary(&now().unwrap()), other);
+        screens.set_on(&other, false).unwrap();
+        let alone = now().unwrap();
+        assert_eq!((primary(&alone), alone.iter().filter(|o| o.enabled).count()), (first.clone(), 1));
+        assert!(matches!(screens.set_on(&first, false), Err(ScreenError::LastOne)));
+        // Comes back with it.
+        screens.make_primary(&other).unwrap();
+        let both = now().unwrap();
+        assert_eq!((primary(&both), both.iter().filter(|o| o.enabled).count()), (other.clone(), 2));
+
+        let output = find(&both, &other).unwrap();
+        if let Some(mode) = output.modes.iter().find(|m| m.size.width != output.size.width) {
+            desktop.change(&[Change::Mode(other.clone(), mode.id.clone())]).unwrap();
+            assert_eq!(find(&now().unwrap(), &other).unwrap().size.width, mode.size.width);
+        }
+        screens.make_primary(&first).unwrap();
+        println!("{:?}", screens.list().unwrap());
+    }
+
+    /// Looks at the screen of X11, and needs one.
+    #[test]
+    #[ignore = "needs X11"]
+    fn the_screen_of_x11_can_be_seen() {
+        let whole = look(None).unwrap();
+        assert!(whole.width > 0 && whole.png.starts_with(b"\x89PNG"));
+        let part = look(Some(Area { x: whole.width as i32 - 10, y: 5, width: 100, height: 20 })).unwrap();
+        assert_eq!((part.width, part.height), (10, 20), "only what is there");
     }
 }

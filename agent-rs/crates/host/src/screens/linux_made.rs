@@ -1,6 +1,6 @@
 //! Linux: a card the kernel makes up (vkms). A rule of the system, written
-//! when the user agrees to it, lets the agent switch it. KDE is told what to
-//! do with the new monitor; other desktops arrange it as they like.
+//! when the user agrees to it, lets the agent switch it. KDE and GNOME are told
+//! what to do with the new monitor; X11 does not see it, only the streamer does.
 
 use std::{fs, io::Write, path::{Path, PathBuf}, process::Stdio, thread::sleep, time::{Duration, Instant}};
 
@@ -99,17 +99,16 @@ fn wait_for(name: &str) -> Result<Output> {
     }
 }
 
-fn set_shape(mut output: Output, shape: Shape) -> Result<Shape> {
+fn set_shape(desktop: Desktop, mut output: Output, shape: Shape) -> Result<Shape> {
     let same = |s: Shape| (s.width, s.height) == (shape.width, shape.height) && s.hz.abs_diff(shape.hz) <= (shape.hz / 100).max(1);
     if !best_mode(&output, shape).is_some_and(|(_, s)| same(s)) {
-        // Newer versions can add one. Others take the closest.
-        let Shape { width, height, hz } = shape;
-        if kde(&[format!("output.{}.addCustomMode.{width}.{height}.{}.reduced", output.id, hz * 1000)]).is_ok() {
+        // Where none can be added it is the closest.
+        if desktop.add_mode(&output, shape.width, shape.height, shape.hz).is_ok() {
             output = wait_for(&output.name)?;
         }
     }
     let Some((id, best)) = best_mode(&output, shape) else { return Ok(shape) };
-    kde(&[format!("output.{}.mode.{id}", output.name)])?;
+    desktop.change(&[Change::Mode(output.name.clone(), id.to_owned())])?;
     Ok(best)
 }
 
@@ -123,10 +122,10 @@ fn made_output(all: &[Output]) -> Option<&Output> {
 }
 
 fn switch(names: &str, on: bool) -> Result<()> {
-    let all = now()?;
-    let word = if on { "enable" } else { "disable" };
-    let args: Vec<String> = names.split(',').map(str::trim).filter(|n| all.iter().any(|o| o.name == *n && o.enabled != on)).map(|n| format!("output.{n}.{word}")).collect();
-    if args.is_empty() { Ok(()) } else { kde(&args).map(drop) }
+    let (desktop, all) = Desktop::find()?;
+    let known = names.split(',').map(str::trim).filter(|n| all.iter().any(|o| o.name == *n && o.enabled != on));
+    let changes: Vec<Change> = known.map(|n| if on { Change::On(n.into()) } else { Change::Off(n.into()) }).collect();
+    desktop.change(&changes)
 }
 
 impl Maker for System {
@@ -143,11 +142,11 @@ impl Maker for System {
         let Named { output, card, .. } = prepare()?;
         *changes = Changes { friendly_name: format!("{}-{output}", card.trim_start_matches("/dev/dri/")), gdi_name: output.clone(), device_path: card, mode: shape, ..Changes::default() };
         plug_all(true)?;
-        let shown = match wait_for(&output) {
-            Err(ScreenError::Unsupported) => return Ok(()),
-            shown => shown?,
+        let desktop = match Desktop::find() {
+            Err(ScreenError::Unsupported) | Ok((Desktop::X11, _)) => return Ok(()),
+            found => found?.0,
         };
-        changes.mode = set_shape(shown, shape)?;
+        changes.mode = set_shape(desktop, wait_for(&output)?, shape)?;
         if primary {
             self.set_made_primary(true, changes)?;
         }
@@ -211,7 +210,7 @@ mod tests {
 
     #[test]
     fn kdes_modes_have_numbers() {
-        let output = &outputs(br#"{"outputs":[{"id":3,"name":"Virtual-1","connected":true,"enabled":true,"modes":[{"id":"1","refreshRate":59.95,"size":{"width":1920,"height":1080}},{"id":"2","refreshRate":60,"size":{"width":2560,"height":1440}}]}]}"#).unwrap()[0];
+        let output = &desktop::kde_outputs(br#"{"outputs":[{"id":3,"name":"Virtual-1","connected":true,"enabled":true,"modes":[{"id":"1","refreshRate":59.95,"size":{"width":1920,"height":1080}},{"id":"2","refreshRate":60,"size":{"width":2560,"height":1440}}]}]}"#)[0];
         let (id, shape) = best_mode(output, "2560x1440@120".parse().unwrap()).unwrap();
         assert_eq!((id, shape.hz), ("2", 60));
         assert_eq!(best_mode(output, "1920x1080@60".parse().unwrap()).unwrap().0, "1");
