@@ -28,9 +28,9 @@
 
 ## Download
 
-**Instalador tudo-em-um (Cliente + Agente, escolha um ou ambos durante a configuração):** [Windows Setup (.exe)](https://github.com/USBridge-Technologies/USBridge-Remote/releases/latest/download/USBridge-Windows-x86_64-Setup.exe) · [imagem de disco macOS (.dmg)](https://github.com/USBridge-Technologies/USBridge-Remote/releases/latest/download/USBridge-macOS-arm64.dmg)
+**Instalador tudo-em-um (Cliente + Agente, escolha um ou ambos durante a configuração):** [Windows x86_64 Setup (.exe)](https://github.com/USBridge-Technologies/USBridge-Remote/releases/latest/download/USBridge-Windows-x86_64-Setup.exe) · [Windows ARM64 Setup (.exe)](https://github.com/USBridge-Technologies/USBridge-Remote/releases/latest/download/USBridge-Windows-arm64-Setup.exe) · [imagem de disco macOS (.dmg)](https://github.com/USBridge-Technologies/USBridge-Remote/releases/latest/download/USBridge-macOS-arm64.dmg)
 
-No Windows, o driver de display virtual do Agente (streaming sem monitor conectado) é sua própria caixa de seleção: marcada por padrão, desmarcada em uma máquina virtual sem uma GPU real, onde a tela da VM é transmitida. Detalhes na [documentação do Agente](agent/docs/README.md#platform-notes-from-the-top-level-readme).
+No Windows, o driver de exibição virtual do Agente (streaming sem monitor conectado) é sua própria caixa de seleção: marcada por padrão, desmarcada em uma máquina virtual sem uma GPU real, onde a tela da VM é transmitida. Detalhes na [documentação do Agente](agent/docs/README.md#platform-notes-from-the-top-level-readme).
 
 Todos os arquivos estão na [última versão](https://github.com/USBridge-Technologies/USBridge-Remote/releases/latest).
 
@@ -40,11 +40,12 @@ O Cliente é a interface de controle — instalada em sua estação de trabalho 
 | Plataforma | Instalador | Portátil | Pacotes / Loja |
 | :--- | :--- | :--- | :--- |
 | **Windows** x86_64 | [Setup (.exe)](https://github.com/USBridge-Technologies/USBridge-Remote/releases/latest/download/USBridge-Windows-x86_64-Setup.exe) | [Portátil (.zip)](https://github.com/USBridge-Technologies/USBridge-Remote/releases/latest/download/USBridgeClient-Windows-x86_64.zip) | — |
+| **Windows** ARM64 (Snapdragon) | [Setup (.exe)](https://github.com/USBridge-Technologies/USBridge-Remote/releases/latest/download/USBridge-Windows-arm64-Setup.exe) | [Portátil (.zip)](https://github.com/USBridge-Technologies/USBridge-Remote/releases/latest/download/USBridgeClient-Windows-arm64.zip) | — |
 | **macOS** Apple Silicon | [Imagem de disco (.dmg)](https://github.com/USBridge-Technologies/USBridge-Remote/releases/latest/download/USBridgeClient-macOS-arm64.dmg) | — | — |
 | **Linux** x86_64 | [Debian / Ubuntu (.deb)](https://github.com/USBridge-Technologies/USBridge-Remote/releases/latest/download/USBridgeClient-Linux-x86_64.deb) · [Fedora / RHEL (.rpm)](https://github.com/USBridge-Technologies/USBridge-Remote/releases/latest/download/USBridgeClient-Linux-x86_64.rpm) · [Arch (.pkg.tar.zst)](https://github.com/USBridge-Technologies/USBridge-Remote/releases/latest/download/USBridgeClient-Linux-x86_64.pkg.tar.zst) | [AppImage](https://github.com/USBridge-Technologies/USBridge-Remote/releases/latest/download/USBridgeClient-Linux-x86_64.AppImage) | [APT · DNF · pacman · repositório Flatpak](#install-from-the-terminal) · [Snap Store](https://snapcraft.io/usbridge-client) |
 | **Android** ARM64 | [APK (autoatualizável)](https://github.com/USBridge-Technologies/USBridge-Remote/releases/latest/download/USBridgeClient-Android-arm64-selfupdate.apk) | — | [Google Play](https://play.google.com/store/apps/details?id=io.usbridge.client) |
 | **iOS / iPadOS** | — | — | [App Store](https://apps.apple.com/us/app/usbridge-client/id6787665935) |
-| **Navegador da Web** | — | [Abrir web.usbridge.io](https://web.usbridge.io) | — |
+| **Navegador web** | — | [Abrir web.usbridge.io](https://web.usbridge.io) | — |
 
 ### Instalar pelo terminal
 
@@ -53,7 +54,7 @@ Um comando instala o Cliente e o Agente. No Linux, ele escolhe o pacote nativo p
 ```sh
 # Linux e macOS
 curl -fsSL https://www.usbridge.io/install.sh | sh
-# Somente Agente (uma máquina que você acessa apenas remotamente)
+# Apenas Agente (uma máquina que você acessa apenas remotamente)
 curl -fsSL https://www.usbridge.io/install.sh | sh -s -- --agent
 ```
 
@@ -63,7 +64,7 @@ irm https://www.usbridge.io/install.ps1 | iex
 ```
 
 ```sh
-# Cliente da Snap Store (Ubuntu, e Arch com snapd do AUR)
+# Cliente do Snap Store (Ubuntu, e Arch com snapd do AUR)
 sudo snap install usbridge-client
 # Microfone, MIDI, gamepads, webcam, USB, ajuste de Wi-Fi, drives externos
 for p in audio-record alsa joystick camera raw-usb network-manager network-observe hardware-observe removable-media; do sudo snap connect usbridge-client:$p; done
@@ -86,7 +87,7 @@ flatpak remote-add --user --if-not-exists usbridge https://raw.githubusercontent
 flatpak install --user usbridge io.usbridge.Client
 ```
 
-Passar os dispositivos USB deste computador para a máquina remota precisa de root e funciona a partir do pacote `.deb`, `.rpm` ou Arch, não a partir do Flatpak.
+Passar os dispositivos USB deste computador para a máquina remota precisa de root e funciona a partir do pacote `.deb`, `.rpm` ou Arch, não do Flatpak.
 </details>
 
 <details>
@@ -103,15 +104,15 @@ sudo apt update && sudo apt install usbridge-client usbridge-agent
 Um pacote `.deb`, `.rpm` ou Arch baixado configura o mesmo repositório quando você o instala.
 </details>
 
-🌐 **Cliente Web Zero-Install**: Nenhuma instalação necessária. Basta abrir [web.usbridge.io](https://web.usbridge.io) para conectar instantaneamente. *(Nota: O cliente web opera com algumas limitações de recursos e desempenho devido à segurança do navegador e às restrições do WebRTC. Para a experiência completa, use os aplicativos nativos).* O cliente web alcança um Agente através de seu nome confiável `<label>.device.usbridge.io`: o Agente recebe esse certificado na primeira vez que um navegador acessa, e apenas enquanto você estiver conectado à sua conta USBridge no Agente — então a primeira tentativa pode levar alguns minutos. Veja a linha **Status → Certificado** do Agente, ou a [documentação do Agente](agent/docs/README.md#platform-notes-from-the-top-level-readme) para detalhes. Um KVM USBridge também serve o cliente web em `https://<kvm>:9443/` e muda para seu próprio nome confiável quando pode.
+🌐 **Cliente Web Zero-Install**: Nenhuma instalação necessária. Basta abrir [web.usbridge.io](https://web.usbridge.io) para conectar instantaneamente. *(Nota: O cliente web opera com algumas limitações de recursos e desempenho devido à segurança do sandbox do navegador e às restrições do WebRTC. Para a experiência completa e sem compromissos, use os aplicativos nativos).* O cliente web alcança um Agente através de seu nome Tailscale (`<name>.<tailnet>.ts.net`), para o qual o Tailscale emite um certificado que os navegadores confiam: faça login no Tailscale no Agente e use um navegador na mesma tailnet. Veja a linha **Status → Certificado** do Agente, ou a [documentação do Agente](agent/docs/README.md#platform-notes-from-the-top-level-readme) para detalhes. Um KVM USBridge também serve o cliente web em `https://<kvm>:9443/`.
 
 ## Agente
 
-O Agente roda na máquina alvo — o servidor ou PC que você deseja acessar remotamente. Ele captura a tela e o som, passa seu teclado, mouse e gamepad para essa máquina e a conecta via Tailscale.
+O Agente é executado na máquina alvo — o servidor ou PC que você deseja acessar remotamente. Ele captura a tela e o som, passa seu teclado, mouse e gamepad para essa máquina e a conecta via Tailscale.
 
 <table>
   <tr>
-    <!-- Left Column: Downloads Table -->
+    <!-- Coluna da Esquerda: Tabela de Downloads -->
     <td valign="middle">
       <table>
         <tr>
@@ -123,6 +124,10 @@ O Agente roda na máquina alvo — o servidor ou PC que você deseja acessar rem
           <td><a href="https://github.com/USBridge-Technologies/USBridge-Remote/releases/latest/download/USBridgeAgent-Windows-x86_64-Setup.exe">Setup (.exe)</a><br><a href="https://github.com/USBridge-Technologies/USBridge-Remote/releases/latest/download/USBridgeAgent-Windows-x86_64.zip">Portátil (.zip)</a></td>
         </tr>
         <tr>
+          <td><b>Windows</b><br>ARM64</td>
+          <td><a href="https://github.com/USBridge-Technologies/USBridge-Remote/releases/latest/download/USBridgeAgent-Windows-arm64-Setup.exe">Setup (.exe)</a><br><a href="https://github.com/USBridge-Technologies/USBridge-Remote/releases/latest/download/USBridgeAgent-Windows-arm64.zip">Portátil (.zip)</a></td>
+        </tr>
+        <tr>
           <td><b>macOS</b><br>Apple Silicon</td>
           <td><a href="https://github.com/USBridge-Technologies/USBridge-Remote/releases/latest/download/USBridgeAgent-macOS-arm64.dmg">Imagem de disco (.dmg)</a></td>
         </tr>
@@ -132,7 +137,7 @@ O Agente roda na máquina alvo — o servidor ou PC que você deseja acessar rem
         </tr>
       </table>
     </td>
-    <!-- Right Column: Image -->
+    <!-- Coluna da Direita: Imagem -->
     <td valign="middle" width="450">
       <img src="./assets/agent-screenshot.svg" alt="Janela do Agente USBridge: token de conexão, endereço Tailscale e status de stream" width="100%">
     </td>
@@ -150,32 +155,32 @@ O Agente roda na máquina alvo — o servidor ou PC que você deseja acessar rem
       <b>SUNSHINE CÓDIGO ABERTO</b><br>
       <i>Streaming de Jogos Padrão</i><br><br>
       ✓ Streamer Sunshine de código aberto embutido<br>
-      ✓ <a href="https://www.usbridge.io/sunshine-vs-apollo/">Streamers alternativos</a>: Vibepollo (fork do Sunshine com Apollo embutido, Windows) e punktfunk (compatível com Moonlight, Windows e Linux), troca em um clique<br>
-      ✓ Benchmark embutido para comparar Sunshine, RustShine, Vibepollo e punktfunk em seu próprio hardware e rede<br>
+      ✓ <a href="https://www.usbridge.io/sunshine-vs-apollo/">Streamers alternativos</a>: Vibepollo (fork do Sunshine com Apollo embutido, Windows) e punktfunk (compatível com Moonlight, Windows & Linux), alterna em um clique<br>
+      ✓ Benchmark embutido para comparar Sunshine, RustShine, Vibepollo e punktfunk no seu próprio hardware e rede<br>
       ✓ Acesso a desktop e jogos de baixa latência<br>
       ✓ Área de transferência de arquivos e texto bidirecional<br>    
-      ✓ Troca de exibição de múltiplos monitores<br>
+      ✓ Alternância de exibição em múltiplos monitores<br>
       ✓ Rede P2P Tailscale integrada<br>
-      ✓ Acesso de convidado: convide pessoas por e-mail com um papel e uma data de término<br>
-      ✓ Suporte nativo ao Wayland (captura sem prompt)
+      ✓ Acesso de convidados: convide pessoas por e-mail com um papel e uma data de término<br>
+      ✓ Suporte nativo a Wayland (captura sem prompt)
     </td>
     <td width="33%" valign="top">
       <code>+ RECURSOS BÁSICOS</code><br><br>
       <b>USBRIDGE GRATUITO</b><br>
-      <i>Motor de Stream baseado em Rust</i><br><br>
+      <i>Engine de Stream baseado em Rust</i><br><br>
       ✓ Protocolo remoto personalizado de conexão instantânea<br>
-      ✓ Passthrough de <a href="https://www.usbridge.io/usb-passthrough/">dispositivos periféricos USB</a> brutos<br>
+      ✓ Passthrough de <a href="https://www.usbridge.io/usb-passthrough/">dispositivos periféricos USB</a><br>
       ✓ Streaming adaptativo otimizado para estabilidade de Wi-Fi<br>
       ✓ HDR10<br>
       ✓ Precisão de cor 4:4:4 sem perdas<br>
       ✓ Passthrough de microfone (cliente → host)<br>
       ✓ Passthrough de dispositivo MIDI (cliente → host)<br>
       ✓ Codificação GPU: NVENC, AMF, QSV, VAAPI<br>
-      ✓ Software H.264 (OpenH264) para VMs sem uma GPU<br>
+      ✓ Software H.264 (OpenH264) para VMs sem GPU<br>
       ✓ <a href="https://www.usbridge.io/pyrowave/">PyroWave</a> codec de wavelet de baixa latência (da Valve)<br>
-      ✓ Gerenciamento de display virtual sem cabeça<br>
+      ✓ Gerenciamento de exibição virtual sem cabeça<br>
       ✓ Passthrough de controlador de gamepad de baixa latência<br>
-      ✓ Acesso ao cliente do navegador da web (nenhuma instalação necessária)<br>
+      ✓ Acesso ao cliente do navegador web (nenhuma instalação necessária)<br>
       ✓ Acesso pré-login no Windows (entrada de credenciais segura)
     </td>
     <td width="33%" valign="top">
@@ -207,17 +212,17 @@ O Agente roda na máquina alvo — o servidor ou PC que você deseja acessar rem
   <tr>
    <td width="33%" valign="top">
       <b>Controle de BIOS em Nível de Hardware</b><br>
-      USBridge Remote integra-se nativamente com o dispositivo USBridge-KVM 2.0 para gerenciamento fora de banda, bare-metal antes da inicialização do SO. Ele também é o primeiro streamer Moonlight de hardware: o cliente Moonlight padrão emparelha com o KVM e transmite qualquer fonte HDMI (um PC ou um console de jogos) sem software nele.<br><br>
+      O USBridge Remote integra-se nativamente com o aparelho USBridge-KVM 2.0 para gerenciamento fora de banda, bare-metal antes da inicialização do SO. Ele também é o primeiro streamer Moonlight de hardware: o cliente Moonlight padrão emparelha com o KVM e transmite qualquer fonte HDMI (um PC ou um console de jogos) sem software nele.<br><br>
       <a href="https://www.usbridge.io/hardware-agent?utm_campaign=readme-kvm&utm_medium=readme&utm_source=github#buy-usbridge-kvm-2-0"><img src="https://img.shields.io/badge/Buy-USBridge--KVM_2.0-2da44e?style=for-the-badge" alt="Comprar USBridge-KVM 2.0"></a>
     </td>
     <td width="33%" valign="top">
       <b>Firmware IP-KVM DIY</b><br>
-      Flash o firmware oficial em uma placa compatível (Radxa Zero 3W/3E, Radxa Cubie A7Z) com um dongle de captura HDMI-para-USB para construir seu próprio IP-KVM. Em um <b>Sipeed NanoKVM</b>, ele substitui o firmware padrão: vídeo suave a 60 FPS em vez de uma imagem tremida, áudio e microfone, gamepads, passthrough USB e suporte ao Moonlight (<a href="https://www.usbridge.io/hardware-agent/">baixe o firmware</a>).<br><br>
+      Flash o firmware oficial em uma placa compatível (Radxa Zero 3W/3E, Radxa Cubie A7Z) com um dongle de captura HDMI-para-USB para construir seu próprio IP-KVM. Em um <b>Sipeed NanoKVM</b> ele substitui o firmware padrão: vídeo suave a 60 FPS em vez de uma imagem travada, áudio e microfone, gamepads, passthrough USB e suporte a Moonlight (<a href="https://www.usbridge.io/hardware-agent/">baixe o firmware</a>).<br><br>
       <a href="https://www.usbridge.io/hardware-agent"><img src="https://img.shields.io/badge/DOWNLOAD-DIY_FIRMWARE-007ec6?style=for-the-badge" alt="Obter o Firmware"></a>
     </td>
     <td width="33%" valign="top">
       <b>Dongle de Hardware USB/IP (ESP32-S3)</b><br>
-      O passthrough USB de software encontra um limite no macOS: não há driver VHCI para se conectar, então um tablet Wacom remoto (ou outro dispositivo USB) não pode ser apresentado como hardware real. Este dongle se conecta ao Mac e faz em hardware o que <code>vhci-hcd</code> faz em software em outros lugares — o dispositivo exportado é enumerado com seu próprio VID/PID, vinculado pelo próprio driver do macOS.<br><br>
+      O passthrough USB de software encontra um limite no macOS: não há driver VHCI para se conectar, então um tablet Wacom remoto (ou outro dispositivo USB) não pode ser apresentado como hardware real. Este dongle se conecta ao Mac e faz em hardware o que <code>vhci-hcd</code> faz em software em outros lugares — o dispositivo exportado é enumerado com seu próprio VID/PID, vinculado pelo driver do próprio macOS.<br><br>
       <a href="esp32-acm/README.md"><img src="https://img.shields.io/badge/Open_Hardware-esp32--acm-f59e0b?style=for-the-badge" alt="firmware & docs esp32-acm"></a>
     </td>
   </tr>
@@ -230,30 +235,30 @@ O Agente roda na máquina alvo — o servidor ou PC que você deseja acessar rem
   <br><br>
   <img src="https://img.shields.io/badge/1080p-60_FPS-2da44e?style=flat-square" alt="1080p 60 FPS">
   <img src="https://img.shields.io/badge/Tailscale-P2P-242424?style=flat-square&logo=tailscale&logoColor=white" alt="Tailscale P2P">
-  <img src="https://img.shields.io/badge/Áudio-som_%2B_mic-007ec6?style=flat-square" alt="Áudio: som e microfone">
-  <img src="https://img.shields.io/badge/FEC-recuperação_de_perda_de_pacotes-f59e0b?style=flat-square" alt="FEC: correção de erro para frente">
+  <img src="https://img.shields.io/badge/Audio-sound_%2B_mic-007ec6?style=flat-square" alt="Áudio: som e microfone">
+  <img src="https://img.shields.io/badge/FEC-packet_loss_recovery-f59e0b?style=flat-square" alt="FEC: correção de erro para frente">
 </div>
 
-Um vídeo de 2 minutos: um Sipeed NanoKVM com grande lag em um laboratório doméstico se torna um KVM over IP a 60 FPS com quase nenhum lag de entrada após a instalação do firmware USBridge, rápido o suficiente para jogar com um gamepad. O Tailscale funciona na própria placa, então ela é acessível de qualquer lugar sem redirecionamento de portas; o som toca em ambas as direções, e o FEC (correção de erro para frente) reconstrói pacotes perdidos, para que a imagem permaneça limpa no Wi-Fi e pela internet. O firmware para o NanoKVM, Radxa Zero 3W e Radxa Cubie A7Z está na [página do Hardware Agent](https://www.usbridge.io/hardware-agent/).
+Um vídeo de 2 minutos: um Sipeed NanoKVM com grande lag em um laboratório doméstico se torna um KVM over IP a 60 FPS com quase nenhum lag de entrada após a instalação do firmware USBridge, rápido o suficiente para jogar com um gamepad. O Tailscale funciona na própria placa, então ela é acessível de qualquer lugar sem redirecionamento de portas; o som toca em ambas as direções, e o FEC (correção de erro para frente) reconstrói pacotes perdidos, então a imagem permanece limpa no Wi-Fi e pela internet. O firmware para o NanoKVM, Radxa Zero 3W e Radxa Cubie A7Z está na [página do Hardware Agent](https://www.usbridge.io/hardware-agent/).
 
 ## FAQ
 
 <details>
 <summary><b>O USBridge funciona com Moonlight e Sunshine?</b></summary>
 
-Sim. O Agente fornece o streamer Sunshine de código aberto, então o cliente Moonlight padrão se conecta a ele. Vibepollo (um fork do Sunshine com Apollo embutido) e punktfunk também estão embutidos e trocam em um clique.
+Sim. O Agente fornece o streamer Sunshine de código aberto, então o cliente Moonlight padrão se conecta a ele. Vibepollo (um fork do Sunshine com Apollo embutido) e punktfunk também estão embutidos e alternam em um clique.
 </details>
 
 <details>
-<summary><b>Há um streamer Moonlight de hardware?</b></summary>
+<summary><b>Existe um streamer Moonlight de hardware?</b></summary>
 
 Sim. Um USBridge KVM 2.0, ou um Radxa Zero 3W/3E, Radxa Cubie A7Z ou Sipeed NanoKVM com firmware USBridge, é um host GameStream compatível com Sunshine para qualquer coisa em sua entrada HDMI: um PC, PS5, Xbox ou Switch. Ele transmite 1080p 60 FPS com áudio para o cliente Moonlight padrão, sem software na fonte. Veja [Streamer Moonlight de Hardware](https://www.usbridge.io/moonlight-hardware-streamer/).
 </details>
 
 <details>
-<summary><b>Qual streamer é o mais rápido no meu PC?</b></summary>
+<summary><b>Qual streamer é mais rápido no meu PC?</b></summary>
 
-Depende da GPU, do driver e da rede. O benchmark embutido executa Sunshine, RustShine, Vibepollo e punktfunk em seu próprio hardware e rede e os compara. Veja [Sunshine vs Apollo vs Vibepollo vs Punktfunk](https://www.usbridge.io/sunshine-vs-apollo/).
+Depende da GPU, do driver e da rede. O benchmark embutido executa Sunshine, RustShine, Vibepollo e punktfunk no seu próprio hardware e rede e os compara. Veja [Sunshine vs Apollo vs Vibepollo vs Punktfunk](https://www.usbridge.io/sunshine-vs-apollo/).
 </details>
 
 <details>
@@ -263,9 +268,9 @@ NVIDIA NVENC, AMD AMF, Intel QSV e VAAPI no Linux. Máquinas virtuais e PCs sem 
 </details>
 
 <details>
-<summary><b>O que é gratuito e o que precisa do Pro?</b></summary>
+<summary><b>O que é gratuito e o que precisa de Pro?</b></summary>
 
-Cor de 4:4:4, HDR10, PyroWave, gamepads, microfone, MIDI e passthrough USB bruto são gratuitos. Tablets Wacom com pressão e inclinação, e o firmware KVM de hardware ($19 vitalício por dispositivo, avaliação gratuita de 24 h), são Pro.
+Cor da 4:4:4, HDR10, PyroWave, gamepads, microfone, MIDI e passthrough USB bruto são gratuitos. Tablets Wacom com pressão e inclinação, e o firmware KVM de hardware ($19 vitalício por dispositivo, avaliação gratuita de 24 h), são Pro.
 </details>
 
 <details>
@@ -277,13 +282,13 @@ Sim. Flash o firmware USBridge da [página do Hardware Agent](https://www.usbrid
 <details>
 <summary><b>Preciso de redirecionamento de portas?</b></summary>
 
-Não. As conexões vão pelo Tailscale peer-to-peer, com travessia NAT automática.
+Não. As conexões vão pela rede peer-to-peer do Tailscale, com travessia de NAT automática.
 </details>
 
 <details>
 <summary><b>Posso compartilhar o acesso a um computador com outra pessoa?</b></summary>
 
-Sim. Convide pessoas por e-mail com um papel e uma data de término; os convidados se juntam através do USBridge e não precisam de conta Tailscale.
+Sim. Convide pessoas por e-mail com um papel e uma data de término; os convidados se juntam através do USBridge e não precisam de uma conta Tailscale.
 </details>
 
 ## Recursos & Licença
@@ -292,8 +297,8 @@ Sim. Convide pessoas por e-mail com um papel e uma data de término; os convidad
   <tr>
     <td width="33%" valign="top">
       <b>Desenvolvimento & Roteiro</b><br>
-      Eu mantenho um painel público para rastrear todos os recursos planejados, atualizações arquitetônicas e cronogramas de lançamento.<br><br>
-      <a href="https://github.com/orgs/USBridge-Technologies/projects/3">Ver Roteiro Ao Vivo</a>
+      Eu mantenho um painel público para acompanhar todos os recursos planejados, atualizações arquitetônicas e cronogramas de lançamento.<br><br>
+      <a href="https://github.com/orgs/USBridge-Technologies/projects/3">Ver Roteiro ao Vivo</a>
     </td>
     <td width="33%" valign="top">
       <b>Links do Projeto</b><br>
@@ -307,7 +312,7 @@ Sim. Convide pessoas por e-mail com um papel e uma data de término; os convidad
     </td>
     <td width="33%" valign="top">
       <b>Licença (GPLv3)</b><br>
-      Este projeto está licenciado sob a <b>GPLv3</b>. O cliente multiplataforma incorpora código do <code>moonlight-common-c</code> (também GPLv3).<br><br>
+      Este projeto é licenciado sob a <b>GPLv3</b>. O cliente multiplataforma incorpora código do <code>moonlight-common-c</code> (também GPLv3).<br><br>
       <a href="LICENSE">Ver Arquivo de LICENÇA</a>
     </td>
   </tr>
