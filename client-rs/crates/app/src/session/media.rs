@@ -4,7 +4,7 @@
 use std::{sync::{Arc, Mutex, Weak, atomic::{AtomicBool, Ordering}}, thread::JoinHandle, time::{Duration, Instant}};
 
 use tokio::sync::OwnedMutexGuard;
-use usbridge_core::settings::{Codec, Nudge, StatsOverlay, VideoPreferences};
+use usbridge_core::{game::Pad, settings::{Codec, Nudge, StatsOverlay, VideoPreferences}};
 use usbridge_stream::{Event, KeyAction, MouseButton, Network, Session, SessionConfig, StartError, VideoFormats, input::MouseEvent, video::{Hole, Input, Overlay, Rect, Stats, VideoBackend, hdr_supported}};
 use usbridge_tailnet::Forward;
 
@@ -59,6 +59,8 @@ pub struct Media {
     graph: Mutex<Option<note::Graph>>,
     /// The mouse goes to the host as movement, not as a place.
     relative: AtomicBool,
+    /// The host has a gamepad of this client.
+    has_pad: AtomicBool,
     stopping: AtomicBool,
     input: Mutex<Option<JoinHandle<()>>>,
     _forward: Option<Forward>,
@@ -152,6 +154,7 @@ impl Media {
             pointer: Mutex::default(),
             graph: Mutex::default(),
             relative: AtomicBool::new(false),
+            has_pad: AtomicBool::new(false),
             stopping: AtomicBool::new(false),
             input: Mutex::default(),
             _forward: request.forward,
@@ -282,6 +285,21 @@ impl Media {
                 }
             }
             MouseEvent::Scrolled { vertical, horizontal } => self.scroll(vertical, horizontal),
+        }
+    }
+
+    /// The host gets a gamepad with the first thing one does.
+    pub fn pad(&self, pad: Pad) {
+        self.note_activity();
+        if !self.has_pad.swap(true, Ordering::Relaxed) {
+            self.session.plug_pad();
+        }
+        self.session.pad(pad.buttons, pad.triggers, pad.left, pad.right);
+    }
+
+    pub fn unplug_pad(&self) {
+        if self.has_pad.swap(false, Ordering::Relaxed) {
+            self.session.unplug_pad();
         }
     }
 

@@ -65,6 +65,8 @@ unsafe extern "C" {
     pub fn LiSendMouseButtonEvent(action: c_char, button: c_int) -> c_int;
     pub fn LiSendHighResScrollEvent(amount: i16) -> c_int;
     pub fn LiSendHighResHScrollEvent(amount: i16) -> c_int;
+    pub fn LiSendControllerArrivalEvent(number: u8, active: u16, kind: u8, buttons: u32, capabilities: u16) -> c_int;
+    pub fn LiSendMultiControllerEvent(number: i16, active: i16, buttons: c_int, left_trigger: c_uchar, right_trigger: c_uchar, left_x: i16, left_y: i16, right_x: i16, right_y: i16) -> c_int;
 }
 
 #[cfg(windows)]

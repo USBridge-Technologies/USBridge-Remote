@@ -39,6 +39,7 @@ class MainActivity : NativeActivity() {
     override fun onDestroy() {
         super.onDestroy()
         scan?.complete(null)
+        controls.hide()
         current = null
     }
 
@@ -103,6 +104,12 @@ class MainActivity : NativeActivity() {
         super.onActivityResult(request, result, data)
         if (request == SCAN) scan?.complete(data?.getStringExtra(QrScannerActivity.TEXT))
     }
+
+    private val controls by lazy { GameControls(this) }
+
+    fun showControls(layout: String, x: Int, y: Int, width: Int, height: Int) = runOnUiThread { controls.show(layout, x, y, width, height) }
+
+    fun hideControls() = runOnUiThread { controls.hide() }
 
     fun setLandscape(on: Boolean) = runOnUiThread {
         requestedOrientation = if (on) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED

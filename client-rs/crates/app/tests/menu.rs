@@ -57,7 +57,24 @@ fn every_page_is_a_press_away() {
 
     press("Menu");
     assert!(host.get_drawer());
-    assert!(control(&window, "Device Profile").is_some() && control(&window, "Scripts").is_none(), "a computer is told what a KVM has");
+    assert!(control(&window, "Device Profile").is_none(), "closed until it is asked for");
+    press("Devices");
+    assert!(control(&window, "Device Profile").is_some());
+    let shell = window.global::<Shell>();
+    press("Scripts");
+    assert!(shell.get_dialog() == Dialog::KvmOnly && host.get_missing() == "Scripts", "a computer is told what a KVM has");
+    for (name, dialog) in [("MCP", Dialog::Mcp), ("Appearance", Dialog::Appearance)] {
+        shell.set_dialog(Dialog::None);
+        press("Menu");
+        press(name);
+        assert!(shell.get_dialog() == dialog && !host.get_drawer(), "{name}");
+    }
+    shell.set_dialog(Dialog::None);
+    press("Menu");
+    press("Benchmark");
+    press("System Load");
+    assert!(host.get_page() == HostPage::Benchmark && window.global::<Bench>().get_topic() == BenchTopic::Load);
+    host.set_page(HostPage::Control);
     host.set_kvm(true);
     host.set_drawer(false);
     let pages = [
@@ -67,8 +84,10 @@ fn every_page_is_a_press_away() {
     ];
     for (name, page) in pages {
         press("Menu");
-        if control(&window, name).is_none() {
-            press("KVM Settings");
+        for group in ["Devices", "Hardware Settings"] {
+            if control(&window, name).is_none() {
+                press(group);
+            }
         }
         press(name);
         assert!(host.get_page() == page && !host.get_drawer(), "{name}");

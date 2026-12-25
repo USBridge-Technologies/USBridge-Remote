@@ -1,7 +1,7 @@
 // What the bars and the menus of a session are made of.
 
-import { Palette, Fade, Space, Size, Icons, Icon, Small, Mono, IconButton, Motion, Toolbar, ToolDivider, ToolValue, MenuItem, Toggle, Type, Divider, SliderLine, Viewport } from "../kit.slint";
-import { Shell, Dialog, Session, SessionPhase, SessionMenu, KeyboardMode, Host, HostPage, Mcp, Bench, BenchTopic, InputTool, BarTool } from "../state.slint";
+import { Palette, Fade, Space, Size, Icons, Icon, Title, Small, Mono, Dot, CloseButton, IconButton, Motion, Toolbar, ToolDivider, ToolValue, MenuItem, Toggle, Type, Divider, SliderLine, Viewport } from "../kit.slint";
+import { Shell, Dialog, Session, SessionPhase, SessionMenu, KeyboardMode, Host, HostPage, Mcp, Game, Bench, BenchTopic, InputTool, BarTool } from "../state.slint";
 
 export global KeepAlive {
     out property <[string]> times: [@tr("After 30 s idle"), @tr("After 1 min idle"), @tr("After 2 min idle"), @tr("After 5 min idle"), @tr("After 10 min idle")];
@@ -39,6 +39,9 @@ export global MenuSizes {
     out property <length> more: 10 * Viewport.main-menu-row + self.divider + self.around;
     out property <length> keep-alive: 8 * Viewport.menu-row + self.divider + self.around;
     out property <length> note: 2 * self.line + 2 * Space.xs + self.around + (Viewport.compact ? Viewport.menu-row : 0px);
+    out property <length> game-title: 48px;
+    out property <length> game: self.game-title + (Game.rows.length + (Game.own ? 5 : 4)) * Viewport.main-menu-row + 2 * self.divider + self.around;
+    out property <length> game-quick: 4 * Viewport.main-menu-row + self.divider + self.around;
     // Where the entry with this number begins.
     pure public function entry(number: int) -> length { number * Viewport.main-menu-row }
 }
@@ -341,7 +344,9 @@ export component Tools inherits VerticalLayout {
     TileRow {
         Tile { width: root.tile; icon: Icons.clipboard-sync; text: @tr("Clipboard"); enabled: root.live; clicked => { Menus.open(SessionMenu.clipboard); } }
         Tile { width: root.tile; icon: Icons.camera; text: @tr("Capture"); enabled: root.live; clicked => { Session.menu = SessionMenu.none; Session.take-screenshot(); } }
-        Tile { width: root.tile; icon: Icons.command; text: @tr("Hotkeys"); clicked => { Menus.dialog(Dialog.hotkeys); } }
+        // A phone has no use for hotkeys, and a desktop none for controls to touch.
+        if !Viewport.compact: Tile { width: root.tile; icon: Icons.command; text: @tr("Hotkeys"); clicked => { Menus.dialog(Dialog.hotkeys); } }
+        if Viewport.compact: Tile { width: root.tile; icon: Icons.gamepad; text: @tr("Game Mode"); active: Game.on; enabled: root.live; clicked => { Menus.open(SessionMenu.game); } }
         Tile { width: root.tile; icon: Icons.coffee; text: Session.keep-alive > 0 ? KeepAlive.status : @tr("Keep-alive"); active: Session.keep-alive > 0; clicked => { Menus.open(SessionMenu.keep-alive); } }
     }
     TileRow {
@@ -513,4 +518,52 @@ export component NoteEntries inherits VerticalLayout {
         SliderLine { height: MenuSizes.line; name: @tr("Size"); value: Session.note-size; last: 22; value-text: (40 + Session.note-size * 5) + "%"; changed-to(step) => { Session.size-note(step); } }
         SliderLine { height: MenuSizes.line; name: @tr("Background"); value: Session.note-background; last: 20; value-text: (Session.note-background * 5) + "%"; changed-to(step) => { Session.shade-note(step); } }
     }
+}
+
+// The layouts there are, and what can be done with the one in use.
+export component GameEntries inherits VerticalLayout {
+    HorizontalLayout {
+        height: MenuSizes.game-title;
+        padding-left: Size.control-padding;
+        padding-right: Size.control-padding;
+        Title { text: @tr("Game Mode"); vertical-alignment: center; horizontal-stretch: 1; }
+        VerticalLayout { alignment: center; CloseButton { clicked => { Session.menu = SessionMenu.none; } } }
+    }
+    for row in Game.rows: HorizontalLayout {
+        padding-left: row.nested ? Space.xl : 0px;
+        MenuItem {
+            horizontal-stretch: 1;
+            prominent: true;
+            choice: true;
+            icon: row.pad ? Icons.gamepad : Icons.keyboard;
+            text: row.text;
+            selected: row.selected;
+            opens: row.opens;
+            open: row.open;
+            clicked => { Game.choose(row.id); }
+        }
+    }
+    MenuDivider { }
+    MenuItem { prominent: true; icon: Icons.pencil; text: @tr("Edit layout…"); clicked => { Session.menu = SessionMenu.none; Game.edit(); } }
+    MenuItem { prominent: true; icon: Icons.copy; text: @tr("Copy layout code"); clicked => { Session.menu = SessionMenu.none; Game.copy-code(); } }
+    MenuItem { prominent: true; icon: Icons.clipboard; text: @tr("Paste layout code"); clicked => { Game.paste-code(); } }
+    if Game.own: MenuItem { prominent: true; danger: true; icon: Icons.trash-2; text: @tr("Delete layout"); clicked => { Game.delete(); } }
+    MenuDivider { }
+    MenuItem { prominent: true; text: @tr("Show game controls"); switchable: true; checked: Game.on; clicked => { Session.menu = SessionMenu.none; Game.switch(!Game.on); } }
+}
+
+// What the button over the picture opens.
+export component GameQuickEntries inherits VerticalLayout {
+    HorizontalLayout {
+        height: Viewport.main-menu-row;
+        padding-left: Size.control-padding;
+        padding-right: Size.control-padding;
+        spacing: Space.sm;
+        Small { text: Game.name; color: Palette.text; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+        VerticalLayout { alignment: center; Dot { tint: Palette.positive; } }
+    }
+    MenuDivider { }
+    MenuItem { prominent: true; text: Game.folded ? @tr("Show controls") : @tr("Hide controls"); status: Game.folded ? @tr("Off") : @tr("On"); clicked => { Session.menu = SessionMenu.none; Game.fold(!Game.folded); } }
+    MenuItem { prominent: true; text: @tr("Switch preset…"); opens: true; clicked => { Session.menu = SessionMenu.game; } }
+    MenuItem { prominent: true; danger: true; text: @tr("Exit Game Mode"); clicked => { Session.menu = SessionMenu.none; Game.switch(false); } }
 }

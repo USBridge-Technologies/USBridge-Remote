@@ -12,6 +12,7 @@ pub mod crypto;
 pub mod deeplink;
 pub mod fleet;
 pub mod format;
+pub mod game;
 pub mod gamestream;
 pub mod logs;
 pub mod mcp;

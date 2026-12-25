@@ -1,5 +1,6 @@
 use slint::{ComponentHandle, winit_030::{EventResult, WinitWindowAccessor, winit::{event::{ElementState, WindowEvent as Event}, keyboard::{Key, KeyCode, PhysicalKey}, raw_window_handle::{HasWindowHandle, RawWindowHandle}}}};
 
+use usbridge_core::game::{Mark, Phase};
 pub use usbridge_stream::input::{KeyGrab, MouseCapture};
 
 use super::WindowEvent;
@@ -60,6 +61,15 @@ pub fn on_window_event(window: &AppWindow, listener: impl Fn(WindowEvent) -> boo
 }
 
 pub fn fullscreen_changed(_on: bool) {}
+
+/// The system draws the game controls, and tells of every finger on them.
+pub const GAME_LAYER: bool = false;
+
+pub fn on_controls_touched(_listener: impl Fn(i32, Phase, (f32, f32)) -> Vec<Mark> + Send + Sync + 'static) {}
+
+pub fn show_controls(_area: [i32; 4], _layout: &str) {}
+
+pub fn hide_controls() {}
 
 /// Can read QR codes with a camera.
 pub const SCANS_QR: bool = super::camera::AVAILABLE;

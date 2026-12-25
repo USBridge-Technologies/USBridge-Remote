@@ -1,0 +1,310 @@
+// The controls for games, as they lie over the picture and in their editor.
+
+import { Palette, GameLooks, Fade, Type, Space, Size, Motion, Icons, Icon, Title, Label, Small, Mono, Divider, Button, ButtonKind, IconButton, CloseButton, TextField, Select, Segmented, Slider, SliderLine, SwitchLine, MenuItem, MenuPanel, Viewport } from "../kit.slint";
+import { Session, TouchPhase, Game, GameShape, GameControl, GameKind, GameAdd, GameSetting } from "../state.slint";
+
+component ControlFace inherits Rectangle {
+    in property <GameControl> control;
+    in property <float> factor: 1;
+    in property <bool> selected;
+    in property <float> shrink: 1;
+    in property <length> across;
+    in property <length> down;
+    private property <float> strength: root.control.lit ? max(1, root.factor) : root.factor;
+    private property <color> ink: GameLooks.shade(GameLooks.ink, root.strength);
+    // All of it is inside.
+    x: clamp(root.control.x * root.across - self.width / 2, 0px, max(0px, root.across - self.width));
+    y: clamp(root.control.y * root.down - self.height / 2, 0px, max(0px, root.down - self.height));
+    width: root.control.width * root.shrink;
+    height: root.control.height * root.shrink;
+    border-radius: root.control.radius * root.shrink;
+    border-width: root.selected ? 2px : 1px;
+    border-color: root.selected ? Palette.positive : GameLooks.shade(root.control.lit ? GameLooks.edge-lit : root.control.strong ? GameLooks.edge-strong : GameLooks.edge, root.strength);
+    background: root.selected ? GameLooks.fill-selected : GameLooks.shade(root.control.lit ? GameLooks.fill-lit : root.control.strong ? GameLooks.fill-strong : GameLooks.fill, root.strength);
+    accessible-role: button;
+    accessible-label: root.control.menu ? @tr("Game Mode menu") : root.control.text;
+    if root.control.shape == GameShape.stick: Rectangle {
+        x: (parent.width - self.width) / 2 + root.control.knob-x;
+        y: (parent.height - self.height) / 2 + root.control.knob-y;
+        width: parent.width * 0.42;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: GameLooks.shade(GameLooks.knob, root.strength);
+    }
+    if root.control.menu: Icon { source: Icons.menu; size: min(Size.icon, root.width * 0.5); tint: root.ink; }
+    if !root.control.menu: Label {
+        width: parent.width;
+        text: root.control.text;
+        color: root.ink;
+        font-size: clamp(root.height * 0.3, Type.tiny, Type.title);
+        font-weight: 600;
+        horizontal-alignment: center;
+        overflow: elide;
+    }
+}
+
+// Where the system has no layer for them: one pointer at a time.
+export component GameControls inherits Rectangle {
+    for control in Game.controls: ControlFace {
+        control: control;
+        factor: Game.strength;
+        across: root.width;
+        down: root.height;
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            function tell(phase: TouchPhase) {
+                Game.touch(phase, self.absolute-position.x + self.mouse-x - root.absolute-position.x, self.absolute-position.y + self.mouse-y - root.absolute-position.y);
+            }
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.down { self.tell(TouchPhase.down); }
+                if event.kind == PointerEventKind.up { self.tell(TouchPhase.up); }
+                if event.kind == PointerEventKind.cancel { self.tell(TouchPhase.lost); }
+            }
+            moved => { self.tell(TouchPhase.moved); }
+        }
+    }
+}
+
+component AddEntry inherits MenuItem {
+    in property <GameAdd> adds;
+    clicked => { Game.add(root.adds); }
+}
+
+// What lies over the editor: more than its bars have room for.
+component Panel inherits Rectangle {
+    in property <string> title;
+    in property <length> widest: 420px;
+    callback closed;
+    background: Palette.dimming;
+    TouchArea { clicked => { root.closed(); } }
+    card := Rectangle {
+        width: min(root.widest, parent.width - 2 * Space.sm);
+        height: min(parent.height - 2 * Space.sm, 53px + inner.preferred-height);
+        border-radius: Size.radius-lg;
+        border-width: 1px;
+        border-color: Palette.outline;
+        background: Palette.surface;
+        TouchArea { }
+        VerticalLayout {
+            HorizontalLayout {
+                height: 52px;
+                padding-left: Space.lg;
+                padding-right: Space.lg;
+                Title { text: root.title; vertical-alignment: center; horizontal-stretch: 1; }
+                VerticalLayout { alignment: center; CloseButton { clicked => { root.closed(); } } }
+            }
+            Divider { }
+            Flickable {
+                vertical-stretch: 1;
+                interactive: inner.preferred-height > self.height;
+                content-width: self.width;
+                content-height: inner.preferred-height;
+                inner := VerticalLayout {
+                    width: parent.width;
+                    padding: Space.lg;
+                    spacing: Space.lg;
+                    alignment: start;
+                    @children
+                }
+            }
+        }
+    }
+}
+
+component Choice inherits HorizontalLayout {
+    in property <string> name;
+    in property <[string]> options;
+    in property <int> index;
+    callback selected(int);
+    spacing: Space.md;
+    Small { text: root.name; color: Palette.text; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
+    Select { width: 176px; options: root.options; index: root.index; selected(i) => { root.selected(i); } }
+}
+
+component LabelField inherits VerticalLayout {
+    in property <string> name;
+    in property <string> value;
+    in property <string> placeholder;
+    callback changed-to(string);
+    spacing: Space.sm;
+    Small { text: root.name; color: Palette.text; }
+    field := TextField { label: root.name; placeholder: root.placeholder; edited(text) => { root.changed-to(text); } }
+    // Only what it was; afterwards it is the user's.
+    init => { field.text = root.value; }
+}
+
+component ControlPanel inherits Panel {
+    private property <GameKind> kind: Game.item.kind;
+    title: @tr("Control");
+    if root.kind != GameKind.menu: LabelField { name: @tr("Label"); value: Game.item.label; placeholder: @tr("What it does"); changed-to(text) => { Game.set-label(text); } }
+    Slider { name: @tr("Size"); value: Game.item.size; last: 30; value-text: (50 + Game.item.size * 5) + "%"; changed-to(step) => { Game.change(GameSetting.size, step); } }
+    if root.kind == GameKind.button: Segmented { strong: true; options: [@tr("Hold"), @tr("Tap"), @tr("Toggle"), @tr("Turbo")]; index: Game.item.mode; selected(i) => { Game.change(GameSetting.mode, i); } }
+    if root.kind == GameKind.button && Game.item.mode == 3: Slider { name: @tr("Repeat every"); value: Game.item.rate; last: 19; value-text: ((Game.item.rate + 1) * 20) + " ms"; changed-to(step) => { Game.change(GameSetting.rate, step); } }
+    if root.kind == GameKind.button && (Game.item.mode == 0 || Game.item.mode == 3): SwitchLine { text: @tr("Double tap locks it"); checked: Game.item.lock; toggled(on) => { Game.change(GameSetting.lock, on ? 1 : 0); } }
+    if root.kind == GameKind.button: SwitchLine { text: @tr("Dragging it moves the mouse"); checked: Game.item.look; toggled(on) => { Game.change(GameSetting.look, on ? 1 : 0); } }
+    if root.kind == GameKind.area || (root.kind == GameKind.button && Game.item.look): Slider { name: @tr("Mouse speed"); value: Game.item.sens; last: 19; value-text: "×" + ((Game.item.sens + 1) / 4); changed-to(step) => { Game.change(GameSetting.sens, step); } }
+    if root.kind == GameKind.area: Choice { name: @tr("Held while dragging"); options: [@tr("Nothing"), @tr("Left button"), @tr("Right button"), @tr("Middle button")]; index: Game.item.hold; selected(i) => { Game.change(GameSetting.hold, i); } }
+    if root.kind == GameKind.stick || root.kind == GameKind.pad-stick: SwitchLine { text: @tr("Floating"); note: @tr("Its middle is where the thumb comes down."); checked: Game.item.floating; toggled(on) => { Game.change(GameSetting.floating, on ? 1 : 0); } }
+    if root.kind == GameKind.stick: SwitchLine { text: @tr("Diagonals"); note: @tr("Two keys together between the directions."); checked: Game.item.diagonal; toggled(on) => { Game.change(GameSetting.diagonal, on ? 1 : 0); } }
+    if root.kind == GameKind.stick: Choice { name: @tr("Held at the edge"); options: [@tr("Nothing"), "Shift", "Ctrl", "Alt", "Space"]; index: Game.item.outer; selected(i) => { Game.change(GameSetting.outer, i); } }
+}
+
+component LayoutPanel inherits Panel {
+    title: @tr("Layout");
+    LabelField { name: @tr("Name"); value: Game.board-name; changed-to(text) => { Game.rename(text); } }
+    Slider { name: @tr("Opacity"); value: Game.board-opacity; last: 17; value-text: (15 + Game.board-opacity * 5) + "%"; changed-to(step) => { Game.change(GameSetting.opacity, step); } }
+    Choice { name: @tr("Touch beside the controls"); options: [@tr("Pointer"), @tr("Turns the camera"), @tr("Moves the mouse"), @tr("Nothing")]; index: Game.board-free; selected(i) => { Game.change(GameSetting.free, i); } }
+}
+
+component KeysPanel inherits Panel {
+    private property <length> gap: 6px;
+    private property <length> room: min(self.widest, self.width - 2 * Space.sm) - 2 * Space.lg;
+    private property <int> columns: max(1, floor((self.room + self.gap) / (64px + self.gap)));
+    private property <length> cell: (self.room - (self.columns - 1) * self.gap) / self.columns;
+    title: @tr("Keys");
+    widest: 640px;
+    Small { text: @tr("Up to three are pressed together."); wrap: word-wrap; }
+    Rectangle {
+        height: ceil(Game.keys.length / root.columns) * (Size.control + root.gap) - root.gap;
+        for key[i] in Game.keys: Rectangle {
+            x: mod(i, root.columns) * (root.cell + root.gap);
+            y: floor(i / root.columns) * (Size.control + root.gap);
+            width: root.cell;
+            height: Size.control;
+            accessible-role: checkbox;
+            accessible-label: key.name;
+            accessible-checked: key.on;
+            accessible-action-default => { Game.switch-key(key.name); }
+            border-radius: Size.radius-sm;
+            border-width: 1px;
+            border-color: key.on ? Palette.accent-hover : Palette.outline;
+            background: key.on ? Palette.accent : touch.has-hover ? Palette.hover : Palette.control;
+            Mono { width: parent.width - 4px; text: key.name; color: Palette.text; horizontal-alignment: center; overflow: elide; }
+            touch := TouchArea { mouse-cursor: pointer; clicked => { Game.switch-key(key.name); } }
+        }
+    }
+}
+
+enum Open { none, control, layout, keys }
+
+export component GameEditor inherits Rectangle {
+    private property <Open> open;
+    private property <bool> wide: self.width >= 640px;
+    private property <length> cell: 24px;
+    private property <GameKind> kind: Game.item.kind;
+    private property <bool> any: Game.selected >= 0;
+    background: Palette.surface;
+    // The rest of the window is not to be used meanwhile.
+    TouchArea { }
+    VerticalLayout {
+        Rectangle {
+            height: 44px;
+            background: Palette.sidebar;
+            HorizontalLayout {
+                padding-left: Space.sm;
+                padding-right: Space.sm;
+                spacing: Space.sm;
+                if root.wide: VerticalLayout { alignment: center; Button { kind: ButtonKind.ghost; text: @tr("Cancel"); clicked => { Game.finish(false); } } }
+                if !root.wide: VerticalLayout { alignment: center; IconButton { icon: Icons.x; label: @tr("Cancel"); clicked => { Game.finish(false); } } }
+                if root.wide: Rectangle { horizontal-stretch: 1; }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: root.wide ? 0 : 1;
+                    Select { horizontal-stretch: 1; options: Game.layouts; index: Game.layout; selected(i) => { root.open = Open.none; Game.edit-other(i); } }
+                }
+                if root.wide: Rectangle { horizontal-stretch: 1; }
+                VerticalLayout {
+                    alignment: center;
+                    add := IconButton { icon: Icons.plus; label: @tr("Add a control"); tint: Palette.text; clicked => { kinds.show(); } }
+                    kinds := PopupWindow {
+                        x: add.width - self.width;
+                        y: add.height + 6px;
+                        width: 224px;
+                        height: 6 * Viewport.menu-row + 10px;
+                        MenuPanel {
+                            AddEntry { adds: GameAdd.button; icon: Icons.keyboard; text: @tr("Key or mouse button"); }
+                            AddEntry { adds: GameAdd.stick; icon: Icons.keyboard; text: @tr("Stick with four keys"); }
+                            AddEntry { adds: GameAdd.area; icon: Icons.mouse; text: @tr("Mouse area"); }
+                            AddEntry { adds: GameAdd.pad-button; icon: Icons.gamepad; text: @tr("Gamepad button"); }
+                            AddEntry { adds: GameAdd.pad-stick; icon: Icons.gamepad; text: @tr("Gamepad stick"); }
+                            AddEntry { adds: GameAdd.dpad; icon: Icons.gamepad; text: @tr("Gamepad D-pad"); }
+                        }
+                    }
+                }
+                VerticalLayout { alignment: center; IconButton { icon: Icons.settings; label: @tr("Layout settings"); clicked => { root.open = Open.layout; } } }
+                VerticalLayout { alignment: center; IconButton { icon: Icons.rotate-ccw; label: @tr("Undo all changes"); clicked => { Game.reset(); } } }
+                VerticalLayout { alignment: center; Button { kind: ButtonKind.primary; text: @tr("Save"); clicked => { Game.finish(true); } } }
+            }
+        }
+        Divider { }
+        board := Rectangle {
+            vertical-stretch: 1;
+            clip: true;
+            background: Palette.letterbox;
+            Image { width: 100%; height: 100%; source: Game.backdrop; image-fit: contain; opacity: GameLooks.backdrop; }
+            for i in ceil(board.width / root.cell) - 1: Rectangle { x: (i + 1) * root.cell; width: 1px; background: GameLooks.grid; }
+            for i in ceil(board.height / root.cell) - 1: Rectangle { y: (i + 1) * root.cell; height: 1px; background: GameLooks.grid; }
+            TouchArea { clicked => { Game.select(-1); } }
+            for control[i] in Game.board: face := ControlFace {
+                control: control;
+                factor: (15 + Game.board-opacity * 5) / 100 / GameLooks.usual;
+                selected: i == Game.selected;
+                shrink: min(1, board.width / GameLooks.roomy);
+                across: board.width;
+                down: board.height;
+                accessible-action-default => { Game.select(i); }
+                TouchArea {
+                    // From the middle, where it was taken.
+                    private property <length> held-x;
+                    private property <length> held-y;
+                    mouse-cursor: move;
+                    pointer-event(event) => {
+                        if event.kind == PointerEventKind.down {
+                            self.held-x = self.mouse-x - self.width / 2;
+                            self.held-y = self.mouse-y - self.height / 2;
+                            Game.select(i);
+                        }
+                    }
+                    moved => {
+                        Game.drag((face.x + self.mouse-x - self.held-x) / board.width, (face.y + self.mouse-y - self.held-y) / board.height);
+                    }
+                }
+            }
+        }
+        Divider { }
+        Rectangle {
+            height: 44px;
+            background: Palette.sidebar;
+            if !root.any: Small { text: @tr("Select a control to edit"); color: Palette.text-muted; }
+            if root.any: HorizontalLayout {
+                padding-left: Space.sm;
+                padding-right: Space.sm;
+                spacing: Space.sm;
+                if root.kind == GameKind.button: VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: root.wide ? 0 : 1;
+                    Button { icon: Icons.keyboard; text: Game.item.keys; clicked => { root.open = Open.keys; } }
+                }
+                if Game.mappings.length > 0: VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: root.wide ? 0 : 1;
+                    Select { horizontal-stretch: 1; menu-width: 200px; options: Game.mappings; index: Game.item.mapping; selected(i) => { Game.change(GameSetting.mapping, i); } }
+                }
+                if root.wide && (root.kind == GameKind.stick || root.kind == GameKind.pad-stick): VerticalLayout {
+                    alignment: center;
+                    SwitchLine { spacing: Space.sm; text: @tr("Floating"); checked: Game.item.floating; toggled(on) => { Game.change(GameSetting.floating, on ? 1 : 0); } }
+                }
+                if root.wide: SliderLine { horizontal-stretch: 1; name: @tr("Size"); value: Game.item.size; last: 30; value-text: (50 + Game.item.size * 5) + "%"; changed-to(step) => { Game.change(GameSetting.size, step); } }
+                if !root.wide && root.kind != GameKind.button && Game.mappings.length == 0: Rectangle { horizontal-stretch: 1; }
+                VerticalLayout { alignment: center; IconButton { icon: Icons.sliders-vertical; label: @tr("Control settings"); clicked => { root.open = Open.control; } } }
+                if root.kind != GameKind.menu: VerticalLayout {
+                    alignment: center;
+                    Button { kind: ButtonKind.danger; text: @tr("Remove"); clicked => { root.open = Open.none; Game.remove(); } }
+                }
+            }
+        }
+    }
+    if root.open == Open.control && root.any: ControlPanel { width: 100%; height: 100%; closed => { root.open = Open.none; } }
+    if root.open == Open.layout: LayoutPanel { width: 100%; height: 100%; closed => { root.open = Open.none; } }
+    if root.open == Open.keys && root.any: KeysPanel { width: 100%; height: 100%; closed => { root.open = Open.none; } }
+}

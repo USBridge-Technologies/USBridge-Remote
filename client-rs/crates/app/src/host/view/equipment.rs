@@ -172,16 +172,14 @@ pub(super) fn passthrough(facts: &Facts) -> Vec<Section> {
 }
 
 /// What a KVM would have here, on a machine without one.
+const NO_IMAGES: &str = "Virtual disks will appear here: the USB sticks and CD-ROMs that the KVM makes of image files.";
+const NO_BACKUPS: &str = "The backup flash drive will appear here. What is copied to it is kept in immutable snapshots.";
+
 fn storage_of_a_kvm() -> Vec<Section> {
-    let image = |sign, name: &str, note: &str| Row::device(sign, "", name).note(note).switch(false).example();
-    let images = vec![
-        image(Sign::Stick, "Windows11_Client_x64_en-us_26300_9457.iso", "8.4 GB · USB Stick"),
-        image(Sign::Disc, "ubuntu-24.04.1-live-server-amd64.iso", "2.6 GB · CD-ROM"),
-    ];
     vec![
         Section::new("", vec![Row::offer(), Row::hint("Boot the machine from an image, reinstall its system, or give it a backup folder, all over its USB port.")]),
-        Section::new("Virtual Mass Storage & ISO Media", images),
-        Section::new("Backups", vec![image(Sign::Folder, "Backup Flash", "3 snapshots")]),
+        Section::new("Virtual Mass Storage & ISO Media", vec![Row::hint(NO_IMAGES)]),
+        Section::new("Backups", vec![Row::hint(NO_BACKUPS)]),
     ]
 }
 
@@ -212,7 +210,10 @@ pub(super) fn storage(host: &Host) -> Vec<Section> {
         images.push(guarded(facts, row, wanted, "drive"));
     }
     if images.is_empty() {
-        images.push(Row::hint("Disk and disc images on the KVM's storage show up here."));
+        images.push(Row::hint(NO_IMAGES));
+    }
+    if backups.is_empty() {
+        backups.push(Row::hint(NO_BACKUPS));
     }
     let card = &facts.card;
     let usage = (card.mounted && card.total_bytes > 0).then(|| (card.used_bytes as f32 * 100.0 / card.total_bytes as f32, share_of(card.used_bytes, card.total_bytes)));
@@ -406,7 +407,10 @@ mod tests {
             let page = sections(&pc, page);
             assert_eq!(page[0].rows[0].look, Look::Offer);
             let rows: Vec<_> = page.iter().flat_map(|s| &s.rows).collect();
-            assert!(rows.iter().any(|r| r.example) && rows.iter().all(|r| r.id.is_empty() && (r.example || matches!(r.look, Look::Offer | Look::Hint))));
+            assert!(rows.iter().all(|r| r.id.is_empty() && (r.example || matches!(r.look, Look::Offer | Look::Hint))));
+        }
+        for section in &sections(&pc, HostPage::Storage)[1..] {
+            assert!(section.rows.len() == 1 && section.rows[0].look == Look::Hint, "{} says what will be there", section.title);
         }
     }
 

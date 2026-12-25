@@ -282,6 +282,22 @@ impl Session {
             }
         }
     }
+
+    /// Tells the host of a gamepad like the one of an Xbox, the only one here.
+    pub fn plug_pad(&self) {
+        const XBOX: u8 = 1;
+        const ALL_BUTTONS: u32 = 0xFFFF;
+        unsafe { ffi::LiSendControllerArrivalEvent(0, 1, XBOX, ALL_BUTTONS, 0) };
+    }
+
+    /// Sticks have right and up positive.
+    pub fn pad(&self, buttons: u32, triggers: [u8; 2], left: [i16; 2], right: [i16; 2]) {
+        unsafe { ffi::LiSendMultiControllerEvent(0, 1, buttons.cast_signed(), triggers[0], triggers[1], left[0], left[1], right[0], right[1]) };
+    }
+
+    pub fn unplug_pad(&self) {
+        unsafe { ffi::LiSendMultiControllerEvent(0, 0, 0, 0, 0, 0, 0, 0, 0) };
+    }
 }
 
 impl Drop for Session {

@@ -72,7 +72,7 @@ component MachineItem inherits ListRow {
         HorizontalLayout {
             spacing: Space.md;
             Routes { machine: root.machine; index: root.index; horizontal-stretch: 1; }
-            VerticalLayout { alignment: center; Button { kind: ghost; text: @tr("Connect"); enabled: root.reachable; clicked => { Machines.connect(root.index); } } }
+            VerticalLayout { alignment: center; Button { text: @tr("Connect"); enabled: root.reachable; clicked => { Machines.connect(root.index); } } }
         }
     }
     if !Viewport.compact: HorizontalLayout {
@@ -96,7 +96,7 @@ component MachineItem inherits ListRow {
             horizontal-stretch: 1;
             preferred-width: 280px;
         }
-        VerticalLayout { alignment: center; Button { kind: ghost; text: @tr("Connect"); enabled: root.reachable; clicked => { Machines.connect(root.index); } } }
+        VerticalLayout { alignment: center; Button { text: @tr("Connect"); enabled: root.reachable; clicked => { Machines.connect(root.index); } } }
         VerticalLayout { alignment: center; IconButton { icon: Icons.ellipsis; label: @tr("More"); clicked => { menu.show(); } } }
     }
     menu := PopupWindow {

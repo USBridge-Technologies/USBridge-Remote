@@ -3,7 +3,7 @@
 mod sample;
 
 use i_slint_backend_testing::{ElementHandle, ElementQuery};
-use slint::{ComponentHandle, LogicalSize};
+use slint::{ComponentHandle, LogicalSize, Model};
 use usbridge_client::{app::App, ui::*};
 use usbridge_core::{logs::LogBuffer, storage::Storage};
 
@@ -111,6 +111,21 @@ fn nothing_sticks_out() {
             check(name);
         }
         shell.set_dialog(Dialog::None);
+        let game = window.global::<Game>();
+        for menu in [SessionMenu::Game, SessionMenu::GameQuick] {
+            session.set_menu(menu);
+            check("session-game");
+        }
+        session.set_menu(SessionMenu::None);
+        game.invoke_switch(true);
+        check("session-game-controls");
+        game.invoke_edit();
+        for control in 0..game.get_board().row_count() as i32 {
+            game.invoke_select(control);
+            check("game-editor");
+        }
+        game.invoke_finish(false);
+        game.invoke_switch(false);
         session.set_keyboard(true);
         check("session-keyboard");
         session.set_keyboard(false);

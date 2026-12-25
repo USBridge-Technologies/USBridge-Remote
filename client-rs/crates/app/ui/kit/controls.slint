@@ -188,22 +188,26 @@ export component IconButton inherits Rectangle {
     in property <bool> small;
     // Lights up at once, and fades when it is no longer set.
     in property <bool> glows;
+    // Stands alone in a bar, and looks like a button.
+    in property <bool> framed;
     callback clicked;
     accessible-role: button;
     accessible-label: root.label;
     accessible-action-default => { if root.enabled { root.clicked(); } }
     width: root.small ? Size.tool-width : Viewport.touch;
-    height: root.small ? Size.tool-height : Viewport.touch;
-    border-radius: Size.radius-sm;
+    height: root.small ? Size.tool-height : root.framed ? Size.toolbar : Viewport.touch;
+    border-radius: root.framed ? Size.radius : Size.radius-sm;
+    border-width: root.framed ? Size.border : 0px;
+    border-color: Palette.outline;
     opacity: root.enabled ? 1 : Fade.disabled;
-    background: root.on ? Palette.accent : root.active || (touch.has-hover && root.enabled) ? Palette.hover : transparent;
+    background: root.on ? Palette.accent : root.active || (touch.has-hover && root.enabled) ? Palette.hover : root.framed ? Palette.control : transparent;
     Rectangle {
         border-radius: root.border-radius;
         background: Palette.accent;
         opacity: root.glows ? 1 : 0;
         animate opacity { duration: root.glows ? 0ms : Motion.fade; easing: ease-out; }
     }
-    Icon { source: root.icon; size: min(Viewport.icon, root.width - 10px); tint: touch.has-hover || root.active || root.on || root.glows ? Palette.text : root.tint; }
+    Icon { source: root.icon; size: root.framed ? Size.icon : min(Viewport.icon, root.width - 10px); tint: touch.has-hover || root.active || root.on || root.glows ? Palette.text : root.tint; }
     touch := TouchArea {
         enabled: root.enabled;
         mouse-cursor: pointer;
@@ -430,11 +434,11 @@ export component MenuItem inherits Rectangle {
         if root.tag != "": Mono { text: root.tag; color: Palette.text-muted; }
         if root.status != "" && !root.active: Mono { text: root.status; color: Palette.text-muted; }
         if root.status != "" && root.active: VerticalLayout { alignment: center; Badge { height: 20px; text: root.status; strong: true; } }
-        if root.opens: VerticalLayout { alignment: center; Icon { source: Icons.chevron-right; size: Size.icon-small; } }
         if root.selected && !root.radio: VerticalLayout {
             alignment: center;
             Icon { source: Icons.check; size: Size.icon-small; tint: Palette.accent-hover; }
         }
+        if root.opens: VerticalLayout { alignment: center; Icon { source: Icons.chevron-right; size: Size.icon-small; } }
         if root.switchable: VerticalLayout {
             alignment: center;
             Toggle {
@@ -792,6 +796,9 @@ export component NavRow inherits Rectangle {
     in property <bool> nested;
     in property <bool> group;
     in property <bool> open;
+    // A group that shows its arrow only while it is open, and stands out then.
+    in property <bool> quiet;
+    private property <bool> stands-out: root.current || (root.quiet && root.open);
     callback clicked;
     accessible-role: tab;
     accessible-label: root.text;
@@ -814,20 +821,20 @@ export component NavRow inherits Rectangle {
         spacing: 14px;
         if !root.nested && root.icon.width > 0: VerticalLayout {
             alignment: center;
-            Icon { source: root.icon; tint: root.current ? Palette.text : Palette.text-secondary; }
+            Icon { source: root.icon; tint: root.stands-out ? Palette.text : Palette.text-secondary; }
         }
         Label {
             text: root.text;
             font-size: Viewport.compact ? Type.title : Type.label;
-            font-weight: root.current ? 600 : 500;
-            color: root.current || touch.has-hover ? Palette.text : Palette.text-secondary;
+            font-weight: root.stands-out ? 600 : 500;
+            color: root.stands-out || touch.has-hover ? Palette.text : Palette.text-secondary;
             horizontal-stretch: 1;
             overflow: elide;
         }
         if root.tag != "": Mono { text: root.tag; color: Palette.text-muted; }
-        if root.group: VerticalLayout {
+        if root.group && (root.open || !root.quiet): VerticalLayout {
             alignment: center;
-            Icon { source: root.open ? Icons.chevron-down : Icons.chevron-right; size: 14px; }
+            Icon { source: !root.open ? Icons.chevron-right : root.quiet ? Icons.chevron-up : Icons.chevron-down; size: 14px; }
         }
     }
     touch := TouchArea {

@@ -4,6 +4,7 @@
 pub mod bench;
 pub mod choices;
 pub mod clipboard;
+pub mod controls;
 pub mod keyboard;
 pub mod media;
 pub mod note;

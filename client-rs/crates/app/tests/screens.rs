@@ -30,7 +30,7 @@ fn every_page_draws_at_both_widths() {
     sample::sample(&window);
     let folder = std::env::var_os("USBRIDGE_SCREENSHOTS");
     let (shell, kvm) = (window.global::<Shell>(), sample::kvm());
-    for (size, suffix) in [((1280, 800), ""), ((390, 800), "-phone")] {
+    for (size, suffix) in [((1280, 800), ""), ((390, 800), "-phone"), ((844, 390), "-sideways")] {
         let shot = |name: &str| {
             let pixels = common::draw(&surface, size.0, size.1);
             let first = pixels[0];
@@ -40,6 +40,27 @@ fn every_page_draws_at_both_widths() {
                 save(Path::new(folder), &format!("{name}{suffix}"), &pixels, size);
             }
         };
+        let (session, game) = (window.global::<Session>(), window.global::<Game>());
+        session.set_phase(SessionPhase::Live);
+        for (menu, name) in [(SessionMenu::Game, "game"), (SessionMenu::GameQuick, "game-quick")] {
+            game.invoke_choose("game:GTA V".into());
+            game.invoke_choose("preset-silksong-pad".into());
+            session.set_menu(menu);
+            shot(name);
+        }
+        session.set_menu(SessionMenu::None);
+        shot("game-controls");
+        game.invoke_edit();
+        shot("game-editor");
+        game.invoke_select(6);
+        shot("game-editor-selected");
+        game.invoke_finish(false);
+        game.invoke_switch(false);
+        session.set_phase(SessionPhase::Closed);
+        if suffix == "-sideways" {
+            // Only a picture is looked at that way.
+            continue;
+        }
         for (page, name) in sample::PAGES {
             shell.set_page(page);
             shot(name);

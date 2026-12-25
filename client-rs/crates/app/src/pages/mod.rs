@@ -5,6 +5,7 @@ mod account;
 mod activity;
 pub mod benchmark;
 mod fleet;
+pub mod game;
 pub mod host;
 mod log;
 mod machines;
@@ -56,6 +57,7 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
     pairing::bind(app, window);
     fleet::bind(app, window);
     activity::bind(app, window);
+    game::bind(app, window);
     log::bind(app, window);
     preferences::bind(app, window);
     account::bind(app, window);

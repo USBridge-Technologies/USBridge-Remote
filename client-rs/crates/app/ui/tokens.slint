@@ -65,6 +65,27 @@ export global ButtonLooks {
     out property <color> focus: Palette.text-muted;
 }
 
+// The controls for games: the picture shows through them.
+export global GameLooks {
+    out property <color> fill: Palette.sidebar.with-alpha(55%);
+    out property <color> fill-strong: Palette.accent.with-alpha(62%);
+    out property <color> fill-lit: Palette.accent.with-alpha(78%);
+    out property <color> edge: Palette.text.with-alpha(25%);
+    out property <color> edge-strong: Palette.positive.with-alpha(55%);
+    out property <color> edge-lit: Palette.positive.with-alpha(75%);
+    out property <color> knob: Palette.text.with-alpha(30%);
+    out property <color> ink: Palette.text;
+    // In the editor.
+    out property <color> fill-selected: Palette.accent.with-alpha(28%);
+    out property <color> grid: Palette.text.with-alpha(4%);
+    out property <float> backdrop: 0.25;
+    // A layout is as strong as told; the colours above are for this much.
+    out property <float> usual: 0.6;
+    // Layouts are made for a phone held sideways. In less room controls shrink.
+    out property <length> roomy: 760px;
+    pure public function shade(tint: color, factor: float) -> color { tint.transparentize(1 - factor) }
+}
+
 export global Fade {
     // What cannot be used right now.
     out property <float> disabled: 0.4;

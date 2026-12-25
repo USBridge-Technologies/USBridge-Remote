@@ -58,11 +58,12 @@ fn physical([x, y, width, height]: [f32; 4], scale: f32) -> Rect {
     Rect { x: edge(x), y: edge(y), width: edge(x + width) - edge(x), height: edge(y + height) - edge(y) }
 }
 
-fn arrange(app: &App, window: &AppWindow) {
+pub(super) fn arrange(app: &App, window: &AppWindow) {
     if let Some(media) = app.remote.media() {
         let scale = window.window().scale_factor();
         let Layout { room, covers } = LAYOUT.with_borrow(|l| *l);
-        let covers: Vec<_> = covers.into_iter().flatten().map(|c| Hole { area: physical(c, scale), radius: (MENU_RADIUS * scale) as i32 }).collect();
+        let covers = covers.into_iter().flatten().map(|c| (c, MENU_RADIUS)).chain(super::game::covers(app));
+        let covers: Vec<_> = covers.map(|(area, radius)| Hole { area: physical(area, scale), radius: (radius * scale) as i32 }).collect();
         media.arrange(room.map(|r| physical(r, scale)), &covers);
     }
 }
@@ -223,6 +224,7 @@ pub fn open(app: &Arc<App>, window: &AppWindow, connection: SavedConnection) {
     show(window, SessionPhase::Finding, "Looking for the machine…");
     show_switches(app, window);
     clipboard::stop(app);
+    super::game::meet(app, window, &connection);
     *lock(&app.draft) = None;
     *lock(&app.opened) = Some(connection.clone());
     session::open(app, connection, |app, generation, result| {
@@ -618,8 +620,9 @@ fn disconnect(app: &Arc<App>, window: &AppWindow) {
     show(window, SessionPhase::Closed, "");
 }
 
-fn leave_modes(app: &App, window: &AppWindow) {
+fn leave_modes(app: &Arc<App>, window: &AppWindow) {
     release_mouse(app, window);
+    super::game::leave(app, window);
     set_fullscreen(app, window, false);
 }
 
@@ -654,7 +657,7 @@ fn toggle_capture(app: &Arc<App>, window: &AppWindow) {
     app.notify("Mouse captured. Ctrl+Alt+Shift+Z releases it.");
 }
 
-fn set_fullscreen(app: &App, window: &AppWindow, on: bool) {
+pub(super) fn set_fullscreen(app: &App, window: &AppWindow, on: bool) {
     if window.window().is_fullscreen() != on {
         window.window().set_fullscreen(on);
         platform::fullscreen_changed(on);

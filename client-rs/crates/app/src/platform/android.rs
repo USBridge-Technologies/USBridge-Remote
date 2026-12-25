@@ -2,8 +2,9 @@
 
 use std::{io, sync::OnceLock};
 
-use jni::{Env, JavaVM, jni_sig, jni_str, objects::{JObject, JString, JValue}, refs::Global};
+use jni::{Env, EnvUnowned, JavaVM, errors::LogErrorAndDefault, jni_sig, jni_str, objects::{JClass, JFloatArray, JObject, JString, JValue}, refs::Global};
 use usbridge_clipboard::Raw;
+use usbridge_core::game::{Mark, Phase};
 use usbridge_stream::input::MouseEvent;
 
 use super::WindowEvent;
@@ -130,6 +131,55 @@ pub fn fullscreen_changed(on: bool) {
     let result = ask(|env, activity| env.call_method(activity, jni_str!("setLandscape"), jni_sig!("(Z)V"), &[JValue::Bool(on)]).map(drop));
     if let Err(error) = result {
         tracing::warn!(target: "app", error, "could not turn the screen");
+    }
+}
+
+/// The system draws the game controls, and tells of every finger on them:
+/// the UI toolkit knows of one at a time.
+pub const GAME_LAYER: bool = true;
+
+type OnTouch = Box<dyn Fn(i32, Phase, (f32, f32)) -> Vec<Mark> + Send + Sync>;
+static ON_TOUCH: OnceLock<OnTouch> = OnceLock::new();
+
+pub fn on_controls_touched(listener: impl Fn(i32, Phase, (f32, f32)) -> Vec<Mark> + Send + Sync + 'static) {
+    let _ = ON_TOUCH.set(Box::new(listener));
+}
+
+/// `GameControls.touch`. Fills `marks` with five numbers for each control:
+/// whether it is lit, where its knob is, and where its middle went.
+#[unsafe(no_mangle)]
+extern "system" fn Java_io_usbridge_client_GameControls_touch<'a>(mut env: EnvUnowned<'a>, _class: JClass<'a>, finger: i32, phase: i32, x: f32, y: f32, marks: JFloatArray<'a>) {
+    let Some(listener) = ON_TOUCH.get() else { return };
+    let phase = match phase {
+        0 => Phase::Down,
+        1 => Phase::Moved,
+        2 => Phase::Up,
+        _ => Phase::Lost,
+    };
+    let mut numbers: Vec<f32> = listener(finger, phase, (x, y)).into_iter().flat_map(|m| [f32::from(u8::from(m.lit)), m.knob.0, m.knob.1, m.base.0, m.base.1]).collect();
+    env.with_env(|env| {
+        // The layout may just have changed.
+        numbers.truncate(marks.len(env)?);
+        marks.set_region(env, 0, &numbers)
+    })
+    .resolve::<LogErrorAndDefault>();
+}
+
+/// `area` is in pixels of the window.
+pub fn show_controls([x, y, width, height]: [i32; 4], layout: &str) {
+    let result = ask(|env, activity| {
+        let layout = env.new_string(layout)?;
+        let arguments = [JValue::Object(&layout), JValue::Int(x), JValue::Int(y), JValue::Int(width), JValue::Int(height)];
+        env.call_method(activity, jni_str!("showControls"), jni_sig!("(Ljava/lang/String;IIII)V"), &arguments).map(drop)
+    });
+    if let Err(error) = result {
+        tracing::warn!(target: "input", error, "the game controls cannot be shown");
+    }
+}
+
+pub fn hide_controls() {
+    if let Err(error) = ask(|env, activity| env.call_method(activity, jni_str!("hideControls"), jni_sig!("()V"), &[]).map(drop)) {
+        tracing::warn!(target: "input", error, "the game controls cannot be hidden");
     }
 }
 

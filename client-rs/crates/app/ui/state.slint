@@ -8,7 +8,7 @@ export enum Presence { checking, online, high-load, offline }
 export enum Level { info, warn, error }
 
 export enum SessionPhase { closed, finding, ready, connecting, live, failed }
-export enum SessionMenu { none, size, rate, more, tools, keep-alive, note, display, layout, mouse, clipboard, wifi }
+export enum SessionMenu { none, size, rate, more, tools, keep-alive, note, display, layout, mouse, clipboard, wifi, game, game-quick }
 export enum KeyboardMode { keys, characters, clipboard }
 // The modifiers held on the machine.
 export struct HeldKeys { shift: bool, control: bool, alt: bool, win: bool, caps: bool }
@@ -312,6 +312,104 @@ export global Host {
 }
 
 export enum TouchPhase { down, moved, up, lost }
+
+export enum GameShape { round, pill, square, stick, area }
+// A control over the picture. The place of its middle is a share of the area.
+export struct GameControl {
+    shape: GameShape,
+    text: string,
+    // Opens the menu of the controls.
+    menu: bool,
+    strong: bool,
+    x: float,
+    y: float,
+    width: length,
+    height: length,
+    radius: length,
+    lit: bool,
+    // Of a stick, from its middle.
+    knob-x: length,
+    knob-y: length,
+}
+// A game of the menu, or a variant of one.
+export struct GameRow { id: string, text: string, pad: bool, selected: bool, opens: bool, open: bool, nested: bool }
+export struct GameKey { name: string, on: bool }
+export enum GameKind { menu, button, stick, area, pad-button, pad-stick }
+export enum GameAdd { button, stick, area, pad-button, pad-stick, dpad }
+// What the editor changes, of the selected control and of the whole layout.
+export enum GameSetting { size, mapping, floating, mode, rate, lock, look, sens, diagonal, outer, hold, opacity, free }
+// The selected control. Numbers count the choices or the steps of a slider.
+export struct GameItem {
+    kind: GameKind,
+    // What it stands for on a gamepad, or the four keys of a stick.
+    mapping: int,
+    // Of a button.
+    keys: string,
+    label: string,
+    size: int,
+    floating: bool,
+    mode: int,
+    rate: int,
+    lock: bool,
+    look: bool,
+    sens: int,
+    diagonal: bool,
+    outer: int,
+    hold: int,
+}
+
+// Controls for games over the picture, and the editor of their layouts.
+export global Game {
+    in property <bool> on;
+    // Only the button of the menu is there.
+    in property <bool> folded;
+    // Of the layout in use, and whether the user made it.
+    in property <string> name;
+    in property <bool> own;
+    in property <[GameRow]> rows;
+    // The system draws them itself, above everything else.
+    in property <bool> layer;
+    in property <[GameControl]> controls;
+    // Of their colours; 1 is usual.
+    in property <float> strength: 1;
+
+    in property <bool> editing;
+    // The picture behind the editor.
+    in property <image> backdrop;
+    in property <[GameControl]> board;
+    in property <string> board-name;
+    in property <int> board-opacity;
+    in property <int> board-free;
+    in property <int> selected: -1;
+    in property <GameItem> item;
+    in property <[string]> mappings;
+    in property <[GameKey]> keys;
+    in property <[string]> layouts;
+    in property <int> layout;
+
+    // Where the controls are.
+    callback arrange(/* visible */ bool, /* x */ length, /* y */ length, /* width */ length, /* height */ length);
+    // At a place in their area.
+    callback touch(TouchPhase, length, length);
+    callback switch(bool);
+    callback fold(bool);
+    callback choose(string);
+    callback copy-code;
+    callback paste-code;
+    callback delete;
+    callback edit;
+    callback edit-other(int);
+    callback finish(/* save */ bool);
+    callback reset;
+    callback select(int);
+    callback drag(/* x */ float, /* y */ float);
+    callback add(GameAdd);
+    callback remove;
+    callback change(GameSetting, int);
+    callback switch-key(string);
+    callback set-label(string);
+    callback rename(string);
+}
 
 // The tools of the bar that the user puts in order.
 export enum InputTool { keyboard, layout, mouse, clipboard, screenshot, hotkeys, keep-alive, benchmark, wifi, mcp }

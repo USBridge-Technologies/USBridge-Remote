@@ -10,6 +10,7 @@ use usbridge_core::{
     benchmark,
     connection::SavedConnection,
     fleet::Fleet,
+    game,
     logs::LogBuffer,
     mcp::Proxy,
     settings::{self, Settings, VideoPreferences},
@@ -17,7 +18,7 @@ use usbridge_core::{
     sync::{ConnectionBook, SyncEngine, cloud::Cloud},
 };
 
-use crate::{host::Host, pages::{self, benchmark::Bench}, platform::wifi, session::{Remote, clipboard::Clipboard, vision::Vision}, tailnet::Tailnet, ui::{AppWindow, Dialog, Shell}};
+use crate::{host::Host, pages::{self, benchmark::Bench, game::Game}, platform::wifi, session::{Remote, clipboard::Clipboard, controls::Controls, vision::Vision}, tailnet::Tailnet, ui::{AppWindow, Dialog, Shell}};
 
 const CLOUD_URL: &str = "https://billing.usbridge.io";
 
@@ -39,6 +40,9 @@ pub struct App {
     pub(crate) opened: Mutex<Option<SavedConnection>>,
     pub(crate) host: Mutex<Host>,
     pub(crate) bench: Mutex<Bench>,
+    pub(crate) game: Mutex<Game>,
+    /// The game controls over the picture.
+    pub(crate) controls: Arc<Controls>,
     /// For AI assistants, while it is switched on.
     pub(crate) mcp: Mutex<Option<Proxy>>,
     pub(crate) vision: Vision,
@@ -69,6 +73,8 @@ impl App {
             opened: Mutex::default(),
             host: Mutex::default(),
             bench: Mutex::new(Bench::new(storage.load(benchmark::FILE))),
+            game: Mutex::new(Game::new(storage.load(game::FILE))),
+            controls: Arc::new(Controls::new(me.clone())),
             mcp: Mutex::default(),
             vision: Vision::default(),
             clipboard: Clipboard::default(),
