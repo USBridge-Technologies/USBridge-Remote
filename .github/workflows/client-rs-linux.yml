@@ -60,7 +60,7 @@ jobs:
           USBRIDGE_SNAP_FOLDER_ONLY: "1"
         run: |
           rustup update stable && rustup default stable
-          scripts/package_client_rs.sh release appimage deb arch rpm snap
+          bash scripts/package_client_rs.sh release appimage deb arch rpm snap
           tar -C client-rs/target/package/linux -cf snap.tar snap
       - uses: actions/upload-artifact@v4
         with:
@@ -96,7 +96,7 @@ jobs:
           flatpak install --user -y --noninteractive flathub "org.freedesktop.Platform//$runtime"
           version="$(cat snap/VERSION)"
           out="USBridgeClient-Linux-x86_64-$version.flatpak"
-          USBRIDGE_FLATPAK_SOCKETS="wayland x11" scripts/flatpak/build_bundle.sh snap/dist/linux/AppDir "$version" "$out"
+          USBRIDGE_FLATPAK_SOCKETS="wayland x11" bash scripts/flatpak/build_bundle.sh snap/dist/linux/AppDir "$version" "$out"
           flatpak install --user -y --noninteractive --bundle "$out"
           [ "$(flatpak run --user io.usbridge.Client --version)" = "$version" ]
       - uses: actions/upload-artifact@v4
