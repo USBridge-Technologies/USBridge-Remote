@@ -155,9 +155,6 @@ impl Admin {
     pub async fn retry_certificate(&self) -> Result<()> {
         self.tell("/token/retry-device-cert", json!({})).await
     }
-    pub async fn device_hostname(&self) -> Result<String> {
-        self.says("/token/device-hostname").await
-    }
 
     // The streamer.
 

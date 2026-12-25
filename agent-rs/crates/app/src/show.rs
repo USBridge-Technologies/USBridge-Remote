@@ -149,8 +149,8 @@ fn overview(window: &AgentWindow, old: Option<&Snapshot>, s: &Snapshot) {
     let (lan, tailscale) = s.addresses();
     page.set_lan(lan.into());
     page.set_tailscale(tailscale.into());
-    let browser = s.entitlement.active_backend == "rustshine" && s.entitlement.webrtc_enabled && !s.hostname.is_empty();
-    page.set_web(if browser { format!("https://{}:{}", s.hostname, s.config.tls_port) } else { String::new() }.into());
+    let browser = s.entitlement.active_backend == "rustshine" && s.entitlement.webrtc_enabled && !s.certificate.tailnet_hostname.is_empty();
+    page.set_web(if browser { format!("https://{}:{}", s.certificate.tailnet_hostname, s.config.tls_port) } else { String::new() }.into());
     page.set_key(s.config.master_key.as_str().into());
     page.set_waiting(list(s.waiting.iter().map(|g| row(&g.share_id, g.name(), g.email.as_str(), Sign::Attention))));
     page.set_guests(list(s.guests.iter().map(|g| {
@@ -361,17 +361,10 @@ fn network(window: &AgentWindow, old: Option<&Snapshot>, s: &Snapshot) {
     }
 
     let c = &s.certificate;
-    let until = c.expires_at.map(|t| tr!("Trusted by browsers, until {}", when(t.timestamp())));
-    let (name, note, sign) = if c.trusted {
-        (c.hostname.clone(), until.unwrap_or_default(), Sign::Good)
-    } else if !c.tailnet_hostname.is_empty() {
-        (c.tailnet_hostname.clone(), tr!("Trusted by browsers in your tailnet").into(), Sign::Good)
-    } else if !c.last_error.is_empty() {
-        (tr!("Not trusted by browsers").into(), crate::app::sentence(&c.last_error), Sign::Bad)
-    } else if !s.account.logged_in && !c.device_names_off {
-        (tr!("Not trusted by browsers").into(), tr!("Sign in to your USBridge account to get a free certificate.").into(), Sign::Attention)
+    let (name, note, sign) = if c.tailnet_hostname.is_empty() {
+        (tr!("Not trusted by browsers").into(), tr!("This computer uses a certificate of its own. Browsers ask once whether to accept it."), Sign::Attention)
     } else {
-        (tr!("Not trusted by browsers").into(), tr!("On its way. This can take a minute after the first start.").into(), Sign::Attention)
+        (c.tailnet_hostname.clone(), tr!("Trusted by browsers in your tailnet"), Sign::Good)
     };
     page.set_certificate(sign);
     page.set_certificate_name(name.into());

@@ -45,7 +45,7 @@ export component NetworkScreen inherits VerticalLayout {
             StateRow {
                 first: true;
                 clickable: false;
-                item: { key: "", title: Network.certificate-name, note: Network.certificate-note, tag: "", sign: Network.certificate, on: false, action: Network.certificate == Sign.good ? "" : @tr("Try again") };
+                item: { key: "", title: Network.certificate-name, note: Network.certificate-note, tag: "", sign: Network.certificate, on: false, action: Network.certificate-page == "" ? "" : @tr("Try again") };
                 acted => { Network.retry-certificate(); }
             }
             if Network.certificate-page != "": SettingRow { title: @tr("Certificates are off in your tailnet"); note: @tr("An administrator of the tailnet can turn them on. This computer then gets one within 5 minutes."); Button { icon: Icons.external-link; text: @tr("Open Tailscale"); clicked => { Shell.open-url(Network.certificate-page); } } }

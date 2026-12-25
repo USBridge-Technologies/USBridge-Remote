@@ -33,9 +33,8 @@ pub fn fill(engine: &Fake) {
     let policy = |caps: u32, hid: bool| json!({ "caps": caps, "usb": { "allow_hid": hid } });
     let answers = [
         ("/ts/status", json!({ "Running": true, "LoggedIn": true, "Self": { "HostName": "studio-pc", "DNSName": "studio-pc.example-tailnet.ts.net.", "IP4": "100.64.0.7", "UserLogin": "owner@example.com" }, "Peers": [{ "HostName": "macbook", "Active": true, "CurAddr": "192.168.1.52:41641" }] })),
-        ("/token/device-hostname", of("d-3f2a.device.example.com".into())),
         ("/token/entitlement-status", json!({ "linked": true, "tier": "pro", "expires_at": "2030-01-01T10:00:00Z", "active_backend": "rustshine", "rustshine_staged": true, "rustshine_version": "v1.9.0", "rustshine_available_version": "v1.9.1", "rustshine_update_offer": true, "sunshine_updatable": true, "sunshine_version": "v2026.12.1", "vibepollo_available": true, "vibepollo_staged": true, "vibepollo_version": "v1.4.2", "rubylight_available": true, "punktfunk_available": true, "webrtc_enabled": true })),
-        ("/token/cert-status", json!({ "hostname": "d-3f2a.device.example.com", "letsEncrypt": true, "expiresAt": "2030-01-01T10:00:00Z" })),
+        ("/token/cert-status", json!({ "tailnetHostname": "studio-pc.example-tailnet.ts.net", "expiresAt": "2030-01-01T10:00:00Z" })),
         ("/token/access/budget", json!({ "used": 2, "limit": 10, "paid": true })),
         ("/token/access/list", json!([
             { "id": "a1", "label": "Anna", "local": true, "local_secret": "00ff", "policy": policy(0x67, true), "last_seen_at": 1_766_000_000 },

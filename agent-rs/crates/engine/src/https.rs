@@ -7,12 +7,11 @@ use std::{fs, io, net::{IpAddr, Ipv4Addr}, path::PathBuf, sync::{Arc, Mutex}, ti
 use chrono::{DateTime, Utc};
 use rcgen::{BasicConstraints, CertificateParams, DnType, ExtendedKeyUsagePurpose, IsCa, KeyPair, KeyUsagePurpose, SanType};
 use rustls::{ServerConfig, crypto::aws_lc_rs, pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject}, server::{ClientHello, ResolvesServerCert}, sign::CertifiedKey};
-use serde_json::json;
 use tokio_rustls::TlsAcceptor;
 use usbridge_agent_admin::types::Certificate;
 use x509_parser::{extensions::GeneralName, prelude::{FromDer, X509Certificate}};
 
-use crate::{Engine, engine::lock, files, hwid, net};
+use crate::{Engine, engine::lock, files, net};
 
 const VALID: chrono::Duration = chrono::Duration::days(5 * 365);
 const RENEW: chrono::Duration = chrono::Duration::days(30);
@@ -113,7 +112,7 @@ impl Engine {
     /// What browsers are shown. Nothing without HTTPS.
     pub fn certificate(&self) -> Certificate {
         let expires_at = lock(&self.certificates.own).as_ref().map(|own| own.until).filter(|_| self.config().https());
-        Certificate { expires_at, device_names_off: true, ..Certificate::default() }
+        Certificate { expires_at, ..Certificate::default() }
     }
 
     pub(crate) fn renew_certificate(&self) {
@@ -124,25 +123,12 @@ impl Engine {
     }
 
     pub(crate) async fn look_after_certificate(&self) {
-        // Older versions gave this computer a name of ours in the DNS.
-        let mut named = !hwid::get().is_empty();
-        let mut looks = 0_u32;
         loop {
             if self.config().https() {
                 self.renew_certificate();
             }
-            if named && looks.is_multiple_of(30) {
-                named = self.cloud.forget_name(hwid::get()).await.is_err();
-            }
-            looks = looks.wrapping_add(1);
             tokio::time::sleep(LOOK).await;
         }
-    }
-}
-
-impl crate::cloud::Cloud {
-    async fn forget_name(&self, machine: &str) -> Result<serde_json::Value, crate::cloud::CloudError> {
-        self.ask(reqwest::Method::POST, "/v1/device/dns", "", Some(json!({ "hw_id": machine, "release": true }))).await
     }
 }
 
