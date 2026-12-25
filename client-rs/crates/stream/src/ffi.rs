@@ -1,6 +1,8 @@
 //! Limelight.h, the renderers in client/internal/service, and native/.
 
-use std::ffi::{c_char, c_float, c_int, c_longlong, c_uchar, c_uint};
+#[cfg(not(target_os = "ios"))]
+use std::ffi::c_longlong;
+use std::ffi::{c_char, c_float, c_int, c_uchar, c_uint};
 #[cfg(target_os = "android")]
 use std::ffi::c_void;
 
@@ -150,6 +152,24 @@ unsafe extern "C" {
     pub fn metal_video_clear_hud_overlay();
     pub fn metal_video_set_overlay(rgba: *const u8, width: c_int, height: c_int, stride: c_int);
     pub fn metal_video_clear_overlay();
+    pub fn metal_video_set_hud_scale(scale: c_float);
+    pub fn metal_video_get_gpu_name(out: *mut c_char, length: c_int);
+}
+
+#[cfg(target_os = "ios")]
+unsafe extern "C" {
+    pub fn us_ios_video_create(x: c_int, y: c_int, w: c_int, h: c_int) -> c_int;
+    pub fn us_ios_video_place(x: c_int, y: c_int, w: c_int, h: c_int);
+    pub fn us_ios_video_set_holes(xywhr: *const c_int, count: c_int);
+    pub fn us_ios_video_destroy();
+    pub fn us_ios_video_rendered() -> i64;
+    pub fn us_ios_video_max_gap_ms() -> f64;
+    pub fn us_ios_video_show(rgba: *const u8, width: c_int, height: c_int, stride: c_int) -> c_int;
+    pub fn us_ios_audio_session();
+    pub fn metal_video_set_hidden(hidden: c_int);
+    pub fn metal_video_last_decode_ms() -> f64;
+    pub fn metal_video_set_hud_overlay(rgba: *const u8, width: c_int, height: c_int, stride: c_int);
+    pub fn metal_video_clear_hud_overlay();
     pub fn metal_video_set_hud_scale(scale: c_float);
     pub fn metal_video_get_gpu_name(out: *mut c_char, length: c_int);
 }

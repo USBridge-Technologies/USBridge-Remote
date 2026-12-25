@@ -125,7 +125,7 @@ fn show_switches(app: &App, window: &AppWindow) {
         KeyboardMode::Characters => Mode::Characters,
         KeyboardMode::Clipboard => Mode::Clipboard,
     });
-    global.set_can_capture(!cfg!(target_os = "android"));
+    global.set_can_capture(!cfg!(any(target_os = "android", target_os = "ios")));
     let KeepAlive { nudge, idle_seconds } = settings.keep_alive;
     global.set_keep_alive_shift(nudge == Nudge::Shift);
     global.set_keep_alive(IDLE.iter().position(|s| *s == idle_seconds).map_or(0, |i| i as i32 + 1));
@@ -723,7 +723,7 @@ fn type_clipboard(app: &Arc<App>) {
 
 /// Before the UI toolkit acts on it. Returns whether that is not to happen.
 fn on_window_event(app: &Arc<App>, window: &AppWindow, event: WindowEvent) -> bool {
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if let WindowEvent::Placed | WindowEvent::Closing = event {
         platform::placement::changed(app, window, matches!(event, WindowEvent::Closing));
         return false;
@@ -752,7 +752,7 @@ fn on_window_event(app: &Arc<App>, window: &AppWindow, event: WindowEvent) -> bo
         }
         // After the toolkit has taken the new scale over.
         WindowEvent::Rescaled => app.on_ui(|app, window| arrange(app, window)),
-        #[cfg(not(target_os = "android"))]
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
         WindowEvent::Placed | WindowEvent::Closing => {}
     }
     false

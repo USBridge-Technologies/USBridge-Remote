@@ -6,8 +6,14 @@ use usbridge_core::{logs, storage::Storage};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     usbridge_core::init_tls();
+    #[cfg(target_os = "ios")]
+    let storage = Storage::open(platform::data_folder())?;
+    #[cfg(not(target_os = "ios"))]
     let storage = Storage::open(Storage::default_root())?;
     let log = logs::install(&storage.path("client.log"));
+    #[cfg(target_os = "ios")]
+    usbridge_stream::video::set_audio_session();
+    #[cfg(not(target_os = "ios"))]
     if let Some(legacy) = Storage::legacy_root() {
         match storage.import_legacy(&legacy) {
             Ok(files) if !files.is_empty() => tracing::info!(target: "storage", ?files, "took over the previous client's data"),
@@ -20,6 +26,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let window = AppWindow::new()?;
     let app = App::new(storage, log, runtime.handle().clone(), &window);
     app.start();
+    #[cfg(not(target_os = "ios"))]
     platform::placement::open(&app, &window);
     window.run()?;
     app.close();

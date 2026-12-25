@@ -4,13 +4,19 @@
 mod android;
 #[cfg(target_os = "android")]
 pub use android::*;
-#[cfg(not(target_os = "android"))]
+#[cfg(target_os = "ios")]
+mod ios;
+#[cfg(target_os = "ios")]
+pub use ios::*;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod camera;
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod desktop;
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub use desktop::*;
 #[cfg(not(target_os = "android"))]
+mod keys;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub mod placement;
 
 pub mod wifi;
@@ -26,8 +32,8 @@ pub enum WindowEvent {
     FocusLost,
     Rescaled,
     /// Moved, or of another size.
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     Placed,
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     Closing,
 }

@@ -11,4 +11,11 @@ fn main() {
         println!("cargo:rerun-if-changed=app-icon.ico");
         winresource::WindowsResource::new().set_icon("app-icon.ico").compile().expect("the icon is added");
     }
+    // What the app asks of UIKit: src/platform/ios.rs.
+    if std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "ios") {
+        println!("cargo:rerun-if-changed=native/ios.m");
+        cc::Build::new().file("native/ios.m").flag("-fobjc-arc").opt_level(2).compile("usbridge-app-ios");
+        println!("cargo:rustc-link-lib=framework=UIKit");
+        println!("cargo:rustc-link-lib=framework=Foundation");
+    }
 }

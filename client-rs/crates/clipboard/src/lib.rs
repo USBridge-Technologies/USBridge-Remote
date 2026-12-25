@@ -2,7 +2,7 @@
 
 mod content;
 mod wire;
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 #[cfg_attr(windows, path = "windows.rs")]
 #[cfg_attr(target_os = "macos", path = "macos.rs")]
 #[cfg_attr(target_os = "linux", path = "linux.rs")]
@@ -39,8 +39,9 @@ pub trait Clipboard: Send {
     fn write(&mut self, what: &Raw) -> io::Result<()>;
 }
 
-/// The one of this computer. Android gives it to the app's activity only.
-#[cfg(not(target_os = "android"))]
+/// The one of this computer. Android gives it to the app's activity only,
+/// and the app of iOS has its own.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn real() -> Box<dyn Clipboard> {
     Box::new(platform::System::default())
 }

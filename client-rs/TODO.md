@@ -63,7 +63,13 @@ Linux.
 ## Android and iOS
 
 - [ ] Android: try the new menus, the benchmark and the statistics on a phone.
-- [ ] iOS: the client does not exist yet. `crates/stream` has no video for it.
+- [ ] iOS: runs and streams in the Simulator (`ios/build.sh simulator --run`,
+      after `ios/build_deps.sh`): Skia on Metal draws the UI, the Go client's
+      `metal_video_impl_ios.m` the picture. Still to do: try it on a phone,
+      a release workflow for TestFlight (`ios/build.sh device` signs with
+      `IOS_SIGN_IDENTITY` and `IOS_PROFILE`), scanning QR codes, the keyboard
+      of the system for typing, the touchpad and gamepad modes, and
+      `usbridge://` links.
 
 ## Every system: what the Go client has and this one does not
 

@@ -11,6 +11,7 @@ fn main() {
         "windows" => windows(&client),
         "android" => android(&client),
         "macos" => macos(&client),
+        "ios" => ios(&client),
         _ => {}
     }
 }
@@ -268,6 +269,47 @@ fn macos(client: &Path) {
     let frameworks = [
         "AppKit", "AVFoundation", "AudioToolbox", "CoreAudio", "CoreFoundation", "CoreMedia", "CoreVideo", "IOSurface", "Metal", "QuartzCore", "VideoToolbox",
     ];
+    for name in frameworks {
+        println!("cargo:rustc-link-lib=framework={name}");
+    }
+}
+
+/// With the OpenSSL and Opus of client-rs/ios/build_deps.sh; PyroWave and
+/// FFmpeg are not used, VideoToolbox decodes.
+fn ios(client: &Path) {
+    let out = PathBuf::from(env::var("OUT_DIR").unwrap());
+    let service = client.join("internal/service");
+    fs::write(out.join("session_preamble.h"), extract_preamble(&service.join("moonlight_cgo_apple.go"))).unwrap();
+
+    let simulator = env::var("TARGET").unwrap().ends_with("-sim");
+    let built = client.join("moonlight-common-c/build").join(if simulator { "ios-sim" } else { "ios" });
+    assert!(built.join("openssl/lib/libssl.a").exists(), "{} has no libraries: run client-rs/ios/build_deps.sh", built.display());
+    let includes = [built.join("openssl/include"), built.join("opus/include/opus")];
+
+    let sources = ["phase_report.c", "bench_frames.c", "audio_level.c", "h264_nal.c", "h264_sei.c", "h264_stream.c"];
+    cc::Build::new()
+        .file("native/session_macos.m")
+        .file("native/video_ios.m")
+        .files(sources.map(|name| service.join(name)))
+        .include(&out)
+        .include(&service)
+        .include(client.join("moonlight-common-c/src"))
+        .include(client.join("moonlight-common-c/enet/include"))
+        .includes(&includes)
+        .flag("-fobjc-arc")
+        .opt_level(2)
+        .warnings(false)
+        .compile("usbridge-stream-native");
+    moonlight(&client.join("moonlight-common-c"), &includes, &[]);
+    println!("cargo:rerun-if-changed=native");
+    println!("cargo:rerun-if-changed={}", service.display());
+
+    println!("cargo:rustc-link-search=native={}", built.join("openssl/lib").display());
+    println!("cargo:rustc-link-search=native={}", built.join("opus/lib").display());
+    for name in ["static=ssl", "static=crypto", "static=opus"] {
+        println!("cargo:rustc-link-lib={name}");
+    }
+    let frameworks = ["UIKit", "AVFoundation", "AudioToolbox", "CoreAudio", "CoreFoundation", "CoreGraphics", "CoreMedia", "CoreVideo", "IOSurface", "Metal", "QuartzCore", "VideoToolbox"];
     for name in frameworks {
         println!("cargo:rustc-link-lib=framework={name}");
     }

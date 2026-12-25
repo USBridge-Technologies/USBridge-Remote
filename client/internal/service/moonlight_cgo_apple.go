@@ -888,6 +888,12 @@ static int vt_create_session_for_desc(CMVideoFormatDescriptionRef fmt_desc) {
 
     VTDecompressionOutputCallbackRecord cb = { vt_callback, NULL };
     OSStatus s = VTDecompressionSessionCreate(kCFAllocatorDefault, fmt_desc, decoderSpec, attrs, &cb, &g_vt_session);
+    // No hardware decoder (the iOS Simulator has none): software, rather than
+    // a black picture that asks for a new IDR frame every second forever.
+    if (s == kVTCouldNotFindVideoDecoderErr) {
+        goVTLog((char*)"VT: no hardware decoder, decoding in software");
+        s = VTDecompressionSessionCreate(kCFAllocatorDefault, fmt_desc, NULL, attrs, &cb, &g_vt_session);
+    }
     CFRelease(attrs);
     CFRelease(decoderSpec);
     if (s != noErr) {

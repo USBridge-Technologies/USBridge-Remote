@@ -12,6 +12,10 @@ pub use windows::{Overlay, hdr_supported};
 mod macos;
 #[cfg(target_os = "macos")]
 pub use macos::{Overlay, hdr_supported};
+#[cfg(target_os = "ios")]
+mod ios;
+#[cfg(target_os = "ios")]
+pub use ios::{Overlay, hdr_supported, set_audio_session};
 
 /// In physical pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
