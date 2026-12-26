@@ -1,7 +1,7 @@
 //! The other way round: lets the tailnet reach servers that listen on this
 //! computer only, on the ports they have here.
 
-use std::{collections::HashMap, io, net::{Ipv4Addr, SocketAddr}, sync::{Arc, Mutex, PoisonError}, time::Duration};
+use std::{collections::HashMap, future::poll_fn, io, net::{Ipv4Addr, SocketAddr}, sync::{Arc, Mutex, PoisonError}, task::Poll, time::Duration};
 
 use tokio::{io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, copy, split}, net::{TcpStream, UdpSocket}, task::JoinSet, time::{sleep, timeout}};
 
@@ -12,6 +12,9 @@ const RETRY: Duration = Duration::from_millis(200);
 /// Whoever is silent for so long has no stream any more.
 const SILENCE: Duration = Duration::from_secs(120);
 const MAX_DATAGRAM: usize = 65_535;
+/// Datagrams handed on together. A picture is hundreds of them, and one at a
+/// time each costs a round through all of the node.
+const BATCH: usize = 64;
 const PORT_FIELD: &[u8] = b"server_port=";
 
 /// A machine others can come to.
@@ -216,13 +219,28 @@ async fn answer<U: Letters>(far: Arc<U>, near: Arc<UdpSocket>, to: SocketAddr) -
     loop {
         match timeout(SILENCE, near.recv(&mut buffer)).await {
             Ok(Ok(n)) => {
-                let _ = far.send_to(&buffer[..n], to).await;
+                let mut batch = vec![buffer[..n].to_vec()];
+                while batch.len() < BATCH && let Ok(n) = near.try_recv(&mut buffer) {
+                    batch.push(buffer[..n].to_vec());
+                }
+                together(batch.iter().map(|data| far.send_to(data, to))).await;
             }
             // The server does not listen, at least not yet.
             Ok(Err(_)) => sleep(RETRY).await,
             Err(_) => return to,
         }
     }
+}
+
+/// Starts them in this order and waits for all. What fails is lost, as
+/// datagrams are.
+async fn together<F: Future>(all: impl Iterator<Item = F>) {
+    let mut waiting: Vec<_> = all.map(Box::pin).collect();
+    poll_fn(|context| {
+        waiting.retain_mut(|one| one.as_mut().poll(context).is_pending());
+        if waiting.is_empty() { Poll::Ready(()) } else { Poll::Pending }
+    })
+    .await;
 }
 
 /// Finds the ports a server names, also if one is split between two reads.

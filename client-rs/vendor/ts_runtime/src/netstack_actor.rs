@@ -51,7 +51,13 @@ impl kameo::Actor for NetstackActor {
 
         Task::spawn_link(&slf, async move {
             while let Some(buf) = netstack_down_rx.recv_async().await {
-                if netstack_up.send((id, vec![buf.to_vec().into()])).is_err() {
+                // USBridge: all that is ready goes on together (upstream: one packet at a time).
+                let mut bufs = vec![PacketMut::from(buf.as_ref())];
+                while bufs.len() < 64 && netstack_down_rx.rx_ready() {
+                    let Some(buf) = netstack_down_rx.try_recv() else { break };
+                    bufs.push(PacketMut::from(buf.as_ref()));
+                }
+                if netstack_up.send((id, bufs)).is_err() {
                     break;
                 }
             }

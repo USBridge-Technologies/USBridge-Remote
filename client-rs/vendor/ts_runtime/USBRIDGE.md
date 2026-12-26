@@ -7,6 +7,9 @@ In `src/lib.rs`, as tailscale-rs offers no way to set either:
 - the network monitor on Android and iOS, where upstream has none
   (`crates/addrmon`, a dependency added to `Cargo.toml`).
 
+For speed, `src/netstack_actor.rs` passes on all packets that are ready at once
+instead of one by one.
+
 To show who is signed in, which upstream does not tell, `src/login.rs` reads
 it from the control server's answers on their way through
 `src/control_runner.rs` (`serde` and `serde_json` added to `Cargo.toml`).
