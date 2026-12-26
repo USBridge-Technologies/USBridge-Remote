@@ -335,9 +335,7 @@ func (m *MoonlightService) ConnectToMoonlight() error {
 	} else if m.config.VideoFPS > 0 {
 		fps = m.config.VideoFPS
 	}
-	if fps > maxSupportedFPS {
-		fps = maxSupportedFPS
-	}
+	fps = min(fps, models.MaxStreamFPS())
 	// Android: no more frames than the display can show (a 60 Hz Redmi A2
 	// asked for 120 decoded ~100 fps to show 60, and its decoder fell
 	// behind). 0 = unknown / not Android.
@@ -1277,21 +1275,9 @@ func (m *MoonlightService) StreamPixelSize() (int, int) {
 	return 0, 0
 }
 
-// maxSupportedFPS caps what this client will ever request from the encode
-// pipeline. Requesting more than the hardware encoder can sustain at the
-// negotiated resolution/bitrate causes multi-hundred-ms keyframe stalls and
-// IDR-request storms that can drive the session into a disconnect/reconnect
-// loop it never recovers from, since every automatic retry re-requests the
-// same unsustainable rate. Clamped here (not just in the start dialog's
-// dropdown) so a stale saved config or a leftover value from an earlier
-// session can't slip through on an automatic reconnect, which never
-// re-reads the dialog.
-const maxSupportedFPS = 120
-
+// SetFPS takes the rate as wanted. The host's limit applies at the launch,
+// when it is known, also to a stale saved value on an automatic reconnect.
 func (m *MoonlightService) SetFPS(fps int) {
-	if fps > maxSupportedFPS {
-		fps = maxSupportedFPS
-	}
 	m.fps = fps
 }
 

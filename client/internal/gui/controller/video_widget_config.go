@@ -101,6 +101,7 @@ func getVideoInfoDataForDevice(usbClient *api.USBClient, devicePath string) (*mo
 	if err == nil && info != nil {
 		// An agent may run Sunshine on other ports than the defaults.
 		service.SetSunshineAdminPort(info.SunshinePort)
+		models.SetHostMaxFPS(info.MaxFPS)
 		logrus.Infof("🎯 [CODEC-TRACE] GET /api/video/info (device=%q) -> encoding=%q mode=%q streaming=%v -- \"encoding\" is the agent's best-effort report of what the server is ACTUALLY running right now",
 			devicePath, info.Encoding, info.Mode, info.Streaming)
 	}

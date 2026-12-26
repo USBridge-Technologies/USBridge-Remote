@@ -310,6 +310,9 @@ type VideoInfoData struct {
 	// SunshinePort is an agent's Sunshine admin port (47990 unless changed
 	// in the agent): Moonlight's ports follow it (service.SetSunshineAdminPort).
 	SunshinePort int `json:"sunshine_port,omitempty"`
+	// MaxFPS is up to where the host really streams the rates of its capture
+	// modes (SetHostMaxFPS); 0 from hosts that do not say.
+	MaxFPS int `json:"max_fps,omitempty"`
 }
 
 func ParseVideoInfoData(data interface{}) (*VideoInfoData, error) {
