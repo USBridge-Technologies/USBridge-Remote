@@ -563,6 +563,10 @@ export global Session {
     in property <bool> wifi-driver;
     in property <bool> wifi-driver-quiet;
     in property <bool> wifi-busy;
+    // Kept off its other networks right now.
+    in property <bool> wifi-held;
+    // macOS: an administrator has yet to allow it.
+    in property <bool> wifi-needs-grant;
     // The menu that the menu "More" has opened beside it.
     in-out property <SessionMenu> submenu;
 

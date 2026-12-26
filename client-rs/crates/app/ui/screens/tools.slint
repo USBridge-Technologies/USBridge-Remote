@@ -176,6 +176,7 @@ component WifiTool inherits MenuTool {
     menu: SessionMenu.wifi;
     icon: Icons.wifi;
     label: @tr("Wi-Fi Streaming Mode");
+    on: Session.wifi-held;
 }
 
 export component MoreTool inherits BarButton {
@@ -498,7 +499,9 @@ component Told inherits HorizontalLayout {
 export component WifiEntries inherits VerticalLayout {
     Told {
         text: @tr("Wi-Fi Streaming Mode");
-        note: @tr("No background Wi-Fi scans during a stream: removes periodic stutters");
+        note: Session.wifi-needs-grant ? @tr("Switches AirDrop's network off during a stream. Click to allow it: asks for your password once")
+            : Session.wifi-held ? @tr("On: no background Wi-Fi scans or AirDrop network during this stream")
+            : @tr("No background Wi-Fi scans during a stream: removes periodic stutters");
         checked: Session.wifi-streaming;
         clicked => { Session.toggle-wifi-streaming(); }
     }
