@@ -11,7 +11,7 @@ use usbridge_agent_admin::types::Caps;
 use usbridge_agent_host::screens::{ScreenError, made::Shape};
 
 use super::{Api, guard::Caller, reply::{fail, ok, parse}};
-use crate::{display::Mode, engine::{EngineError, lock}, streamer::{outputs::VIRTUAL, picture::H264}, virtual_monitor};
+use crate::{display::{Mode, captured}, engine::{EngineError, lock}, streamer::{outputs::VIRTUAL, picture::H264}, virtual_monitor};
 
 /// What clients show for a codec.
 fn codec(id: &str) -> Value {
@@ -42,8 +42,11 @@ pub(super) struct About {
 pub(super) async fn info(State(api): State<Arc<Api>>, Query(About { device }): Query<About>) -> Response {
     let (streamer, config) = (&api.engine.streamer, api.engine.config());
     let (devices, sends) = tokio::join!(api.engine.monitors(), streamer.sends());
-    let made = device.trim().strip_prefix(VIRTUAL).and_then(|shape| shape.parse().ok()).map(virtual_monitor::device);
-    let selected = made.as_ref().or_else(|| devices.iter().find(|d| d.path == device.trim())).or(devices.first());
+    // Without a question about a certain one it is about what is streamed.
+    let pin = streamer.pin();
+    let asked = if device.trim().is_empty() { pin.as_str() } else { device.trim() };
+    let made = asked.strip_prefix(VIRTUAL).and_then(|shape| shape.parse().ok()).map(virtual_monitor::device);
+    let selected = made.as_ref().or_else(|| devices.iter().find(|d| d.path == asked)).or_else(|| captured(&devices, &pin)).or(devices.first());
     let modes = selected.map(|d| d.supported_modes.clone()).unwrap_or_default();
     let Mode { width, height, fps, .. } = modes.first().cloned().unwrap_or_else(|| Mode::new((1920, 1080), &[60]));
     let path = selected.map_or("desktop", |d| &d.path);
@@ -293,6 +296,7 @@ mod tests {
         assert_eq!(far().await, "at 0 0");
         owner.select_monitor(&monitors[1].path).await.unwrap();
         assert_eq!((engine.streamer.pin().as_str(), engine.config().sunshine_output_name.as_str()), (r"\\.\DISPLAY2", r"\\.\DISPLAY2"));
+        assert_eq!(owner.video_info().await.unwrap().device, monitors[1].path, "clients mark the one they see");
         assert_eq!(engine.display.streamed().unwrap().at(FAR, 0), (3839, 0));
         assert_eq!(far().await, "at 1920 0", "the pointer goes where the client looks");
 
@@ -335,6 +339,7 @@ mod tests {
         let made = async || owner.monitors().await.unwrap().into_iter().find(|m| m.path == path);
         assert_eq!(made().await.unwrap().enabled, Some(false));
         owner.select_monitor(path).await.unwrap();
+        assert_eq!(owner.video_info().await.unwrap().device, path);
         owner.begin_video_session().await.unwrap();
         assert_eq!(made().await.map(|m| (m.enabled, m.primary)), Some((Some(true), Some(true))));
         assert!(!stage.0.lock().unwrap()[0].on);

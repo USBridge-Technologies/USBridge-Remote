@@ -153,6 +153,11 @@ fn on_linux(outputs: &Outputs, monitors: &[Monitor], plugs: &[Plug]) -> Vec<Devi
     }).collect()
 }
 
+/// The one a streamer told `pin` captures, and the main one when that is gone.
+pub fn captured<'a>(devices: &'a [Device], pin: &str) -> Option<&'a Device> {
+    devices.iter().find(|d| d.pin.as_deref() == Some(pin)).or_else(|| devices.iter().find(|d| d.monitor_primary == Some(true)))
+}
+
 /// The one to fall back to.
 pub fn best(devices: &[Device]) -> Option<&Device> {
     let find = |fits: fn(&Device) -> bool| devices.iter().find(|d| fits(d));
@@ -198,8 +203,7 @@ impl Engine {
     async fn monitors_as_of(&self, age: Duration) -> Vec<Device> {
         let devices = self.monitors_for(self.streamer.kind(), age).await;
         let pin = self.streamer.pin();
-        let streamed = devices.iter().find(|d| d.pin.as_ref() == Some(&pin)).or_else(|| devices.iter().find(|d| d.monitor_primary == Some(true)));
-        *lock(&self.display.streamed) = streamed.and_then(|d| d.area);
+        *lock(&self.display.streamed) = captured(&devices, &pin).and_then(|d| d.area);
         devices
     }
 
