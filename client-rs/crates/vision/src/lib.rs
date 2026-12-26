@@ -17,7 +17,7 @@ use serde::Serialize;
 
 pub use area::Area;
 pub use draw::{marked, overlay};
-pub use files::{Files, MODELS_BYTES, download, missing};
+pub use files::{Files, download, missing};
 pub use picture::Picture;
 
 use area::{crowded, largest_of, tiles};

@@ -111,6 +111,10 @@ opt-level = 1
 [profile.dev.package.usbridge-vision]
 opt-level = 2
 
+# Copies frames on the decoder's thread: slow there would be a slow stream.
+[profile.dev.package.usbridge-stream]
+opt-level = 2
+
 [profile.release]
 lto = "thin"
 codegen-units = 1

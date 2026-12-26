@@ -6,13 +6,15 @@ use std::{sync::{Arc, Mutex, Weak}, time::Duration};
 use tokio::{sync::watch, task::{AbortHandle, spawn_blocking}, time::{sleep, timeout}};
 use usbridge_core::{api::AgentClient, mcp};
 use usbridge_stream::{Sample, next_frame};
-use usbridge_vision::{Error, Files, Finder, Icon, MODELS_BYTES, Picture, Screen, Text, download, missing, overlay};
+use usbridge_vision::{Error, Files, Finder, Icon, Picture, Screen, Text, download, missing, overlay};
 
 use crate::app::{App, lock};
 
 /// A still screen sends no frames.
 const FRAME: Duration = Duration::from_secs(2);
-const ICONS_EVERY: Duration = Duration::from_millis(500);
+/// The marks keep their own pace, 5 to 10 a second at most, whatever the
+/// stream's: a pause between looks, after the look itself.
+const ICONS_EVERY: Duration = Duration::from_millis(100);
 const TEXT_EVERY: Duration = Duration::from_secs(2);
 /// An assistant waits this long for the models, and then hears that it should
 /// ask again.
@@ -62,7 +64,7 @@ impl Vision {
         match &self.work.borrow().state {
             State::Off => match Files::find().map(|f| missing(&f)) {
                 Ok(0) => (String::new(), false),
-                Ok(_) => (format!("Downloads {} MB once.", MODELS_BYTES / MB), false),
+                Ok(size) => (format!("Downloads {} MB once.", size.div_ceil(MB)), false),
                 Err(error) => (error.to_string(), false),
             },
             State::Downloading(percent) => (format!("Downloading… {percent}%"), false),

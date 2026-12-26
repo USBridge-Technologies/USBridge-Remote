@@ -48,7 +48,15 @@ pub(crate) fn offer(rows: &[u8], width: usize, height: usize, stride: usize) {
         WANTED.store(false, Ordering::Relaxed);
         std::mem::take(&mut *waiting)
     };
-    let pixels = rows.chunks(stride).take(height).flat_map(|row| &row[..width * 4]).copied().collect();
+    // On the decoder's thread: a copy of whole rows, never pixel by pixel.
+    let line = width * 4;
+    let pixels = if stride == line {
+        rows[..line * height].to_vec()
+    } else {
+        let mut pixels = Vec::with_capacity(line * height);
+        rows.chunks(stride).take(height).for_each(|row| pixels.extend_from_slice(&row[..line]));
+        pixels
+    };
     let sample = Arc::new(Sample { pixels, width, height });
     for one in everyone {
         let _ = one.try_send(sample.clone());

@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 futures-util.workspace = true
 hex.workspace = true
+libloading = "0.8"
 ort.workspace = true
 png.workspace = true
 reqwest.workspace = true
@@ -18,6 +19,7 @@ sha2.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
+zip.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true

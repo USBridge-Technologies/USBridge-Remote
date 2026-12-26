@@ -86,7 +86,13 @@ impl Model {
 }
 
 fn open(environment: &Environment, file: &Path, accelerator: Option<ExecutionProviderDispatch>) -> ort::Result<Session> {
-    let mut builder = Session::builder(environment)?.with_optimization_level(GraphOptimizationLevel::All)?;
+    // The stream runs beside it: half the cores, and none kept busy waiting.
+    let cores = std::thread::available_parallelism().map_or(2, usize::from);
+    let mut builder = Session::builder(environment)?
+        .with_optimization_level(GraphOptimizationLevel::All)?
+        .with_intra_threads((cores / 2).clamp(1, 4))?
+        .with_intra_op_spinning(false)?
+        .with_inter_op_spinning(false)?;
     if let Some(accelerator) = accelerator {
         // DirectML needs it off.
         builder = builder.with_memory_pattern(false)?.with_execution_providers([accelerator.error_on_failure()])?;

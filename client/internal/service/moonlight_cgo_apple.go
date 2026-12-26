@@ -7,6 +7,7 @@ package service
 #include <CoreMedia/CoreMedia.h>
 #include <CoreVideo/CoreVideo.h>
 #include <AudioToolbox/AudioToolbox.h>
+#include <dispatch/dispatch.h>
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
@@ -543,25 +544,25 @@ static void vt_invalidate(void) {
     free(g_vt_rgba_buf); g_vt_rgba_buf = NULL; g_vt_rgba_buf_size = 0;
 }
 
-// vt_copy_rgba converts img into g_vt_rgba_buf as tightly packed RGBA
-// (stride w*4). Handles the two 8-bit formats vt_create_session asks for:
+// vt_copy_rgba converts img into *buf (grown as needed, *buf_size bytes) as
+// tightly packed RGBA (stride w*4). Handles the two 8-bit formats vt_create_session asks for:
 // 32BGRA (macOS SDR) and 4:2:0 biplanar YCbCr (iOS SDR, BT.709 video or
 // full range). Returns 0 for anything else (10-bit HDR) or on OOM.
 // Only runs for the occasional AI Vision / live-frame sample and the
 // barely-reachable CPU fallback -- never per displayed frame.
-static int vt_copy_rgba(CVImageBufferRef img, int w, int h) {
+static int vt_copy_rgba(CVImageBufferRef img, int w, int h, uint8_t **buf, size_t *buf_size) {
     OSType pf = CVPixelBufferGetPixelFormatType(img);
     int nv12 = pf == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange ||
                pf == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange;
     if (!nv12 && pf != kCVPixelFormatType_32BGRA) return 0;
 
     size_t needed = (size_t)w * (size_t)h * 4;
-    if (needed > g_vt_rgba_buf_size) {
-        free(g_vt_rgba_buf);
-        g_vt_rgba_buf = (uint8_t *)malloc(needed);
-        g_vt_rgba_buf_size = g_vt_rgba_buf ? needed : 0;
+    if (needed > *buf_size) {
+        free(*buf);
+        *buf = (uint8_t *)malloc(needed);
+        *buf_size = *buf ? needed : 0;
     }
-    if (!g_vt_rgba_buf) return 0;
+    if (!*buf) return 0;
 
     CVPixelBufferLockBaseAddress(img, kCVPixelBufferLock_ReadOnly);
     if (!nv12) {
@@ -569,7 +570,7 @@ static int vt_copy_rgba(CVImageBufferRef img, int w, int h) {
         const uint8_t *src = (const uint8_t *)CVPixelBufferGetBaseAddress(img);
         for (int y = 0; y < h; y++) {
             const uint8_t *row = src + (size_t)y * bpr;
-            uint8_t *dst = g_vt_rgba_buf + (size_t)y * (size_t)w * 4;
+            uint8_t *dst = *buf + (size_t)y * (size_t)w * 4;
             for (int x = 0; x < w; x++, row += 4, dst += 4) {
                 dst[0] = row[2]; dst[1] = row[1]; dst[2] = row[0]; dst[3] = row[3];
             }
@@ -591,7 +592,7 @@ static int vt_copy_rgba(CVImageBufferRef img, int w, int h) {
         for (int y = 0; y < h; y++) {
             const uint8_t *yr  = yp + (size_t)y * ybpr;
             const uint8_t *uvr = uvp + (size_t)(y >> 1) * uvbpr;
-            uint8_t *dst = g_vt_rgba_buf + (size_t)y * (size_t)w * 4;
+            uint8_t *dst = *buf + (size_t)y * (size_t)w * 4;
             for (int x = 0; x < w; x++, dst += 4) {
                 int c = (yr[x] - yo) * ys;
                 int u = uvr[x & ~1] - 128;
@@ -608,6 +609,36 @@ static int vt_copy_rgba(CVImageBufferRef img, int w, int h) {
     }
     CVPixelBufferUnlockBaseAddress(img, kCVPixelBufferLock_ReadOnly);
     return 1;
+}
+
+// vt_sample_async reads one displayed frame back for AI Vision / the live-frame
+// requests on a queue of its own: converting (and, on the other side, copying)
+// a whole 4K frame takes longer than a frame lasts at 120 fps, and on
+// vt_callback's thread that held up the stream itself. The buffer is only
+// retained meanwhile, and one at a time, so the decoder's pool isn't drained.
+static int      g_vt_sample_busy     = 0;    // __atomic
+static uint8_t *g_vt_sample_buf      = NULL; // the sample queue's alone
+static size_t   g_vt_sample_buf_size = 0;
+
+static void vt_sample_run(void *arg) {
+    CVImageBufferRef img = (CVImageBufferRef)arg;
+    int w = (int)CVPixelBufferGetWidth(img);
+    int h = (int)CVPixelBufferGetHeight(img);
+    if (vt_copy_rgba(img, w, h, &g_vt_sample_buf, &g_vt_sample_buf_size)) {
+        goAIVisionSample(g_vt_sample_buf, w, h, w * 4);
+    }
+    CFRelease(img);
+    __atomic_store_n(&g_vt_sample_busy, 0, __ATOMIC_RELEASE);
+}
+
+static void vt_sample_async(CVImageBufferRef img) {
+    static dispatch_queue_t queue; // vt_callback is serialised, see g_vt_rgba_buf
+    if (__atomic_exchange_n(&g_vt_sample_busy, 1, __ATOMIC_ACQ_REL)) return;
+    if (!queue) {
+        queue = dispatch_queue_create("usbridge.video.sample",
+            dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0));
+    }
+    dispatch_async_f(queue, (void *)CFRetain(img), vt_sample_run);
 }
 
 // macOS shows the stream through AVSampleBufferDisplayLayer, which decodes
@@ -707,13 +738,12 @@ static void vt_callback(
         // AI Vision on the zero-copy Metal path: goAIVisionShouldSample is a
         // pure-atomics check (no pixel access), true on roughly one frame
         // every aiVisionInterval -- only then do we pay for a CPU readback
-        // of this one frame, converted BGRA->RGBA into the same scratch
-        // buffer the CPU-fallback path below reuses. The completed
-        // detection reaches the screen via a separate compositor overlay
+        // of this one frame, converted to RGBA away from this thread (see
+        // vt_sample_async). The completed detection reaches the screen via a separate compositor overlay
         // layer (see metal_video_impl_darwin.m's g_overlay_layer), not by
         // drawing into this buffer -- it's discarded right after.
-        if (goAIVisionShouldSample() && vt_copy_rgba(img, w, h)) {
-            goAIVisionSample(g_vt_rgba_buf, w, h, w * 4);
+        if (goAIVisionShouldSample()) {
+            vt_sample_async(img);
         }
 
         goVTFrame(NULL, w, h, 0);
@@ -742,7 +772,7 @@ static void vt_callback(
     // VT callbacks are serialised by VT's dispatch queue so no mutex is needed.
     int w = (int)CVPixelBufferGetWidth(img);
     int h = (int)CVPixelBufferGetHeight(img);
-    if (vt_copy_rgba(img, w, h)) {
+    if (vt_copy_rgba(img, w, h, &g_vt_rgba_buf, &g_vt_rgba_buf_size)) {
         // AI Vision overlay: no-op unless enabled (single atomic load in the
         // common case) -- burns detection boxes+ids into the buffer in
         // place before it's handed off. Only reachable on this CPU
