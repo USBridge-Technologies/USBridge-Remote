@@ -217,7 +217,7 @@ fn look_once(app: &Arc<App>, finder: &Finder, text: bool) -> Result<(), Error> {
         }
     };
     if text {
-        let found = finder.text_near_icons(&picture, |placed| publish(&|m| m.text.clone_from(&placed)))?;
+        let found = finder.text(&picture, |placed| publish(&|m| m.text.clone_from(&placed)))?;
         publish(&|m| m.text.clone_from(&found));
     } else {
         let found = finder.icons(&picture)?;

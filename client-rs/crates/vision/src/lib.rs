@@ -153,13 +153,15 @@ impl Finder {
         Ok(Screen { icons, text, image_width: picture.width, image_height: picture.height, backend: self.backend.clone(), crowded })
     }
 
-    /// Only what may name an icon, for a look at a moving picture. `placed` gets
-    /// the lines before they are read, where reading takes long.
-    pub fn text_near_icons(&self, picture: &Picture, mut placed: impl FnMut(Vec<Text>)) -> Result<Vec<Text>, Error> {
+    /// For a look at a moving picture: all of it, or only what may name an icon
+    /// where reading takes long. `placed` gets the lines before they are read,
+    /// where that takes long.
+    pub fn text(&self, picture: &Picture, mut placed: impl FnMut(Vec<Text>)) -> Result<Vec<Text>, Error> {
         const NEAR: f64 = 80.0;
         let mut icons = self.icons(picture)?;
-        let near = |line: &Area| icons.is_empty() || icons.iter().any(|i| i.bbox.grown(NEAR).touches(line));
-        let mut text = self.reader.read(picture, &near, &mut placed)?;
+        let all = self.reader.is_quick() || icons.is_empty();
+        let wanted = |line: &Area| all || icons.iter().any(|i| i.bbox.grown(NEAR).touches(line));
+        let mut text = self.reader.read(picture, &wanted, &mut placed)?;
         number(&mut icons, &mut text);
         Ok(text)
     }

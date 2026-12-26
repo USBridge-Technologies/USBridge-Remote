@@ -11,6 +11,9 @@ mod paddle;
 use crate::{Area, Error, Files, Picture, Text};
 
 pub(crate) trait Reader: Send + Sync {
+    /// Whether a whole screen takes less than a second.
+    fn is_quick(&self) -> bool;
+
     /// The lines that are `wanted`, by where they are. `placed` may get them
     /// before they are read, if that takes long.
     fn read(&self, picture: &Picture, wanted: &dyn Fn(&Area) -> bool, placed: &mut dyn FnMut(Vec<Text>)) -> Result<Vec<Text>, Error>;

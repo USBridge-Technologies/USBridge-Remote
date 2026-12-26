@@ -20,6 +20,10 @@ pub(crate) struct Paddle {
 }
 
 impl Reader for Paddle {
+    fn is_quick(&self) -> bool {
+        false
+    }
+
     fn read(&self, picture: &Picture, wanted: &dyn Fn(&Area) -> bool, placed: &mut dyn FnMut(Vec<Text>)) -> Result<Vec<Text>, Error> {
         let mut lines = self.lines(picture)?;
         lines.retain(|line| wanted(line));

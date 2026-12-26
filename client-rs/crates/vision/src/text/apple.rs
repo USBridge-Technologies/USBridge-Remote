@@ -15,6 +15,10 @@ const LANGUAGES: [&[&str]; 2] = [&["en-US", "ru-RU"], &["en-US"]];
 pub(crate) struct Vision;
 
 impl Reader for Vision {
+    fn is_quick(&self) -> bool {
+        true
+    }
+
     fn read(&self, picture: &Picture, wanted: &dyn Fn(&Area) -> bool, _placed: &mut dyn FnMut(Vec<Text>)) -> Result<Vec<Text>, Error> {
         if picture.is_empty() {
             return Ok(Vec::new());
@@ -35,10 +39,38 @@ impl Reader for Vision {
                 let Area { x1, y1, x2, y2 } = line.bbox;
                 line.bbox = Area { x1: x1 * width, y1: (1.0 - y2) * height, x2: x2 * width, y2: (1.0 - y1) * height };
             }
+            let mut lines = joined(lines);
             lines.retain(|line| wanted(&line.bbox));
             Ok(lines)
         })
     }
+}
+
+/// Long lines come in pieces, with no more than a space between them. Things
+/// that stand beside each other, as in a menu, are further apart.
+fn joined(mut pieces: Vec<Text>) -> Vec<Text> {
+    /// Of the height of the line.
+    const SPACE: f64 = 0.6;
+    pieces.sort_by(|a, b| a.bbox.x1.total_cmp(&b.bbox.x1));
+    let mut lines: Vec<Text> = Vec::new();
+    for piece in pieces {
+        let next = piece.bbox;
+        let before = lines.iter_mut().find(|line| {
+            let line = line.bbox;
+            let (low, high) = (line.height().min(next.height()), line.height().max(next.height()));
+            let level = line.y2.min(next.y2) - line.y1.max(next.y1) > low * 0.6;
+            level && high < low * 1.6 && (next.x1 - line.x2).abs() < low * SPACE
+        });
+        let Some(line) = before else {
+            lines.push(piece);
+            continue;
+        };
+        line.bbox = Area { x1: line.bbox.x1, y1: line.bbox.y1.min(next.y1), x2: line.bbox.x2.max(next.x2), y2: line.bbox.y2.max(next.y2) };
+        line.text = format!("{} {}", line.text, piece.text);
+        line.confidence = line.confidence.min(piece.confidence);
+    }
+    lines.sort_by(|a, b| a.bbox.y1.total_cmp(&b.bbox.y1));
+    lines
 }
 
 fn image(picture: &Picture) -> Option<objc2_core_foundation::CFRetained<CGImage>> {
@@ -75,6 +107,14 @@ fn look(image: &CGImage, languages: &[&str]) -> Result<Vec<Text>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pieces_of_a_line_are_one_and_a_menu_is_not() {
+        let piece = |text: &str, x1: f64, x2: f64, y1: f64| Text { text: text.into(), bbox: Area { x1, y1, x2, y2: y1 + 33.0 }, confidence: 1.0, ..Text::default() };
+        let lines = joined(vec![piece("but", 1016.0, 1088.0, 698.0), piece("confirmed,", 792.0, 1010.0, 697.0), piece("the code", 1094.0, 1300.0, 698.0), piece("below", 792.0, 900.0, 737.0), piece("Copy", 1345.0, 1420.0, 698.0)]);
+        assert_eq!(lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["confirmed, but the code", "Copy", "below"]);
+        assert_eq!(lines[0].bbox, Area { x1: 792.0, y1: 697.0, x2: 1300.0, y2: 731.0 });
+    }
 
     #[test]
     fn buttons_are_read_where_they_are() {
