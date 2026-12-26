@@ -1,5 +1,5 @@
 //! Finds buttons and text on a picture of a screen, as the KVM does on its own
-//! chip: an icon detector, a text detector and a reader of single lines.
+//! chip: an icon detector, and a reader of text that depends on the system.
 //!
 //! What it finds has the form of the KVM's `ui.parse`, so an assistant sees no
 //! difference.
@@ -10,6 +10,7 @@ mod draw;
 mod files;
 mod model;
 mod picture;
+mod text;
 
 use std::sync::Mutex;
 
@@ -20,9 +21,10 @@ pub use draw::{marked, overlay};
 pub use files::{Files, download, missing};
 pub use picture::Picture;
 
-use area::{crowded, largest_of, tiles};
-use decode::{ANCHORS, ICON_SIZE, LETTERS, LINE_HEIGHT, LINE_WIDTH, STEPS, TEXT_SIZE};
+use area::crowded;
+use decode::{ANCHORS, ICON_SIZE};
 use model::Model;
+use text::Reader;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -34,6 +36,8 @@ pub enum Error {
     Runtime(String),
     #[error("{0} does not work: {1}")]
     Model(String, String),
+    #[error("the text cannot be read: {0}")]
+    Text(String),
     #[error("{0}")]
     Download(String),
 }
@@ -73,9 +77,7 @@ pub struct Screen {
 /// The loaded models. Icons and text can be looked for at the same time.
 pub struct Finder {
     icons: Mutex<Model>,
-    lines: Mutex<Model>,
-    reader: Mutex<Model>,
-    letters: Vec<&'static str>,
+    reader: Box<dyn Reader>,
     backend: String,
 }
 
@@ -122,12 +124,9 @@ impl Finder {
     pub fn load(files: &Files) -> Result<Self, Error> {
         let size = |side: usize| side as i64;
         let icons = Model::load(files, "icon_detect.onnx", vec![3, size(ICON_SIZE), size(ICON_SIZE)], 5 * ANCHORS, true)?;
-        let lines = Model::load(files, "dbnet.onnx", vec![3, size(TEXT_SIZE), size(TEXT_SIZE)], TEXT_SIZE * TEXT_SIZE, true)?;
-        // Core ML is five times slower than the processor at this one.
-        let reader = Model::load(files, "svtr.onnx", vec![3, size(LINE_HEIGHT), size(LINE_WIDTH)], STEPS * LETTERS, !cfg!(target_os = "macos"))?;
         let backend = format!("local-onnx-{}", icons.runs_on());
         tracing::info!(target: "vision", backend, "the models are ready");
-        Ok(Self { icons: icons.into(), lines: lines.into(), reader: reader.into(), letters: include_str!("letters.txt").lines().collect(), backend })
+        Ok(Self { icons: icons.into(), reader: text::reader(files)?, backend })
     }
 
     /// Without their labels, in a fraction of a second.
@@ -144,55 +143,10 @@ impl Finder {
         Ok(found)
     }
 
-    fn lines(&self, picture: &Picture) -> Result<Vec<Area>, Error> {
-        const SHARED: usize = 150;
-        let mut found = Vec::new();
-        for tile in tiles(picture.width, picture.height, TEXT_SIZE, SHARED) {
-            let (square, place) = picture.crop(&tile).boxed(TEXT_SIZE);
-            let mut input = Vec::new();
-            square.clearer(false).planes(&mut input);
-            let likely = lock(&self.lines).run(input, 1)?;
-            found.extend(decode::lines(&likely).iter().map(|line| {
-                let a = place.original(line);
-                Area { x1: a.x1 + tile.x1, y1: a.y1 + tile.y1, x2: a.x2 + tile.x1, y2: a.y2 + tile.y1 }
-            }));
-        }
-        Ok(largest_of(found))
-    }
-
-    fn read(&self, picture: &Picture, lines: &[Area]) -> Result<Vec<Text>, Error> {
-        /// More at a time gain little.
-        const TOGETHER: usize = 32;
-        let parts: Vec<_> = lines
-            .iter()
-            .enumerate()
-            .flat_map(|(line, area)| decode::parts(area).into_iter().map(move |part| (line, picture.crop(&part))))
-            .filter(|(_, part)| part.width >= 2 && part.height >= 2)
-            .collect();
-        let mut read: Vec<Vec<(String, f64)>> = vec![Vec::new(); lines.len()];
-        for together in parts.chunks(TOGETHER) {
-            let mut input = Vec::with_capacity(together.len() * 3 * LINE_HEIGHT * LINE_WIDTH);
-            together.iter().for_each(|(_, part)| line_input(part).planes(&mut input));
-            let output = lock(&self.reader).run(input, together.len())?;
-            for ((line, _), raw) in together.iter().zip(output.chunks_exact(STEPS * LETTERS)) {
-                let (text, sure) = decode::text(raw, &self.letters);
-                if !text.is_empty() {
-                    read[*line].push((text, sure));
-                }
-            }
-        }
-        let whole = |(area, parts): (&Area, Vec<(String, f64)>)| {
-            let confidence = parts.iter().map(|p| p.1).sum::<f64>() / parts.len() as f64;
-            let text = parts.into_iter().map(|p| p.0).collect::<Vec<_>>().join(" ");
-            Text { id: String::new(), bbox: *area, text, confidence }
-        };
-        Ok(lines.iter().zip(read).filter(|(_, parts)| !parts.is_empty()).map(whole).collect())
-    }
-
-    /// Text takes seconds more.
+    /// Text takes longer than icons: with the models by seconds.
     pub fn screen(&self, picture: &Picture, with_text: bool) -> Result<Screen, Error> {
         let mut icons = self.icons(picture)?;
-        let mut text = if with_text { self.read(picture, &self.lines(picture)?)? } else { Vec::new() };
+        let mut text = if with_text { self.reader.read(picture, &|_| true, &mut |_| ())? } else { Vec::new() };
         label(&mut icons, &text);
         number(&mut icons, &mut text);
         let crowded = if with_text { crowded(icons.iter().map(|i| i.bbox)) } else { Vec::new() };
@@ -200,30 +154,15 @@ impl Finder {
     }
 
     /// Only what may name an icon, for a look at a moving picture. `placed` gets
-    /// the lines as soon as they are found, which is long before they are read.
-    pub fn text_near_icons(&self, picture: &Picture, placed: impl FnOnce(Vec<Text>)) -> Result<Vec<Text>, Error> {
+    /// the lines before they are read, where reading takes long.
+    pub fn text_near_icons(&self, picture: &Picture, mut placed: impl FnMut(Vec<Text>)) -> Result<Vec<Text>, Error> {
         const NEAR: f64 = 80.0;
         let mut icons = self.icons(picture)?;
-        let mut lines = self.lines(picture)?;
-        lines.retain(|line| icons.is_empty() || icons.iter().any(|i| i.bbox.grown(NEAR).touches(line)));
-        placed(lines.iter().map(|bbox| Text { bbox: *bbox, ..Text::default() }).collect());
-        let mut text = self.read(picture, &lines)?;
+        let near = |line: &Area| icons.is_empty() || icons.iter().any(|i| i.bbox.grown(NEAR).touches(line));
+        let mut text = self.reader.read(picture, &near, &mut placed)?;
         number(&mut icons, &mut text);
         Ok(text)
     }
-}
-
-/// As high as the model takes, and its last column repeated to the right.
-fn line_input(part: &Picture) -> Picture {
-    let width = (LINE_HEIGHT * part.width).div_ceil(part.height).clamp(1, LINE_WIDTH);
-    let small = part.resize(width, LINE_HEIGHT);
-    let mut out = Picture::new(LINE_WIDTH, LINE_HEIGHT, 0);
-    for (to, from) in out.pixels.chunks_exact_mut(LINE_WIDTH * 3).zip(small.pixels.chunks_exact(width * 3)) {
-        let (start, rest) = to.split_at_mut(from.len());
-        start.copy_from_slice(from);
-        rest.chunks_exact_mut(3).for_each(|p| p.copy_from_slice(&from[from.len() - 3..]));
-    }
-    out
 }
 
 #[cfg(test)]

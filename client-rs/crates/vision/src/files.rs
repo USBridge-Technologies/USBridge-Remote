@@ -16,9 +16,12 @@ struct Download {
     size: u64,
 }
 
-const MODELS: [Download; 3] = [
+const MODELS: &[Download] = &[
     Download { name: "icon_detect.onnx", sha256: "2c4e4414c329a6d9dc967f2757d02c53b1bdb76d1f903e199c880c9d5ae9d515", size: 80_428_860 },
+    // Apple's systems read text by themselves.
+    #[cfg(not(target_vendor = "apple"))]
     Download { name: "dbnet.onnx", sha256: "9aae32bbd3e70ff035e493e51f15ae254a56dec923b74124199a6520605bd2cd", size: 2_434_297 },
+    #[cfg(not(target_vendor = "apple"))]
     Download { name: "svtr.onnx", sha256: "1c8d08a309032e31df69e21ea08d8bde643e48e8d37716ed3ceac8802457a6d0", size: 8_989_019 },
 ];
 /// A commit, since a branch moves.
@@ -41,6 +44,7 @@ struct Package {
     libraries: &'static [(&'static str, &'static str)],
 }
 
+#[cfg(any(target_os = "macos", windows, target_os = "linux"))]
 const CAPI: &str = "onnxruntime/capi/";
 #[cfg(windows)]
 const MSVC: &str = "msvc_runtime-14.51.36231.data/data/Scripts/";
@@ -197,7 +201,7 @@ pub async fn download(files: &Files, progress: impl Fn(u64)) -> Result<(), Error
         if !files.library.exists() {
             install(RUNTIME, &files.library, &mut came, &progress).await?;
         }
-        download_from(SOURCE, &MODELS, &files.models, &mut came, &progress).await
+        download_from(SOURCE, MODELS, &files.models, &mut came, &progress).await
     };
     work.await.map_err(|e| Error::Download(e.to_string()))
 }

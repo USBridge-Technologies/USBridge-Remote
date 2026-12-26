@@ -15,7 +15,8 @@ const FRAME: Duration = Duration::from_secs(2);
 /// The marks keep their own pace, 5 to 10 a second at most, whatever the
 /// stream's: a pause between looks, after the look itself.
 const ICONS_EVERY: Duration = Duration::from_millis(100);
-const TEXT_EVERY: Duration = Duration::from_secs(2);
+/// Where the system reads it, that takes less than the pause.
+const TEXT_EVERY: Duration = Duration::from_millis(if cfg!(target_vendor = "apple") { 500 } else { 2000 });
 /// An assistant waits this long for the models, and then hears that it should
 /// ask again.
 const PATIENCE: Duration = Duration::from_secs(20);

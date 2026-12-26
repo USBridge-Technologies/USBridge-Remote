@@ -18,7 +18,7 @@ impl Area {
         self.y2 - self.y1
     }
 
-    fn size(&self) -> f64 {
+    pub(crate) fn size(&self) -> f64 {
         self.width() * self.height()
     }
 
@@ -59,26 +59,6 @@ pub(crate) fn best_of<T>(mut found: Vec<T>, area: impl Fn(&T) -> &Area, worth: i
         }
     }
     kept
-}
-
-/// One where the parts of a picture lie over each other.
-pub(crate) fn largest_of(found: Vec<Area>) -> Vec<Area> {
-    best_of(found, |a| a, Area::size, 0.3)
-}
-
-/// Squares of `size` that cover a picture, or all of a smaller one.
-pub(crate) fn tiles(width: usize, height: usize, size: usize, shared: usize) -> Vec<Area> {
-    if width < size || height < size {
-        return vec![Area { x1: 0.0, y1: 0.0, x2: width as f64, y2: height as f64 }];
-    }
-    let starts = |length: usize| {
-        let mut starts: Vec<_> = (0..length - size).step_by(size - shared).take_while(|s| s + size < length).collect();
-        starts.push(length - size);
-        starts
-    };
-    let across = starts(width);
-    let tile = |x: usize, y: usize| Area { x1: x as f64, y1: y as f64, x2: (x + size) as f64, y2: (y + size) as f64 };
-    starts(height).into_iter().flat_map(|y| across.iter().map(move |x| tile(*x, y))).collect()
 }
 
 /// Where small things sit so close together that a closer look may tell more.
@@ -122,21 +102,10 @@ mod tests {
     }
 
     #[test]
-    fn tiles_cover_everything_and_share_their_edges() {
-        let two = tiles(1920, 1080, 960, 150);
-        assert_eq!(two.len(), 6);
-        assert_eq!(two[0], area(0.0, 0.0, 960.0, 960.0));
-        assert_eq!(two[5], area(960.0, 120.0, 1920.0, 1080.0));
-        assert_eq!(tiles(960, 960, 960, 150).len(), 1);
-        assert_eq!(tiles(800, 600, 960, 150), [area(0.0, 0.0, 800.0, 600.0)]);
-    }
-
-    #[test]
     fn of_two_over_each_other_the_better_stays() {
         let found = vec![(area(0.0, 0.0, 10.0, 10.0), 0.4), (area(1.0, 0.0, 11.0, 10.0), 0.9), (area(50.0, 0.0, 60.0, 10.0), 0.1)];
         let kept = best_of(found, |f| &f.0, |f| f.1, 0.1);
         assert_eq!(kept.iter().map(|k| k.1).collect::<Vec<_>>(), [0.9, 0.1]);
-        assert_eq!(largest_of(vec![area(0.0, 0.0, 9.0, 10.0), area(0.0, 0.0, 10.0, 10.0)]), [area(0.0, 0.0, 10.0, 10.0)]);
     }
 
     #[test]
