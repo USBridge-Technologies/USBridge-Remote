@@ -77,12 +77,33 @@ fn every_entry_does_something() {
     assert!(!saved().local_models && !mcp.get_models());
     shell.set_dialog(Dialog::None);
     host.set_kvm(true);
-    for (entry, page) in [("Scripts", HostPage::Scripts), ("Snapshots", HostPage::Snapshots), ("Hardware Settings", HostPage::Network)] {
+    for (entry, page) in [("Snapshots", HostPage::Snapshots), ("Hardware Settings", HostPage::Network)] {
         press("More");
         press(entry);
         assert!(host.get_page() == page, "{entry}");
     }
     host.set_page(HostPage::Control);
+    press("More");
+    press("Scripts");
+    assert!(shell.get_dialog() == Dialog::Scripts && host.get_page() == HostPage::Control, "a window, not a page");
+    let scripts = window.global::<Scripts>();
+    scripts.set_loading(false);
+    scripts.invoke_create(0);
+    assert!(scripts.get_view() == ScriptView::Edit && scripts.get_chosen().path == "/mnt/emmc/scripts/Custom_Script_1.star");
+    scripts.invoke_rename("Enter BIOS".into());
+    assert!(scripts.get_code().starts_with("# name: Enter BIOS\n"));
+    // Nothing was typed, so nothing is lost.
+    press("Back");
+    assert!(scripts.get_view() == ScriptView::List);
+    scripts.invoke_create(1);
+    scripts.set_code("main()".into());
+    press("Close");
+    assert!(scripts.get_leaving() && shell.get_dialog() == Dialog::Scripts);
+    press("Keep editing");
+    assert!(!scripts.get_leaving() && scripts.get_code() == "main()");
+    press("Close");
+    press("Discard");
+    assert!(shell.get_dialog() == Dialog::None);
 
     press("More");
     press("Keep-alive");

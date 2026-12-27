@@ -144,7 +144,8 @@ model! {
     Snapshot { name: String, date: String, timestamp: i64, size: u64, size_human: String, changelog: String, files_count: u64, is_latest: bool, connected: bool, }
     Leds { power: bool, hdd: bool, }
 
-    Script { name: String, #[serde(rename = "desc")] description: String, path: String, }
+    // A KVM writes these names in capitals.
+    Script { #[serde(alias = "Name")] name: String, #[serde(rename = "desc", alias = "Description")] description: String, #[serde(alias = "Path")] path: String, }
     ScriptLog { #[serde(deserialize_with = "list")] lines: Vec<String>, total: usize, }
     ScriptStatus { path: String, running: bool, started_at: String, error: String, }
 
@@ -233,6 +234,12 @@ mod tests {
     fn null_lists_and_missing_fields_read_as_empty() {
         let info: DeviceInfo = serde_json::from_str(r#"{"devices":null,"agent_os":"windows"}"#).unwrap();
         assert!(info.devices.is_empty() && info.usb_endpoints.is_none());
+    }
+
+    #[test]
+    fn a_script_is_read_in_capitals_too() {
+        let all: Vec<Script> = serde_json::from_str(r#"[{"Path":"/a.star","Name":"A","Description":"B"},{"path":"/c.star","name":"C","desc":"D"}]"#).unwrap();
+        assert_eq!(all.iter().map(|s| [&s.path, &s.name, &s.description].map(String::as_str)).collect::<Vec<_>>(), [["/a.star", "A", "B"], ["/c.star", "C", "D"]]);
     }
 
     #[test]

@@ -1,7 +1,7 @@
 import { Palette, Space, Size, Icons, Icon, Title, Body, Small, Mono, Headline, Button, ButtonKind, IconButton, MenuItem, MenuPanel, Divider, KeyCatcher, Viewport } from "../kit.slint";
 import { Shell, Dialog, Session, SessionPhase, SessionMenu, TouchPhase, Game, Host, HostPage } from "../state.slint";
 import { Pages, HostSide, HostDrawer, HostContent } from "host.slint";
-import { Tool, LayoutTool, MouseTool, ClipboardTool, FullscreenTool, MoreTool, VideoTools, InputTools, Tools, MoreEntries, KeepAliveEntries, GameEntries, GameQuickEntries, NoteEntries, DisplayEntries, LayoutEntries, MouseEntries, ClipboardEntries, WifiEntries, MenuSizes } from "tools.slint";
+import { Tool, LayoutTool, MouseTool, ClipboardTool, FullscreenTool, MoreTool, VideoTools, InputTools, Tools, MoreEntries, KeepAliveEntries, GameEntries, GameQuickEntries, NoteEntries, DisplayEntries, LayoutEntries, MouseEntries, ClipboardEntries, WifiEntries, NetworkEntries, CardEntries, MenuSizes } from "tools.slint";
 import { VirtualKeyboard, PhoneKeys } from "keyboard.slint";
 import { BenchmarkPage } from "benchmark.slint";
 import { GameControls, GameEditor } from "game.slint";
@@ -323,6 +323,8 @@ export component SessionScreen inherits FocusScope {
             : Session.menu == SessionMenu.mouse ? MenuSizes.mouse
             : Session.menu == SessionMenu.clipboard ? MenuSizes.clipboard
             : Session.menu == SessionMenu.wifi ? MenuSizes.wifi
+            : Session.menu == SessionMenu.network ? MenuSizes.network
+            : Session.menu == SessionMenu.card ? MenuSizes.card
             : Session.menu == SessionMenu.game ? MenuSizes.game
             : Session.menu == SessionMenu.game-quick ? MenuSizes.game-quick
             : (Session.menu == SessionMenu.size ? Session.sizes.length : Session.rates.length) * Viewport.menu-row + 2 * Space.xs;
@@ -332,6 +334,8 @@ export component SessionScreen inherits FocusScope {
             : self.low ? root.width - 2 * Space.sm
             : Session.menu == SessionMenu.tools ? MenuSizes.tools-width
             : Session.menu == SessionMenu.wifi ? 340px
+            : Session.menu == SessionMenu.network ? 200px
+            : Session.menu == SessionMenu.card ? 264px
             : Session.menu == SessionMenu.note ? 292px
             : Session.menu == SessionMenu.display ? 280px
             : Session.menu == SessionMenu.more ? 264px
@@ -360,6 +364,8 @@ export component SessionScreen inherits FocusScope {
                 if Session.menu == SessionMenu.mouse: MouseEntries { }
                 if Session.menu == SessionMenu.clipboard: ClipboardEntries { }
                 if Session.menu == SessionMenu.wifi: WifiEntries { }
+                if Session.menu == SessionMenu.network: NetworkEntries { }
+                if Session.menu == SessionMenu.card: CardEntries { }
                 if Session.menu == SessionMenu.more: MoreEntries { }
                 if Session.menu == SessionMenu.keep-alive: KeepAliveEntries { }
                 if Session.menu == SessionMenu.note: NoteEntries { }

@@ -1,9 +1,9 @@
-//! How a KVM itself is set up: its network, system, card and scripts.
+//! How a KVM itself is set up: its network, system and card.
 
-use usbridge_core::api::types::{IpConfig, WifiNetwork};
+use usbridge_core::api::types::{InfoRow, IpConfig, WifiNetwork};
 
 use super::{Action, Entry, Row, Section, first, size, texts};
-use crate::{host::{Facts, Host}, ui::{Look, Sign}};
+use crate::{host::{Facts, Host}, ui::{Level, Look, Sign}};
 
 const ADDRESS_PARTS: [(&str, &str, &str); 4] =
     [("ip", "IP address", "192.168.1.20"), ("netmask", "Network mask", "255.255.255.0"), ("gateway", "Gateway", "192.168.1.1"), ("dns", "DNS server", "192.168.1.1")];
@@ -81,6 +81,31 @@ pub(super) fn network(host: &Host) -> Vec<Section> {
     vec![Section::new("Ethernet", wired), Section::new("Wi-Fi", air), Section::new("Tailscale", tailscale)]
 }
 
+/// What a KVM calls its values, and what they are called here.
+const FACTS: [(&str, &str); 8] = [
+    ("Temp", "Temperature"), ("CPU", "CPU load"), ("Freq", "CPU clock"), ("RAM", "Memory"), ("Version", "Firmware"),
+    ("Serial", "Serial number"), ("Key", "Key fingerprint"), ("Confirm", "Confirm the key at"),
+];
+const ZONE: &str = "_thermal_zone";
+
+fn fact(row: &InfoRow) -> Row {
+    let title = match row.label.strip_suffix(ZONE) {
+        Some("cpul") => "Temperature, small cores".into(),
+        Some("cpub") => "Temperature, big cores".into(),
+        Some("ddr") => "Temperature, memory".into(),
+        Some(part) => format!("Temperature, {}", part.to_uppercase()),
+        None => FACTS.iter().find(|(label, _)| *label == row.label).map_or_else(|| row.label.clone(), |(_, title)| (*title).into()),
+    };
+    // "8%", or "140/1024 MB (14%)"
+    let share = row.value.split_once('%').and_then(|(before, _)| before.rsplit(['(', ' ']).next()?.parse().ok());
+    let level = match row.level.as_str() {
+        "warn" | "warning" => Level::Warn,
+        "error" | "crit" | "critical" => Level::Error,
+        _ => Level::Info,
+    };
+    Row { share, level, ..Row::new(Look::Setting, "", title).detail(row.value.trim()) }
+}
+
 pub(super) fn system(facts: &Facts) -> Vec<Section> {
     let speeds = facts.power.rows.iter().filter(|_| facts.power.available).map(|row| {
         let options = row.steps.iter().map(|s| if s.value == row.stock { format!("{} (stock)", s.label) } else { s.label.clone() }).collect();
@@ -94,7 +119,7 @@ pub(super) fn system(facts: &Facts) -> Vec<Section> {
         [Row { actions: buttons.into(), ..installed }, Row::hint("The KVM downloads and installs an update it finds, then restarts into it (A/B, with rollback).")]
     }).collect();
     let mut all = vec![Section::new("Power & Performance", speeds), Section::new("Updates", updates)];
-    all.extend(facts.about.iter().map(|(title, rows)| Section::new(title, rows.iter().map(|r| Row::new(Look::Setting, "", &r.label).detail(&r.value)).collect())));
+    all.extend(facts.about.iter().map(|(title, rows)| Section::new(title, rows.iter().map(fact).collect())));
     all
 }
 
@@ -127,20 +152,6 @@ pub(super) fn events(facts: &Facts) -> Vec<Section> {
     vec![Section { count: facts.events.len().to_string(), actions: vec![Action::new("refresh", "Refresh")], ..Section::new("", facts.events.iter().map(row).collect()) }]
 }
 
-pub(super) fn scripts(facts: &Facts) -> Vec<Section> {
-    let rows = facts.scripts.iter().map(|script| {
-        let state = facts.script_states.iter().find(|s| s.path == script.path);
-        let running = state.is_some_and(|s| s.running);
-        let row = Row { warning: state.map(|s| s.error.clone()).unwrap_or_default(), ..Row::device(Sign::Script, format!("script:{}", script.path), first(&[&script.name, &script.path])).detail(&script.description) };
-        if running {
-            row.tag("Running", true).actions([Action::new(format!("stop:{}", script.path), "Stop")])
-        } else {
-            row.actions([Action::new(format!("run:{}", script.path), "Run")]).menu([Entry::new("Delete…").danger()])
-        }
-    }).collect();
-    vec![Section::new("", rows)]
-}
-
 #[cfg(test)]
 mod tests {
     use super::{super::{sections, tests::{host, row}}, *};
@@ -156,6 +167,19 @@ mod tests {
         kvm.typing.insert("address:ethernet:ip".into(), " 10.0.0.30 ".into());
         assert_eq!(sections(&kvm, HostPage::Network)[0].rows.len(), 6);
         assert_eq!(address_of(&kvm, "address:ethernet", &IpConfig::default()).ip, "10.0.0.30");
+    }
+
+    #[test]
+    fn what_a_kvm_says_of_itself_has_plain_names() {
+        let mut kvm = host("USBridge", Vec::new());
+        let said = |label: &str, value: &str, level: &str| InfoRow { label: label.into(), value: value.into(), level: level.into() };
+        let serial = "5".repeat(32);
+        kvm.facts.about = vec![("Info".into(), vec![said("CPU", "8%", "ok"), said("Serial", &serial, ""), said("RAM", "140/1024 MB (14%)", ""), said("Confirm", "example.com", "warn"), said("npu_thermal_zone", "47°C", "ok"), said("New", "x", "")])];
+        let page = sections(&kvm, HostPage::System);
+        let names: Vec<_> = page[0].rows.iter().map(|r| r.title.as_str()).collect();
+        assert_eq!((page.len(), names), (1, vec!["CPU load", "Serial number", "Memory", "Confirm the key at", "Temperature, NPU", "New"]));
+        assert_eq!(page[0].rows.iter().map(|r| r.share).collect::<Vec<_>>(), [Some(8.0), None, Some(14.0), None, None, None]);
+        assert!(page[0].rows[3].level == Level::Warn && page[0].rows[0].level == Level::Info);
     }
 
     #[test]

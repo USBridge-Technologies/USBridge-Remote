@@ -25,7 +25,7 @@ fn failed(error: ApiError) -> String {
     error.to_string()
 }
 
-fn agent(app: &App) -> Option<AgentClient> {
+pub(super) fn agent(app: &App) -> Option<AgentClient> {
     app.remote.target()?.agent.clone()
 }
 
@@ -42,7 +42,13 @@ pub fn meet(app: &Arc<App>, window: &AppWindow) {
     app.runtime.clone().spawn(async move {
         let Ok(info) = agent.device_info().await else { return };
         app.on_ui(move |app, window| {
-            window.global::<Host>().set_kvm(devices::is_kvm(&info));
+            let kvm = devices::is_kvm(&info);
+            window.global::<Host>().set_kvm(kvm);
+            super::session::show_bar(&app.settings().toolbar, window);
+            if kvm {
+                super::kvm::meet(app, agent.clone());
+                super::scripts::meet(app, agent);
+            }
             if key.is_some_and(|key| app.sync.book.identify(&key, &info.agent_os, &info.agent_protocol)) {
                 super::machines::changed(app, window);
             }
@@ -52,6 +58,8 @@ pub fn meet(app: &Arc<App>, window: &AppWindow) {
 
 /// The session is over.
 pub fn leave(app: &App, window: &AppWindow) {
+    super::scripts::leave(app, window);
+    super::kvm::leave(app, window);
     let global = window.global::<Host>();
     global.set_page(HostPage::Control);
     global.set_drawer(false);
@@ -152,6 +160,7 @@ fn drawn_row(r: &view::Row) -> HostRow {
         menu: list(&r.menu, drawn_entry),
         metered: r.share.is_some(),
         share: r.share.unwrap_or_default(),
+        level: r.level,
     }
 }
 
@@ -257,16 +266,18 @@ fn work<F: Future<Output = Result<(), String>> + Send + 'static>(app: &Arc<App>,
 
 /// Disconnects what `leaves` names and connects `comes`.
 fn change(app: &Arc<App>, window: &AppWindow, what: &str, leaves: impl Fn(&Device) -> bool + Send + 'static, comes: Option<DeviceStart>) {
-    work(app, window, what, |agent| async move {
-        // Fresh: another client may have changed them.
-        let info = agent.device_info().await.map_err(failed)?;
-        let goes = comes.is_none();
-        let left = devices::apply(&agent, devices::change(&info, &leaves, comes)?).await.map_err(failed)?;
-        if goes && devices::connected(&left).any(leaves) {
-            return Err("The machine left the device connected.".into());
-        }
-        Ok(())
-    });
+    work(app, window, what, |agent| async move { exchange(&agent, leaves, comes).await });
+}
+
+pub(super) async fn exchange(agent: &AgentClient, leaves: impl Fn(&Device) -> bool, comes: Option<DeviceStart>) -> Result<(), String> {
+    // Fresh: another client may have changed them.
+    let info = agent.device_info().await.map_err(failed)?;
+    let goes = comes.is_none();
+    let left = devices::apply(agent, devices::change(&info, &leaves, comes)?).await.map_err(failed)?;
+    if goes && devices::connected(&left).any(leaves) {
+        return Err("The machine left the device connected.".into());
+    }
+    Ok(())
 }
 
 fn chosen_in(host: &State, id: &str) -> usize {
@@ -332,14 +343,6 @@ fn activate(app: &Arc<App>, window: &AppWindow, id: &str) {
         }
         ("refresh", _) => return visit(app, window, window.global::<Host>().get_page()),
         ("install-driver", _) => return work(app, window, "Installed the USB driver", |agent| async move { agent.install_passthrough().await.map_err(failed) }),
-        ("run", path) => {
-            let path = path.to_owned();
-            return work(app, window, "Started a script", |agent| async move { agent.run_script(&path).await.map_err(failed) });
-        }
-        ("stop", path) => {
-            let path = path.to_owned();
-            return work(app, window, "Stopped a script", |agent| async move { agent.stop_script(&path).await.map_err(failed) });
-        }
         ("scan", _) => {
             let app = app.clone();
             return work(&app.clone(), window, "Scanned for Wi-Fi networks", |agent| async move {
@@ -505,7 +508,6 @@ fn choose(app: &Arc<App>, window: &AppWindow, id: &str, index: usize) {
 /// An entry of a row's menu.
 fn pick(app: &Arc<App>, window: &AppWindow, id: &str, index: usize) {
     match id.split_once(':').unwrap_or((id, "")) {
-        ("script", path) => ask(app, window, Act::DeleteScript(path.into())),
         ("monitor", path) => {
             let monitor = lock(&app.host).facts.monitors.iter().find(|m| m.path == path).cloned();
             let Some((monitor, act)) = monitor.and_then(|m| view::monitor_menu(&m).get(index).map(|(act, _)| (m, *act))) else { return };

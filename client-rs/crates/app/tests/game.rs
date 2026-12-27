@@ -113,6 +113,28 @@ fn a_layout_is_chosen_changed_and_used() {
     assert_eq!(game.get_board().row_count(), controls);
     press("Undo all changes");
     assert_eq!(game.get_board().row_count(), controls + 1);
+    // Another layout: asked about changes, and only then.
+    let own = game.get_layout();
+    game.invoke_edit_other(0);
+    assert!(!game.get_asks() && game.get_layout() == 0);
+    game.invoke_edit_other(own);
+    game.invoke_select(0);
+    settle();
+    press("Remove");
+    game.invoke_edit_other(0);
+    assert!(game.get_asks() && game.get_layout() == own);
+    press("Close");
+    assert!(!game.get_asks() && game.get_board().row_count() == controls, "still being changed");
+    game.invoke_edit_other(0);
+    press("Discard");
+    assert!(game.get_editing() && game.get_layout() == 0 && saved().layouts[0].controls.len() == controls + 1);
+    game.invoke_edit_other(own);
+    game.invoke_select(0);
+    settle();
+    press("Remove");
+    game.invoke_edit_other(0);
+    press("Save changes");
+    assert!(game.get_layout() == 0 && saved().layouts.len() == 1 && saved().layouts[0].controls.len() == controls);
     press("Cancel");
     assert!(!game.get_editing() && saved().layouts.len() == 1);
 

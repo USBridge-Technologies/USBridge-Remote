@@ -40,6 +40,8 @@ pub struct App {
     pub(crate) opened: Mutex<Option<SavedConnection>>,
     pub(crate) host: Mutex<Host>,
     pub(crate) sharing: Mutex<Shared>,
+    pub(crate) kvm: Mutex<crate::pages::kvm::State>,
+    pub(crate) scripts: Mutex<crate::pages::scripts::State>,
     pub(crate) bench: Mutex<Bench>,
     pub(crate) game: Mutex<Game>,
     /// The game controls over the picture.
@@ -75,6 +77,8 @@ impl App {
             opened: Mutex::default(),
             sharing: Mutex::default(),
             host: Mutex::default(),
+            kvm: Mutex::default(),
+            scripts: Mutex::default(),
             bench: Mutex::new(Bench::new(storage.load(benchmark::FILE))),
             game: Mutex::new(Game::new(storage.load(game::FILE))),
             controls: Arc::new(Controls::new(me.clone())),

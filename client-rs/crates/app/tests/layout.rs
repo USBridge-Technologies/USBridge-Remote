@@ -117,11 +117,29 @@ fn nothing_sticks_out() {
             session.set_menu(menu);
             check(name);
         }
+        host.set_kvm(true);
+        sample::hardware(&window);
+        for (menu, name) in [(SessionMenu::None, "kvm-bar"), (SessionMenu::Network, "kvm-network"), (SessionMenu::Card, "kvm-card"), (SessionMenu::Tools, "kvm-tools")] {
+            session.set_menu(menu);
+            check(name);
+        }
+        host.set_kvm(false);
         session.set_menu(SessionMenu::None);
         for (dialog, name) in sample::SESSION_DIALOGS {
             shell.set_dialog(dialog);
             check(name);
         }
+        shell.set_dialog(Dialog::Scripts);
+        for (view, name) in [(ScriptView::Edit, "dialog-scripts-edit"), (ScriptView::Log, "dialog-scripts-log")] {
+            sample::scripts(&window, view);
+            check(name);
+        }
+        sample::scripts(&window, ScriptView::Edit);
+        window.global::<Scripts>().set_fresh(true);
+        window.global::<Scripts>().set_leaving(true);
+        check("dialog-scripts-new");
+        window.global::<Scripts>().set_leaving(false);
+        sample::scripts(&window, ScriptView::List);
         shell.set_dialog(Dialog::None);
         let game = window.global::<Game>();
         for menu in [SessionMenu::Game, SessionMenu::GameQuick] {

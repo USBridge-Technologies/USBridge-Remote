@@ -128,11 +128,18 @@ fn every_page_draws_at_both_widths() {
             session.set_menu(menu);
             shot(name);
         }
+        let host = window.global::<Host>();
+        host.set_kvm(true);
+        sample::hardware(&window);
+        for (menu, name) in [(SessionMenu::None, "kvm-bar"), (SessionMenu::Network, "kvm-network"), (SessionMenu::Card, "kvm-card"), (SessionMenu::Tools, "kvm-tools")] {
+            session.set_menu(menu);
+            shot(name);
+        }
+        host.set_kvm(false);
         session.set_menu(SessionMenu::None);
         session.set_keyboard(true);
         shot("session-keyboard");
         session.set_keyboard(false);
-        let host = window.global::<Host>();
         for (page, name) in sample::HOST_PAGES {
             sample::open_host_page(&window, &kvm, page);
             shot(&format!("host-{name}"));
@@ -151,6 +158,17 @@ fn every_page_draws_at_both_widths() {
             shell.set_dialog(dialog);
             shot(name);
         }
+        shell.set_dialog(Dialog::Scripts);
+        for (view, name) in [(ScriptView::Edit, "dialog-scripts-edit"), (ScriptView::Log, "dialog-scripts-log")] {
+            sample::scripts(&window, view);
+            shot(name);
+        }
+        sample::scripts(&window, ScriptView::Edit);
+        window.global::<Scripts>().set_fresh(true);
+        window.global::<Scripts>().set_leaving(true);
+        shot("dialog-scripts-new");
+        window.global::<Scripts>().set_leaving(false);
+        sample::scripts(&window, ScriptView::List);
         let mcp = window.global::<Mcp>();
         for on in [false, true] {
             mcp.set_running(on);

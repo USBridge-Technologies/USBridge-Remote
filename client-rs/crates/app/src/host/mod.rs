@@ -37,8 +37,6 @@ pub struct Facts {
     pub card: SdCard,
     pub events: Vec<KvmEvent>,
     pub passthrough: Option<PassthroughStatus>,
-    pub scripts: Vec<Script>,
-    pub script_states: Vec<ScriptStatus>,
 }
 
 /// An older agent has less to say, which is no failure.
@@ -111,11 +109,6 @@ impl Facts {
             }
             HostPage::SdCard => facts.card = known(agent.sd_card().await)?,
             HostPage::Events => facts.events = known(agent.events(EVENTS).await)?,
-            HostPage::Scripts => {
-                let (scripts, states) = tokio::join!(agent.scripts(), agent.script_statuses());
-                facts.scripts = known(scripts)?;
-                facts.script_states = known(states)?;
-            }
         }
         Ok(facts)
     }

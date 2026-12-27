@@ -7,11 +7,13 @@ pub mod benchmark;
 mod fleet;
 pub mod game;
 pub mod host;
+pub mod kvm;
 mod log;
 mod machines;
 mod mcp;
 mod pairing;
 mod preferences;
+pub mod scripts;
 mod session;
 pub mod sharing;
 
@@ -68,6 +70,8 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
     host::bind(app, window);
     benchmark::bind(app, window);
     mcp::bind(app, window);
+    scripts::bind(app, window);
+    kvm::bind(app, window);
     refresh(app, window);
 }
 

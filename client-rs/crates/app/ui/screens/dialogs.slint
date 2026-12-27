@@ -1,6 +1,7 @@
 import { Palette, Fade, Motion, Space, Size, Icons, Icon, Label, Badge, Dot, Code, Tag, IconButton, Link, Toggle, Card, Small, Mono, Overline, TextField, Select, Segmented, ChoiceGrid, Slider, SwitchLine, Viewport, Modal, Field, Divider, Button, ButtonKind } from "../kit.slint";
 import { Shell, Dialog, Machines, UsbSearch, Sharing, User, Session, ToolbarTools, InputTool, Host, HostPage, Asked, Mcp, Bench } from "../state.slint";
 import { ShareTexts, ShareInvitation, ShareRights } from "sharing.slint";
+import { ScriptsDialog } from "scripts.slint";
 import { KvmOffer } from "offer.slint";
 import { FullscreenTool, MoreTool, VideoTools, InputTools } from "tools.slint";
 
@@ -170,7 +171,10 @@ global ToolNames {
             : tool == InputTool.hotkeys ? @tr("Hotkeys (Ctrl+Esc)")
             : tool == InputTool.keep-alive ? @tr("Keep-alive")
             : tool == InputTool.benchmark ? @tr("Run Benchmark")
-            : tool == InputTool.wifi ? @tr("Wi-Fi Mode") : @tr("MCP Proxy")
+            : tool == InputTool.wifi ? @tr("Wi-Fi Mode")
+            : tool == InputTool.network ? @tr("Host Network")
+            : tool == InputTool.card ? @tr("KVM Storage")
+            : tool == InputTool.scripts ? @tr("Scripts") : @tr("MCP Proxy")
     }
 }
 
@@ -656,6 +660,7 @@ export component Dialogs inherits Rectangle {
     if Shell.dialog == Dialog.benchmark: BenchmarkDialog { }
     if Shell.dialog == Dialog.appearance: AppearanceDialog { }
     if Shell.dialog == Dialog.kvm-only: KvmDialog { }
+    if Shell.dialog == Dialog.scripts: ScriptsDialog { }
     if Shell.dialog == Dialog.host: AppModal {
         title: Host.form-title;
         note: Host.form-note;

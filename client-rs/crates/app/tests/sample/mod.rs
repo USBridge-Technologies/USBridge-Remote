@@ -13,17 +13,18 @@ pub const DIALOGS: [(Dialog, &str); 7] = [
     (Dialog::Machine, "dialog-machine"), (Dialog::DeleteMachine, "dialog-delete"), (Dialog::PasteLink, "dialog-link"), (Dialog::ScanQr, "dialog-scan"), (Dialog::Share, "dialog-share"),
     (Dialog::ResetPassphrase, "dialog-reset"), (Dialog::DeleteAccount, "dialog-account"),
 ];
-pub const SESSION_DIALOGS: [(Dialog, &str); 9] = [
+pub const SESSION_DIALOGS: [(Dialog, &str); 10] = [
     (Dialog::Mcp, "dialog-mcp"), (Dialog::Benchmark, "dialog-benchmark"), (Dialog::Appearance, "dialog-appearance"), (Dialog::KvmOnly, "dialog-kvm-only"),
     (Dialog::StartStream, "dialog-start"), (Dialog::VideoSettings, "dialog-video"), (Dialog::Host, "dialog-host"), (Dialog::Power, "dialog-power"), (Dialog::Hotkeys, "dialog-hotkeys"),
+    (Dialog::Scripts, "dialog-scripts"),
 ];
 pub const TOPICS: [(BenchTopic, &str); 6] = [
     (BenchTopic::Overview, "benchmark"), (BenchTopic::Smoothness, "benchmark-smoothness"), (BenchTopic::Latency, "benchmark-latency"), (BenchTopic::Load, "benchmark-load"),
     (BenchTopic::Startup, "benchmark-startup"), (BenchTopic::History, "benchmark-history"),
 ];
-pub const HOST_PAGES: [(HostPage, &str); 10] = [
+pub const HOST_PAGES: [(HostPage, &str); 9] = [
     (HostPage::Overview, "overview"), (HostPage::Usb, "usb"), (HostPage::Storage, "storage"), (HostPage::Profile, "profile"), (HostPage::Snapshots, "snapshots"),
-    (HostPage::Scripts, "scripts"), (HostPage::Network, "network"), (HostPage::System, "system"), (HostPage::SdCard, "sd-card"), (HostPage::Events, "events"),
+    (HostPage::Network, "network"), (HostPage::System, "system"), (HostPage::SdCard, "sd-card"), (HostPage::Events, "events"),
 ];
 
 fn list<T: Clone + 'static>(items: &[T]) -> ModelRc<T> {
@@ -47,12 +48,44 @@ pub fn sharing(window: &AppWindow, guests: bool) {
     sharing.set_full(guests);
 }
 
+/// The window of the scripts, with one that runs and one that failed.
+pub fn scripts(window: &AppWindow, view: ScriptView) {
+    let scripts = window.global::<Scripts>();
+    let row = |name: &str, file: &str, state| ScriptRow { path: format!("/mnt/emmc/scripts/{file}.star").into(), name: name.into(), source: "eMMC".into(), state };
+    let rows = [
+        row("Enter BIOS", "bios_entry", ScriptState::Idle), row("Wake a computer that sleeps, and unlock it", "wake", ScriptState::Running),
+        row("Boot Menu", "boot_menu", ScriptState::Failed), row("Type a password", "type", ScriptState::Idle),
+    ];
+    scripts.set_loading(false);
+    scripts.set_chosen(rows[usize::from(view == ScriptView::Log)].clone());
+    scripts.set_rows(list(&rows));
+    scripts.set_view(view);
+    scripts.set_ready(true);
+    scripts.set_fresh(false);
+    scripts.set_code("# name: Enter BIOS\nload(\"hid\", \"keyboard\")\n\ndef main():\n    for i in range(20):\n        keyboard.press(\"DELETE\")\n        sleep(0.3)\n\nmain()\n".into());
+    scripts.set_log("[14:02:11] Starting /mnt/emmc/scripts/wake.star\n[14:02:11] HID ready\n[14:02:12] Waiting for a picture".into());
+}
+
+/// What the bar and the tools have of a KVM.
+pub fn hardware(window: &AppWindow) {
+    let host = window.global::<Host>();
+    host.set_networks(list(&["Automatic", "Share Wi-Fi", "Share Ethernet", "Bridge Ethernet", "Setup network"].map(Into::into)));
+    host.set_network_on(true);
+    host.set_card(HostCard { usable: true, used: "107.9 GB / 114.4 GB".into(), free: "113.4 GB free".into(), percent: "94.3%".into(), share: 94.3 });
+    let tool = |tool, line| BarTool { tool, line };
+    window.global::<Session>().set_bar(list(&[
+        tool(InputTool::Keyboard, false), tool(InputTool::Layout, false), tool(InputTool::Mouse, false), tool(InputTool::Clipboard, false), tool(InputTool::Screenshot, false), tool(InputTool::Wifi, false),
+        tool(InputTool::Network, true), tool(InputTool::Card, false), tool(InputTool::Scripts, true), tool(InputTool::Mcp, false),
+    ]));
+}
+
 fn gauge(share: f32, text: &str) -> Gauge {
     Gauge { known: true, share, text: text.into() }
 }
 
 pub fn sample(window: &AppWindow) {
     sharing(window, false);
+    scripts(window, ScriptView::List);
     let machine = |name: &str, os, presence, status: &str, kind: &str, guests, lan: &str, ts: &str, via| MachineRow {
         name: name.into(), os, presence, status: status.into(), kind: kind.into(), guests, lan: lan.into(), tailscale: ts.into(), via_tailscale: via, synced: true, auto_register: true,
     };
@@ -192,7 +225,6 @@ pub fn kvm() -> Machine {
     let file = |name: &str, kind: &str| Drive { name: name.into(), source_type: kind.into(), size: 8 << 30, ..Default::default() };
     let step = |value, label: &str| PowerStep { value, label: label.into() };
     let event = |kind: &str, text: &str| KvmEvent { timestamp: "12-22 22:08:28".into(), kind: kind.into(), short_desc: text.into(), ..Default::default() };
-    let script = |name: &str, path: &str| Script { name: name.into(), path: path.into(), description: "Presses the keys that open the boot menu, and waits.".into() };
     let identity = |id: &str, label: &str| UsbIdentity { id: id.into(), label: label.into(), absolute: true, ..Default::default() };
     let preset = |id: &str, label: &str| EdidPreset { id: id.into(), label: label.into(), max_hz: 240, audio: true, ..Default::default() };
     let mut host = Machine::default();
@@ -218,12 +250,14 @@ pub fn kvm() -> Machine {
     facts.tailscale = Some(TailscaleStatus::default());
     facts.power = PowerSettings { available: true, rows: ["CPU Max (A76)", "NPU Max"].map(|l| PowerRow { key: l.into(), label: l.into(), steps: vec![step(2002, "2002 MHz"), step(1500, "1500 MHz")], value: 2002, stock: 2002 }).into() };
     facts.update = Some(UpdateStatus { version: "usbridge-wazw-1.0.10".into(), ..Default::default() });
-    facts.about = vec![("About".into(), vec![InfoRow { label: "Serial number".into(), value: "0123456789abcdef0123456789abcdef0123456789abcdef".into(), ..Default::default() }])];
+    facts.about = vec![("Info".into(), [
+        ("Temp", "46.5°C", "ok"), ("CPU", "8%", "ok"), ("Freq", "1011 MHz", ""), ("RAM", "740/1024 MB (74%)", ""), ("Version", "26-175047t", ""), ("Kernel", "FreeRTOS V11.3.0", ""), ("Uptime", "1d 4h 0m", ""),
+        ("Serial", "0123456789abcdef0123456789abcdef0123456789abcdef", ""), ("Key", "f0a6-0000-0000-f6b4", ""), ("Confirm", "billing.usbridge.io", "warn"),
+        ("cpul_thermal_zone", "45.9°C", "ok"), ("ddr_thermal_zone", "46.9°C", "ok"), ("npu_thermal_zone", "91.0°C", "error"), ("cpub_thermal_zone", "46.5°C", "ok"), ("gpu_thermal_zone", "46.5°C", "ok"),
+    ].map(|(label, value, level)| InfoRow { label: label.into(), value: value.into(), level: level.into() }).into())];
     facts.card = SdCard { present: true, mounted: true, format_allowed: true, total_bytes: 64 << 30, used_bytes: 18 << 30, free_bytes: 46 << 30, snapshots: SnapshotTiming { quiet_period_sec: 30, max_snapshot_interval_sec: 1800, ..Default::default() }, ..Default::default() };
     facts.events = vec![event("hardware", "Mouse connected"), event("network", "wlan0 associated with Office_Lab_5G (192.168.1.105)")];
     facts.passthrough = Some(PassthroughStatus { available: true, driver_hint: "usbip-win2 is not installed.".into(), ..Default::default() });
-    facts.scripts = vec![script("Boot menu", "/a/boot.py"), script("Wake", "/a/wake.py")];
-    facts.script_states = vec![ScriptStatus { path: "/a/wake.py".into(), running: true, ..Default::default() }];
     let input = |id: &str, name: &str| Input { id: id.into(), name: name.into() };
     host.here = Here {
         supported: true,

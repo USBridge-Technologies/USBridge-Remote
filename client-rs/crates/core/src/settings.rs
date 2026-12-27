@@ -116,23 +116,35 @@ pub enum InputTool {
     KeepAlive,
     Benchmark,
     Wifi,
+    /// The network a KVM gives the machine.
+    Network,
+    /// The card of a KVM.
+    Card,
+    Scripts,
     Mcp,
 }
 
 impl InputTool {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 13] = [
         Self::Keyboard, Self::Layout, Self::Mouse, Self::Clipboard, Self::Screenshot,
-        Self::Hotkeys, Self::KeepAlive, Self::Benchmark, Self::Wifi, Self::Mcp,
+        Self::Hotkeys, Self::KeepAlive, Self::Benchmark, Self::Wifi, Self::Network, Self::Card, Self::Scripts, Self::Mcp,
     ];
 }
 
 /// Each of them once, whatever an older or a newer build has written.
-fn every_tool<'de, D: serde::Deserializer<'de>>(from: D) -> Result<[InputTool; 10], D::Error> {
+fn every_tool<'de, D: serde::Deserializer<'de>>(from: D) -> Result<[InputTool; 13], D::Error> {
     let named = Vec::<serde_json::Value>::deserialize(from)?.into_iter().filter_map(|v| serde_json::from_value(v).ok());
     let mut order = Vec::new();
-    for tool in named.chain(InputTool::ALL) {
+    for tool in named {
         if !order.contains(&tool) {
             order.push(tool);
+        }
+    }
+    // One that is new comes after its neighbour.
+    for (i, tool) in InputTool::ALL.into_iter().enumerate() {
+        if !order.contains(&tool) {
+            let after = i.checked_sub(1).and_then(|i| order.iter().position(|t| *t == InputTool::ALL[i]));
+            order.insert(after.map_or(order.len(), |at| at + 1), tool);
         }
     }
     Ok(order.try_into().unwrap_or(InputTool::ALL))
@@ -158,20 +170,23 @@ pub struct Toolbar {
     pub keep_alive: bool,
     pub benchmark: bool,
     pub wifi: bool,
+    pub network: bool,
+    pub card: bool,
+    pub scripts: bool,
     pub mcp: bool,
     pub fullscreen: bool,
     /// The button of all tools.
     pub more: bool,
     pub route: bool,
     #[serde(deserialize_with = "every_tool")]
-    pub order: [InputTool; 10],
+    pub order: [InputTool; 13],
 }
 
 impl Toolbar {
     pub const EVERYTHING: Self = Self {
         video: true, display: true, rate: true, size: true, sound: true, stats: true, stats_settings: true,
         keyboard: true, layout: true, mouse: true, clipboard: true, screenshot: true,
-        hotkeys: true, keep_alive: true, benchmark: true, wifi: true, mcp: true,
+        hotkeys: true, keep_alive: true, benchmark: true, wifi: true, network: true, card: true, scripts: true, mcp: true,
         fullscreen: true, more: true, route: true, order: InputTool::ALL,
     };
     /// Without what is seldom needed.
@@ -180,7 +195,7 @@ impl Toolbar {
     pub const MINIMAL: Self = Self {
         video: false, display: false, rate: false, size: false, sound: false, stats: false, stats_settings: false,
         keyboard: false, layout: false, mouse: false, clipboard: false, screenshot: false,
-        hotkeys: false, keep_alive: false, benchmark: false, wifi: false, mcp: false,
+        hotkeys: false, keep_alive: false, benchmark: false, wifi: false, network: false, card: false, scripts: false, mcp: false,
         fullscreen: true, more: false, route: false, order: InputTool::ALL,
     };
 
@@ -195,6 +210,9 @@ impl Toolbar {
             InputTool::KeepAlive => &mut self.keep_alive,
             InputTool::Benchmark => &mut self.benchmark,
             InputTool::Wifi => &mut self.wifi,
+            InputTool::Network => &mut self.network,
+            InputTool::Card => &mut self.card,
+            InputTool::Scripts => &mut self.scripts,
             InputTool::Mcp => &mut self.mcp,
         }
     }
@@ -334,7 +352,10 @@ mod tests {
     fn tools_keep_an_order_across_builds() {
         let read = |order: &str| serde_json::from_str::<Toolbar>(&format!(r#"{{"order":{order}}}"#)).unwrap().order;
         let order = read(r#"["mcp","from_the_future","mcp","mouse"]"#);
-        assert_eq!(order[..3], [InputTool::Mcp, InputTool::Mouse, InputTool::Keyboard]);
+        assert_eq!(order[..3], [InputTool::Mcp, InputTool::Mouse, InputTool::Clipboard]);
+        // As a build without scripts wrote it.
+        let old = r#"["keyboard","layout","mouse","clipboard","screenshot","hotkeys","keep_alive","benchmark","wifi","mcp"]"#;
+        assert_eq!(read(old), InputTool::ALL);
         assert_eq!(read("[]"), InputTool::ALL);
     }
 
@@ -342,13 +363,13 @@ mod tests {
     fn the_bar_s_tools_come_first_and_move_among_themselves() {
         use InputTool::*;
         let mut bar = Toolbar::UNIVERSAL;
-        assert_eq!(bar.inputs(), (vec![Keyboard, Layout, Mouse, Clipboard, Screenshot, Wifi, Mcp], vec![Hotkeys, KeepAlive, Benchmark]));
-        bar.shift(6, 1);
+        assert_eq!(bar.inputs(), (vec![Keyboard, Layout, Mouse, Clipboard, Screenshot, Wifi, Network, Card, Scripts, Mcp], vec![Hotkeys, KeepAlive, Benchmark]));
+        bar.shift(9, 1);
         bar.switch(KeepAlive, true);
         bar.switch(Layout, false);
-        assert_eq!(bar.inputs(), (vec![Keyboard, Mcp, Mouse, Clipboard, Screenshot, Wifi, KeepAlive], vec![Layout, Hotkeys, Benchmark]));
+        assert_eq!(bar.inputs(), (vec![Keyboard, Mcp, Mouse, Clipboard, Screenshot, Wifi, Network, Card, Scripts, KeepAlive], vec![Layout, Hotkeys, Benchmark]));
         let before = bar;
-        bar.shift(0, 7);
+        bar.shift(0, 10);
         assert_eq!(bar, before, "there is nothing to pass");
     }
 }

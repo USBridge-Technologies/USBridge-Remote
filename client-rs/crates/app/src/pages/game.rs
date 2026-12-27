@@ -42,6 +42,14 @@ struct Draft {
     /// To go back to.
     before: Layout,
     selected: Option<usize>,
+    /// The layout to change next, once it is said what becomes of this one.
+    next: Option<String>,
+}
+
+impl Draft {
+    fn is_changed(&self) -> bool {
+        self.layout != self.before
+    }
 }
 
 #[derive(Default)]
@@ -363,6 +371,7 @@ fn show_draft(game: &Game, window: &AppWindow) {
     global.set_board_opacity(steps(layout.opacity * 100.0, FAINTEST, OPACITY_STEP));
     global.set_board_free(FREE.iter().position(|m| *m == layout.free.mode).unwrap_or(0) as i32);
     global.set_board_name(layout.name.as_str().into());
+    global.set_asks(draft.next.is_some());
     let selected = draft.selected.and_then(|i| layout.controls.get(i));
     global.set_selected(draft.selected.map_or(-1, |i| i as i32));
     global.set_item(selected.map(item).unwrap_or_default());
@@ -502,18 +511,22 @@ fn begin(app: &Arc<App>, window: &AppWindow, id: Option<&str>) {
             // It is saved as a copy.
             layout.name += " *";
         }
-        game.draft = Some(Draft { before: layout.clone(), layout, selected: None });
+        game.draft = Some(Draft { before: layout.clone(), layout, selected: None, next: None });
     });
+}
+
+fn named(mut layout: Layout) -> Layout {
+    if layout.name.trim().is_empty() {
+        layout.name = "Layout".into();
+    }
+    layout
 }
 
 fn finish(app: &Arc<App>, window: &AppWindow, save: bool) {
     let draft = lock(&app.game).draft.take();
-    if let Some(mut draft) = draft.filter(|_| save) {
-        if draft.layout.name.trim().is_empty() {
-            draft.layout.name = "Layout".into();
-        }
+    if let Some(draft) = draft.filter(|_| save) {
         set(app, window, |game| {
-            let id = game.library.save(draft.layout);
+            let id = game.library.save(named(draft.layout));
             let machine = game.machine.clone();
             game.library.active.insert(machine, id);
         });
@@ -616,10 +629,23 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
     on!(app, window, Page, on_edit, |app, w| edit(app, w));
     on!(app, window, Page, on_edit_other, |app, w, index| {
         let all = lock(&app.game).library.all();
-        if let Some(layout) = usize::try_from(index).ok().and_then(|i| all.get(i)) {
-            begin(app, w, Some(&layout.id));
+        let Some(next) = usize::try_from(index).ok().filter(|_| index != w.global::<Page>().get_layout()).and_then(|i| all.get(i)) else { return };
+        // Nothing is asked where nothing would be lost.
+        if lock(&app.game).draft.as_ref().is_some_and(Draft::is_changed) {
+            redraw(app, w, |draft| draft.next = Some(next.id.clone()));
+        } else {
+            begin(app, w, Some(&next.id));
         }
     });
+    on!(app, window, Page, on_go_on, |app, w, save| {
+        let draft = lock(&app.game).draft.take();
+        let Some(Draft { layout, next: Some(next), .. }) = draft else { return };
+        if save {
+            set(app, w, |game| drop(game.library.save(named(layout))));
+        }
+        begin(app, w, Some(&next));
+    });
+    on!(app, window, Page, on_stay, |app, w| redraw(app, w, |draft| draft.next = None));
     on!(app, window, Page, on_finish, |app, w, save| finish(app, w, save));
     on!(app, window, Page, on_reset, |app, w| redraw(app, w, |draft| {
         draft.layout = draft.before.clone();

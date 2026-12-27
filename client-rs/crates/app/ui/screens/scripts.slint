@@ -1,0 +1,188 @@
+// The scripts a KVM runs by itself: their list, an editor, and what one prints.
+
+import { Palette, Type, Space, Size, Icons, Icon, Small, Mono, Label, Dot, Divider, Button, ButtonKind, IconButton, MenuItem, MenuPanel, MenuDivider, TextField, CodeField, ColumnTitle, EmptyState, Modal, Viewport } from "../kit.slint";
+import { Shell, Dialog, Scripts, ScriptView, ScriptRow, ScriptState } from "../state.slint";
+
+global Widths {
+    out property <length> cell: 88px;
+    // Both buttons of a row, and "Keep" beside "Delete".
+    out property <length> actions: 156px;
+}
+
+component State inherits HorizontalLayout {
+    in property <ScriptState> state;
+    private property <color> tint: root.state == ScriptState.running ? Palette.positive : root.state == ScriptState.failed ? Palette.danger : Palette.text-muted;
+    spacing: 6px;
+    alignment: start;
+    VerticalLayout { alignment: center; Dot { tint: root.tint; } }
+    Mono {
+        text: root.state == ScriptState.running ? @tr("Running") : root.state == ScriptState.failed ? @tr("Failed") : @tr("Idle");
+        color: root.tint;
+    }
+}
+
+component RunButton inherits Button {
+    in property <ScriptRow> script;
+    // The one thing to do in its row.
+    in property <bool> prominent;
+    private property <bool> running: root.script.state == ScriptState.running;
+    callback run;
+    text: root.running ? @tr("Stop") : @tr("Run");
+    icon: root.running ? Icons.stop : Icons.play;
+    kind: root.running ? ButtonKind.danger : root.prominent ? ButtonKind.primary : ButtonKind.secondary;
+    clicked => { if root.running { Scripts.stop(root.script.path); } else { root.run(); } }
+}
+
+component ScriptLine inherits Rectangle {
+    in property <ScriptRow> script;
+    height: Viewport.compact ? 64px : 52px;
+    HorizontalLayout {
+        spacing: Space.md;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: Space.xs;
+            Label { text: root.script.name; overflow: elide; }
+            if Viewport.compact: HorizontalLayout {
+                spacing: Space.md;
+                Mono { text: root.script.source; horizontal-stretch: 0; }
+                State { state: root.script.state; }
+            }
+        }
+        if !Viewport.compact: Mono { width: Widths.cell; text: root.script.source; }
+        if !Viewport.compact: State { width: Widths.cell; state: root.script.state; }
+        VerticalLayout {
+            width: Widths.actions;
+            alignment: center;
+            if Scripts.asked != root.script.path: HorizontalLayout {
+                alignment: end;
+                spacing: Space.xs;
+                RunButton { script: root.script; prominent: true; enabled: Scripts.busy == ""; run => { Scripts.run(root.script.path); } }
+                VerticalLayout { alignment: center; IconButton { icon: Icons.ellipsis; label: @tr("More actions for {}", root.script.name); clicked => { menu.show(); } } }
+            }
+            // Deleting is asked for in its place.
+            if Scripts.asked == root.script.path: HorizontalLayout {
+                alignment: end;
+                spacing: Space.xs;
+                Button { text: @tr("Keep"); clicked => { Scripts.asked = ""; } }
+                Button { kind: danger; text: @tr("Delete"); enabled: Scripts.busy == ""; clicked => { Scripts.delete(root.script.path); } }
+            }
+        }
+    }
+    Divider { y: parent.height - self.height; }
+    menu := PopupWindow {
+        x: root.width - self.width;
+        y: root.height / 2 + 20px;
+        width: 176px;
+        height: panel.preferred-height;
+        panel := MenuPanel {
+            width: 100%;
+            MenuItem { text: @tr("Edit"); icon: Icons.pencil; clicked => { Scripts.edit(root.script.path); } }
+            MenuItem { text: @tr("Log"); icon: Icons.file-text; clicked => { Scripts.show-log(root.script.path); } }
+            MenuDivider { }
+            MenuItem { text: @tr("Delete"); icon: Icons.trash-2; danger: true; clicked => { Scripts.asked = root.script.path; } }
+        }
+    }
+}
+
+component ScriptList inherits VerticalLayout {
+    if Scripts.rows.length > 0: HorizontalLayout {
+        padding-bottom: Space.sm;
+        spacing: Space.md;
+        ColumnTitle { text: @tr("Name"); horizontal-stretch: 1; }
+        if !Viewport.compact: ColumnTitle { width: Widths.cell; text: @tr("Source"); }
+        if !Viewport.compact: ColumnTitle { width: Widths.cell; text: @tr("State"); }
+        ColumnTitle { width: Widths.actions; text: @tr("Actions"); horizontal-alignment: right; }
+    }
+    if Scripts.rows.length > 0: Divider { }
+    if Scripts.rows.length > 0: area := Flickable {
+        vertical-stretch: 1;
+        content-height: lines.preferred-height;
+        lines := VerticalLayout {
+            height: self.preferred-height;
+            for script in Scripts.rows: ScriptLine { script: script; }
+        }
+    }
+    if Scripts.rows.length == 0: EmptyState {
+        vertical-stretch: 1;
+        icon: Icons.terminal;
+        title: Scripts.loading ? @tr("Asking the KVM…") : @tr("No scripts yet");
+        note: Scripts.loading ? "" : @tr("Create one with New.");
+    }
+}
+
+component ScriptEditor inherits VerticalLayout {
+    spacing: Space.md;
+    if Scripts.fresh: TextField { label: @tr("Name of the script"); placeholder: @tr("Name"); text: Scripts.name; edited(text) => { Scripts.rename(text); } }
+    code := CodeField {
+        vertical-stretch: 1;
+        label: @tr("Code of the script");
+        text <=> Scripts.code;
+        read-only: !Scripts.ready;
+        placeholder: Scripts.ready ? "" : @tr("Asking the KVM…");
+        indented(text, at) => { Scripts.indented(text, at) }
+    }
+    if !Scripts.leaving: HorizontalLayout {
+        alignment: end;
+        spacing: Space.sm;
+        VerticalLayout { alignment: center; IconButton { icon: Icons.copy; label: @tr("Copy code"); clicked => { Scripts.copy(Scripts.code); } } }
+        VerticalLayout { alignment: center; IconButton { icon: Icons.clipboard; label: @tr("Paste code"); enabled: Scripts.ready; clicked => { code.paste(); } } }
+        RunButton { script: Scripts.chosen; enabled: Scripts.busy == "" && Scripts.ready && Scripts.chosen.path != ""; run => { Scripts.save(true); } }
+        Button { kind: primary; text: @tr("Save"); enabled: Scripts.busy == "" && Scripts.ready && Scripts.chosen.path != ""; clicked => { Scripts.save(false); } }
+    }
+    if Scripts.leaving: HorizontalLayout {
+        spacing: Space.sm;
+        Small { text: @tr("The changes are not saved."); vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
+        Button { text: @tr("Keep editing"); clicked => { Scripts.leaving = false; } }
+        Button { kind: danger; text: @tr("Discard"); clicked => { Scripts.discard(); } }
+    }
+}
+
+component ScriptLog inherits VerticalLayout {
+    private property <bool> running: Scripts.chosen.state == ScriptState.running;
+    spacing: Space.md;
+    CodeField {
+        vertical-stretch: 1;
+        label: @tr("Output of the script");
+        text: Scripts.log;
+        read-only: true;
+        follows: true;
+        placeholder: root.running ? @tr("Waiting for output…") : @tr("No output.");
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: Space.sm;
+        Button { text: @tr("Clear"); enabled: Scripts.log != ""; clicked => { Scripts.clear-log(); } }
+        Button { text: @tr("Copy"); icon: Icons.copy; enabled: Scripts.log != ""; clicked => { Scripts.copy(Scripts.log); } }
+        RunButton { script: Scripts.chosen; enabled: Scripts.busy == ""; run => { Scripts.run(Scripts.chosen.path); } }
+    }
+}
+
+export component ScriptsDialog inherits Modal {
+    private property <bool> list: Scripts.view == ScriptView.list;
+    width: 100%;
+    height: 100%;
+    card-width: 780px;
+    card-height: 560px;
+    sheet: true;
+    steady: true;
+    confirm: "";
+    error: Scripts.problem;
+    title: root.list ? @tr("Automation Scripts")
+        : Scripts.fresh ? @tr("New script")
+        : Scripts.view == ScriptView.edit ? @tr("Edit · {}", Scripts.chosen.name) : @tr("Script log · {}", Scripts.chosen.name);
+    count: root.list && !Viewport.compact && Scripts.rows.length > 0 ? @tr("{n} Script" | "{n} Scripts" % Scripts.rows.length) : "";
+    note: root.list ? @tr("Starlark jobs on the device.")
+        : Scripts.view == ScriptView.edit ? (Scripts.chosen.path != "" ? Scripts.chosen.path : @tr("A name needs letters or digits."))
+        : Scripts.chosen.state == ScriptState.running ? @tr("Running · streaming output")
+        : Scripts.reason != "" ? Scripts.reason : @tr("Not running");
+    note-mono: Scripts.view == ScriptView.edit;
+    back: !root.list;
+    returned => { Scripts.back(); }
+    new-ones: root.list && !Scripts.loading ? [@tr("New on eMMC"), @tr("New on SD Card")] : [];
+    add(i) => { Scripts.create(i); }
+    dismissed => { Scripts.close(); }
+    if Scripts.view == ScriptView.list: ScriptList { vertical-stretch: 1; }
+    if Scripts.view == ScriptView.edit: ScriptEditor { vertical-stretch: 1; }
+    if Scripts.view == ScriptView.log: ScriptLog { vertical-stretch: 1; }
+}

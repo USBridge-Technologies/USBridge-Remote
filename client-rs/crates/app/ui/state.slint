@@ -2,13 +2,13 @@
 // the callbacks; screens never keep state of their own that matters.
 
 export enum Page { connections, general, user-manager, fleet, activity, application, software-agent, kvm, resource-hub }
-export enum Dialog { none, machine, scan-qr, paste-link, delete-machine, share, reset-passphrase, delete-account, start-stream, video-settings, host, power, hotkeys, mcp, benchmark, appearance, kvm-only }
+export enum Dialog { none, machine, scan-qr, paste-link, delete-machine, share, reset-passphrase, delete-account, start-stream, video-settings, host, power, hotkeys, mcp, benchmark, appearance, kvm-only, scripts }
 export enum Os { unknown, windows, macos, linux, kvm }
 export enum Presence { checking, online, high-load, offline }
 export enum Level { info, warn, error }
 
 export enum SessionPhase { closed, ready, connecting, live, failed }
-export enum SessionMenu { none, size, rate, more, tools, keep-alive, note, display, layout, mouse, clipboard, wifi, game, game-quick }
+export enum SessionMenu { none, size, rate, more, tools, keep-alive, note, display, layout, mouse, clipboard, wifi, game, game-quick, network, card }
 export enum KeyboardMode { keys, characters, clipboard }
 // The modifiers held on the machine.
 export struct HeldKeys { shift: bool, control: bool, alt: bool, win: bool, caps: bool }
@@ -254,7 +254,7 @@ export global User {
 
 // The machine itself: what is connected to it, and how a KVM is set up.
 // Every page is a list of the same rows; Rust knows them by their ids.
-export enum HostPage { control, overview, usb, storage, profile, network, system, sd-card, events, scripts, snapshots, benchmark }
+export enum HostPage { control, overview, usb, storage, profile, network, system, sd-card, events, snapshots, benchmark }
 export enum Sign { none, keyboard, mouse, monitor, sound, network, stick, disc, folder, card, script, history, video, bin, mic, music }
 export enum Control { none, switch, radio }
 export enum Asked { none, text, password, choice, switch }
@@ -293,6 +293,7 @@ export struct HostRow {
     menu: [HostEntry],
     metered: bool,
     share: percent,
+    level: Level,
 }
 export struct HostSection {
     title: string,
@@ -316,6 +317,9 @@ export struct HostUse { name: string, share: string, share-out: string }
 // What the KVM's USB port carries.
 export struct HostPort { known: bool, in-used: int, in-all: int, out-used: int, out-all: int, users: [HostUse] }
 
+// The memory card of a KVM, in words.
+export struct HostCard { usable: bool, used: string, free: string, percent: string, share: percent }
+
 export global Host {
     // An agent answers, so there is more than the picture.
     in property <bool> available;
@@ -327,6 +331,17 @@ export global Host {
     in property <string> problem;
     in property <[HostSection]> sections;
     in property <HostPort> port;
+
+    // The network a KVM gives the machine. No ways until the KVM has told them.
+    in property <[string]> networks;
+    in property <int> network;
+    in property <bool> network-on;
+    in property <bool> network-busy;
+    in property <HostCard> card;
+    callback choose-network(int);
+    callback share-network(bool);
+    // Asks for both again.
+    callback look;
 
     // The machine's power light, when it is known.
     in property <string> power-light;
@@ -432,6 +447,11 @@ export global Game {
     in property <[GameKey]> keys;
     in property <[string]> layouts;
     in property <int> layout;
+    // Another layout was chosen, and this one has changes.
+    in property <bool> asks;
+    // On to that one, with the changes saved or not.
+    callback go-on(bool);
+    callback stay;
 
     // Where the controls are.
     callback arrange(/* visible */ bool, /* x */ length, /* y */ length, /* width */ length, /* height */ length);
@@ -458,7 +478,7 @@ export global Game {
 }
 
 // The tools of the bar that the user puts in order.
-export enum InputTool { keyboard, layout, mouse, clipboard, screenshot, hotkeys, keep-alive, benchmark, wifi, mcp }
+export enum InputTool { keyboard, layout, mouse, clipboard, screenshot, hotkeys, keep-alive, benchmark, wifi, mcp, scripts, network, card }
 export struct ToolChoice { tool: InputTool, on: bool }
 // One of them in the bar, with a line before it or not.
 export struct BarTool { tool: InputTool, line: bool }
@@ -467,6 +487,57 @@ export struct BarTool { tool: InputTool, line: bool }
 export struct ToolbarTools {
     video: bool, display: bool, rate: bool, size: bool, sound: bool, stats: bool, stats-settings: bool,
     fullscreen: bool, more: bool, route: bool,
+}
+
+export enum ScriptView { list, edit, log }
+export enum ScriptState { idle, running, failed }
+export struct ScriptRow { path: string, name: string, source: string, state: ScriptState }
+
+// The scripts that a KVM runs by itself.
+export global Scripts {
+    in property <[ScriptRow]> rows;
+    // Not known yet.
+    in property <bool> loading;
+    // Any of them.
+    in property <bool> running;
+    in property <ScriptView> view;
+    // The one that is edited, or whose output is shown. A new one with a name
+    // that is no file name has no path.
+    in property <ScriptRow> chosen;
+    // Why it stopped.
+    in property <string> reason;
+    // The one that is being started, stopped, saved or deleted.
+    in property <string> busy;
+    in property <string> problem;
+    // The one to be deleted, once that is confirmed.
+    in-out property <string> asked;
+
+    // It is not on the KVM yet.
+    in property <bool> fresh;
+    in property <string> name;
+    in-out property <string> code;
+    // The code is known, so it may be changed.
+    in property <bool> ready;
+    // Asks what to do with changes that are not saved.
+    in-out property <bool> leaving;
+    in property <string> log;
+
+    callback open;
+    callback close;
+    callback back;
+    callback discard;
+    callback create(/* where */ int);
+    callback edit(string);
+    callback show-log(string);
+    callback run(string);
+    callback stop(string);
+    callback delete(string);
+    callback save(/* and run it */ bool);
+    callback rename(string);
+    callback copy(string);
+    callback clear-log;
+    // The text with an indent at a byte of it.
+    pure callback indented(string, int) -> string;
 }
 
 // Lets AI assistants on this computer use the machine.

@@ -14,7 +14,6 @@ pub enum Act {
     DeleteImage(String),
     Profile(Profile),
     Edid(String),
-    DeleteScript(String),
     Address(Interface, IpConfig),
     TailscaleOut,
     Format,
@@ -105,10 +104,6 @@ impl Form {
                 let title = facts.edid.presets.iter().find(|p| p.id == *id).map_or_else(|| "Change the monitor?".into(), |p| format!("Appear as {}?", view::preset_name(p)));
                 Self::new(act, title, note, "Write").fields(faster.map(|name| field(name, "", Input::Switch, "1")).into_iter().collect())
             }
-            Act::DeleteScript(path) => {
-                let title = format!("Delete {}?", path.rsplit('/').next().unwrap_or(path));
-                Self::new(act, title, "The script is deleted from the KVM.", "Delete").dangerous()
-            }
             Act::Address(interface, config) => {
                 let name = if *interface == Interface::Wifi { "Wi-Fi" } else { "Ethernet" };
                 let title = if config.mode == "static" { format!("Give {name} the address {}?", config.ip) } else { format!("Give {name} an automatic address?") };
@@ -149,7 +144,6 @@ impl Form {
             Act::DeleteImage(name) => agent.delete_image(name).await,
             Act::Profile(profile) => return change_profile(agent, facts, *profile).await,
             Act::Edid(id) => agent.set_edid(id, self.value(0) == "1").await,
-            Act::DeleteScript(path) => agent.delete_script(path).await,
             Act::Address(interface, config) => agent.set_ip(*interface, config).await,
             Act::TailscaleOut => agent.tailscale_sign_out().await,
             Act::Format => agent.format_sd_card().await,

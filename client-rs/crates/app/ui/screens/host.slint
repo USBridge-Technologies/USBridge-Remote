@@ -1,5 +1,5 @@
 import { Palette, Fade, Type, Space, Size, Icons, Icon, Headline, Title, Label, Small, Mono, Badge, Tag, Pill, Overline, Meter, Divider, Button, ButtonKind, IconButton, CloseButton, Toggle, RadioDot, TextField, Select, Segmented, MenuItem, MenuPanel, NavRow, Card, PageBody, EmptyState, Viewport } from "../kit.slint";
-import { Shell, Dialog, Session, Mcp, Bench, BenchTopic, Host, HostPage, HostSection, HostRow, HostAction, HostTag, Look, Sign, Control, Asked } from "../state.slint";
+import { Shell, Dialog, Session, Mcp, Scripts, Bench, BenchTopic, Host, HostPage, HostSection, HostRow, HostAction, HostTag, Look, Level, Sign, Control, Asked } from "../state.slint";
 import { KvmOffer } from "offer.slint";
 
 export global Pages {
@@ -14,7 +14,6 @@ export global Pages {
             : page == HostPage.system ? @tr("System")
             : page == HostPage.sd-card ? @tr("Storage (SD Card)")
             : page == HostPage.events ? @tr("Event Log")
-            : page == HostPage.scripts ? @tr("Scripts")
             : page == HostPage.snapshots ? @tr("Snapshots")
             : page == HostPage.benchmark ? @tr("Benchmark") : @tr("Control")
     }
@@ -255,7 +254,7 @@ export component HostDrawer inherits Rectangle {
                     }
                     NavRow { text: @tr("Appearance"); icon: Icons.panels-top-left; clicked => { root.dialog(Dialog.appearance); } }
                     DrawerLine { }
-                    KvmRow { text: Pages.title(HostPage.scripts); icon: Icons.terminal; current: Host.page == HostPage.scripts; opened => { Host.drawer = false; Host.open(HostPage.scripts); } }
+                    KvmRow { text: @tr("Scripts"); icon: Icons.terminal; opened => { Host.drawer = false; Scripts.open(); } }
                     KvmRow { text: Pages.title(HostPage.snapshots); icon: Icons.square-dot; current: Host.page == HostPage.snapshots; opened => { Host.drawer = false; Host.open(HostPage.snapshots); } }
                     KvmRow { text: @tr("Hardware Settings"); icon: Icons.settings; group: Host.kvm; quiet: true; open: Host.kvm && root.kvm-open; opened => { root.kvm-open = !root.kvm-open; } }
                     if Host.kvm && root.kvm-open: Nested { KvmRows { nested: true; } }
@@ -279,13 +278,15 @@ component Actions inherits HorizontalLayout {
     in property <bool> wide;
     // Beside a heading: no larger than it needs, and the strong one adds to the list.
     in property <bool> heading;
+    // Of a button's usual width, what something beside it has.
+    in property <length> taken: 0px;
     horizontal-stretch: root.wide ? 1 : 0;
     spacing: Space.sm;
     for action in root.actions: VerticalLayout {
         alignment: center;
         Button {
             horizontal-stretch: root.wide ? 1 : 0;
-            min-width: root.heading ? self.preferred-width : max(self.preferred-width, 96px);
+            min-width: root.heading ? self.preferred-width : max(self.preferred-width, 96px - root.taken);
             icon: root.heading && action.strong ? Icons.plus : @image-url("");
             kind: action.strong ? ButtonKind.primary : action.danger ? ButtonKind.danger : ButtonKind.secondary;
             text: action.text;
@@ -310,6 +311,7 @@ global Signs {
             : sign == Sign.video ? Icons.video
             : sign == Sign.mic ? Icons.mic
             : sign == Sign.music ? Icons.music
+            : sign == Sign.card ? Icons.sd-card
             : sign == Sign.bin ? Icons.trash-2 : Icons.hard-drive
     }
 }
@@ -449,7 +451,7 @@ component StatusRow inherits VerticalLayout {
                     if root.item.note != "" && !root.item.metered: Mono { text: root.item.note; color: Palette.text-muted; wrap: word-wrap; }
                     if root.item.warning != "": Small { text: root.item.warning; color: Palette.warning; wrap: word-wrap; }
                 }
-                if root.item.detail != "": VerticalLayout { alignment: start; Mono { text: root.item.detail; color: root.item.on ? Palette.positive : Palette.text-muted; } }
+                if root.item.detail != "": VerticalLayout { alignment: root.item.actions.length > 0 && !Viewport.compact ? center : start; Mono { text: root.item.detail; color: root.item.on ? Palette.positive : Palette.text-muted; } }
                 if root.item.actions.length > 0 && !Viewport.compact: Actions { actions: root.item.actions; }
             }
             if root.item.metered: Rectangle { height: 6px; Meter { width: parent.width; value: root.item.share; } }
@@ -485,6 +487,8 @@ component ValueRow inherits VerticalLayout {
     in property <HostRow> item;
     // A list's own button and menu stay beside the name.
     private property <bool> beside: root.item.menu.length > 0;
+    // The button after figures is for all of them.
+    private property <bool> below: root.item.unit != "" && !Viewport.compact;
     padding-top: 6px;
     padding-bottom: 6px;
     spacing: Space.sm;
@@ -498,11 +502,62 @@ component ValueRow inherits VerticalLayout {
             if root.item.detail != "": Small { text: root.item.detail; color: Palette.text-muted; wrap: word-wrap; }
         }
         if !Viewport.compact && root.item.asked != Asked.none: Entry { width: root.item.unit != "" ? 176px : 236px; item: root.item; }
-        if root.item.actions.length > 0 && (!Viewport.compact || root.beside): Actions { actions: root.item.actions; }
-        if root.beside: VerticalLayout { alignment: center; RowMenu { item: root.item; } }
+        // A button and the menu are together as wide as the buttons of the other rows.
+        if root.beside || (root.item.actions.length > 0 && !root.below && !Viewport.compact): HorizontalLayout {
+            Actions { taken: root.beside ? Viewport.touch : 0px; actions: root.item.actions; }
+            if root.beside: VerticalLayout { alignment: center; RowMenu { item: root.item; } }
+        }
     }
     if Viewport.compact && root.item.asked != Asked.none: Entry { item: root.item; }
     if Viewport.compact && !root.beside && root.item.actions.length > 0: Actions { wide: true; actions: root.item.actions; }
+    if root.below && root.item.actions.length > 0: HorizontalLayout {
+        padding-top: Space.sm;
+        alignment: end;
+        Actions { actions: root.item.actions; }
+    }
+}
+
+// Something the KVM says of itself, underlined. The line of a share fills up.
+component FactLine inherits Rectangle {
+    in property <HostRow> item;
+    private property <color> warned: root.item.level == Level.error ? Palette.danger : Palette.warning;
+    HorizontalLayout {
+        padding-top: Space.md;
+        padding-bottom: Space.md;
+        spacing: Space.md;
+        Small { text: root.item.title; color: Palette.text-secondary; horizontal-stretch: 0; }
+        Small {
+            text: root.item.detail;
+            color: root.item.level == Level.info ? Palette.text : root.warned;
+            horizontal-alignment: right;
+            wrap: word-wrap;
+            horizontal-stretch: 1;
+        }
+    }
+    Divider { y: parent.height - self.height; }
+    if root.item.metered: Meter { y: parent.height - self.height; width: parent.width; height: 2px; value: root.item.share; }
+}
+
+component FactColumn inherits VerticalLayout {
+    in property <[HostRow]> rows;
+    // Which of them: from the first, and before the last.
+    in property <int> first;
+    in property <int> last;
+    horizontal-stretch: 1;
+    preferred-width: 0px;
+    alignment: start;
+    for row[i] in root.rows: VerticalLayout {
+        if i >= root.first && i < root.last: FactLine { item: row; }
+    }
+}
+
+// The first half on the left, the rest on the right; one column on a phone.
+component Facts inherits HorizontalLayout {
+    in property <[HostRow]> rows;
+    private property <int> half: Viewport.compact ? self.rows.length : ceil(self.rows.length / 2);
+    spacing: Space.section;
+    FactColumn { rows: root.rows; first: 0; last: root.half; }
+    if !Viewport.compact: FactColumn { rows: root.rows; first: root.half; last: root.rows.length; }
 }
 
 component CardRow inherits VerticalLayout {
@@ -587,6 +642,8 @@ component Block inherits VerticalLayout {
     in property <HostSection> section;
     in property <bool> first;
     private property <bool> open: !root.section.folds || !Viewport.compact;
+    // Only things to read, nothing to set.
+    private property <bool> facts: root.section.rows.length > 0 && root.section.rows[0].look == Look.setting && root.section.rows[0].asked == Asked.none && root.section.rows[0].actions.length == 0;
     private property <bool> headed: root.section.title != "" || root.section.count != "" || root.section.actions.length > 0;
     max-width: Size.readable;
     if !root.first: Divider { }
@@ -621,7 +678,8 @@ component Block inherits VerticalLayout {
         }
     }
     if root.open && root.headed: Rectangle { height: Space.sm; }
-    if root.open: VerticalLayout { for row[i] in root.section.rows: Rectangle {
+    if root.open && root.facts: Facts { rows: root.section.rows; }
+    if root.open && !root.facts: VerticalLayout { for row[i] in root.section.rows: Rectangle {
         height: any.preferred-height;
         any := AnyRow { item: row; first: i == 0; opacity: row.example ? Fade.disabled : 1; }
         // Not for use.

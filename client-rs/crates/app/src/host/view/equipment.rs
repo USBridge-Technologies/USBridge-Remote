@@ -19,6 +19,11 @@ const NETWORK_MODES: [(&str, &str); 5] =
 /// Above this only the output in use is shown at first.
 const FEW_OUTPUTS: usize = 3;
 
+/// The ways a KVM offers, each with its name.
+pub fn network_modes(info: &usbridge_core::api::types::DeviceInfo) -> &'static [(&'static str, &'static str)] {
+    if info.setup_network { &NETWORK_MODES } else { &NETWORK_MODES[..4] }
+}
+
 pub fn network_mode(index: usize) -> &'static str {
     NETWORK_MODES[index.min(NETWORK_MODES.len() - 1)].0
 }
@@ -184,7 +189,7 @@ fn lan(host: &Host) -> Vec<Row> {
         return Vec::new();
     }
     let card = devices::find(&facts.devices, Kind::Network);
-    let offered = if facts.devices.setup_network { &NETWORK_MODES[..] } else { &NETWORK_MODES[..4] };
+    let offered = network_modes(&facts.devices);
     let mode = card.and_then(|d| offered.iter().position(|(id, _)| *id == devices::variant(d))).unwrap_or_else(|| host.remembered("network"));
     let row = Row::device(Sign::Network, "network", "Network Card").tag("RNDIS", false).switch(card.is_some()).options(offered.iter().map(|(_, name)| (*name).to_owned()).collect(), mode);
     vec![guarded(facts, row, Kind::Network, if network_mode(mode) == "usbsetup" { "setup_net" } else { "rndis" })]

@@ -147,22 +147,28 @@ fn show_switches(app: &App, window: &AppWindow) {
     show_bar(&settings.toolbar, window);
 }
 
-fn show_bar(toolbar: &Toolbar, window: &AppWindow) {
+pub(super) fn show_bar(toolbar: &Toolbar, window: &AppWindow) {
     let global = window.global::<Session>();
-    let wifi = global.get_wifi();
-    let shown = |roomy| bar(toolbar, wifi, roomy).into_iter().map(|(tool, line)| BarTool { tool: shown_tool(tool), line }).collect::<Vec<_>>().as_slice().into();
+    let (wifi, kvm) = (global.get_wifi(), window.global::<Host>().get_kvm());
+    let shown = |roomy| bar(toolbar, wifi, kvm, roomy).into_iter().map(|(tool, line)| BarTool { tool: shown_tool(tool), line }).collect::<Vec<_>>().as_slice().into();
     global.set_bar(shown(true));
     global.set_narrow_bar(shown(false));
 }
 
 /// The tools of the bar, each with whether a line is before it.
-fn bar(toolbar: &Toolbar, wifi: bool, roomy: bool) -> Vec<(InputTool, bool)> {
-    use InputTool::{Clipboard, Keyboard, Layout, Mcp, Mouse, Wifi};
+fn bar(toolbar: &Toolbar, wifi: bool, kvm: bool, roomy: bool) -> Vec<(InputTool, bool)> {
+    use InputTool::{Card, Clipboard, Keyboard, Layout, Mcp, Mouse, Network, Scripts, Wifi};
+    // What the user's hands do, what the KVM has, and what works by itself.
+    let kind = |tool| match tool {
+        Network | Card => 1,
+        Scripts | Mcp => 2,
+        _ => 0,
+    };
     let mut before = None;
-    let fits = |tool: &InputTool| (wifi || *tool != Wifi) && (roomy || matches!(tool, Keyboard | Layout | Mouse | Clipboard | Mcp));
+    let fits = |tool: &InputTool| (wifi || *tool != Wifi) && (kvm || !matches!(tool, Network | Card | Scripts)) && (roomy || matches!(tool, Keyboard | Layout | Mouse | Clipboard | Mcp));
     toolbar.inputs().0.into_iter().filter(fits).map(|tool| {
-        // MCP is not for the user's hands: lines set it apart on both sides.
-        let line = before.replace(tool).is_some_and(|before| before == Mcp || tool == Mcp);
+        // Lines set the kinds apart.
+        let line = before.replace(kind(tool)).is_some_and(|before| before != kind(tool));
         (tool, line)
     }).collect()
 }
@@ -177,7 +183,7 @@ macro_rules! same_tools {
         }
     };
 }
-same_tools!(Keyboard Layout Mouse Clipboard Screenshot Hotkeys KeepAlive Benchmark Wifi Mcp);
+same_tools!(Keyboard Layout Mouse Clipboard Screenshot Hotkeys KeepAlive Benchmark Wifi Network Card Scripts Mcp);
 
 const PRESETS: [Toolbar; 3] = [Toolbar::MINIMAL, Toolbar::UNIVERSAL, Toolbar::EVERYTHING];
 
@@ -1064,13 +1070,14 @@ mod tests {
     fn what_is_set_apart_has_lines_on_both_sides() {
         let lines = |bar: Vec<(InputTool, bool)>| bar.into_iter().filter(|(_, line)| *line).map(|(tool, _)| tool).collect::<Vec<_>>();
         let mut toolbar = Toolbar::UNIVERSAL;
-        assert_eq!(lines(bar(&toolbar, true, true)), [InputTool::Mcp]);
-        toolbar.shift(6, 1);
-        assert_eq!(lines(bar(&toolbar, true, true)), [InputTool::Mcp, InputTool::Layout]);
+        assert_eq!(lines(bar(&toolbar, true, true, true)), [InputTool::Network, InputTool::Scripts], "scripts are beside MCP");
+        assert_eq!(lines(bar(&toolbar, true, false, true)), [InputTool::Mcp]);
+        toolbar.shift(9, 1);
+        assert_eq!(lines(bar(&toolbar, true, false, true)), [InputTool::Mcp, InputTool::Layout]);
         toolbar.shift(1, 0);
-        assert_eq!(lines(bar(&toolbar, true, true)), [InputTool::Keyboard]);
-        assert_eq!(bar(&toolbar, false, false).len(), 5);
-        assert!(bar(&toolbar, false, true).iter().all(|(tool, _)| *tool != InputTool::Wifi));
+        assert_eq!(lines(bar(&toolbar, true, false, true)), [InputTool::Keyboard]);
+        assert_eq!(bar(&toolbar, false, true, false).len(), 5);
+        assert!(bar(&toolbar, false, false, true).iter().all(|(tool, _)| !matches!(tool, InputTool::Wifi | InputTool::Network | InputTool::Card | InputTool::Scripts)));
     }
 
     #[test]

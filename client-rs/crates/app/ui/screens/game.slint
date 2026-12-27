@@ -185,6 +185,18 @@ component KeysPanel inherits Panel {
     }
 }
 
+component ChangesPanel inherits Panel {
+    title: @tr("Save the changes?");
+    closed => { Game.stay(); }
+    Small { text: @tr("“{}” has changes that are not saved.", Game.board-name); wrap: word-wrap; }
+    HorizontalLayout {
+        alignment: end;
+        spacing: Space.sm;
+        Button { kind: ButtonKind.danger; text: @tr("Discard"); clicked => { Game.go-on(false); } }
+        Button { kind: ButtonKind.primary; text: @tr("Save changes"); clicked => { Game.go-on(true); } }
+    }
+}
+
 enum Open { none, control, layout, keys }
 
 export component GameEditor inherits Rectangle {
@@ -288,7 +300,7 @@ export component GameEditor inherits Rectangle {
                 if Game.mappings.length > 0: VerticalLayout {
                     alignment: center;
                     horizontal-stretch: root.wide ? 0 : 1;
-                    Select { horizontal-stretch: 1; menu-width: 200px; options: Game.mappings; index: Game.item.mapping; selected(i) => { Game.change(GameSetting.mapping, i); } }
+                    Select { horizontal-stretch: 1; menu-width: 200px; low: true; options: Game.mappings; index: Game.item.mapping; selected(i) => { Game.change(GameSetting.mapping, i); } }
                 }
                 if root.wide && (root.kind == GameKind.stick || root.kind == GameKind.pad-stick): VerticalLayout {
                     alignment: center;
@@ -305,6 +317,7 @@ export component GameEditor inherits Rectangle {
         }
     }
     if root.open == Open.control && root.any: ControlPanel { width: 100%; height: 100%; closed => { root.open = Open.none; } }
+    if Game.asks: ChangesPanel { width: 100%; height: 100%; }
     if root.open == Open.layout: LayoutPanel { width: 100%; height: 100%; closed => { root.open = Open.none; } }
     if root.open == Open.keys && root.any: KeysPanel { width: 100%; height: 100%; closed => { root.open = Open.none; } }
 }

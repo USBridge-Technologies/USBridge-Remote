@@ -6,11 +6,11 @@ mod setup;
 
 use usbridge_core::api::types::EndpointCount;
 
-pub use equipment::{DRIVE_MODES, MonitorAct, SOUND_VERSIONS, identity_choices, monitor_menu, network_mode, preset_name};
+pub use equipment::{DRIVE_MODES, MonitorAct, SOUND_VERSIONS, identity_choices, monitor_menu, network_mode, network_modes, preset_name};
 pub use setup::{address_of, networks};
 
 use super::{Facts, Host, devices};
-use crate::ui::{Asked, Control, HostPage, Look, Sign};
+use crate::ui::{Asked, Control, HostPage, Level, Look, Sign};
 
 /// Of a row's menu. A switch shows what is set and turns it over.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -72,6 +72,7 @@ pub struct Row {
     pub menu: Vec<Entry>,
     /// How much is taken, in percent.
     pub share: Option<f32>,
+    pub level: Level,
 }
 
 /// A choice for a whole section, beside its title.
@@ -226,7 +227,6 @@ pub fn sections(host: &Host, page: HostPage) -> Vec<Section> {
         HostPage::Storage => equipment::storage(host),
         HostPage::Snapshots => equipment::snapshots(facts),
         HostPage::Profile => equipment::profile(host),
-        HostPage::Scripts => setup::scripts(facts),
         HostPage::Network => setup::network(host),
         HostPage::System => setup::system(facts),
         HostPage::SdCard => setup::card(host),

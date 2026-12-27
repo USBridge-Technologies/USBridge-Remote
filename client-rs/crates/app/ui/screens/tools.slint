@@ -1,7 +1,7 @@
 // What the bars and the menus of a session are made of.
 
-import { Palette, Fade, Space, Size, Icons, Icon, Title, Small, Mono, Dot, CloseButton, IconButton, Motion, Toolbar, ToolDivider, ToolValue, MenuItem, Toggle, Type, Divider, SliderLine, Viewport } from "../kit.slint";
-import { Shell, Dialog, Session, SessionPhase, SessionMenu, KeyboardMode, Host, HostPage, Mcp, Game, Bench, BenchTopic, InputTool, BarTool } from "../state.slint";
+import { Palette, Fade, Space, Size, Icons, Icon, Title, Small, Mono, Dot, CloseButton, IconButton, Motion, Toolbar, ToolDivider, ToolValue, MenuItem, MenuDivider, Toggle, Type, Divider, SliderLine, Meter, Viewport } from "../kit.slint";
+import { Shell, Dialog, Session, SessionPhase, SessionMenu, KeyboardMode, Host, HostPage, Mcp, Scripts, Game, Bench, BenchTopic, InputTool, BarTool } from "../state.slint";
 
 export global KeepAlive {
     out property <[string]> times: [@tr("After 30 s idle"), @tr("After 1 min idle"), @tr("After 2 min idle"), @tr("After 5 min idle"), @tr("After 10 min idle")];
@@ -29,7 +29,12 @@ export global MenuSizes {
     out property <length> tools-width: 348px;
     // For who has a keyboard, not for phones and tablets.
     out property <bool> hotkeys: !Viewport.compact && !Game.handheld;
-    private property <int> tile-rows: (Viewport.compact && Host.kvm) || self.hotkeys ? 5 : 4;
+    // The tools of a KVM, once it has told of them.
+    out property <bool> kvm: Host.kvm && Host.networks.length > 0;
+    private property <int> tile-rows: 4 + (self.kvm ? 1 : 0) + (self.hotkeys ? 1 : 0) + (Viewport.compact && Host.kvm ? 1 : 0);
+    out property <length> network: max(1, Host.networks.length) * Viewport.main-menu-row + self.divider + Viewport.main-menu-row + self.around;
+    out property <length> card-state: 74px;
+    out property <length> card: self.card-state + self.divider + Viewport.main-menu-row + self.around;
     out property <length> tools: self.tile-rows * self.tile + (self.tile-rows - 1) * self.tile-gap + 2 * self.tiles-padding + 2px;
     out property <length> layout: 3 * Viewport.main-menu-row + self.around;
     out property <length> mouse: (Session.can-capture ? 3 : 2) * Viewport.main-menu-row + self.divider + self.around;
@@ -53,6 +58,7 @@ global Menus {
         // Screens and networks come and go.
         if menu == SessionMenu.display { Session.ask-displays(); }
         if menu == SessionMenu.wifi { Session.ask-wifi(); }
+        if menu == SessionMenu.network || menu == SessionMenu.card { Host.look(); }
         Session.menu = menu;
     }
     public function toggle(menu: SessionMenu, middle: length) {
@@ -223,6 +229,26 @@ component McpTool inherits BarButton {
     clicked => { Menus.dialog(Dialog.mcp); }
 }
 
+component NetworkTool inherits MenuTool {
+    menu: SessionMenu.network;
+    icon: Icons.network;
+    label: @tr("Host network");
+    on: Host.network-on;
+}
+
+component CardTool inherits MenuTool {
+    menu: SessionMenu.card;
+    icon: Icons.sd-card;
+    label: @tr("KVM storage");
+}
+
+component ScriptsTool inherits BarButton {
+    icon: Icons.terminal;
+    label: @tr("Scripts");
+    on: Scripts.running;
+    clicked => { Session.menu = SessionMenu.none; Scripts.open(); }
+}
+
 // Opens a menu that is otherwise reached through another one.
 component KeepAliveTool inherits MenuTool {
     menu: SessionMenu.keep-alive;
@@ -281,6 +307,9 @@ component BarEntry inherits HorizontalLayout {
     if root.entry.tool == InputTool.benchmark: BenchmarkTool { }
     if root.entry.tool == InputTool.wifi: WifiTool { }
     if root.entry.tool == InputTool.mcp: McpTool { }
+    if root.entry.tool == InputTool.network: NetworkTool { }
+    if root.entry.tool == InputTool.card: CardTool { }
+    if root.entry.tool == InputTool.scripts: ScriptsTool { }
 }
 
 // A narrower window has the seldom needed ones in its menu only.
@@ -327,6 +356,29 @@ component GameTile inherits Tile {
     clicked => { Menus.open(SessionMenu.game); }
 }
 
+// As wide as two of the others.
+component CardTile inherits Tile {
+    text: "";
+    accessible-label: @tr("SD Card");
+    VerticalLayout {
+        padding: 10px;
+        padding-top: Space.sm;
+        padding-bottom: Space.sm;
+        alignment: space-between;
+        HorizontalLayout {
+            spacing: 6px;
+            Icon { source: Icons.sd-card; size: Size.icon-small; }
+            Small { text: @tr("SD Card"); color: Palette.text; font-weight: 500; horizontal-stretch: 1; }
+            Mono { text: Host.card.free; font-size: Type.tiny; }
+        }
+        if Host.card.usable: HorizontalLayout {
+            Mono { text: Host.card.used; color: Palette.text-muted; font-size: Type.tiny; horizontal-stretch: 1; }
+            Mono { text: Host.card.percent; color: Palette.text-muted; font-size: Type.tiny; }
+        }
+        if Host.card.usable: Meter { width: 100%; height: 4px; value: Host.card.share; }
+    }
+}
+
 component TileRow inherits HorizontalLayout {
     alignment: start;
     spacing: MenuSizes.tile-gap;
@@ -368,23 +420,24 @@ export component Tools inherits VerticalLayout {
         Tile { width: root.tile; icon: Icons.bot; text: @tr("MCP"); active: Mcp.running; clicked => { Menus.dialog(Dialog.mcp); } }
         Tile { width: root.tile; icon: Icons.maximize; text: @tr("Fullscreen"); active: Session.fullscreen; enabled: root.live; clicked => { Menus.fullscreen(); } }
     }
-    if MenuSizes.hotkeys: TileRow { GameTile { width: root.tile; } }
-    // A phone has no menu "More" for them.
-    if Viewport.compact && Host.kvm: TileRow {
-        Tile { width: root.tile; icon: Icons.terminal; text: @tr("Scripts"); clicked => { Session.menu = SessionMenu.none; Host.open(HostPage.scripts); } }
-        Tile { width: root.tile; icon: Icons.power; text: @tr("Power"); clicked => { Session.menu = SessionMenu.none; Host.open-power(); } }
+    if MenuSizes.kvm: TileRow {
+        Tile { width: root.tile; icon: Icons.network; text: @tr("Host Net"); active: Host.network-on; clicked => { Menus.open(SessionMenu.network); } }
+        CardTile { width: 2 * root.tile + MenuSizes.tile-gap; clicked => { Menus.open(SessionMenu.card); } }
+        Tile { width: root.tile; icon: Icons.terminal; text: @tr("Scripts"); active: Scripts.running; clicked => { Session.menu = SessionMenu.none; Scripts.open(); } }
     }
+    if MenuSizes.hotkeys: TileRow { GameTile { width: root.tile; } }
+    // A phone has no menu "More" for it.
+    if Viewport.compact && Host.kvm: TileRow { Tile { width: root.tile; icon: Icons.power; text: @tr("Power"); clicked => { Session.menu = SessionMenu.none; Host.open-power(); } } }
 }
 
 component KvmEntry inherits MenuItem {
     prominent: true;
-    in property <HostPage> page;
+    callback chosen;
     tag: "KVM";
     clicked => {
         Session.menu = SessionMenu.none;
         if Host.kvm {
-            // The power button has no page.
-            if root.page == HostPage.control { Host.open-power(); } else { Host.open(root.page); }
+            root.chosen();
         } else {
             Host.missing = root.text;
             Shell.dialog = Dialog.kvm-only;
@@ -400,13 +453,6 @@ component SubmenuEntry inherits MenuItem {
     clicked => { Session.submenu = Session.submenu == root.menu ? SessionMenu.none : root.menu; }
 }
 
-// Menus are as high as these say: the video leaves a gap for them.
-component MenuDivider inherits VerticalLayout {
-    padding-top: Space.xs;
-    padding-bottom: Space.xs;
-    Divider { }
-}
-
 export component MoreEntries inherits VerticalLayout {
     MenuItem { prominent: true; icon: Icons.bot; text: @tr("MCP"); status: Mcp.running ? @tr("Running") : @tr("Stopped"); active: Mcp.running; clicked => { Menus.dialog(Dialog.mcp); } }
     SubmenuEntry { menu: SessionMenu.keep-alive; icon: Icons.coffee; text: @tr("Keep-alive"); status: KeepAlive.status; active: Session.keep-alive > 0; }
@@ -415,10 +461,10 @@ export component MoreEntries inherits VerticalLayout {
     MenuItem { prominent: true; icon: Icons.gauge; text: @tr("Benchmark"); status: Bench.running ? @tr("Running") : ""; active: true; clicked => { Menus.benchmark(); } }
     MenuItem { prominent: true; icon: Icons.panels-top-left; text: @tr("Appearance"); clicked => { Menus.dialog(Dialog.appearance); } }
     MenuDivider { }
-    KvmEntry { icon: Icons.terminal; text: @tr("Scripts"); page: HostPage.scripts; }
-    KvmEntry { icon: Icons.square-dot; text: @tr("Snapshots"); page: HostPage.snapshots; }
-    KvmEntry { icon: Icons.settings; text: @tr("Hardware Settings"); page: HostPage.network; }
-    KvmEntry { icon: Icons.power; text: @tr("Power Reset"); page: HostPage.control; }
+    KvmEntry { icon: Icons.terminal; text: @tr("Scripts"); chosen => { Scripts.open(); } }
+    KvmEntry { icon: Icons.square-dot; text: @tr("Snapshots"); chosen => { Host.open(HostPage.snapshots); } }
+    KvmEntry { icon: Icons.settings; text: @tr("Hardware Settings"); chosen => { Host.open(HostPage.network); } }
+    KvmEntry { icon: Icons.power; text: @tr("Power Reset"); chosen => { Host.open-power(); } }
 }
 
 export component DisplayEntries inherits VerticalLayout {
@@ -515,6 +561,41 @@ export component WifiEntries inherits VerticalLayout {
         enabled: !Session.wifi-busy;
         clicked => { Session.toggle-wifi-driver(); }
     }
+}
+
+export component NetworkEntries inherits VerticalLayout {
+    if Host.networks.length == 0: MenuItem { height: Viewport.main-menu-row; text: @tr("Asking the KVM…"); enabled: false; }
+    for name[i] in Host.networks: MenuItem { height: Viewport.main-menu-row; choice: true; text: name; selected: i == Host.network; enabled: !Host.network-busy; clicked => { Host.choose-network(i); } }
+    MenuDivider { }
+    MenuItem {
+        height: Viewport.main-menu-row;
+        text: Host.network-busy ? @tr("Working…") : @tr("Share Network");
+        switchable: true;
+        checked: Host.network-on;
+        enabled: !Host.network-busy && Host.networks.length > 0;
+        clicked => { Host.share-network(!Host.network-on); }
+    }
+}
+
+export component CardEntries inherits VerticalLayout {
+    VerticalLayout {
+        height: MenuSizes.card-state;
+        padding-left: Space.lg;
+        padding-right: Space.lg;
+        alignment: center;
+        spacing: Space.sm;
+        HorizontalLayout {
+            Small { text: @tr("SD Card"); font-weight: 500; horizontal-stretch: 1; }
+            Mono { text: Host.card.free; }
+        }
+        if Host.card.usable: HorizontalLayout {
+            Mono { text: Host.card.used; color: Palette.text; horizontal-stretch: 1; }
+            Mono { text: Host.card.percent; }
+        }
+        if Host.card.usable: Meter { width: 100%; value: Host.card.share; }
+    }
+    MenuDivider { }
+    MenuItem { height: Viewport.main-menu-row; icon: Icons.settings; text: @tr("Card settings"); clicked => { Session.menu = SessionMenu.none; Host.open(HostPage.sd-card); } }
 }
 
 export component KeepAliveEntries inherits VerticalLayout {

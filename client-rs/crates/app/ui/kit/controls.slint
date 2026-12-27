@@ -1,3 +1,4 @@
+import { ScrollView } from "std-widgets.slint";
 import { Palette, ButtonLook, ButtonLooks, Fade, Type, Space, Size, Motion, Viewport } from "../tokens.slint";
 import { Icons } from "../icons.slint";
 import { Icon, Label, Small, Mono, Divider, Badge, Tag, Dot } from "basics.slint";
@@ -496,11 +497,98 @@ export component MenuPanel inherits Rectangle {
     }
 }
 
+export component MenuDivider inherits VerticalLayout {
+    padding-top: Space.xs;
+    padding-bottom: Space.xs;
+    Divider { background: Palette.outline; }
+}
+
+// Opens a short list of things to do.
+export component MenuButton inherits Button {
+    in property <[string]> options;
+    callback chosen(int);
+    opens: true;
+    clicked => { menu.show(); }
+    menu := PopupWindow {
+        x: root.width - self.width;
+        y: root.height + 6px;
+        width: 176px;
+        height: root.options.length * Viewport.menu-row + 10px;
+        MenuPanel {
+            for option[i] in root.options: MenuItem { text: option; clicked => { root.chosen(i); } }
+        }
+    }
+}
+
+// Many lines of code, or of what a program prints.
+export component CodeField inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> label;
+    in property <string> placeholder;
+    in property <bool> read-only;
+    // Stays at the end as lines come.
+    in property <bool> follows;
+    // The text with an indent at a byte of it.
+    pure callback indented(string, int) -> string;
+    public function paste() {
+        input.focus();
+        input.paste();
+    }
+    min-height: 80px;
+    border-radius: Size.radius;
+    border-width: Size.border;
+    border-color: input.has-focus ? Palette.text-muted : Palette.divider;
+    background: Palette.code;
+    clip: true;
+    if input.text == "": Mono { x: Space.lg; y: Space.md; text: root.placeholder; color: Palette.text-muted; }
+    area := ScrollView {
+        x: Space.lg;
+        y: Space.md;
+        width: parent.width - self.x - Space.xs;
+        height: parent.height - self.y - Space.xs;
+        content-width: input.width;
+        content-height: input.height;
+        private property <length> bottom: min(0px, self.visible-height - self.content-height);
+        changed bottom => { if root.follows { self.content-y = self.bottom; } }
+        input := TextInput {
+            width: root.read-only ? area.visible-width : max(area.visible-width, self.preferred-width + 2px);
+            height: max(area.visible-height, self.preferred-height);
+            single-line: false;
+            // Output is only read, so its lines may go on below.
+            wrap: root.read-only ? char-wrap : no-wrap;
+            read-only: root.read-only;
+            font-family: Type.mono;
+            font-size: Type.small;
+            color: Palette.positive;
+            selection-background-color: Palette.accent;
+            selection-foreground-color: Palette.text;
+            accessible-role: text-input;
+            accessible-label: root.label;
+            key-pressed(event) => {
+                if event.text != Key.Tab || root.read-only || event.modifiers.control || event.modifiers.alt { return reject; }
+                let at = self.cursor-position-byte-offset;
+                self.text = root.indented(self.text, at);
+                self.set-selection-offsets(at + 4, at + 4);
+                accept
+            }
+            // What is being typed stays in sight.
+            cursor-position-changed(at) => {
+                if at.x + area.content-x < 0px { area.content-x = min(0px, -at.x); }
+                else if at.x + area.content-x > area.visible-width - 2px { area.content-x = area.visible-width - 2px - at.x; }
+                if at.y + area.content-y < 0px { area.content-y = min(0px, -at.y); }
+                else if at.y + 20px + area.content-y > area.visible-height { area.content-y = min(0px, area.visible-height - 20px - at.y); }
+            }
+        }
+    }
+}
+
 export component Select inherits Rectangle {
     in property <[string]> options;
     in property <int> index;
     in property <bool> enabled: true;
     in property <length> menu-width: max(self.width, 160px);
+    // Stands at the bottom, so its menu opens upwards.
+    in property <bool> low;
     in property <bool> mono;
     callback selected(int);
     // As wide as a form, and no wider than usual in a row.
@@ -518,10 +606,10 @@ export component Select inherits Rectangle {
         clicked => { menu.show(); }
     }
     menu := PopupWindow {
-        x: root.width - root.menu-width;
-        y: root.height + 6px;
+        x: root.low ? 0px : root.width - root.menu-width;
+        y: root.low ? -self.height - 6px : root.height + 6px;
         width: root.menu-width;
-        height: min(root.options.length, 9) * Viewport.menu-row + 10px;
+        height: min(min(root.options.length, 9) * Viewport.menu-row + 10px, root.low ? root.absolute-position.y - 6px - Space.sm : 1000px);
         MenuPanel {
             Flickable {
                 content-height: root.options.length * Viewport.menu-row;
