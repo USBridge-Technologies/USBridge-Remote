@@ -171,6 +171,7 @@ fn linux(client: &Path) {
     let out = PathBuf::from(env::var("OUT_DIR").unwrap());
     let service = client.join("internal/service");
     let controller = client.join("internal/gui/controller");
+    let devices = client.join("internal/platform");
     fs::write(out.join("session_preamble.h"), extract_preamble(&service.join("moonlight_cgo_linux.go"))).unwrap();
 
     let mut config = pkg_config::Config::new();
@@ -206,6 +207,7 @@ fn linux(client: &Path) {
         .file("native/wl-shortcuts-inhibit-protocol.c")
         .files(sources.map(|name| service.join(name)))
         .files(["mouse_capture_linux.c", "mouse_capture_wl_linux.c"].map(|name| controller.join(name)))
+        .file(devices.join("uplink_camera_linux.c"))
         .include(&out)
         .include(&service)
         .include(client.join("moonlight-common-c/src"))
@@ -220,6 +222,9 @@ fn linux(client: &Path) {
     moonlight(&client.join("moonlight-common-c"), &includes, &[]);
     println!("cargo:rerun-if-changed=native");
     println!("cargo:rerun-if-changed={}", service.display());
+    for name in ["uplink_camera_linux.c", "uplink_camera_linux.h"] {
+        println!("cargo:rerun-if-changed={}", devices.join(name).display());
+    }
     println!("cargo:rerun-if-changed={}", controller.join("mouse_capture_linux.c").display());
     println!("cargo:rerun-if-changed={}", controller.join("mouse_capture_wl_linux.c").display());
 
@@ -299,6 +304,11 @@ fn macos(client: &Path) {
     let service = client.join("internal/service");
     fs::write(out.join("session_preamble.h"), extract_preamble(&service.join("moonlight_cgo_apple.go"))).unwrap();
 
+    let devices = client.join("internal/platform");
+    for name in ["uplink_camera_darwin.m", "uplink_camera_darwin.h"] {
+        println!("cargo:rerun-if-changed={}", devices.join(name).display());
+    }
+
     // Homebrew's, as for the Go client.
     let mut config = pkg_config::Config::new();
     config.cargo_metadata(false);
@@ -319,6 +329,7 @@ fn macos(client: &Path) {
         .file("native/video_macos.m")
         .files(sources.map(|name| service.join(name)))
         .file(client.join("internal/gui/controller/mouse_capture_darwin.m"))
+        .file(devices.join("uplink_camera_darwin.m"))
         .include(&out)
         .include(&service)
         .include(client.join("moonlight-common-c/src"))

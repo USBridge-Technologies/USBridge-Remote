@@ -35,7 +35,8 @@ pub fn kind(needs: Takes) -> Kind {
 /// What the page about devices shows of it.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Here {
-    pub supported: bool,
+    /// What this system can capture.
+    pub supported: Takes,
     pub inputs: Inputs,
     pub on: BTreeSet<String>,
     /// `None` for whichever the system uses.
@@ -158,7 +159,7 @@ pub fn resume(app: &Arc<App>) {
         state.takes = Some(media.takes());
         !state.on.is_empty()
     };
-    if !SUPPORTED {
+    if SUPPORTED.is_empty() {
         return;
     }
     let app = app.clone();
@@ -182,7 +183,7 @@ pub fn stop(app: &Arc<App>) {
 
 /// Asks the system anew what is connected.
 pub async fn look(app: &Arc<App>) {
-    if SUPPORTED && let Ok(found) = tokio::task::spawn_blocking(inputs).await {
+    if !SUPPORTED.is_empty() && let Ok(found) = tokio::task::spawn_blocking(inputs).await {
         lock(&app.uplinks.state).inputs = found;
     }
 }

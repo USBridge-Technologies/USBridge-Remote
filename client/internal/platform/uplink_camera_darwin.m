@@ -475,6 +475,8 @@ void avcam_close(struct avcam *c) {
 
     if (c->session) {
         [c->session stopRunning];
+        // A picture may still be on its way through the delegate, which uses c.
+        dispatch_sync(c->queue, ^{});
     }
     if (c->vt) {
         VTCompressionSessionCompleteFrames(c->vt, kCMTimeInvalid);

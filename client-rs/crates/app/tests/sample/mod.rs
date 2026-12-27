@@ -2,7 +2,7 @@
 
 use slint::{ComponentHandle, ModelRc, SharedString};
 use usbridge_client::{fill_benchmark, fill_host, host::{Here, Host as Machine, view}, ui::*};
-use usbridge_stream::uplink::{Input, Inputs};
+use usbridge_stream::uplink::{Input, Inputs, Takes};
 use usbridge_core::{api::types::*, benchmark::{Figures, Report}};
 
 pub const PAGES: [(Page, &str); 9] = [
@@ -260,7 +260,7 @@ pub fn kvm() -> Machine {
     facts.passthrough = Some(PassthroughStatus { available: true, driver_hint: "usbip-win2 is not installed.".into(), ..Default::default() });
     let input = |id: &str, name: &str| Input { id: id.into(), name: name.into() };
     host.here = Here {
-        supported: true,
+        supported: Takes::all(),
         inputs: Inputs { microphones: vec![input("a", "Built-in Microphone"), input("b", "Headset Microphone (Jabra Evolve2 65)")], midi: vec![input("m", "USBridge MIDI")], cameras: vec![input("c", "USB Camera")] },
         on: ["mic".to_owned()].into(),
         ..Default::default()

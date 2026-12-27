@@ -1,8 +1,8 @@
-//! The microphone through WASAPI and cameras through Media Foundation, with the
-//! C code of the Go client. MIDI is in `midi`.
+//! The microphone through WASAPI, with the C code of the Go client. Cameras are in
+//! `camera`, MIDI is in `midi`.
 
 use std::{
-    ffi::{CStr, CString, c_char, c_int, c_uchar, c_void},
+    ffi::{CString, c_char, c_int, c_uchar, c_void},
     ptr::{self, NonNull},
     sync::atomic::{AtomicBool, Ordering},
     time::Duration,
@@ -13,7 +13,7 @@ use windows_sys::{
     core::w,
 };
 
-use super::{Capture, CaptureError, Input, Inputs, Piece, Sink, Source, midi};
+use super::{Capture, CaptureError, Inputs, Piece, Sink, Source, camera, listed, midi, opened, parse, pause};
 
 /// 20 ms at 48 kHz, one Opus frame.
 const FRAME: usize = 960;
@@ -21,19 +21,11 @@ const FRAME: usize = 960;
 const FRAME_WAIT_MS: c_int = 30;
 /// Limelight.h: LI_MIC_MAX_FRAME.
 const LARGEST_VOICE: usize = 200;
-const CAMERA_BITRATE: c_int = 6_000_000;
-/// Until the network has caught up with a camera.
-const CATCH_UP: Duration = Duration::from_millis(100);
 /// Until a microphone that went away is looked for again.
 const REOPEN: Duration = Duration::from_secs(1);
-/// The camera the USBridge agent makes on a computer.
-const OWN_CAMERA: &str = "USBridge Camera";
-
-/// `mic_ring` and `struct wincam`.
+/// `mic_ring`.
 #[repr(C)]
 struct CMicrophone(c_void);
-#[repr(C)]
-struct CCamera(c_void);
 #[repr(C)]
 struct COpus(c_void);
 
@@ -45,44 +37,14 @@ unsafe extern "C" {
     fn plat_mic_open(error: *mut c_char, length: c_int) -> *mut CMicrophone;
     fn plat_mic_close(mic: *mut CMicrophone);
 
-    fn wincam_list() -> *mut c_char;
-    fn wincam_open(id: *const c_char, bitrate: c_int, error: *mut c_char, length: c_int) -> *mut CCamera;
-    fn wincam_read_encode(camera: *mut CCamera, force_key: c_int, out: *mut *mut u8, key: *mut c_int) -> c_int;
-    fn wincam_close(camera: *mut CCamera);
-
     fn opus_encoder_create(rate: i32, channels: c_int, application: c_int, error: *mut c_int) -> *mut COpus;
     fn opus_encoder_ctl(encoder: *mut COpus, request: c_int, ...) -> c_int;
     fn opus_encode(encoder: *mut COpus, pcm: *const i16, samples: c_int, out: *mut c_uchar, length: i32) -> i32;
     fn opus_encoder_destroy(encoder: *mut COpus);
 }
 
-/// Lines of an id and a name, from a list of the C code.
-fn parse(text: &str, line: char, column: char) -> Vec<Input> {
-    text.split(line)
-        .filter_map(|line| line.split_once(column))
-        .filter(|(id, _)| !id.is_empty())
-        .map(|(id, name)| Input { id: id.into(), name: if name.is_empty() { id } else { name }.into() })
-        .collect()
-}
-
-fn listed(list: unsafe extern "C" fn() -> *mut c_char) -> String {
-    // SAFETY: both lists give a string of their own, or nothing.
-    unsafe {
-        let text = list();
-        if text.is_null() {
-            return String::new();
-        }
-        let copy = CStr::from_ptr(text).to_string_lossy().into_owned();
-        us_free(text.cast());
-        copy
-    }
-}
-
 pub fn inputs() -> Inputs {
-    let mut cameras = parse(&listed(wincam_list), '\n', '\t');
-    // It would show the machine its own picture.
-    cameras.retain(|c| !c.name.starts_with(OWN_CAMERA));
-    Inputs { microphones: parse(&listed(us_mic_list), '\x1e', '\x1f'), midi: midi::inputs(), cameras }
+    Inputs { microphones: parse(&listed(us_mic_list, us_free), '\x1e', '\x1f'), midi: midi::inputs(), cameras: camera::inputs() }
 }
 
 pub fn start(source: &Source, send: Sink) -> Result<Capture, CaptureError> {
@@ -92,13 +54,13 @@ pub fn start(source: &Source, send: Sink) -> Result<Capture, CaptureError> {
             Capture::spawn("microphone", open, |(mic, encoder, id), stop| speak(&id, mic, encoder, send, stop))
         }
         Source::Midi(id) => midi::start(id, send),
-        Source::Camera(id) => Capture::spawn("camera", move || Camera::open(&id), move |camera, stop| film(camera, send, stop)),
+        Source::Camera(id) => camera::start(id, send),
     }
 }
 
 /// Whether the privacy settings keep desktop apps from `what`: for the whole
 /// computer, for this user, or for programs that are not from the store.
-fn denied(what: &str) -> bool {
+pub fn denied(what: &str) -> bool {
     const STORE: &str = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore";
     let says_no = |root: HKEY, path: String| {
         let path: Vec<u16> = path.encode_utf16().chain([0]).collect();
@@ -110,17 +72,6 @@ fn denied(what: &str) -> bool {
         result == 0 && String::from_utf16_lossy(&value[..end]).eq_ignore_ascii_case("deny")
     };
     says_no(HKEY_LOCAL_MACHINE, format!(r"{STORE}\{what}")) || says_no(HKEY_CURRENT_USER, format!(r"{STORE}\{what}")) || says_no(HKEY_CURRENT_USER, format!(r"{STORE}\{what}\NonPackaged"))
-}
-
-/// Runs an `open` of the C code, which says what went wrong in a buffer.
-fn opened<T>(open: impl FnOnce(*mut c_char, c_int) -> *mut T, refused: impl FnOnce() -> Option<CaptureError>) -> Result<NonNull<T>, CaptureError> {
-    let mut error = [0 as c_char; 256];
-    let device = open(error.as_mut_ptr(), error.len() as c_int);
-    NonNull::new(device).ok_or_else(|| {
-        // SAFETY: the buffer was zeroed, and the C code ends its text.
-        let text = unsafe { CStr::from_ptr(error.as_ptr()) }.to_string_lossy().into_owned();
-        refused().unwrap_or(CaptureError::Failed(text))
-    })
 }
 
 struct Microphone(NonNull<CMicrophone>);
@@ -219,69 +170,9 @@ fn speak(id: &str, mic: Microphone, mut encoder: Encoder, mut send: Sink, stop: 
     }
 }
 
-/// Sleeps, but not past the end of the capture.
-fn pause(time: Duration, stop: &AtomicBool) {
-    const STEP: Duration = Duration::from_millis(50);
-    for _ in 0..time.div_duration_f32(STEP) as u32 {
-        if stop.load(Ordering::Acquire) {
-            return;
-        }
-        std::thread::sleep(STEP);
-    }
-}
-
-struct Camera(NonNull<CCamera>);
-
-impl Camera {
-    fn open(id: &str) -> Result<Self, CaptureError> {
-        let id = CString::new(id).map_err(|_| CaptureError::Gone)?;
-        // SAFETY: the id lives until it returns.
-        opened(|error, length| unsafe { wincam_open(id.as_ptr(), CAMERA_BITRATE, error, length) }, || denied("webcam").then_some(CaptureError::CameraDenied)).map(Self)
-    }
-
-    /// The next picture and whether it stands alone. Empty while there is none
-    /// yet, `None` once the camera is gone.
-    fn read(&mut self, force_key: bool) -> Option<(&[u8], bool)> {
-        let (mut out, mut key) = (ptr::null_mut(), 0);
-        // SAFETY: what it points at stays until the next call, which needs
-        // `self` again.
-        unsafe {
-            let length = wincam_read_encode(self.0.as_ptr(), force_key.into(), &mut out, &mut key);
-            let length = usize::try_from(length).ok()?;
-            Some((if length == 0 { &[] } else { std::slice::from_raw_parts(out, length) }, key != 0))
-        }
-    }
-}
-
-impl Drop for Camera {
-    fn drop(&mut self) {
-        // SAFETY: opened, and closed only here.
-        unsafe { wincam_close(self.0.as_ptr()) };
-    }
-}
-
-fn film(mut camera: Camera, mut send: Sink, stop: &AtomicBool) {
-    let (mut number, mut broken) = (0u16, true);
-    while !stop.load(Ordering::Acquire) {
-        let Some((data, key)) = camera.read(broken) else {
-            tracing::warn!(target: "uplink", "the camera stopped");
-            return;
-        };
-        if data.is_empty() {
-            continue;
-        }
-        number = number.wrapping_add(1);
-        // After a gap only a picture that stands alone can be shown.
-        broken = !send(Piece::Picture { number, key, data });
-        if broken {
-            pause(CATCH_UP, stop);
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{super::Input, *};
 
     #[test]
     fn lists_are_read_record_by_record() {

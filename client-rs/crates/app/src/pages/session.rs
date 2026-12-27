@@ -789,7 +789,7 @@ fn act(app: &Arc<App>, window: &AppWindow, hotkey: Hotkey) {
 
 fn toggle_microphone(app: &Arc<App>, window: &AppWindow) {
     let here = uplink::here(app);
-    if !here.supported {
+    if !here.supported.contains(Takes::MICROPHONE) {
         return app.notify("The microphone of this system cannot be sent yet.");
     }
     if here.profile.is_none() {

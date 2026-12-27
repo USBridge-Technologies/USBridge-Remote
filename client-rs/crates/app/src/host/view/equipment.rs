@@ -165,9 +165,6 @@ fn sound(host: &Host) -> Vec<Row> {
 /// The devices of this computer that the machine may be given.
 fn uplinks(host: &Host) -> Vec<Row> {
     let (facts, here) = (&host.facts, &host.here);
-    if !here.supported {
-        return Vec::new();
-    }
     let row = |sign, key: &str, title: String, needs: Takes| {
         let refusal = here.refusal(needs, facts.is_kvm());
         let row = Row::device(sign, format!("uplink:{key}"), title).switch(here.on.contains(key) && refusal.is_none());
@@ -177,7 +174,10 @@ fn uplinks(host: &Host) -> Vec<Row> {
         }
     };
     let (microphones, chosen) = here.microphones();
-    let mut rows = vec![row(Sign::Mic, uplink::MICROPHONE, "Microphone → remote PC".into(), Takes::MICROPHONE).options(microphones, chosen)];
+    let mut rows = Vec::new();
+    if here.supported.contains(Takes::MICROPHONE) {
+        rows.push(row(Sign::Mic, uplink::MICROPHONE, "Microphone → remote PC".into(), Takes::MICROPHONE).options(microphones, chosen));
+    }
     rows.extend(here.inputs.midi.iter().map(|i| row(Sign::Music, &format!("{}{}", uplink::MIDI, i.id), format!("MIDI → remote PC: {}", i.name), Takes::MIDI)));
     rows.extend(here.inputs.cameras.iter().map(|i| row(Sign::Video, &format!("{}{}", uplink::CAMERA, i.id), format!("Camera → remote PC: {}", i.name), Takes::CAMERA)));
     rows
@@ -482,7 +482,7 @@ mod tests {
         let mut kvm = host("USBridge", Vec::new());
         assert!(!sections(&kvm, HostPage::Overview).iter().any(|s| s.rows.iter().any(|r| r.id.starts_with("uplink:"))), "not from a system without a capture");
         kvm.here = Here {
-            supported: true,
+            supported: Takes::all(),
             inputs: Inputs { microphones: vec![input("m", "USB Audio Mic")], midi: vec![input("Keys#0", "Keys")], cameras: vec![input("c", "USB Camera")] },
             on: ["mic", "cam:c"].map(String::from).into(),
             ..Default::default()

@@ -86,9 +86,11 @@ Devices of this computer for the machine:
 - [ ] Gamepads: capture, rumble, gyroscope, sound of the pad. The stream reports
       rumble, nobody listens.
 - [ ] Pens (Wacom), with pressure.
-- [ ] Microphone, camera, MIDI on macOS, Linux, Android and iOS. Windows has
-      them; the others need an `uplink/<system>.rs` in `crates/stream` for the
-      sources in `client/internal/platform/uplink_*`, and their permissions.
+- [ ] Microphone and MIDI on macOS and Linux; these and the camera on Android
+      and iOS. Windows has them all; the others need an `uplink/<system>.rs` in
+      `crates/stream` for the sources in `client/internal/platform/uplink_*`,
+      and their permissions.
+- [ ] Camera on Linux: try it with a real one.
 - [ ] Disk images: uploading an ISO to the KVM, and mounting one from this
       computer (NBD), with the picker of Android.
 
