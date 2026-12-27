@@ -18,7 +18,7 @@ use usbridge_core::{
     sync::{ConnectionBook, SyncEngine, cloud::Cloud},
 };
 
-use crate::{host::Host, pages::{self, benchmark::Bench, game::Game, sharing::Shared}, platform::wifi, session::{Remote, uplink::Uplinks, clipboard::Clipboard, controls::Controls, vision::Vision}, tailnet::Tailnet, ui::{AppWindow, Dialog, Shell}};
+use crate::{host::Host, pages::{self, benchmark::Bench, game::Game, sharing::Shared}, platform::wifi, session::{Remote, uplink::Uplinks, pads::Pads, clipboard::Clipboard, controls::Controls, vision::Vision}, tailnet::Tailnet, ui::{AppWindow, Dialog, Shell}};
 
 const CLOUD_URL: &str = "https://billing.usbridge.io";
 
@@ -41,6 +41,7 @@ pub struct App {
     pub(crate) host: Mutex<Host>,
     pub(crate) sharing: Mutex<Shared>,
     pub(crate) kvm: Mutex<crate::pages::kvm::State>,
+    pub(crate) snapshots: Mutex<crate::pages::snapshots::Visit>,
     pub(crate) scripts: Mutex<crate::pages::scripts::State>,
     pub(crate) bench: Mutex<Bench>,
     pub(crate) game: Mutex<Game>,
@@ -51,6 +52,7 @@ pub struct App {
     pub(crate) vision: Vision,
     pub(crate) clipboard: Clipboard,
     pub(crate) uplinks: Uplinks,
+    pub(crate) pads: Pads,
     /// While something is streamed.
     pub(crate) wifi: Mutex<Option<wifi::Quiet>>,
     me: Weak<Self>,
@@ -78,6 +80,7 @@ impl App {
             sharing: Mutex::default(),
             host: Mutex::default(),
             kvm: Mutex::default(),
+            snapshots: Mutex::default(),
             scripts: Mutex::default(),
             bench: Mutex::new(Bench::new(storage.load(benchmark::FILE))),
             game: Mutex::new(Game::new(storage.load(game::FILE))),
@@ -86,6 +89,7 @@ impl App {
             vision: Vision::default(),
             clipboard: Clipboard::default(),
             uplinks: Uplinks::default(),
+            pads: Pads::default(),
             wifi: Mutex::default(),
             sync: SyncEngine::new(account, book),
             fleet: Fleet::load(storage.clone()),

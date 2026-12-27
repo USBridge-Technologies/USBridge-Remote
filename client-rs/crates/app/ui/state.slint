@@ -2,7 +2,7 @@
 // the callbacks; screens never keep state of their own that matters.
 
 export enum Page { connections, general, user-manager, fleet, activity, application, software-agent, kvm, resource-hub }
-export enum Dialog { none, machine, scan-qr, paste-link, delete-machine, share, reset-passphrase, delete-account, start-stream, video-settings, host, power, hotkeys, mcp, benchmark, appearance, kvm-only, scripts }
+export enum Dialog { none, machine, scan-qr, paste-link, delete-machine, share, reset-passphrase, delete-account, start-stream, video-settings, host, power, hotkeys, mcp, benchmark, appearance, kvm-only, scripts, snapshots }
 export enum Os { unknown, windows, macos, linux, kvm }
 export enum Presence { checking, online, high-load, offline }
 export enum Level { info, warn, error }
@@ -254,8 +254,8 @@ export global User {
 
 // The machine itself: what is connected to it, and how a KVM is set up.
 // Every page is a list of the same rows; Rust knows them by their ids.
-export enum HostPage { control, overview, usb, storage, profile, network, system, sd-card, events, snapshots, benchmark }
-export enum Sign { none, keyboard, mouse, monitor, sound, network, stick, disc, folder, card, script, history, video, bin, mic, music }
+export enum HostPage { control, overview, usb, storage, profile, network, system, sd-card, events, benchmark }
+export enum Sign { none, keyboard, mouse, monitor, sound, network, stick, disc, folder, card, script, history, video, bin, mic, music, gamepad }
 export enum Control { none, switch, radio }
 export enum Asked { none, text, password, choice, switch }
 // How a row is drawn. A `device` is something to connect or select, a
@@ -487,6 +487,21 @@ export struct BarTool { tool: InputTool, line: bool }
 export struct ToolbarTools {
     video: bool, display: bool, rate: bool, size: bool, sound: bool, stats: bool, stats-settings: bool,
     fullscreen: bool, more: bool, route: bool,
+}
+
+// Of the backup folder of a KVM.
+export struct SnapshotRow { name: string, date: string, size: string, files: string, latest: bool, mounted: bool, locked: bool }
+export global Snapshots {
+    in property <[SnapshotRow]> rows;
+    in property <bool> loading;
+    // The one that is being mounted or unmounted.
+    in property <string> busy;
+    in property <string> problem;
+    // Why none can be mounted now.
+    in property <string> refusal;
+    callback open;
+    callback close;
+    callback mount(string, bool);
 }
 
 export enum ScriptView { list, edit, log }

@@ -116,6 +116,9 @@ msgstr "A máxima frecuencia cada fotograma se codifica antes."
 msgid "At least 4 characters. There is no way to look it up later."
 msgstr "Al menos 4 caracteres. Después no se podrá consultar."
 
+msgid "Back"
+msgstr "Atrás"
+
 msgid "Before the app"
 msgstr "Antes de la aplicación"
 
@@ -523,6 +526,9 @@ msgstr "Traer aquí"
 
 msgid "My own choice"
 msgstr "A mi elección"
+
+msgid "New"
+msgstr "Nuevo"
 
 msgid "NVIDIA power mode"
 msgstr "Modo de energía de NVIDIA"

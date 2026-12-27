@@ -79,7 +79,7 @@ fn every_page_is_a_press_away() {
     host.set_drawer(false);
     let pages = [
         ("Overview", HostPage::Overview), ("USB-Passthrough", HostPage::Usb), ("Storage & Backups", HostPage::Storage), ("Device Profile", HostPage::Profile),
-        ("Snapshots", HostPage::Snapshots), ("Network", HostPage::Network), ("System", HostPage::System),
+        ("Network", HostPage::Network), ("System", HostPage::System),
         ("Storage (SD Card)", HostPage::SdCard), ("Event Log", HostPage::Events),
     ];
     for (name, page) in pages {

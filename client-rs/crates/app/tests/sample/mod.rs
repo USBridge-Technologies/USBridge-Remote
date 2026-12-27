@@ -2,7 +2,7 @@
 
 use slint::{ComponentHandle, ModelRc, SharedString};
 use usbridge_client::{fill_benchmark, fill_host, host::{Here, Host as Machine, view}, ui::*};
-use usbridge_stream::uplink::{Input, Inputs};
+use usbridge_stream::{pads::Pad, uplink::{Input, Inputs}};
 use usbridge_core::{api::types::*, benchmark::{Figures, Report}};
 
 pub const PAGES: [(Page, &str); 9] = [
@@ -13,17 +13,17 @@ pub const DIALOGS: [(Dialog, &str); 7] = [
     (Dialog::Machine, "dialog-machine"), (Dialog::DeleteMachine, "dialog-delete"), (Dialog::PasteLink, "dialog-link"), (Dialog::ScanQr, "dialog-scan"), (Dialog::Share, "dialog-share"),
     (Dialog::ResetPassphrase, "dialog-reset"), (Dialog::DeleteAccount, "dialog-account"),
 ];
-pub const SESSION_DIALOGS: [(Dialog, &str); 10] = [
+pub const SESSION_DIALOGS: [(Dialog, &str); 11] = [
     (Dialog::Mcp, "dialog-mcp"), (Dialog::Benchmark, "dialog-benchmark"), (Dialog::Appearance, "dialog-appearance"), (Dialog::KvmOnly, "dialog-kvm-only"),
     (Dialog::StartStream, "dialog-start"), (Dialog::VideoSettings, "dialog-video"), (Dialog::Host, "dialog-host"), (Dialog::Power, "dialog-power"), (Dialog::Hotkeys, "dialog-hotkeys"),
-    (Dialog::Scripts, "dialog-scripts"),
+    (Dialog::Scripts, "dialog-scripts"), (Dialog::Snapshots, "dialog-snapshots"),
 ];
 pub const TOPICS: [(BenchTopic, &str); 6] = [
     (BenchTopic::Overview, "benchmark"), (BenchTopic::Smoothness, "benchmark-smoothness"), (BenchTopic::Latency, "benchmark-latency"), (BenchTopic::Load, "benchmark-load"),
     (BenchTopic::Startup, "benchmark-startup"), (BenchTopic::History, "benchmark-history"),
 ];
-pub const HOST_PAGES: [(HostPage, &str); 9] = [
-    (HostPage::Overview, "overview"), (HostPage::Usb, "usb"), (HostPage::Storage, "storage"), (HostPage::Profile, "profile"), (HostPage::Snapshots, "snapshots"),
+pub const HOST_PAGES: [(HostPage, &str); 8] = [
+    (HostPage::Overview, "overview"), (HostPage::Usb, "usb"), (HostPage::Storage, "storage"), (HostPage::Profile, "profile"),
     (HostPage::Network, "network"), (HostPage::System, "system"), (HostPage::SdCard, "sd-card"), (HostPage::Events, "events"),
 ];
 
@@ -86,6 +86,8 @@ fn gauge(share: f32, text: &str) -> Gauge {
 pub fn sample(window: &AppWindow) {
     sharing(window, false);
     scripts(window, ScriptView::List);
+    let snapshot = |date: &str, size: &str, latest, mounted| SnapshotRow { name: date.into(), date: date.into(), size: size.into(), files: "1204 files".into(), latest, mounted, locked: false };
+    window.global::<Snapshots>().set_rows(list(&[snapshot("2026-12-27 21:14:05", "1.0 GB", true, false), snapshot("2026-12-26 09:00:41", "998.4 MB", false, true)]));
     let machine = |name: &str, os, presence, status: &str, kind: &str, guests, lan: &str, ts: &str, via| MachineRow {
         name: name.into(), os, presence, status: status.into(), kind: kind.into(), guests, lan: lan.into(), tailscale: ts.into(), via_tailscale: via, synced: true, auto_register: true,
     };
@@ -227,7 +229,8 @@ pub fn kvm() -> Machine {
     let event = |kind: &str, text: &str| KvmEvent { timestamp: "12-22 22:08:28".into(), kind: kind.into(), short_desc: text.into(), ..Default::default() };
     let identity = |id: &str, label: &str| UsbIdentity { id: id.into(), label: label.into(), absolute: true, ..Default::default() };
     let preset = |id: &str, label: &str| EdidPreset { id: id.into(), label: label.into(), max_hz: 240, audio: true, ..Default::default() };
-    let mut host = Machine::default();
+    let pad = Pad { id: "xinput:0".into(), name: "Xbox 360 Controller".into(), vendor: "0x045e".into(), product: "0x028e".into() };
+    let mut host = Machine { pads: vec![pad], ..Machine::default() };
     let facts = &mut host.facts;
     facts.devices = DeviceInfo {
         agent_os: "USBridge".into(),

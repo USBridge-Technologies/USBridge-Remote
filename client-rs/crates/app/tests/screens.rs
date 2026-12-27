@@ -158,6 +158,12 @@ fn every_page_draws_at_both_widths() {
             shell.set_dialog(dialog);
             shot(name);
         }
+        // The bar is at its widest, and the window with it.
+        window.global::<Session>().invoke_choose_preset(2);
+        shell.set_dialog(Dialog::Appearance);
+        shot("dialog-appearance-all");
+        window.global::<Session>().invoke_choose_preset(1);
+        sample::hardware(&window);
         shell.set_dialog(Dialog::Scripts);
         for (view, name) in [(ScriptView::Edit, "dialog-scripts-edit"), (ScriptView::Log, "dialog-scripts-log")] {
             sample::scripts(&window, view);

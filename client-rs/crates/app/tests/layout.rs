@@ -119,6 +119,17 @@ fn nothing_sticks_out() {
         }
         host.set_kvm(true);
         sample::hardware(&window);
+        // The same place, whichever menu was open before.
+        let places = [SessionMenu::None, SessionMenu::Tools, SessionMenu::Mouse].map(|before| {
+            for menu in [before, SessionMenu::Card] {
+                session.set_menu(menu);
+                i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(50));
+                // Drawing asks for the places, as on a real screen.
+                let _ = ElementQuery::from_root(&window).match_descendants().find_all().iter().map(span).count();
+            }
+            span(&ElementHandle::find_by_accessible_label(&window, "Card settings").last().unwrap())
+        });
+        assert!(places.iter().all(|place| *place == places[0]), "at {width}: {places:?}");
         for (menu, name) in [(SessionMenu::None, "kvm-bar"), (SessionMenu::Network, "kvm-network"), (SessionMenu::Card, "kvm-card"), (SessionMenu::Tools, "kvm-tools")] {
             session.set_menu(menu);
             check(name);

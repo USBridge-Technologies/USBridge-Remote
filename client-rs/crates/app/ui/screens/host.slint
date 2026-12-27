@@ -1,5 +1,5 @@
 import { Palette, Fade, Type, Space, Size, Icons, Icon, Headline, Title, Label, Small, Mono, Badge, Tag, Pill, Overline, Meter, Divider, Button, ButtonKind, IconButton, CloseButton, Toggle, RadioDot, TextField, Select, Segmented, MenuItem, MenuPanel, NavRow, Card, PageBody, EmptyState, Viewport } from "../kit.slint";
-import { Shell, Dialog, Session, Mcp, Scripts, Bench, BenchTopic, Host, HostPage, HostSection, HostRow, HostAction, HostTag, Look, Level, Sign, Control, Asked } from "../state.slint";
+import { Shell, Dialog, Session, Mcp, Scripts, Snapshots, Bench, BenchTopic, Host, HostPage, HostSection, HostRow, HostAction, HostTag, Look, Level, Sign, Control, Asked } from "../state.slint";
 import { KvmOffer } from "offer.slint";
 
 export global Pages {
@@ -14,7 +14,6 @@ export global Pages {
             : page == HostPage.system ? @tr("System")
             : page == HostPage.sd-card ? @tr("Storage (SD Card)")
             : page == HostPage.events ? @tr("Event Log")
-            : page == HostPage.snapshots ? @tr("Snapshots")
             : page == HostPage.benchmark ? @tr("Benchmark") : @tr("Control")
     }
 }
@@ -114,6 +113,7 @@ component PortMeter inherits Rectangle {
                 Small { text: @tr("A KVM's USB port has a fixed number of hardware endpoints. Every active device takes one to three. When none are left, turn another device off first."); wrap: word-wrap; }
                 if Host.port.users.length > 0: Overline { name: @tr("Active endpoints"); }
                 for user in Host.port.users: HorizontalLayout {
+                    spacing: Space.md;
                     Mono { text: user.name; color: Palette.text; horizontal-stretch: 1; overflow: elide; }
                     if user.share != "": Mono { text: user.share; color: Palette.positive; }
                     if user.share-out != "": Mono { text: user.share-out; color: Palette.endpoint; }
@@ -255,7 +255,7 @@ export component HostDrawer inherits Rectangle {
                     NavRow { text: @tr("Appearance"); icon: Icons.panels-top-left; clicked => { root.dialog(Dialog.appearance); } }
                     DrawerLine { }
                     KvmRow { text: @tr("Scripts"); icon: Icons.terminal; opened => { Host.drawer = false; Scripts.open(); } }
-                    KvmRow { text: Pages.title(HostPage.snapshots); icon: Icons.square-dot; current: Host.page == HostPage.snapshots; opened => { Host.drawer = false; Host.open(HostPage.snapshots); } }
+                    KvmRow { text: @tr("Snapshots"); icon: Icons.square-dot; opened => { Host.drawer = false; Snapshots.open(); } }
                     KvmRow { text: @tr("Hardware Settings"); icon: Icons.settings; group: Host.kvm; quiet: true; open: Host.kvm && root.kvm-open; opened => { root.kvm-open = !root.kvm-open; } }
                     if Host.kvm && root.kvm-open: Nested { KvmRows { nested: true; } }
                     KvmRow { text: @tr("Power Reset"); icon: Icons.power; opened => { Host.drawer = false; Host.open-power(); } }
@@ -311,6 +311,7 @@ global Signs {
             : sign == Sign.video ? Icons.video
             : sign == Sign.mic ? Icons.mic
             : sign == Sign.music ? Icons.music
+            : sign == Sign.gamepad ? Icons.gamepad
             : sign == Sign.card ? Icons.sd-card
             : sign == Sign.bin ? Icons.trash-2 : Icons.hard-drive
     }
@@ -532,6 +533,8 @@ component FactLine inherits Rectangle {
             horizontal-alignment: right;
             wrap: word-wrap;
             horizontal-stretch: 1;
+            // A long number breaks anywhere, instead of making the column wide.
+            min-width: 0px;
         }
     }
     Divider { y: parent.height - self.height; }

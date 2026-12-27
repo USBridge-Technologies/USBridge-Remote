@@ -1,0 +1,36 @@
+// The table in the windows of scripts and of snapshots.
+
+import { Palette, Space, Mono, Dot, Divider, ColumnTitle, Viewport } from "../kit.slint";
+
+export global Widths {
+    out property <length> cell: 88px;
+    // Two buttons beside each other.
+    out property <length> actions: 156px;
+    out property <length> row: Viewport.compact ? 64px : 52px;
+}
+
+export component TableHead inherits VerticalLayout {
+    in property <string> first;
+    in property <string> second;
+    in property <length> actions: Widths.actions;
+    // What is left of the height is for the rows.
+    height: 29px;
+    HorizontalLayout {
+        padding-bottom: Space.sm;
+        spacing: Space.md;
+        ColumnTitle { text: root.first; horizontal-stretch: 1; }
+        if !Viewport.compact: ColumnTitle { width: Widths.cell; text: root.second; }
+        if !Viewport.compact: ColumnTitle { width: Widths.cell; text: @tr("State"); }
+        ColumnTitle { width: root.actions; text: @tr("Actions"); horizontal-alignment: right; }
+    }
+    Divider { }
+}
+
+export component StateCell inherits HorizontalLayout {
+    in property <string> text;
+    in property <color> tint: Palette.text-muted;
+    spacing: 6px;
+    alignment: start;
+    VerticalLayout { alignment: center; Dot { tint: root.tint; } }
+    Mono { text: root.text; color: root.tint; }
+}

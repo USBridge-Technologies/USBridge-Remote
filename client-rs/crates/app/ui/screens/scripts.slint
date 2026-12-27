@@ -1,24 +1,13 @@
 // The scripts a KVM runs by itself: their list, an editor, and what one prints.
 
-import { Palette, Type, Space, Size, Icons, Icon, Small, Mono, Label, Dot, Divider, Button, ButtonKind, IconButton, MenuItem, MenuPanel, MenuDivider, TextField, CodeField, ColumnTitle, EmptyState, Modal, Viewport } from "../kit.slint";
-import { Shell, Dialog, Scripts, ScriptView, ScriptRow, ScriptState } from "../state.slint";
+import { Palette, Space, Size, Icons, Small, Mono, Label, Divider, Button, ButtonKind, IconButton, MenuItem, MenuPanel, MenuDivider, TextField, CodeField, EmptyState, Modal, Viewport } from "../kit.slint";
+import { Scripts, ScriptView, ScriptRow, ScriptState } from "../state.slint";
+import { Widths, TableHead, StateCell } from "table.slint";
 
-global Widths {
-    out property <length> cell: 88px;
-    // Both buttons of a row, and "Keep" beside "Delete".
-    out property <length> actions: 156px;
-}
-
-component State inherits HorizontalLayout {
+component State inherits StateCell {
     in property <ScriptState> state;
-    private property <color> tint: root.state == ScriptState.running ? Palette.positive : root.state == ScriptState.failed ? Palette.danger : Palette.text-muted;
-    spacing: 6px;
-    alignment: start;
-    VerticalLayout { alignment: center; Dot { tint: root.tint; } }
-    Mono {
-        text: root.state == ScriptState.running ? @tr("Running") : root.state == ScriptState.failed ? @tr("Failed") : @tr("Idle");
-        color: root.tint;
-    }
+    text: root.state == ScriptState.running ? @tr("Running") : root.state == ScriptState.failed ? @tr("Failed") : @tr("Idle");
+    tint: root.state == ScriptState.running ? Palette.positive : root.state == ScriptState.failed ? Palette.danger : Palette.text-muted;
 }
 
 component RunButton inherits Button {
@@ -35,7 +24,7 @@ component RunButton inherits Button {
 
 component ScriptLine inherits Rectangle {
     in property <ScriptRow> script;
-    height: Viewport.compact ? 64px : 52px;
+    height: Widths.row;
     HorizontalLayout {
         spacing: Space.md;
         VerticalLayout {
@@ -86,16 +75,8 @@ component ScriptLine inherits Rectangle {
 }
 
 component ScriptList inherits VerticalLayout {
-    if Scripts.rows.length > 0: HorizontalLayout {
-        padding-bottom: Space.sm;
-        spacing: Space.md;
-        ColumnTitle { text: @tr("Name"); horizontal-stretch: 1; }
-        if !Viewport.compact: ColumnTitle { width: Widths.cell; text: @tr("Source"); }
-        if !Viewport.compact: ColumnTitle { width: Widths.cell; text: @tr("State"); }
-        ColumnTitle { width: Widths.actions; text: @tr("Actions"); horizontal-alignment: right; }
-    }
-    if Scripts.rows.length > 0: Divider { }
-    if Scripts.rows.length > 0: area := Flickable {
+    if Scripts.rows.length > 0: TableHead { first: @tr("Name"); second: @tr("Source"); }
+    if Scripts.rows.length > 0: Flickable {
         vertical-stretch: 1;
         content-height: lines.preferred-height;
         lines := VerticalLayout {
@@ -123,6 +104,7 @@ component ScriptEditor inherits VerticalLayout {
         indented(text, at) => { Scripts.indented(text, at) }
     }
     if !Scripts.leaving: HorizontalLayout {
+        height: Size.control;
         alignment: end;
         spacing: Space.sm;
         VerticalLayout { alignment: center; IconButton { icon: Icons.copy; label: @tr("Copy code"); clicked => { Scripts.copy(Scripts.code); } } }
@@ -131,6 +113,7 @@ component ScriptEditor inherits VerticalLayout {
         Button { kind: primary; text: @tr("Save"); enabled: Scripts.busy == "" && Scripts.ready && Scripts.chosen.path != ""; clicked => { Scripts.save(false); } }
     }
     if Scripts.leaving: HorizontalLayout {
+        height: Size.control;
         spacing: Space.sm;
         Small { text: @tr("The changes are not saved."); vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
         Button { text: @tr("Keep editing"); clicked => { Scripts.leaving = false; } }
@@ -150,6 +133,7 @@ component ScriptLog inherits VerticalLayout {
         placeholder: root.running ? @tr("Waiting for output…") : @tr("No output.");
     }
     HorizontalLayout {
+        height: Size.control;
         alignment: end;
         spacing: Space.sm;
         Button { text: @tr("Clear"); enabled: Scripts.log != ""; clicked => { Scripts.clear-log(); } }

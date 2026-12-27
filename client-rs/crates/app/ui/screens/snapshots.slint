@@ -1,0 +1,94 @@
+// What a KVM keeps of the backup folder, as it was at one time.
+
+import { Palette, Space, Icons, Small, Mono, Label, Tag, Divider, Button, ButtonKind, EmptyState, Modal, Viewport } from "../kit.slint";
+import { Snapshots, SnapshotRow } from "../state.slint";
+import { Widths, TableHead, StateCell } from "table.slint";
+
+// One button.
+global Room {
+    out property <length> actions: 104px;
+}
+
+component SnapshotState inherits StateCell {
+    in property <bool> mounted;
+    text: root.mounted ? @tr("Mounted") : @tr("Stored");
+    tint: root.mounted ? Palette.positive : Palette.text-muted;
+}
+
+component SnapshotLine inherits Rectangle {
+    in property <SnapshotRow> snapshot;
+    height: Widths.row;
+    HorizontalLayout {
+        spacing: Space.md;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: Space.xs;
+            HorizontalLayout {
+                alignment: start;
+                spacing: Space.sm;
+                Label { text: root.snapshot.date; }
+                if root.snapshot.latest && !Viewport.compact: VerticalLayout { alignment: center; Tag { text: @tr("Latest"); lit: true; } }
+            }
+            if Viewport.compact: HorizontalLayout {
+                spacing: Space.md;
+                Mono { text: root.snapshot.size; horizontal-stretch: 0; }
+                SnapshotState { mounted: root.snapshot.mounted; }
+                if root.snapshot.latest: VerticalLayout { alignment: center; Tag { text: @tr("Latest"); lit: true; } }
+                Rectangle { horizontal-stretch: 1; }
+            }
+            if !Viewport.compact: Small { text: root.snapshot.files; color: Palette.text-muted; overflow: elide; }
+        }
+        if !Viewport.compact: Mono { width: Widths.cell; text: root.snapshot.size; }
+        if !Viewport.compact: SnapshotState { width: Widths.cell; mounted: root.snapshot.mounted; }
+        VerticalLayout {
+            width: Room.actions;
+            alignment: center;
+            HorizontalLayout {
+                alignment: end;
+                Button {
+                    text: Snapshots.busy == root.snapshot.name ? @tr("Working…") : root.snapshot.mounted ? @tr("Unmount") : @tr("Mount");
+                    kind: root.snapshot.mounted ? ButtonKind.danger : ButtonKind.primary;
+                    enabled: Snapshots.busy == "" && !root.snapshot.locked;
+                    clicked => { Snapshots.mount(root.snapshot.name, !root.snapshot.mounted); }
+                }
+            }
+        }
+    }
+    Divider { y: parent.height - self.height; }
+}
+
+export component SnapshotsDialog inherits Modal {
+    width: 100%;
+    height: 100%;
+    card-width: 780px;
+    card-height: 560px;
+    sheet: true;
+    steady: true;
+    confirm: "";
+    error: Snapshots.problem;
+    title: @tr("Snapshots");
+    count: !Viewport.compact && Snapshots.rows.length > 0 ? @tr("{n} Snapshot" | "{n} Snapshots" % Snapshots.rows.length) : "";
+    note: @tr("Immutable restore points of your data. Mount one without changing the original.");
+    dismissed => { Snapshots.close(); }
+    VerticalLayout {
+        vertical-stretch: 1;
+        // The same for all of them, so it is said once.
+        if Snapshots.refusal != "": Small { text: Snapshots.refusal; color: Palette.warning; wrap: word-wrap; vertical-stretch: 0; height: self.preferred-height + Space.md; }
+        if Snapshots.rows.length > 0: TableHead { first: @tr("Date"); second: @tr("Size"); actions: Room.actions; }
+        if Snapshots.rows.length > 0: Flickable {
+            vertical-stretch: 1;
+            content-height: lines.preferred-height;
+            lines := VerticalLayout {
+                height: self.preferred-height;
+                for snapshot in Snapshots.rows: SnapshotLine { snapshot: snapshot; }
+            }
+        }
+        if Snapshots.rows.length == 0: EmptyState {
+            vertical-stretch: 1;
+            icon: Icons.history;
+            title: Snapshots.loading ? @tr("Asking the KVM…") : @tr("No snapshots yet");
+            note: Snapshots.loading ? "" : @tr("The KVM makes them of what is copied to the backup flash drive.");
+        }
+    }
+}

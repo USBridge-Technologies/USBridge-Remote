@@ -7,7 +7,7 @@ use tokio::sync::Notify;
 use usbridge_core::{activity::{Category, Entry}, api::{AgentClient, ApiError, types::{Script, ScriptLog, ScriptStatus}}};
 
 use super::{host::agent, on};
-use crate::{app::{App, lock}, ui::{AppWindow, Dialog, ScriptRow, ScriptState, ScriptView, Scripts, Session, Shell}};
+use crate::{app::{App, lock}, ui::{AppWindow, Dialog, ScriptRow, ScriptState, ScriptView, Scripts, Session}};
 
 const READING: Duration = Duration::from_millis(500);
 const LISTING: Duration = Duration::from_secs(2);
@@ -218,15 +218,8 @@ pub fn leave(app: &App, window: &AppWindow) {
         state.wake.notify_one();
         *state = State { session: state.session + 1, ..Default::default() };
     }
-    shut(window);
+    super::shut(window, Dialog::Scripts);
     show(app, window);
-}
-
-fn shut(window: &AppWindow) {
-    let shell = window.global::<Shell>();
-    if shell.get_dialog() == Dialog::Scripts {
-        shell.set_dialog(Dialog::None);
-    }
 }
 
 fn show(app: &App, window: &AppWindow) {
@@ -260,7 +253,7 @@ fn turn(app: &App, window: &AppWindow, view: ScriptView) {
 
 fn close(app: &App, window: &AppWindow) {
     lock(&app.scripts).view = None;
-    shut(window);
+    super::shut(window, Dialog::Scripts);
 }
 
 /// Back to the list, or out of the window, unless something would be lost.

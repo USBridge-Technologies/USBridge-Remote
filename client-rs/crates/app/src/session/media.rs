@@ -5,10 +5,10 @@ use std::{sync::{Arc, Mutex, Weak, atomic::{AtomicBool, Ordering}}, thread::Join
 
 use tokio::sync::OwnedMutexGuard;
 use usbridge_core::{game::Pad, settings::{Codec, Nudge, StatsOverlay, VideoPreferences}};
-use usbridge_stream::{Event, KeyAction, MouseButton, Network, Session, SessionConfig, StartError, VideoFormats, Window, input::MouseEvent, uplink::{Piece, Takes}, video::{Hole, Input, Overlay, Rect, Stats, VideoBackend, hdr_supported}};
+use usbridge_stream::{Event, KeyAction, MouseButton, Network, Session, SessionConfig, StartError, VideoFormats, Window, input::MouseEvent, pads::{self, Shape, rumble}, uplink::{Piece, Takes}, video::{Hole, Input, Overlay, Rect, Stats, VideoBackend, hdr_supported}};
 use usbridge_tailnet::Forward;
 
-use super::{choices::fit, keyboard::{Held, Hotkey, Keyboard, Stroke, combination}, note};
+use super::{choices::fit, keyboard::{Held, Hotkey, Keyboard, Stroke, combination}, note, pads::Numbers};
 use crate::app::lock;
 
 /// The window's thread queues what the mouse does; this is how late it may
@@ -59,8 +59,7 @@ pub struct Media {
     graph: Mutex<Option<note::Graph>>,
     /// The mouse goes to the host as movement, not as a place.
     relative: AtomicBool,
-    /// The host has a gamepad of this client.
-    has_pad: AtomicBool,
+    pads: Arc<Mutex<Numbers>>,
     stopping: AtomicBool,
     input: Mutex<Option<JoinHandle<()>>>,
     _forward: Option<Forward>,
@@ -142,7 +141,17 @@ impl Media {
         overlay.set_smoothing(request.smooth_gaps);
         tracing::info!(target: "video", api = ?overlay.api(), gpu = overlay.gpu(), "video window ready");
         request.config.formats = formats(&request.video, hdr_supported());
-        let session = Session::start(&request.config, listener)?;
+        let pads = Arc::new(Mutex::new(Numbers::default()));
+        let shaken = pads.clone();
+        let session = Session::start(&request.config, move |event| match event {
+            Event::Rumble { pad, low, high } => {
+                let owner = lock(&shaken).owner(pad).map(str::to_owned);
+                if let Some(id) = owner {
+                    rumble(&id, low, high);
+                }
+            }
+            event => listener(event),
+        })?;
         session.set_muted(request.muted);
         let media = Arc::new(Self {
             session,
@@ -154,7 +163,7 @@ impl Media {
             pointer: Mutex::default(),
             graph: Mutex::default(),
             relative: AtomicBool::new(false),
-            has_pad: AtomicBool::new(false),
+            pads,
             stopping: AtomicBool::new(false),
             input: Mutex::default(),
             _forward: request.forward,
@@ -289,17 +298,31 @@ impl Media {
     }
 
     /// The host gets a gamepad with the first thing one does.
-    pub fn pad(&self, pad: Pad) {
-        self.note_activity();
-        if !self.has_pad.swap(true, Ordering::Relaxed) {
-            self.session.plug_pad();
+    pub fn pad(&self, who: &str, shape: Shape, pad: Pad) {
+        // Held while it is sent: a pad's arrival goes before what it does.
+        let mut pads = lock(&self.pads);
+        let Some(told) = pads.tell(who, pad) else { return };
+        if told.new {
+            self.session.plug_pad(told.number, pads.all(), shape);
         }
-        self.session.pad(pad.buttons, pad.triggers, pad.left, pad.right);
+        if told.changed && !told.new {
+            self.note_activity();
+        }
+        let Pad { buttons, triggers, left, right } = pad;
+        self.session.pad(told.number, pads.all(), pads::State { buttons, triggers, left, right });
     }
 
-    pub fn unplug_pad(&self) {
-        if self.has_pad.swap(false, Ordering::Relaxed) {
-            self.session.unplug_pad();
+    pub fn unplug_pad(&self, who: &str) {
+        self.keep_pads(|id| id != who);
+    }
+
+    /// The host loses all others.
+    pub fn keep_pads(&self, stays: impl Fn(&str) -> bool) {
+        let mut pads = lock(&self.pads);
+        for number in 0..u16::BITS as u16 {
+            if let Some(who) = pads.owner(number).filter(|id| !stays(id)).map(str::to_owned) && let Some(number) = pads.forget(&who) {
+                self.session.unplug_pad(number, pads.all());
+            }
         }
     }
 

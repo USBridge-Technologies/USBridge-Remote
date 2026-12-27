@@ -1,7 +1,7 @@
 // What the bars and the menus of a session are made of.
 
 import { Palette, Fade, Space, Size, Icons, Icon, Title, Small, Mono, Dot, CloseButton, IconButton, Motion, Toolbar, ToolDivider, ToolValue, MenuItem, MenuDivider, Toggle, Type, Divider, SliderLine, Meter, Viewport } from "../kit.slint";
-import { Shell, Dialog, Session, SessionPhase, SessionMenu, KeyboardMode, Host, HostPage, Mcp, Scripts, Game, Bench, BenchTopic, InputTool, BarTool } from "../state.slint";
+import { Shell, Dialog, Session, SessionPhase, SessionMenu, KeyboardMode, Host, HostPage, Mcp, Scripts, Snapshots, Game, Bench, BenchTopic, InputTool, BarTool } from "../state.slint";
 
 export global KeepAlive {
     out property <[string]> times: [@tr("After 30 s idle"), @tr("After 1 min idle"), @tr("After 2 min idle"), @tr("After 5 min idle"), @tr("After 10 min idle")];
@@ -372,10 +372,12 @@ component CardTile inherits Tile {
             Mono { text: Host.card.free; font-size: Type.tiny; }
         }
         if Host.card.usable: HorizontalLayout {
-            Mono { text: Host.card.used; color: Palette.text-muted; font-size: Type.tiny; horizontal-stretch: 1; }
+            spacing: 6px;
+            // Without room for both, how full it is matters more.
+            Mono { text: Host.card.used; color: Palette.text-muted; font-size: Type.tiny; horizontal-stretch: 1; overflow: elide; }
             Mono { text: Host.card.percent; color: Palette.text-muted; font-size: Type.tiny; }
         }
-        if Host.card.usable: Meter { width: 100%; height: 4px; value: Host.card.share; }
+        if Host.card.usable: Rectangle { height: 4px; Meter { width: parent.width; height: 4px; track: Palette.outline; value: Host.card.share; } }
     }
 }
 
@@ -462,7 +464,7 @@ export component MoreEntries inherits VerticalLayout {
     MenuItem { prominent: true; icon: Icons.panels-top-left; text: @tr("Appearance"); clicked => { Menus.dialog(Dialog.appearance); } }
     MenuDivider { }
     KvmEntry { icon: Icons.terminal; text: @tr("Scripts"); chosen => { Scripts.open(); } }
-    KvmEntry { icon: Icons.square-dot; text: @tr("Snapshots"); chosen => { Host.open(HostPage.snapshots); } }
+    KvmEntry { icon: Icons.square-dot; text: @tr("Snapshots"); chosen => { Snapshots.open(); } }
     KvmEntry { icon: Icons.settings; text: @tr("Hardware Settings"); chosen => { Host.open(HostPage.network); } }
     KvmEntry { icon: Icons.power; text: @tr("Power Reset"); chosen => { Host.open-power(); } }
 }
@@ -592,7 +594,8 @@ export component CardEntries inherits VerticalLayout {
             Mono { text: Host.card.used; color: Palette.text; horizontal-stretch: 1; }
             Mono { text: Host.card.percent; }
         }
-        if Host.card.usable: Meter { width: 100%; value: Host.card.share; }
+        // In a frame: a width of its own would hold the menu at an earlier one.
+        if Host.card.usable: Rectangle { height: 6px; Meter { width: parent.width; track: Palette.outline; value: Host.card.share; } }
     }
     MenuDivider { }
     MenuItem { height: Viewport.main-menu-row; icon: Icons.settings; text: @tr("Card settings"); clicked => { Session.menu = SessionMenu.none; Host.open(HostPage.sd-card); } }

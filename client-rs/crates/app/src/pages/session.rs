@@ -11,7 +11,7 @@ use crate::{
     app::{App, lock},
     model,
     platform::{self, KeyGrab, MouseCapture, WindowEvent, wifi, window_handle},
-    session::{self, ConnectError, News, Screen, Target, VirtualScreen, choices, clipboard::{self, Ask}, keyboard::{Hotkey, key_of}, media::Media, note, touch::{Finger, Touch}, uplink},
+    session::{self, ConnectError, News, Screen, Target, VirtualScreen, choices, clipboard::{self, Ask}, keyboard::{Hotkey, key_of}, media::Media, note, pads, touch::{Finger, Touch}, uplink},
     ui::{self, AppWindow, BarTool, Dialog, Display, HeldKeys, Host, HostPage, KeyboardMode as Mode, Session, SessionMenu, SessionPhase, Shell, ToolChoice, ToolbarTools, TouchPhase},
 };
 
@@ -286,7 +286,7 @@ fn enter(app: &Arc<App>, window: &AppWindow, connection: &SavedConnection) {
     *lock(&app.draft) = None;
 }
 
-/// Asks how to stream.
+/// Asks how to stream, where there is a choice.
 fn offer(app: &Arc<App>, window: &AppWindow, target: &Arc<Target>, generation: u64) {
     super::host::meet(app, window);
     let global = window.global::<Session>();
@@ -297,6 +297,11 @@ fn offer(app: &Arc<App>, window: &AppWindow, target: &Arc<Target>, generation: u
     global.set_can_be_only(can(Capability::DisplayExclusive));
     show_choices(app, window);
     global.set_refresh(choices::nearest(&choices::REFRESH_RATES, choices::REFRESH) as i32);
+    // A benchmark has to end first; the window waits for that.
+    if target.kvm && !super::benchmark::is_running(app) {
+        app.remote.app.store(0, Ordering::Relaxed);
+        return stream(app, window, Screen::Physical);
+    }
     show(window, SessionPhase::Ready, "");
     open_dialog(window, Dialog::StartStream);
     show_apps(app, window, Vec::new());
@@ -595,6 +600,7 @@ fn tell(app: &Arc<App>, window: &AppWindow, generation: u64, news: News) {
             show_held(window, None);
             clipboard::start(app);
             uplink::resume(app);
+            pads::resume(app);
             hold_wifi(app, true);
         }
         News::Ended => stopped(app, window, "The machine ended the stream."),
@@ -607,6 +613,7 @@ fn stopped(app: &Arc<App>, window: &AppWindow, reason: impl Into<SharedString>) 
     leave_modes(app, window);
     clipboard::stop(app);
     uplink::stop(app);
+    pads::stop(app);
     hold_wifi(app, false);
     session::halt(app);
     window.global::<Session>().set_stats(SharedString::default());
@@ -685,6 +692,7 @@ fn disconnect(app: &Arc<App>, window: &AppWindow) {
     super::host::leave(app, window);
     clipboard::stop(app);
     uplink::stop(app);
+    pads::stop(app);
     hold_wifi(app, false);
     global.set_keyboard(false);
     session::close(app);

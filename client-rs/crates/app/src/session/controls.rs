@@ -4,9 +4,9 @@ use std::{sync::{Arc, Mutex, Weak, atomic::{AtomicBool, Ordering}}, time::Instan
 
 use tokio::sync::Notify;
 use usbridge_core::game::{Act, Engine, Layout, Mark, Phase};
-use usbridge_stream::{input::MouseEvent, video::Input};
+use usbridge_stream::{input::MouseEvent, pads::Shape, video::Input};
 
-use super::media::Media;
+use super::{media::Media, pads};
 use crate::app::{App, lock};
 
 /// Where the controls are in the window, in physical pixels, and how many of
@@ -115,7 +115,7 @@ fn send(media: &Media, act: Act, place: Place) {
             let whole = |start: f32, v: f32| (start + v * place.scale).round() as i32;
             media.touch(Input::Moved { x: whole(place.x, x), y: whole(place.y, y) });
         }
-        Act::Pad(pad) => media.pad(pad),
+        Act::Pad(pad) => media.pad(pads::TOUCH, Shape::Xbox, pad),
         Act::Menu => {}
     }
 }

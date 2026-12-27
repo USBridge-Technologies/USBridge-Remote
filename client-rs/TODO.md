@@ -83,8 +83,9 @@ Compared on 2026-12-24.
 Devices of this computer for the machine:
 
 - [ ] USB passthrough. `crates/usbip` has the protocol; only the agent uses it.
-- [ ] Gamepads: capture, rumble, gyroscope, sound of the pad. The stream reports
-      rumble, nobody listens.
+- [ ] Gamepads: Windows has them (XInput and WinMM), with rumble on Xbox pads.
+      Missing: rumble, gyroscope, touchpad, light, triggers and sound of
+      PlayStation pads, and macOS, Linux, Android and iOS (`crates/stream/src/pads`).
 - [ ] Pens (Wacom), with pressure.
 - [ ] Microphone, camera, MIDI on macOS, Linux, Android and iOS. Windows has
       them; the others need an `uplink/<system>.rs` in `crates/stream` for the

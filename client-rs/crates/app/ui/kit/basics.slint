@@ -189,13 +189,16 @@ export component Pill inherits Rectangle {
 export component Meter inherits Rectangle {
     in property <percent> value;
     in property <color> tint: self.value >= 80% ? Palette.danger : self.value >= 70% ? Palette.warning : Palette.accent;
+    // On a surface of that colour it has another.
+    in property <color> track: Palette.control;
     width: 56px;
     height: 6px;
     border-radius: 3px;
-    background: Palette.control;
+    background: root.track;
     Rectangle {
         x: 0;
-        width: parent.width * min(1, root.value / 100%);
+        // A little shows as a dot.
+        width: root.value > 0% ? max(parent.height, parent.width * min(1, root.value / 100%)) : 0px;
         border-radius: 3px;
         background: root.tint;
         animate width { duration: Motion.enter; easing: ease-out; }
