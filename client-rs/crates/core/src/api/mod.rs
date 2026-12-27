@@ -15,6 +15,8 @@ pub use clipboard::ClipboardLine;
 use crate::{connection::{DEFAULT_PORT, split_host_port}, crypto, root_cause};
 
 const TIMEOUT: Duration = Duration::from_secs(15);
+/// A machine that is there takes the connection at once.
+pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
 
 #[derive(Debug, thiserror::Error)]
@@ -99,7 +101,7 @@ impl AgentClient {
         let credentials = Credentials::parse(token);
         // Until the agent says otherwise, a scoped token holds nothing.
         let capabilities = if credentials.token_id.is_some() { 0 } else { u32::MAX };
-        let http = reqwest::Client::builder().timeout(TIMEOUT).no_proxy().build().expect("TLS provider is installed");
+        let http = reqwest::Client::builder().timeout(TIMEOUT).connect_timeout(CONNECT_TIMEOUT).no_proxy().build().expect("TLS provider is installed");
         Self(Arc::new(Inner {
             http,
             base: format!("http://{name}:{}", port.unwrap_or(DEFAULT_PORT)),
@@ -180,7 +182,9 @@ impl AgentClient {
         let start = std::time::Instant::now();
         let request = self.0.http.get(format!("{}/api/healthz", self.0.base)).timeout(PROBE_TIMEOUT);
         let status = request.send().await?.status();
-        if status.is_success() { Ok(start.elapsed()) } else { Err(ApiError::Refused { status: status.as_u16(), message: "Not a USBridge agent.".into() }) }
+        // Older ones have no such check, but say what they are.
+        let there = status.is_success() || status == StatusCode::NOT_FOUND && self.device_info().await.is_ok();
+        if there { Ok(start.elapsed()) } else { Err(ApiError::Refused { status: status.as_u16(), message: "Not a USBridge agent.".into() }) }
     }
 }
 
@@ -236,6 +240,27 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_kvm_changes_its_devices_after_answering() {
+        let asked = std::sync::atomic::AtomicU32::new(0);
+        let base = serve(move |r| match r.path.as_str() {
+            "/api/device/start" => {
+                let body: serde_json::Value = serde_json::from_slice(&r.body).unwrap();
+                assert!(body["merge"] == false && body["devices"][0]["device"] == "keyboard", "a bare list leaves the setup network on");
+                Reply::json(202, json!({"success": true, "data": {"status": "mounting"}}))
+            }
+            _ => {
+                let first = asked.fetch_add(1, Ordering::Relaxed) == 0;
+                let devices = if first { json!([{"type": "rndis:usbsetup"}]) } else { json!([]) };
+                Reply::json(200, json!({"success": true, "data": {"devices": devices, "mount_in_progress": first}}))
+            }
+        })
+        .await;
+        let kvm = client(&base, "key");
+        kvm.replace_devices(&[types::DeviceStart { device: "keyboard".into(), ..Default::default() }]).await.unwrap();
+        assert!(kvm.settled_devices().await.unwrap().devices.is_empty());
+    }
+
+    #[tokio::test]
     async fn failures_are_told_apart() {
         let base = serve(|r| match r.path.as_str() {
             "/missing" => Reply::text(404, "nope"),
@@ -250,6 +275,14 @@ mod tests {
         assert_eq!(c.get::<Value>("/conflict").await.unwrap_err().to_string(), "in use");
         assert!(matches!(c.get::<Value>("/html").await, Err(ApiError::Malformed(_))));
         assert!(matches!(client("http://127.0.0.1:1", "k").ping().await, Err(ApiError::Unreachable(_))));
+    }
+
+    #[tokio::test]
+    async fn a_machine_without_a_health_check_is_there_too() {
+        let old = serve(|r| if r.path == "/api/device/info" { Reply::json(200, json!({"success": true, "data": {}})) } else { Reply::text(404, "") }).await;
+        assert!(client(&old, "k").ping().await.is_ok());
+        let other = serve(|_| Reply::text(404, "")).await;
+        assert!(client(&other, "k").ping().await.is_err());
     }
 
     #[test]

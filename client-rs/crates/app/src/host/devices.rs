@@ -145,14 +145,16 @@ pub fn change(info: &DeviceInfo, leaves: impl Fn(&Device) -> bool, comes: Option
     Ok(Change::Replace(wanted))
 }
 
-pub async fn apply(agent: &AgentClient, change: Change) -> Result<(), ApiError> {
+/// What is connected afterwards.
+pub async fn apply(agent: &AgentClient, change: Change) -> Result<DeviceInfo, ApiError> {
     match change {
-        Change::Nothing => Ok(()),
-        Change::Add(device) => agent.add_devices(&[*device]).await,
+        Change::Nothing => {}
+        Change::Add(device) => agent.add_devices(&[*device]).await?,
         // An empty set is refused.
-        Change::Replace(devices) if devices.is_empty() => agent.stop_all_devices().await,
-        Change::Replace(devices) => agent.replace_devices(&devices).await,
+        Change::Replace(devices) if devices.is_empty() => agent.stop_all_devices().await?,
+        Change::Replace(devices) => agent.replace_devices(&devices).await?,
     }
+    agent.settled_devices().await
 }
 
 /// What a device takes of the KVM's USB port, if that is known.

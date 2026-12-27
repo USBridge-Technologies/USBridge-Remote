@@ -18,7 +18,7 @@ use crate::{app::{App, lock}, model, tailnet::{self, Login, Status}, ui::{self, 
 pub fn os(connection: &SavedConnection) -> Os {
     let os = connection.remote_os.to_lowercase();
     match () {
-        () if connection.kind() == AgentKind::Kvm => Os::Kvm,
+        () if connection.kind() == Some(AgentKind::Kvm) => Os::Kvm,
         () if os.contains("windows") => Os::Windows,
         () if os.contains("darwin") || os.contains("mac") => Os::Macos,
         () if os.contains("linux") => Os::Linux,
@@ -48,8 +48,8 @@ fn status(machine: &Machine) -> String {
 fn wanted(filter: i32, online_only: bool, connection: &SavedConnection, machine: &Machine) -> bool {
     (!online_only || machine.presence.is_online())
         && match filter {
-        1 => connection.kind() == AgentKind::Software,
-        2 => connection.kind() == AgentKind::Kvm,
+        1 => connection.kind() == Some(AgentKind::Software),
+        2 => connection.kind() == Some(AgentKind::Kvm),
         _ => true,
     }
 }
@@ -68,7 +68,11 @@ pub fn refresh(app: &Arc<App>, window: &AppWindow) {
             os: os(&connection),
             presence: presence(machine.presence),
             status: status(&machine).into(),
-            kind: if connection.kind() == AgentKind::Kvm { "KVM" } else { "Agent" }.into(),
+            kind: match connection.kind() {
+                Some(AgentKind::Kvm) => "KVM",
+                Some(AgentKind::Software) => "Agent",
+                None => "",
+            }.into(),
             guests: machine.guests as i32,
             lan: connection.internal_host.as_str().into(),
             tailscale: connection.tailscale_host.as_str().into(),

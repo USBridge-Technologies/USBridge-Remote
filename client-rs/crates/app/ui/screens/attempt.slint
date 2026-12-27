@@ -1,0 +1,51 @@
+// At the bottom of the window while a machine is looked for, and what went
+// wrong if it was not found.
+
+import { Palette, Space, Size, Motion, Icons, Icon, Button, ButtonKind, CloseButton, Label, Small, Viewport } from "../kit.slint";
+import { Session } from "../state.slint";
+
+component Pace inherits Rectangle {
+    // How long finding takes at most; the bar says nothing of success.
+    private property <float> gone: 0;
+    animate gone { duration: Motion.attempt; easing: ease-out; }
+    init => { self.gone = 1; }
+    height: 3px;
+    border-radius: 1.5px;
+    background: Palette.outline;
+    Rectangle {
+        x: 0;
+        width: parent.width * root.gone;
+        border-radius: 1.5px;
+        background: Palette.positive;
+    }
+}
+
+export component AttemptCard inherits Rectangle {
+    private property <bool> failed: Session.attempt-error != "";
+    height: content.preferred-height;
+    border-radius: Size.radius-lg;
+    border-width: Size.border;
+    border-color: root.failed ? Palette.danger : Palette.outline;
+    background: Palette.control;
+    drop-shadow-blur: 24px;
+    drop-shadow-color: Palette.shadow;
+    // The page below is not for this.
+    TouchArea { }
+    content := VerticalLayout {
+        padding: Space.lg;
+        spacing: Space.md;
+        HorizontalLayout {
+            spacing: Space.md;
+            if root.failed: VerticalLayout { alignment: center; Icon { source: Icons.triangle-alert; size: 18px; tint: Palette.danger; } }
+            Label { text: root.failed ? @tr("Could not connect to “{}”", Session.attempt) : @tr("Connecting to “{}”…", Session.attempt); overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
+            if !root.failed: Button { text: @tr("Cancel"); clicked => { Session.cancel-attempt(); } }
+            if root.failed: VerticalLayout { alignment: center; CloseButton { clicked => { Session.cancel-attempt(); } } }
+        }
+        if !root.failed: Pace { }
+        if root.failed: Small { text: Session.attempt-error; wrap: word-wrap; }
+        if root.failed: HorizontalLayout {
+            alignment: Viewport.compact ? stretch : end;
+            Button { kind: ButtonKind.primary; horizontal-stretch: 1; text: @tr("Try again"); clicked => { Session.retry(); } }
+        }
+    }
+}

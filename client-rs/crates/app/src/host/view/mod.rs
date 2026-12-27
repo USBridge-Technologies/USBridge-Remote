@@ -35,6 +35,8 @@ impl Entry {
 pub struct Tag {
     pub text: String,
     pub lit: bool,
+    /// Data from the computer to the KVM.
+    pub outgoing: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -139,7 +141,16 @@ impl Row {
         Self { detail: detail.into(), ..self }
     }
     fn tag(mut self, text: impl Into<String>, lit: bool) -> Self {
-        self.tags.push(Tag { text: text.into(), lit });
+        self.tags.push(Tag { text: text.into(), lit, outgoing: false });
+        self
+    }
+    /// What it takes of the KVM's USB port; each way has its colour when it is on.
+    fn takes(mut self, cost: &EndpointCount) -> Self {
+        if !self.on {
+            return self.tag(endpoints(cost), false);
+        }
+        let (input, output) = shares(cost);
+        self.tags.extend([(input, false), (output, true)].into_iter().filter(|(text, _)| !text.is_empty()).map(|(text, outgoing)| Tag { text, lit: true, outgoing }));
         self
     }
     fn switch(self, on: bool) -> Self {
@@ -195,6 +206,12 @@ pub fn size(bytes: u64) -> String {
     format!("{value:.1} TB")
 }
 
+/// "2 IN" and "1 OUT"; nothing for a way that is not used.
+fn shares(count: &EndpointCount) -> (String, String) {
+    let share = |many: u32, way: &str| if many == 0 { String::new() } else { format!("{many} {way}") };
+    (share(count.input, "IN"), share(count.output, "OUT"))
+}
+
 /// "2 IN · 1 OUT"
 fn endpoints(count: &EndpointCount) -> String {
     devices::endpoints(count).replace(" + ", " · ")
@@ -224,13 +241,14 @@ pub fn sections(host: &Host, page: HostPage) -> Vec<Section> {
 pub struct Port {
     pub used: EndpointCount,
     pub budget: EndpointCount,
-    pub users: Vec<(String, String)>,
+    /// Each with its share in and out.
+    pub users: Vec<(String, (String, String))>,
 }
 
 pub fn port(facts: &Facts) -> Option<Port> {
     let port = facts.devices.usb_endpoints.as_ref()?;
     let users = port.functions.iter().filter(|f| f.input + f.output > 0);
-    let share = |f: &usbridge_core::api::types::EndpointUse| endpoints(&EndpointCount { input: f.input, output: f.output });
+    let share = |f: &usbridge_core::api::types::EndpointUse| shares(&EndpointCount { input: f.input, output: f.output });
     Some(Port { used: port.used.clone(), budget: port.budget.clone(), users: users.map(|f| (equipment::function_name(&f.kind).to_owned(), share(f))).collect() })
 }
 

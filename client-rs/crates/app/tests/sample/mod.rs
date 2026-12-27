@@ -149,8 +149,8 @@ pub fn sample(window: &AppWindow) {
     host.set_missing("Hardware Settings".into());
     host.set_available(true);
     host.set_kvm(true);
-    let users = [("Keyboard", "1 IN"), ("Mouse", "1 IN")].map(|(name, share)| HostUse { name: name.into(), share: share.into() });
-    host.set_port(HostPort { known: true, in_used: 2, in_all: 4, out_used: 0, out_all: 4, users: list(&users) });
+    let users = [("Keyboard", "1 IN", ""), ("Network", "2 IN", "1 OUT"), ("Mouse", "1 IN", "")].map(|(name, share, out)| HostUse { name: name.into(), share: share.into(), share_out: out.into() });
+    host.set_port(HostPort { known: true, in_used: 4, in_all: 4, out_used: 1, out_all: 4, users: list(&users) });
     host.set_form_title("Ethernet address".into());
     host.set_form_note("A wrong address can cut this connection off.".into());
     host.set_form_confirm("Apply".into());

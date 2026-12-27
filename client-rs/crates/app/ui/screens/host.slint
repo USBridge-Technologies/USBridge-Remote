@@ -53,17 +53,19 @@ component PortCount inherits HorizontalLayout {
     in property <string> name;
     in property <int> used;
     in property <int> all;
+    in property <color> tint: Palette.positive;
+    private property <bool> full: root.all > 0 && root.used >= root.all;
     spacing: 6px;
     Mono { text: root.name; }
     if !Viewport.compact: Rectangle { horizontal-stretch: 1; }
-    Mono { text: root.used + "/" + root.all; color: root.used > 0 ? Palette.text : Palette.text-secondary; }
+    Mono { text: root.used + "/" + root.all; color: root.full ? Palette.warning : root.used > 0 ? Palette.text : Palette.text-secondary; }
     for i in root.all: VerticalLayout {
         alignment: center;
         Rectangle {
             width: 10px;
             height: 10px;
             border-radius: 2px;
-            background: i < root.used ? Palette.positive : Palette.hover;
+            background: i >= root.used ? Palette.hover : root.full ? Palette.warning : root.tint;
             border-width: i < root.used ? 0px : 1px;
             border-color: Palette.outline;
         }
@@ -84,12 +86,12 @@ component PortMeter inherits Rectangle {
                 spacing: Viewport.compact ? 10px : Space.md;
                 if Viewport.compact: Mono { text: "USB"; color: Palette.text-muted; horizontal-stretch: 1; }
                 if Viewport.compact: PortCount { name: "IN"; used: Host.port.in-used; all: Host.port.in-all; }
-                if Viewport.compact: PortCount { name: "OUT"; used: Host.port.out-used; all: Host.port.out-all; }
+                if Viewport.compact: PortCount { name: "OUT"; tint: Palette.endpoint; used: Host.port.out-used; all: Host.port.out-all; }
                 if Viewport.compact: VerticalLayout { alignment: center; Icon { source: Icons.circle-question-mark; tint: Palette.text-muted; } }
                 if !Viewport.compact: VerticalLayout {
                     spacing: Space.sm;
                     PortCount { name: "IN"; used: Host.port.in-used; all: Host.port.in-all; }
-                    PortCount { name: "OUT"; used: Host.port.out-used; all: Host.port.out-all; }
+                    PortCount { name: "OUT"; tint: Palette.endpoint; used: Host.port.out-used; all: Host.port.out-all; }
                 }
             }
         }
@@ -114,7 +116,8 @@ component PortMeter inherits Rectangle {
                 if Host.port.users.length > 0: Overline { name: @tr("Active endpoints"); }
                 for user in Host.port.users: HorizontalLayout {
                     Mono { text: user.name; color: Palette.text; horizontal-stretch: 1; overflow: elide; }
-                    Mono { text: user.share; color: Palette.positive; }
+                    if user.share != "": Mono { text: user.share; color: Palette.positive; }
+                    if user.share-out != "": Mono { text: user.share-out; color: Palette.endpoint; }
                 }
             }
         }
@@ -320,7 +323,7 @@ component Tags inherits HorizontalLayout {
     in property <[HostTag]> tags;
     spacing: 6px;
     alignment: start;
-    for tag in root.tags: VerticalLayout { alignment: center; Tag { text: tag.text; lit: tag.lit; } }
+    for tag in root.tags: VerticalLayout { alignment: center; Tag { text: tag.text; lit: tag.lit; outgoing: tag.outgoing; } }
 }
 
 // The ⋯ of a row. A phone has the row's choices in it, too.
@@ -399,7 +402,7 @@ component DeviceRow inherits Rectangle {
             if root.tags-below: Tags { tags: root.item.tags; }
             if root.item.note != "": Mono { text: root.item.note; color: Palette.text-muted; overflow: elide; }
             if root.item.detail != "": Small { text: root.item.detail; color: Palette.text-muted; wrap: word-wrap; }
-            if root.item.warning != "": Small { text: root.item.warning; wrap: word-wrap; }
+            if root.item.warning != "": Small { text: root.item.warning; color: Palette.warning; wrap: word-wrap; }
         }
         if root.item.options.length > 0 && !Viewport.compact: VerticalLayout {
             alignment: center;
@@ -444,7 +447,7 @@ component StatusRow inherits VerticalLayout {
                     horizontal-stretch: 1;
                     Label { text: root.item.title; wrap: word-wrap; }
                     if root.item.note != "" && !root.item.metered: Mono { text: root.item.note; color: Palette.text-muted; wrap: word-wrap; }
-                    if root.item.warning != "": Small { text: root.item.warning; wrap: word-wrap; }
+                    if root.item.warning != "": Small { text: root.item.warning; color: Palette.warning; wrap: word-wrap; }
                 }
                 if root.item.detail != "": VerticalLayout { alignment: start; Mono { text: root.item.detail; color: root.item.on ? Palette.positive : Palette.text-muted; } }
                 if root.item.actions.length > 0 && !Viewport.compact: Actions { actions: root.item.actions; }

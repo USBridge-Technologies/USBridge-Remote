@@ -7,7 +7,7 @@ export enum Os { unknown, windows, macos, linux, kvm }
 export enum Presence { checking, online, high-load, offline }
 export enum Level { info, warn, error }
 
-export enum SessionPhase { closed, finding, ready, connecting, live, failed }
+export enum SessionPhase { closed, ready, connecting, live, failed }
 export enum SessionMenu { none, size, rate, more, tools, keep-alive, note, display, layout, mouse, clipboard, wifi, game, game-quick }
 export enum KeyboardMode { keys, characters, clipboard }
 // The modifiers held on the machine.
@@ -264,7 +264,7 @@ export enum Asked { none, text, password, choice, switch }
 // `offer` says what a KVM is needed for.
 export enum Look { device, status, setting, card, segments, pills, hint, event, more, offer }
 
-export struct HostTag { text: string, lit: bool }
+export struct HostTag { text: string, lit: bool, outgoing: bool }
 export struct HostAction { id: string, text: string, strong: bool, danger: bool, locked: bool }
 // Of a row's menu.
 export struct HostEntry { text: string, sign: Sign, switchable: bool, checked: bool, danger: bool, locked: bool }
@@ -311,7 +311,8 @@ export struct HostSection {
     rows: [HostRow],
 }
 export struct HostField { index: int, name: string, hint: string, value: string, asked: Asked, options: [string], choice: int }
-export struct HostUse { name: string, share: string }
+// What it takes for the way into the computer, and for the way out.
+export struct HostUse { name: string, share: string, share-out: string }
 // What the KVM's USB port carries.
 export struct HostPort { known: bool, in-used: int, in-all: int, out-used: int, out-all: int, users: [HostUse] }
 
@@ -523,6 +524,11 @@ export global Bench {
 
 export global Session {
     in property <SessionPhase> phase;
+    // The machine being looked for, before there is a session; and why it
+    // could not be connected to.
+    in property <string> attempt;
+    in property <string> attempt-error;
+    callback cancel-attempt;
     in property <string> machine;
     in property <string> route;
     // What is going on, or what went wrong.

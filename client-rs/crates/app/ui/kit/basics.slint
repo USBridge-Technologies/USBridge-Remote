@@ -148,12 +148,14 @@ export component Tag inherits Rectangle {
     in property <string> text;
     in property <bool> lit;
     in property <bool> alarming;
+    // A lit one for data from the computer to the KVM.
+    in property <bool> outgoing;
     height: 18px;
     min-width: layout.min-width;
     horizontal-stretch: 0;
     vertical-stretch: 0;
     border-radius: self.height / 2;
-    background: root.alarming ? Palette.warning.with-alpha(0.14) : root.lit ? Palette.accent : Palette.control;
+    background: root.alarming ? Palette.warning.with-alpha(0.14) : root.lit ? (root.outgoing ? Palette.endpoint : Palette.accent) : Palette.control;
     layout := HorizontalLayout {
         padding-left: 8px;
         padding-right: 8px;
@@ -162,7 +164,7 @@ export component Tag inherits Rectangle {
             font-size: Type.caption;
             font-weight: 600;
             vertical-alignment: center;
-            color: root.alarming ? Palette.warning : root.lit ? Palette.text : Palette.text-secondary;
+            color: root.alarming ? Palette.warning : root.lit ? (root.outgoing ? Palette.sidebar : Palette.text) : Palette.text-secondary;
         }
     }
 }

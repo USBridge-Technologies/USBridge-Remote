@@ -177,6 +177,26 @@ impl ConnectionBook {
         });
     }
 
+    /// Notes on the rows of a machine what it said of itself, and says whether
+    /// that is news. Rows that live in the account stay there.
+    pub fn identify(&self, key: &str, os: &str, protocol: &str) -> bool {
+        let said = |mine: &str, said: &str| if said.trim().is_empty() { mine.to_owned() } else { said.trim().to_owned() };
+        let named = |row: &SavedConnection| (said(&row.remote_os, os), said(&row.remote_protocol, protocol));
+        let news = |row: &SavedConnection| row.sync_key() == key && named(row) != (row.remote_os.clone(), row.remote_protocol.clone());
+        if !self.rows().iter().any(news) {
+            return false;
+        }
+        self.edit(|inner| {
+            for row in inner.rows.iter_mut().filter(|r| news(r)) {
+                if Self::synced(row, &inner.state) {
+                    inner.state.upload(key);
+                }
+                (row.remote_os, row.remote_protocol) = named(row);
+            }
+        });
+        true
+    }
+
     pub fn remove(&self, index: usize) -> Option<SavedConnection> {
         self.edit(|inner| {
             let row = (index < inner.rows.len()).then(|| inner.rows.remove(index))?;
@@ -291,6 +311,7 @@ impl ConnectionBook {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::connection::AgentKind;
 
     fn book() -> (tempfile::TempDir, ConnectionBook) {
         let dir = tempfile::tempdir().unwrap();
@@ -312,6 +333,19 @@ mod tests {
         book.apply_remote(Some((&[row("a", "1")], 4)));
         assert_eq!(book.rows().len(), 2);
         assert_eq!(book.outgoing().rows.len(), 2);
+    }
+
+    #[test]
+    fn a_machine_says_once_what_it_is() {
+        let (_dir, book) = book();
+        book.add(row("mine", "1"), false);
+        book.apply_remote(Some((&[row("cloud", "9")], 1)));
+        assert!(book.rows().iter().all(|r| r.kind().is_none()));
+        assert!(book.identify("k|1", "windows", "") && book.identify("k|9", "USBridge OS", "pro"));
+        let of = |key: &str| book.rows().into_iter().find(|r| r.sync_key() == key).unwrap();
+        assert_eq!((of("k|1").kind(), of("k|9").kind()), (Some(AgentKind::Software), Some(AgentKind::Kvm)));
+        assert_eq!((of("k|9").origin, of("k|9").remote_protocol.as_str()), (Origin::Cloud, "pro"));
+        assert!(!book.identify("k|9", "USBridge OS", "") && !book.identify("k|other", "linux", ""), "nothing new");
     }
 
     #[test]

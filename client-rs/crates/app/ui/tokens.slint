@@ -154,6 +154,8 @@ export global Motion {
     // How long a note stays: at least this, and longer for a long text.
     out property <duration> note: 5s;
     out property <duration> note-per-letter: 70ms;
+    // The longest that finding a machine takes.
+    out property <duration> attempt: 15s;
     // How long a button for something final is held.
     out property <duration> hold: 1s;
 }

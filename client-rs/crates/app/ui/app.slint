@@ -7,6 +7,7 @@ import { GeneralScreen, UserScreen } from "screens/settings.slint";
 import { SoftwareAgentScreen, KvmScreen, ResourceHubScreen } from "screens/resources.slint";
 import { SessionScreen } from "screens/session.slint";
 import { Dialogs } from "screens/dialogs.slint";
+import { AttemptCard } from "screens/attempt.slint";
 
 export { Game, GameShape, GameControl, GameRow, GameKey, GameKind, GameAdd, GameSetting, GameItem, GameLooks, ToolbarTools, InputTool, ToolChoice, BarTool, Display, KeyboardMode, HeldKeys, Mcp, Bench, BenchTopic, BenchStreamer, BenchBar, BenchFigure, BenchRun, Charts, Viewport, Shell, Page, Dialog, Os, Presence, Level, Machines, UsbSearch, Sharing, GuestAct, GuestRow, Fleet, Activity, AppLog, Preferences, User, Session, SessionPhase, SessionMenu, TouchPhase, Host, HostPage, HostSection, HostRow, HostEntry, HostTag, HostAction, HostUse, HostPort, HostField, Look, Sign, Control, Asked, MachineRow, FleetRow, Gauge, Chart, ActivityRow, Detail, LogRow, License }
 
@@ -93,7 +94,12 @@ export component AppWindow inherits Window {
             }
         }
     }
-    Toast {
+    if Session.attempt != "": AttemptCard {
+        width: min(root.width - 2 * Space.lg, 440px);
+        // Above a note, if there is one.
+        y: root.height - max(root.safe-area-insets.bottom, root.virtual-keyboard-size.height) - self.height - Space.xl - (toast.showing ? toast.card-height + Space.sm : 0px);
+    }
+    toast := Toast {
         y: 0;
         width: 100%;
         // Above the edge and the keyboard of a phone.

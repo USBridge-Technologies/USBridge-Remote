@@ -183,7 +183,7 @@ async fn change_profile(agent: &AgentClient, facts: &Facts, profile: Profile) ->
     if profile == Profile::KeyboardMouseSound {
         wanted.push(devices::sound("uac1"));
     }
-    devices::apply(agent, devices::Change::Replace(wanted)).await.map_err(|e| e.to_string())
+    devices::apply(agent, devices::Change::Replace(wanted)).await.map(drop).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

@@ -4,7 +4,7 @@ use rand::RngCore;
 use roxmltree::{Document, Node};
 
 use super::{GameStreamError, Identity};
-use crate::root_cause;
+use crate::{api::CONNECT_TIMEOUT, root_cause};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -116,7 +116,7 @@ fn flag(text: &str) -> bool {
 impl GameStreamClient {
     pub fn new(host: &str, ports: Ports, identity: Arc<Identity>) -> Result<Self, GameStreamError> {
         // Streamers close connections they seemed to keep, so none is used twice.
-        let builder = || reqwest::Client::builder().no_proxy().timeout(TIMEOUT).pool_max_idle_per_host(0);
+        let builder = || reqwest::Client::builder().no_proxy().timeout(TIMEOUT).connect_timeout(CONNECT_TIMEOUT).pool_max_idle_per_host(0);
         let build = |b: reqwest::ClientBuilder| b.build().map_err(|e| GameStreamError::Identity(e.to_string()));
         Ok(Self {
             http: build(builder())?,

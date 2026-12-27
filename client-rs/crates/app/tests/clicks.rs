@@ -92,6 +92,29 @@ fn adding_editing_and_deleting_a_machine() {
     assert_eq!(machines.get_count(), "1 machine");
 
     assert!(row.auto_register);
+    // What it is shows after the first connection, which can be tried any time.
+    let named = |label: &str| ElementHandle::find_by_accessible_label(&window, label).count() > 0;
+    assert!(row.kind.is_empty() && !named("·  Agent") && !named("·  KVM"));
+    machines.set_rows(slint::ModelRc::new(slint::VecModel::from(vec![MachineRow { presence: Presence::Offline, ..row.clone() }])));
+    // The page stays while it is tried, which can be given up.
+    let session = window.global::<Session>();
+    press(&window, "Connect");
+    assert_eq!(session.get_attempt(), row.name);
+    assert!(!row.name.is_empty() && session.get_phase() == SessionPhase::Closed);
+    press(&window, "Cancel");
+    assert!(session.get_attempt().is_empty() && !named("Cancel"));
+    // A failure says why, and can be tried again or closed.
+    press(&window, "Connect");
+    session.set_attempt_error("It does not answer.".into());
+    assert!(named("It does not answer."));
+    press(&window, "Try again");
+    assert!(session.get_attempt_error().is_empty() && named("Cancel"));
+    press(&window, "Cancel");
+    let tried = std::rc::Rc::new(std::cell::Cell::new(None));
+    let heard = tried.clone();
+    machines.on_connect(move |row| heard.set(Some(row)));
+    press(&window, "Connect");
+    assert_eq!(tried.get(), Some(0));
     machines.invoke_edit(0);
     machines.set_form_name("Studio".into());
     press(&window, "Save");

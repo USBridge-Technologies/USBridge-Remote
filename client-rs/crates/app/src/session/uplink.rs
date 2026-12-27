@@ -53,7 +53,7 @@ impl Here {
             return Some("Not part of the current device profile.");
         }
         let lacks = self.takes.is_some_and(|takes| !takes.contains(needs));
-        lacks.then_some(if on_kvm { "Needs a newer version of the KVM's software." } else { "Needs USBridge Streamer on the machine." })
+        lacks.then_some(if on_kvm { "This KVM's software does not support this yet." } else { "Needs USBridge Streamer on the machine." })
     }
 
     /// The names to choose from and which is chosen. One that is unplugged

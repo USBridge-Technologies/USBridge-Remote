@@ -140,6 +140,7 @@ component Progress inherits VerticalLayout {
     Body { text: Session.status; horizontal-alignment: center; wrap: word-wrap; }
     if Session.pin != "": Headline { text: Session.pin; horizontal-alignment: center; }
     if Session.pin != "": Small { text: @tr("Enter this PIN in the streamer on the machine to let this client in."); horizontal-alignment: center; wrap: word-wrap; }
+    if Session.phase == SessionPhase.connecting: HorizontalLayout { alignment: center; Button { text: @tr("Cancel"); clicked => { Session.disconnect(); } } }
     if root.failed: HorizontalLayout {
         alignment: center;
         spacing: Space.sm;

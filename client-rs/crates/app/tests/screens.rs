@@ -87,6 +87,14 @@ fn every_page_draws_at_both_widths() {
             click(20.0, 700.0);
         }
         window.global::<Machines>().set_tailscale_logged_in(true);
+        let session = window.global::<Session>();
+        session.set_attempt("A KVM with a rather long name that has to be cut".into());
+        shell.set_dialog(Dialog::None);
+        shot("connecting");
+        session.set_attempt_error("The machine does not answer. Check that it is switched on and that this device is in the same network, or connect through Tailscale.".into());
+        shot("connecting-failed");
+        session.set_attempt("".into());
+        session.set_attempt_error("".into());
         sample::sharing(&window, true);
         shell.set_dialog(Dialog::Share);
         shot("dialog-share-guests");

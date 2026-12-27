@@ -1,6 +1,6 @@
 //! One method per endpoint.
 
-use std::{sync::atomic::Ordering, time::Duration};
+use std::{sync::atomic::Ordering, time::{Duration, Instant}};
 
 use reqwest::Method;
 use serde::Deserialize;
@@ -11,6 +11,9 @@ use crate::crypto;
 
 type Result<T> = std::result::Result<T, ApiError>;
 
+/// How long a KVM is given to rebuild its USB devices, and how often it is asked.
+const SETTLE_TIMEOUT: Duration = Duration::from_secs(30);
+const SETTLE_POLL: Duration = Duration::from_millis(500);
 const SCAN_TIMEOUT: Duration = Duration::from_secs(40);
 /// The agent answers an invitation after bringing up the guest network.
 const INVITE_TIMEOUT: Duration = Duration::from_secs(150);
@@ -59,12 +62,29 @@ impl AgentClient {
         self.get("/api/device/info").await
     }
     /// Makes `devices` the machine's whole device set; anything left out stops.
+    /// Without `merge` a KVM keeps its setup network.
     pub async fn replace_devices(&self, devices: &[DeviceStart]) -> Result<()> {
-        self.act("/api/device/start", &devices).await
+        self.act("/api/device/start", &json!({"merge": false, "devices": devices})).await
     }
     /// Adds `devices` to what is connected.
     pub async fn add_devices(&self, devices: &[DeviceStart]) -> Result<()> {
         self.act("/api/device/start", &json!({"merge": true, "devices": devices})).await
+    }
+    /// What is connected once the last change is done: a KVM makes it after it has answered.
+    pub async fn settled_devices(&self) -> Result<DeviceInfo> {
+        let (start, mut waited) = (Instant::now(), false);
+        loop {
+            match self.device_info().await {
+                Ok(info) if !info.mount_in_progress => {
+                    let failed = waited && !info.last_mount_error.is_empty();
+                    return if failed { Err(ApiError::Refused { status: 200, message: info.last_mount_error }) } else { Ok(info) };
+                }
+                Ok(info) if start.elapsed() > SETTLE_TIMEOUT => return Ok(info),
+                Err(error) if start.elapsed() > SETTLE_TIMEOUT || !matches!(error, ApiError::Unreachable(_)) => return Err(error),
+                _ => waited = true,
+            }
+            tokio::time::sleep(SETTLE_POLL).await;
+        }
     }
     pub async fn stop_all_devices(&self) -> Result<()> {
         self.send::<Value>(self.request(Method::POST, "/api/device/stop", Vec::new())).await.map(drop)

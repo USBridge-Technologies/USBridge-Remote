@@ -1,5 +1,5 @@
-//! `usbridge://` links: connect (from an agent's QR code) and join (a guest
-//! invitation).
+//! `usbridge://` links: connect (from an agent's QR code), sync (the same from
+//! a KVM) and join (a guest invitation).
 
 use url::Url;
 
@@ -38,7 +38,7 @@ pub enum LinkError {
 }
 
 pub fn parse(link: &str) -> Result<DeepLink, LinkError> {
-    let url = Url::parse(link.trim()).map_err(|_| LinkError::Malformed)?;
+    let url = Url::parse(&link_of_code(link)).map_err(|_| LinkError::Malformed)?;
     if url.scheme() != "usbridge" {
         return Err(LinkError::Scheme);
     }
@@ -47,7 +47,7 @@ pub fn parse(link: &str) -> Result<DeepLink, LinkError> {
     };
     match url.host_str() {
         Some("join") => get("share").map(|share_id| DeepLink::Join { share_id }).ok_or(LinkError::MissingShare),
-        Some("connect") => {
+        Some("connect" | "sync") => {
             let (mut lan, mut tailscale) = (get("internal_host"), get("tailscale_host"));
             if lan.is_none() && tailscale.is_none() {
                 let host = get("host").ok_or(LinkError::MissingHost)?;
@@ -57,7 +57,7 @@ pub fn parse(link: &str) -> Result<DeepLink, LinkError> {
             let mut connection = SavedConnection {
                 internal_host: lan.unwrap_or_default(),
                 tailscale_host: tailscale.unwrap_or_default(),
-                master_key: get("master_key").or_else(|| get("token")).ok_or(LinkError::MissingKey)?,
+                master_key: get("master_key").or_else(|| get("token")).or_else(|| get("secret")).ok_or(LinkError::MissingKey)?,
                 route: Route::parse(&get("protocol").unwrap_or_default()),
                 hw_id: get("hw_id").unwrap_or_default(),
                 ..Default::default()
@@ -73,18 +73,11 @@ pub fn parse(link: &str) -> Result<DeepLink, LinkError> {
     }
 }
 
-/// The link a QR code stands for. Older codes hold `usbridge://sync` or just
-/// `host:token`; anything else is returned as it is.
+/// The link a QR code stands for. Older codes hold just `host:token`; anything
+/// else is returned as it is.
 pub fn link_of_code(code: &str) -> String {
     let code = code.trim();
-    let old = match Url::parse(code) {
-        Ok(url) if url.scheme() == "usbridge" && url.host_str() == Some("sync") => {
-            let get = |name: &str| url.query_pairs().find(|(k, _)| k == name).map(|(_, v)| v.into_owned());
-            get("host").zip(get("secret"))
-        }
-        _ if code.contains("://") => None,
-        _ => code.split_once(':').map(|(host, token)| (host.to_owned(), token.to_owned())),
-    };
+    let old = if code.contains("://") { None } else { code.split_once(':') };
     let Some((host, token)) = old.filter(|(host, token)| !host.trim().is_empty() && !token.trim().is_empty()) else { return code.into() };
     let mut url = Url::parse("usbridge://connect").expect("constant URL");
     url.query_pairs_mut().append_pair("host", host.trim()).append_pair("master_key", token.trim());
@@ -155,6 +148,7 @@ mod tests {
             ("usbridge://connect?master_key=SECRET", LinkError::MissingHost),
             ("usbridge://connect?host=a", LinkError::MissingKey),
             ("usbridge://join", LinkError::MissingShare),
+            ("usbridge://sync?host=a", LinkError::MissingKey),
         ] {
             assert_eq!(parse(link), Err(error));
         }
@@ -162,9 +156,9 @@ mod tests {
     }
 
     #[test]
-    fn older_codes_become_links() {
-        for code in ["usbridge://sync?host=192.168.1.5&secret=a%2Bb", " 192.168.1.5:a+b\n"] {
-            let Ok(DeepLink::Connect(link)) = parse(&link_of_code(code)) else { panic!("{code}") };
+    fn links_of_a_kvm_and_older_codes_are_read() {
+        for code in ["usbridge://sync?host=192.168.1.5&secret=a%2Bb&ver=2", " 192.168.1.5:a+b\n"] {
+            let Ok(DeepLink::Connect(link)) = parse(code) else { panic!("{code}") };
             assert_eq!((link.connection.internal_host.as_str(), link.connection.master_key.as_str()), ("192.168.1.5", "a+b"));
         }
         for code in ["https://usbridge.io", "usbridge://connect?host=a&master_key=b", "hello", ":x"] {

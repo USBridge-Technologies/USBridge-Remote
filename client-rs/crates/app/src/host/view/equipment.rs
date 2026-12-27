@@ -4,7 +4,7 @@
 use usbridge_core::api::types::{EdidPreset, EndpointCount, SystemDevice, UsbIdentity};
 use usbridge_stream::uplink::Takes;
 
-use super::{Action, Entry, Picker, Row, Section, endpoints, first, size, texts};
+use super::{Action, Entry, Picker, Row, Section, first, size, texts};
 use crate::{
     host::{Facts, Host, devices::{self, Kind, Profile}},
     session::{choices::is_virtual, uplink},
@@ -77,8 +77,7 @@ fn guarded(facts: &Facts, row: Row, kind: Kind, cost: &str) -> Row {
 fn limited(facts: &Facts, mut row: Row, kind: Kind, cost: Option<EndpointCount>, replaces: &str) -> Row {
     // Images come and go; saying it of each would only be noise.
     if kind != Kind::Drive && let Some(cost) = &cost {
-        let on = row.on;
-        row = row.tag(endpoints(cost), on);
+        row = row.takes(cost);
     }
     match refusal(facts, kind, cost.as_ref(), replaces).filter(|_| !row.on) {
         Some(reason) => Row { warning: reason, locked: true, ..row },
@@ -465,6 +464,11 @@ mod tests {
         kvm.facts.devices.usb_endpoints = Some(UsbEndpoints { budget: one.clone(), used: one.clone(), costs: [("keyboard".to_owned(), one)].into(), ..Default::default() });
         let keyboard = row(&sections(&kvm, HostPage::Overview), "keyboard");
         assert!(keyboard.warning.contains("1 IN") && keyboard.tags[0].text == "1 IN" && !keyboard.tags[0].lit);
+        // What is off says it in one; what is on has a colour for each way.
+        let cost = EndpointCount { input: 2, output: 1 };
+        let tags = |on| Row::new(Look::Device, "", "").switch(on).takes(&cost).tags.into_iter().map(|t| (t.text, t.lit, t.outgoing)).collect::<Vec<_>>();
+        assert_eq!(tags(false), [("2 IN · 1 OUT".to_owned(), false, false)]);
+        assert_eq!(tags(true), [("2 IN".to_owned(), true, false), ("1 OUT".to_owned(), true, true)]);
     }
 
     #[test]

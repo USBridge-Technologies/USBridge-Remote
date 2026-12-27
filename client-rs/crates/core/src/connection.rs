@@ -56,7 +56,7 @@ pub enum AgentKind {
 }
 
 impl AgentKind {
-    /// Only an OS that names USBridge is the hardware; unknown is software.
+    /// Only an OS that names USBridge is the hardware.
     pub fn from_os(os: &str) -> Self {
         if os.to_ascii_lowercase().contains("usbridge") { Self::Kvm } else { Self::Software }
     }
@@ -211,8 +211,9 @@ impl SavedConnection {
         (!host.is_empty()).then_some(host)
     }
 
-    pub fn kind(&self) -> AgentKind {
-        AgentKind::from_os(&self.remote_os)
+    /// `None` until the machine was connected to and said what it is.
+    pub fn kind(&self) -> Option<AgentKind> {
+        (!self.remote_os.trim().is_empty()).then(|| AgentKind::from_os(&self.remote_os))
     }
 }
 

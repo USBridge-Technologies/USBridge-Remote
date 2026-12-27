@@ -38,10 +38,15 @@ pub fn meet(app: &Arc<App>, window: &AppWindow) {
     let agent = agent(app);
     global.set_available(agent.is_some());
     let Some(agent) = agent else { return };
-    let app = app.clone();
+    let (app, key) = (app.clone(), lock(&app.opened).as_ref().map(|c| c.sync_key()));
     app.runtime.clone().spawn(async move {
         let Ok(info) = agent.device_info().await else { return };
-        app.on_ui(move |_, window| window.global::<Host>().set_kvm(devices::is_kvm(&info)));
+        app.on_ui(move |app, window| {
+            window.global::<Host>().set_kvm(devices::is_kvm(&info));
+            if key.is_some_and(|key| app.sync.book.identify(&key, &info.agent_os, &info.agent_protocol)) {
+                super::machines::changed(app, window);
+            }
+        });
     });
 }
 
@@ -134,7 +139,7 @@ fn drawn_row(r: &view::Row) -> HostRow {
         detail: r.detail.as_str().into(),
         example: r.example,
         warning: r.warning.as_str().into(),
-        tags: list(&r.tags, |t| HostTag { text: t.text.as_str().into(), lit: t.lit }),
+        tags: list(&r.tags, |t| HostTag { text: t.text.as_str().into(), lit: t.lit, outgoing: t.outgoing }),
         control: r.control,
         on: r.on,
         locked: r.locked,
@@ -201,7 +206,7 @@ fn show(app: &App, window: &AppWindow) {
             in_all: port.budget.input as i32,
             out_used: port.used.output as i32,
             out_all: port.budget.output as i32,
-            users: list(&port.users, |(name, share)| HostUse { name: name.as_str().into(), share: share.as_str().into() }),
+            users: list(&port.users, |(name, (input, output))| HostUse { name: name.as_str().into(), share: input.as_str().into(), share_out: output.as_str().into() }),
         };
         global.set_port(port);
     }
@@ -255,7 +260,12 @@ fn change(app: &Arc<App>, window: &AppWindow, what: &str, leaves: impl Fn(&Devic
     work(app, window, what, |agent| async move {
         // Fresh: another client may have changed them.
         let info = agent.device_info().await.map_err(failed)?;
-        devices::apply(&agent, devices::change(&info, leaves, comes)?).await.map_err(failed)
+        let goes = comes.is_none();
+        let left = devices::apply(&agent, devices::change(&info, &leaves, comes)?).await.map_err(failed)?;
+        if goes && devices::connected(&left).any(leaves) {
+            return Err("The machine left the device connected.".into());
+        }
+        Ok(())
     });
 }
 

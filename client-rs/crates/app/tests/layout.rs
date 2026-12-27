@@ -65,6 +65,13 @@ fn nothing_sticks_out() {
             shell.set_dialog(dialog);
             check(name);
         }
+        session.set_attempt("A KVM with a rather long name that has to be cut".into());
+        shell.set_dialog(Dialog::None);
+        check("connecting");
+        session.set_attempt_error("The machine does not answer. Check that it is switched on and that this device is in the same network, or connect through Tailscale.".into());
+        check("connecting-failed");
+        session.set_attempt("".into());
+        session.set_attempt_error("".into());
         sample::sharing(&window, true);
         shell.set_dialog(Dialog::Share);
         check("dialog-share-guests");
