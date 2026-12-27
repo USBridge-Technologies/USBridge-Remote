@@ -158,6 +158,8 @@ component ScreenshotTool inherits Tool {
     clicked => {
         Session.take-screenshot();
         root.glows = true;
+        // The first only starts it, the second only begins it anew.
+        lit.start();
         lit.restart();
     }
     lit := Timer {

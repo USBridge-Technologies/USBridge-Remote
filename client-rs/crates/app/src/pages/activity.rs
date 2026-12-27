@@ -53,8 +53,8 @@ pub fn refresh(app: &Arc<App>, window: &AppWindow) {
     let filter = filter(app, window);
     let activity = app.activity();
     let targets = std::iter::once("All targets").chain(activity.targets()).map(SharedString::from).collect();
-    global.set_targets(model::update(global.get_targets(), targets));
-    global.set_rows(model::update(global.get_rows(), activity.select(&filter).map(row).collect()));
+    model::update(&global.get_targets(), targets, |m| global.set_targets(m));
+    model::update(&global.get_rows(), activity.select(&filter).map(row).collect(), |m| global.set_rows(m));
 }
 
 pub fn bind(app: &Arc<App>, window: &AppWindow) {

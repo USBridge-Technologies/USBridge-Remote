@@ -6,7 +6,7 @@ use slint::winit_030::winit::raw_window_handle::{HasDisplayHandle, RawDisplayHan
 use usbridge_core::game::Phase;
 use usbridge_stream::Window;
 
-use super::WindowEvent;
+use super::{WindowEvent, shortcuts};
 use crate::ui::AppWindow;
 
 /// The system's handle of the window.
@@ -58,8 +58,8 @@ fn virtual_key(code: KeyCode) -> Option<u8> {
 
 /// `listener` returns whether the UI toolkit is to be kept from the event.
 pub fn on_window_event(window: &AppWindow, listener: impl Fn(WindowEvent) -> bool + 'static) {
-    window.window().on_winit_window_event(move |_, event| {
-        let event = match event {
+    window.window().on_winit_window_event(move |window, raw| {
+        let event = match raw {
             Event::KeyboardInput { event, is_synthetic: false, .. } => {
                 let key = if let PhysicalKey::Code(code) = event.physical_key { virtual_key(code) } else { None };
                 let text = if let Key::Dead(_) = event.logical_key { Some(String::new()) } else { event.text.as_ref().map(ToString::to_string) };
@@ -88,8 +88,11 @@ pub fn on_window_event(window: &AppWindow, listener: impl Fn(WindowEvent) -> boo
             // Turned, or the keyboard of the system came or went.
             #[cfg(target_os = "ios")]
             Event::Resized(_) => WindowEvent::Rescaled,
-            _ => return EventResult::Propagate,
+            _ => {
+                shortcuts::hear(window, raw);
+                return EventResult::Propagate;
+            }
         };
-        if listener(event) { EventResult::PreventDefault } else { EventResult::Propagate }
+        if listener(event) || shortcuts::hear(window, raw) { EventResult::PreventDefault } else { EventResult::Propagate }
     });
 }

@@ -30,11 +30,29 @@ fn list<T: Clone + 'static>(items: &[T]) -> ModelRc<T> {
     items.into()
 }
 
+/// The dialog as it opens, or with guests and a full plan.
+pub fn sharing(window: &AppWindow, guests: bool) {
+    let sharing = window.global::<Sharing>();
+    let all = [
+        GuestRow { id: "a".into(), name: "somebody.with.a.long.name@a-company.example".into(), status: "Wants to connect · 23 h left".into(), waits: true, connected: false },
+        GuestRow { id: "b".into(), name: "b@example.com".into(), status: "Connected".into(), waits: false, connected: true },
+    ];
+    sharing.set_name("Build server".into());
+    sharing.set_known(true);
+    sharing.set_lasts(1);
+    sharing.set_note("No guests invited yet".into());
+    sharing.set_guests(list(if guests { &all } else { &[] }));
+    sharing.set_link(if guests { "https://web.usbridge.io/i/1" } else { "" }.into());
+    sharing.set_count(if guests { "1/1" } else { "0/1" }.into());
+    sharing.set_full(guests);
+}
+
 fn gauge(share: f32, text: &str) -> Gauge {
     Gauge { known: true, share, text: text.into() }
 }
 
 pub fn sample(window: &AppWindow) {
+    sharing(window, false);
     let machine = |name: &str, os, presence, status: &str, kind: &str, guests, lan: &str, ts: &str, via| MachineRow {
         name: name.into(), os, presence, status: status.into(), kind: kind.into(), guests, lan: lan.into(), tailscale: ts.into(), via_tailscale: via, synced: true, auto_register: true,
     };

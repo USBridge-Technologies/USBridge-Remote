@@ -10,7 +10,7 @@ const MAX_CONFLICTS: usize = 4;
 
 #[derive(Debug, thiserror::Error)]
 pub enum SyncError {
-    #[error("The passphrase does not match this account's synced data.")]
+    #[error("Wrong passphrase. It does not match this account's synced data.")]
     WrongPassphrase,
     #[error("The synced data is damaged.")]
     Damaged,

@@ -102,7 +102,7 @@ fn show(app: &App, window: &AppWindow) {
         BenchRun { when: r.title().into(), setup: format!("{} · {}", r.machine, r.setup).into(), streamers: streamers.into() }
     };
     let global = window.global::<Global>();
-    global.set_runs(model::update(global.get_runs(), bench.history.reports.iter().map(run).collect()));
+    model::update(&global.get_runs(), bench.history.reports.iter().map(run).collect(), |m| global.set_runs(m));
     global.set_shown(bench.shown as i32);
     fill(window, bench.history.reports.get(bench.shown));
 }

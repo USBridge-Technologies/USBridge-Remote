@@ -339,14 +339,14 @@ fn show(app: &Arc<App>, window: &AppWindow) {
     global.set_folded(game.folded);
     global.set_name(layout.name.as_str().into());
     global.set_own(!layout.is_preset());
-    global.set_rows(model::update(global.get_rows(), rows(&game.library, &layout.id, game.open.as_deref())));
+    model::update(&global.get_rows(), rows(&game.library, &layout.id, game.open.as_deref()), |m| global.set_rows(m));
     show_draft(&game, window);
     let shown = game.shown();
     let on = game.on;
     drop(game);
     let strength = shown.opacity / window.global::<GameLooks>().get_usual();
     global.set_strength(strength);
-    global.set_controls(model::update(global.get_controls(), shown.controls.iter().map(shown_control).collect()));
+    model::update(&global.get_controls(), shown.controls.iter().map(shown_control).collect(), |m| global.set_controls(m));
     app.controls.set_layout(shown);
     if !on && let Some(media) = app.remote.media() {
         media.unplug_pad();
@@ -359,17 +359,17 @@ fn show_draft(game: &Game, window: &AppWindow) {
     global.set_editing(game.draft.is_some());
     let Some(draft) = &game.draft else { return };
     let layout = &draft.layout;
-    global.set_board(model::update(global.get_board(), layout.controls.iter().map(shown_control).collect()));
+    model::update(&global.get_board(), layout.controls.iter().map(shown_control).collect(), |m| global.set_board(m));
     global.set_board_opacity(steps(layout.opacity * 100.0, FAINTEST, OPACITY_STEP));
     global.set_board_free(FREE.iter().position(|m| *m == layout.free.mode).unwrap_or(0) as i32);
     global.set_board_name(layout.name.as_str().into());
     let selected = draft.selected.and_then(|i| layout.controls.get(i));
     global.set_selected(draft.selected.map_or(-1, |i| i as i32));
     global.set_item(selected.map(item).unwrap_or_default());
-    global.set_mappings(model::update(global.get_mappings(), selected.map(|c| mappings(c.kind)).unwrap_or_default()));
+    model::update(&global.get_mappings(), selected.map(|c| mappings(c.kind)).unwrap_or_default(), |m| global.set_mappings(m));
     let bind = selected.map(|c| c.bind.as_slice()).unwrap_or_default();
     let keys = if selected.is_some_and(|c| c.kind == Kind::Button) { keys::names() } else { Vec::new() };
-    global.set_keys(model::update(global.get_keys(), keys.into_iter().map(|name| GameKey { on: bind.contains(&name), name: name.into() }).collect()));
+    model::update(&global.get_keys(), keys.into_iter().map(|name| GameKey { on: bind.contains(&name), name: name.into() }).collect(), |m| global.set_keys(m));
 }
 
 /// Puts the controls where the screen said, or takes them away.
@@ -494,7 +494,7 @@ fn begin(app: &Arc<App>, window: &AppWindow, id: Option<&str>) {
         let (all, global) = (game.library.all(), window.global::<Page>());
         let id = id.map_or_else(|| game.layout().id, Into::into);
         global.set_layout(all.iter().position(|l| l.id == id).map_or(-1, |i| i as i32));
-        global.set_layouts(model::update(global.get_layouts(), names(all.iter().map(|l| l.name.as_str()))));
+        model::update(&global.get_layouts(), names(all.iter().map(|l| l.name.as_str())), |m| global.set_layouts(m));
     }
     set(app, window, |game| {
         let mut layout = id.and_then(|id| game.library.find(id)).unwrap_or_else(|| game.layout());
@@ -573,7 +573,7 @@ fn mark(app: &App, window: &AppWindow) {
     let global = window.global::<Page>();
     let controls = lock(&app.game).shown().controls;
     let rows = controls.iter().zip(app.controls.marks()).map(|(control, mark)| GameControl { lit: mark.lit, knob_x: mark.knob.0, knob_y: mark.knob.1, ..shown_control(control) });
-    global.set_controls(model::update(global.get_controls(), rows.collect()));
+    model::update(&global.get_controls(), rows.collect(), |m| global.set_controls(m));
 }
 
 pub fn bind(app: &Arc<App>, window: &AppWindow) {

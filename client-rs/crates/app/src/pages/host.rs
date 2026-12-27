@@ -555,7 +555,7 @@ fn show_fields(window: &AppWindow, form: &Form) {
     let fields: Vec<_> = fields.collect();
     let same = global.get_fields().iter().map(|f| f.index).eq(fields.iter().map(|f| f.index));
     // A text box keeps what was typed even when its row is about something else.
-    global.set_fields(model::update(if same { global.get_fields() } else { ModelRc::default() }, fields));
+    model::update(&if same { global.get_fields() } else { ModelRc::default() }, fields, |m| global.set_fields(m));
 }
 
 fn submit(app: &Arc<App>) {

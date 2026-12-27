@@ -1,5 +1,5 @@
 import { Palette, Type, Space, Size, Icons, Icon, Label, Small, Badge, Dot, Button, ButtonKind, IconButton, Radio, MenuItem, MenuPanel, Divider, PageHeader, PageBody, ListRow, ColumnTitle, EmptyState, Viewport } from "../kit.slint";
-import { Machines, MachineRow, Os, Presence, Shell, Dialog } from "../state.slint";
+import { Machines, Sharing, MachineRow, Os, Presence, Shell, Dialog } from "../state.slint";
 
 component StatusLine inherits HorizontalLayout {
     in property <MachineRow> machine;
@@ -105,7 +105,7 @@ component MachineItem inherits ListRow {
         width: 224px;
         height: 5 * Viewport.menu-row + 19px;
         MenuPanel {
-            MenuItem { text: @tr("Share…"); icon: Icons.share-2; clicked => { Machines.share(root.index); } }
+            MenuItem { text: @tr("Share…"); icon: Icons.share-2; clicked => { Sharing.open(root.index); } }
             MenuItem { text: @tr("Sync"); icon: Icons.cloud; switchable: true; checked: root.machine.synced; clicked => { Machines.toggle-sync(root.index); } }
             MenuItem { text: @tr("TS Auto-registration"); icon: Icons.network; switchable: true; checked: root.machine.auto-register; clicked => { Machines.toggle-register(root.index); } }
             MenuItem { text: @tr("Edit"); icon: Icons.pencil; clicked => { Machines.edit(root.index); } }

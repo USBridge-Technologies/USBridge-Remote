@@ -109,9 +109,8 @@ Session:
 
 Machines:
 
-- [ ] Guests: inviting, the list with roles and expiry, answering requests, and
-      joining by an invitation. Only the count and the calls to revoke and to
-      answer are there.
+- [ ] Guests: joining by an invitation. Inviting is there, not yet tried with a
+      real mail.
 - [ ] Scripts: writing and editing (`save_script` is there, the editor is not).
 - [ ] The changes in a snapshot.
 

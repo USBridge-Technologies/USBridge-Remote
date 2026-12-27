@@ -135,10 +135,10 @@ pub fn refresh(app: &Arc<App>, window: &AppWindow) {
     global.set_trouble(trouble);
     let (search, status) = (global.get_search(), global.get_status_filter());
     let rows = all.into_iter().filter(|r| matches(r, &search, status)).collect();
-    global.set_rows(model::update(global.get_rows(), rows));
+    model::update(&global.get_rows(), rows, |m| global.set_rows(m));
     let expanded = global.get_expanded();
     if !expanded.is_empty() {
-        global.set_charts(model::update(global.get_charts(), charts(&app.fleet.machine(&expanded), global.get_window())));
+        model::update(&global.get_charts(), charts(&app.fleet.machine(&expanded), global.get_window()), |m| global.set_charts(m));
     }
 }
 

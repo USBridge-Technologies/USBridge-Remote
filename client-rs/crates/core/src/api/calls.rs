@@ -13,7 +13,7 @@ type Result<T> = std::result::Result<T, ApiError>;
 
 const SCAN_TIMEOUT: Duration = Duration::from_secs(40);
 /// The agent answers an invitation after bringing up the guest network.
-const INVITE_TIMEOUT: Duration = Duration::from_secs(90);
+const INVITE_TIMEOUT: Duration = Duration::from_secs(150);
 /// Finding the controls on a large picture takes a KVM 20 seconds.
 const MCP_TIMEOUT: Duration = Duration::from_secs(60);
 /// Some streamers take a minute to start, and an older agent downloads the

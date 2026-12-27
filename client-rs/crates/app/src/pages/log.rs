@@ -40,8 +40,8 @@ fn row(line: &Line) -> LogRow {
 pub fn refresh(app: &Arc<App>, window: &AppWindow) {
     let global = window.global::<AppLog>();
     let modules = std::iter::once("All modules".into()).chain(app.log.modules().into_iter().map(SharedString::from)).collect();
-    global.set_modules(model::update(global.get_modules(), modules));
-    global.set_rows(model::update(global.get_rows(), selected(app, window).iter().map(row).collect()));
+    model::update(&global.get_modules(), modules, |m| global.set_modules(m));
+    model::update(&global.get_rows(), selected(app, window).iter().map(row).collect(), |m| global.set_rows(m));
 }
 
 fn text(app: &App, window: &AppWindow) -> String {

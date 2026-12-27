@@ -77,6 +77,12 @@ fn adding_editing_and_deleting_a_machine() {
     assert!(shell.get_dialog() == Dialog::Machine);
     press(&window, "Save");
     assert!(shell.get_dialog() == Dialog::Machine, "nothing is saved without an address and a token");
+    // Only what is not in the tailnet yet can be added to it.
+    let offered = || ElementHandle::find_by_accessible_label(&window, "Auto-registration").any(|e| e.accessible_role() == Some(AccessibleRole::Switch) && e.accessible_checked() == Some(true));
+    assert!(offered(), "on unless it is turned off");
+    machines.set_form_tailscale("100.64.0.7".into());
+    assert!(!offered());
+    machines.set_form_tailscale("".into());
     machines.set_form_lan("10.0.0.7".into());
     machines.set_form_token("secret-token".into());
     press(&window, "Save");
@@ -85,13 +91,57 @@ fn adding_editing_and_deleting_a_machine() {
     assert_eq!((row.lan.as_str(), row.via_tailscale, row.synced), ("10.0.0.7", false, false));
     assert_eq!(machines.get_count(), "1 machine");
 
+    assert!(row.auto_register);
     machines.invoke_edit(0);
     machines.set_form_name("Studio".into());
     press(&window, "Save");
     assert_eq!(machines.get_rows().row_data(0).unwrap().name, "Studio");
 
+    // The list is looked through every few seconds, which leaves its menus open.
+    // Sharing begins with an operator's rights, which can be changed one by one.
+    let sharing = window.global::<Sharing>();
+    let rights = || sharing.get_rights().iter().collect::<Vec<_>>();
+    sharing.invoke_open(0);
+    assert!(shell.get_dialog() == Dialog::Share && sharing.get_name() == "Studio" && sharing.get_preset() == 1);
+    assert_eq!(rights().iter().filter(|on| **on).count(), 6);
+    press(&window, "Gamepads");
+    assert!(rights()[4] && sharing.get_preset() == -1);
+    press(&window, "Gamepads");
+    assert_eq!(sharing.get_preset(), 1);
+    press(&window, "Viewer");
+    assert_eq!(rights().iter().position(|on| !on), Some(2));
+    // Nothing is sent before the machine answered and there is an address.
+    let sent = std::rc::Rc::new(std::cell::Cell::new(0));
+    let heard = sent.clone();
+    sharing.on_invite(move || heard.set(heard.get() + 1));
+    press(&window, "Send invitation");
+    sharing.set_known(true);
+    sharing.set_full(false);
+    press(&window, "Send invitation");
+    assert_eq!(sent.get(), 0);
+    sharing.set_email("a@b.c".into());
+    press(&window, "Send invitation");
+    assert_eq!(sent.get(), 1);
+    sharing.set_full(true);
+    press(&window, "Send invitation");
+    assert_eq!(sent.get(), 1);
+    shell.set_dialog(Dialog::None);
+
+    let menu = || ElementHandle::find_by_accessible_label(&window, "Share…").count() > 0;
+    assert!(!menu());
+    press(&window, "More");
+    wait(50);
+    assert!(menu());
+    machines.invoke_set_filter(0);
+    wait(50);
+    assert!(menu(), "closed by itself");
+    window.window().dispatch_event(slint::platform::WindowEvent::KeyPressed { text: slint::platform::Key::Escape.into() });
+    wait(50);
+    assert!(!menu());
+
     machines.invoke_add_link();
     assert_eq!(machines.get_form_name(), "", "nothing is left of the last form");
+    assert!(offered());
     machines.set_link("https://example.com".into());
     press(&window, "Save");
     assert!(!shell.get_dialog_error().is_empty());

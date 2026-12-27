@@ -1,11 +1,13 @@
-use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
+use std::sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}};
 
 use slint::ComponentHandle;
 use url::Url;
 use usbridge_core::{
     activity::{Category, Entry},
+    api::AgentClient,
     connection::{AgentKind, Route, SavedConnection},
     deeplink::{self, DeepLink},
+    enroll,
     fleet::{self, Machine, Presence},
     format,
 };
@@ -77,7 +79,7 @@ pub fn refresh(app: &Arc<App>, window: &AppWindow) {
         shown.push(connection);
     }
     global.set_count(if rows.len() == 1 { "1 machine".into() } else { format!("{} machines", rows.len()).into() });
-    global.set_rows(model::update(global.get_rows(), rows));
+    model::update(&global.get_rows(), rows, |m| global.set_rows(m));
     show_tailscale(app, &global);
     *lock(&app.shown) = shown;
 }
@@ -146,7 +148,7 @@ pub fn restart_tailscale(app: &Arc<App>) {
 }
 
 /// The machine shown at `row`, and where the book has it now.
-fn find(app: &App, row: i32) -> Option<(usize, SavedConnection)> {
+pub(super) fn find(app: &App, row: i32) -> Option<(usize, SavedConnection)> {
     let connection = lock(&app.shown).get(usize::try_from(row).ok()?)?.clone();
     let index = app.sync.book.rows().iter().position(|r| *r == connection)?;
     Some((index, connection))
@@ -173,7 +175,46 @@ fn fill_form(app: &App, window: &AppWindow, row: i32, connection: &SavedConnecti
 }
 
 pub(super) fn clear_form(app: &App, window: &AppWindow) {
-    fill_form(app, window, -1, &SavedConnection::default(), app.settings().auto_sync_new_connections);
+    fill_form(app, window, -1, &unsaved(), app.settings().auto_sync_new_connections);
+}
+
+/// A new one also gets into the tailnet, unless it is told not to.
+fn unsaved() -> SavedConnection {
+    SavedConnection { tailscale_register: true, ..Default::default() }
+}
+
+/// Gets the machine that has just answered into the tailnet, if that is still
+/// to be done, and notes its address there.
+pub(super) fn enroll(app: &Arc<App>, agent: AgentClient, connection: SavedConnection) {
+    /// Machines this is being done for.
+    static GOING_ON: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    let key = connection.sync_key();
+    if !connection.tailscale_register || lock(&GOING_ON).contains(&key) {
+        return;
+    }
+    lock(&GOING_ON).push(key.clone());
+    let app = app.clone();
+    app.runtime.clone().spawn(async move {
+        let saved = || app.sync.book.rows().into_iter().enumerate().find(|(_, c)| c.sync_key() == key);
+        let wanted = || match saved() {
+            Some((_, saved)) => saved.tailscale_register,
+            // Tried out without saving it.
+            None => lock(&app.opened).as_ref().is_some_and(|c| c.sync_key() == key),
+        };
+        let sign_in = |page: String| {
+            app.notify(format!("Sign in to Tailscale in your browser to add {}", connection.name));
+            super::open_url(&app, &page);
+        };
+        let address = enroll::enroll(&agent, enroll::WAIT, wanted, sign_in).await;
+        lock(&GOING_ON).retain(|k| *k != key);
+        let Some(address) = address else { return };
+        if let Some((index, mut saved)) = saved() {
+            saved.tailscale_host = enroll::beside(&address, connection.dial_host().unwrap_or_default());
+            app.sync.book.update(index, saved);
+        }
+        app.notify(format!("{} is in your Tailscale network", connection.name));
+        app.on_ui(changed);
+    });
 }
 
 /// Opens the form of a saved machine that is on screen.
@@ -187,7 +228,7 @@ pub(super) fn edit(app: &App, window: &AppWindow, connection: &SavedConnection) 
 
 /// Opens the form of a link, with `link` in it.
 pub(super) fn open_link(app: &App, window: &AppWindow, link: &str) {
-    fill_form(app, window, -1, &SavedConnection::default(), false);
+    fill_form(app, window, -1, &unsaved(), false);
     window.global::<Machines>().set_link(link.trim().into());
     open_dialog(window, Dialog::PasteLink);
     if !link.is_empty() {
@@ -350,7 +391,6 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
         }
     });
     on!(app, window, Machines, on_ask_delete, |app, w, row| open_about(app, w, row, Dialog::DeleteMachine));
-    on!(app, window, Machines, on_share, |app, w, row| open_about(app, w, row, Dialog::Share));
     on!(app, window, Machines, on_save, |app, w| save(app, w));
     on!(app, window, Machines, on_delete, |app, w| {
         if let Some((index, _)) = find(app, w.global::<Machines>().get_current())
@@ -379,7 +419,7 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
     on!(app, window, Machines, on_import_link, |app, w| import_link(app, w));
     on!(app, window, Machines, on_copy_link, |app, w| {
         if let Some((_, connection)) = find(app, w.global::<Machines>().get_current()) {
-            copy(app, deeplink::connect_link(&connection), "Link copied");
+            copy(app, deeplink::connect_link(&connection), "Link copied. It gives full control of the machine.");
             app.record(Entry::user(Category::Connection, "Copied connect link", connection.name));
             super::activity::refresh(app, w);
         }

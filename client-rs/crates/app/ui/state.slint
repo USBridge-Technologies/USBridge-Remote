@@ -119,7 +119,6 @@ export global Machines {
     callback search-usb;
     callback edit(int);
     callback ask-delete(int);
-    callback share(int);
     callback save;
     callback delete;
     // Without saving it.
@@ -127,6 +126,46 @@ export global Machines {
     callback import-link;
     callback try-link;
     callback copy-link;
+}
+
+export enum GuestAct { allow, deny, disconnect, remove }
+export struct GuestRow {
+    id: string,
+    name: string,
+    status: string,
+    // Asks to be let in right now.
+    waits: bool,
+    connected: bool,
+}
+
+// Giving others access to a machine.
+export global Sharing {
+    in property <string> name;
+    in-out property <string> email;
+    // Which of the choices.
+    in-out property <int> lasts;
+    in-out property <bool> asks;
+    // In the order of `guests::Rights`.
+    in property <[bool]> rights;
+    // -1 for none of them.
+    in property <int> preset;
+    in property <bool> sending;
+    // An invitation the server could not mail.
+    in property <string> link;
+    in property <[GuestRow]> guests;
+    // In place of the guests while there are none to show.
+    in property <string> note;
+    // The machine has answered.
+    in property <bool> known;
+    in property <bool> paid;
+    in property <bool> full;
+    in property <string> count;
+    callback open(int);
+    callback pick-preset(int);
+    callback set-right(int, bool);
+    callback invite;
+    callback act(string, GuestAct);
+    callback copy-invitation;
 }
 
 export global Fleet {
@@ -618,5 +657,5 @@ export global Session {
     // Where video may be drawn, and what is in front of it: 0 is the menu,
     // 1 the one beside it, 2 the keyboard.
     callback arrange(/* visible */ bool, /* x */ length, /* y */ length, /* width */ length, /* height */ length);
-    callback cover(/* menu */ int, /* open */ bool, /* x */ length, /* y */ length, /* width */ length, /* height */ length);
+    callback cover(/* which */ int, /* open */ bool, /* x */ length, /* y */ length, /* width */ length, /* height */ length);
 }

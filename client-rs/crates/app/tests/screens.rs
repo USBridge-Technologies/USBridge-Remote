@@ -87,6 +87,10 @@ fn every_page_draws_at_both_widths() {
             click(20.0, 700.0);
         }
         window.global::<Machines>().set_tailscale_logged_in(true);
+        sample::sharing(&window, true);
+        shell.set_dialog(Dialog::Share);
+        shot("dialog-share-guests");
+        sample::sharing(&window, false);
         window.global::<Machines>().set_over_usb(true);
         shell.set_dialog(Dialog::Machine);
         shot("dialog-over-usb");

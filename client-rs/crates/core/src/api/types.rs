@@ -200,7 +200,10 @@ model! {
         access: String,
     }
     GuestList { #[serde(deserialize_with = "list")] guests: Vec<Guest>, live: u32, free_limit: u32, paid: bool, }
-    GuestInvite { email: String, role: String, expires_in: i64, require_consent: bool, }
+    GuestInvite { email: String, policy: GuestPolicy, /** Seconds from now; 0 has no end. */ expires_in: i64, require_consent: bool, }
+    /// What a guest may do; `guests::policy` makes it.
+    GuestPolicy { caps: u32, usb: GuestUsb, }
+    GuestUsb { allow_hid: bool, allow_pen_tablet: bool, allow_audio: bool, allow_mass_storage: bool, allow_other: bool, }
     InviteResult { invite_url: String, mail_sent: bool, }
     BenchStatus { active_backend: String, #[serde(deserialize_with = "list")] available_backends: Vec<String>, #[serde(deserialize_with = "list")] listed_backends: Vec<String>, /** What the host encodes on. */ gpu: String, }
     BenchSwitch { switch_ms: f64, stop_ms: f64, start_ms: f64, }

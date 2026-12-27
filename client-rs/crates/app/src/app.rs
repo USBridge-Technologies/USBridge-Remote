@@ -18,7 +18,7 @@ use usbridge_core::{
     sync::{ConnectionBook, SyncEngine, cloud::Cloud},
 };
 
-use crate::{host::Host, pages::{self, benchmark::Bench, game::Game}, platform::wifi, session::{Remote, uplink::Uplinks, clipboard::Clipboard, controls::Controls, vision::Vision}, tailnet::Tailnet, ui::{AppWindow, Dialog, Shell}};
+use crate::{host::Host, pages::{self, benchmark::Bench, game::Game, sharing::Shared}, platform::wifi, session::{Remote, uplink::Uplinks, clipboard::Clipboard, controls::Controls, vision::Vision}, tailnet::Tailnet, ui::{AppWindow, Dialog, Shell}};
 
 const CLOUD_URL: &str = "https://billing.usbridge.io";
 
@@ -39,6 +39,7 @@ pub struct App {
     /// The connection a session was last opened for.
     pub(crate) opened: Mutex<Option<SavedConnection>>,
     pub(crate) host: Mutex<Host>,
+    pub(crate) sharing: Mutex<Shared>,
     pub(crate) bench: Mutex<Bench>,
     pub(crate) game: Mutex<Game>,
     /// The game controls over the picture.
@@ -72,6 +73,7 @@ impl App {
             apps: Mutex::default(),
             last_app: Mutex::default(),
             opened: Mutex::default(),
+            sharing: Mutex::default(),
             host: Mutex::default(),
             bench: Mutex::new(Bench::new(storage.load(benchmark::FILE))),
             game: Mutex::new(Game::new(storage.load(game::FILE))),

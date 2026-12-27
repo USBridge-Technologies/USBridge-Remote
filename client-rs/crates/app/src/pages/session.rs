@@ -44,8 +44,8 @@ struct Hooks {
 #[derive(Default, Clone, Copy)]
 struct Layout {
     room: Option<[f32; 4]>,
-    /// A menu, the one it opened, and the keyboard.
-    covers: [Option<[f32; 4]>; 3],
+    /// A menu, the one it opened, the keyboard, and a note.
+    covers: [Option<[f32; 4]>; 4],
 }
 
 thread_local! {
@@ -101,14 +101,14 @@ fn show_choices(app: &App, window: &AppWindow) {
     let info = target.as_ref().and_then(|t| t.info.as_ref());
     let size = (video.width, video.height);
     let (sizes, rates, codecs, bitrates) = (choices::sizes(info, size), choices::rates(info, size, video.fps), choices::codecs(info), choices::bitrates(video.codec));
-    global.set_sizes(model::update(global.get_sizes(), names(&sizes, |(w, h)| format!("{w}×{h}"))));
+    model::update(&global.get_sizes(), names(&sizes, |(w, h)| format!("{w}×{h}")), |m| global.set_sizes(m));
     global.set_size(at(&sizes, &size));
-    global.set_rates(model::update(global.get_rates(), names(&rates, |r| format!("{r} FPS"))));
+    model::update(&global.get_rates(), names(&rates, |r| format!("{r} FPS")), |m| global.set_rates(m));
     global.set_rate(at(&rates, &video.fps));
-    global.set_refresh_rates(model::update(global.get_refresh_rates(), names(&choices::REFRESH_RATES, |r| format!("{r} Hz"))));
-    global.set_codecs(model::update(global.get_codecs(), names(&codecs, |c| choices::codec_name(*c).into())));
+    model::update(&global.get_refresh_rates(), names(&choices::REFRESH_RATES, |r| format!("{r} Hz")), |m| global.set_refresh_rates(m));
+    model::update(&global.get_codecs(), names(&codecs, |c| choices::codec_name(*c).into()), |m| global.set_codecs(m));
     global.set_codec(at(&codecs, &video.codec));
-    global.set_bitrates(model::update(global.get_bitrates(), names(bitrates, |b| format!("{b} Mbit/s"))));
+    model::update(&global.get_bitrates(), names(bitrates, |b| format!("{b} Mbit/s")), |m| global.set_bitrates(m));
     global.set_bitrate(choices::nearest(bitrates, video.bitrate_kbps / 1000) as i32);
     // A host without an agent says so only when asked for it.
     global.set_hdr_available(video.codec != Codec::H264 && info.is_none_or(|i| i.hdr_available));
@@ -233,13 +233,18 @@ pub fn open(app: &Arc<App>, window: &AppWindow, connection: SavedConnection) {
     uplink::meet(app, &connection);
     *lock(&app.draft) = None;
     *lock(&app.opened) = Some(connection.clone());
-    session::open(app, connection, |app, generation, result| {
+    session::open(app, connection.clone(), |app, generation, result| {
         app.on_ui(move |app, window| {
             if !app.remote.is_current(generation) {
                 return;
             }
             match result {
-                Ok(target) => offer(app, window, &target, generation),
+                Ok(target) => {
+                    offer(app, window, &target, generation);
+                    if let Some(agent) = target.agent.clone() {
+                        super::machines::enroll(app, agent, connection);
+                    }
+                }
                 Err(error) => show(window, SessionPhase::Failed, error.to_string()),
             }
         });
@@ -991,8 +996,8 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
             set(app, w, |s| s.toolbar = *chosen);
         }
     });
-    on!(app, window, Session, on_cover, |app, w, menu, open, x, y, width, height| {
-        LAYOUT.with_borrow_mut(|l| l.covers[menu.clamp(0, 2) as usize] = open.then_some([x, y, width, height]));
+    on!(app, window, Session, on_cover, |app, w, cover, open, x, y, width, height| {
+        LAYOUT.with_borrow_mut(|l| l.covers[cover.clamp(0, 3) as usize] = open.then_some([x, y, width, height]));
         arrange(app, w);
     });
 }

@@ -21,7 +21,7 @@ fn pick<T: Copy>(choices: &[T], index: i32) -> T {
 pub fn refresh(app: &Arc<App>, window: &AppWindow) {
     let global = window.global::<Preferences>();
     let settings = app.settings();
-    global.set_languages(model::update(global.get_languages(), vec!["English".into()]));
+    model::update(&global.get_languages(), vec!["English".into()], |m| global.set_languages(m));
     global.set_control_url(settings.control_url.as_str().into());
     global.set_control_error(Default::default());
     global.set_renderer(position(&RENDERERS, &settings.renderer));

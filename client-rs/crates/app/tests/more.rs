@@ -45,6 +45,30 @@ fn every_entry_does_something() {
     press("Benchmark");
     assert!(host.get_page() == HostPage::Benchmark && window.global::<Bench>().get_topic() == BenchTopic::Overview && shell.get_dialog() == Dialog::None);
     host.set_page(HostPage::Control);
+    // It lights up each time, and not for good.
+    let lit = || ElementHandle::find_by_element_id(&window, "IconButton::glow").any(|glow| glow.computed_opacity() > 0.0);
+    let wait = |ms| i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(ms));
+    for _ in 0..2 {
+        assert!(!lit());
+        press("Take screenshot");
+        wait(100);
+        assert!(lit());
+        // In steps, as the timer comes before the fading.
+        (0..15).for_each(|_| wait(100));
+    }
+    assert!(!lit());
+    // Says at the bottom where it was saved, with the picture cut out there.
+    let left_out = std::rc::Rc::new(std::cell::Cell::new(None));
+    session.on_cover({
+        let left_out = left_out.clone();
+        move |which, open, x, y, width, height| if which == 3 { left_out.set(open.then_some([x, y, width, height])) }
+    });
+    shell.set_notice("Saved to C:\\Downloads\\usbridge-screenshot.png".into());
+    (0..10).for_each(|_| wait(100));
+    let [x, y, width, height] = left_out.get().expect("the picture covers the note");
+    assert!(x > 0.0 && x + width < 1280.0 && y > 700.0 && y + height < 800.0, "{x} {y} {width} {height}");
+    (0..80).for_each(|_| wait(100));
+    assert!(shell.get_notice().is_empty() && left_out.get().is_none(), "it leaves by itself");
     let mcp = window.global::<Mcp>();
     shell.set_dialog(Dialog::Mcp);
     assert!(mcp.get_models() && !mcp.get_vision() && !mcp.get_running() && control(&window, "Start").is_some());

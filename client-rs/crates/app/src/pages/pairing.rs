@@ -101,7 +101,7 @@ fn found(app: &Arc<App>, window: &AppWindow, claim: Claim) {
     let open = window.global::<Shell>().get_dialog() == Dialog::Machine && global.get_over_usb();
     let names = [if open { typed.trim() } else { "" }, claim.hostname.trim(), "USBridge KVM"];
     connection.name = names.into_iter().find(|n| !n.is_empty()).unwrap_or_default().into();
-    connection.tailscale_register = open && global.get_form_register();
+    connection.tailscale_register = !open || global.get_form_register();
     let sync = app.sync.enabled() && app.settings().auto_sync_new_connections;
     let index = app.sync.book.add(connection, sync);
     let Some(saved) = app.sync.book.get(index) else { return };

@@ -4,7 +4,7 @@ use slint::ComponentHandle;
 use usbridge_core::{activity::{Category, Entry}, sync::SyncError};
 
 use super::{on, open_url};
-use crate::{app::App, model, ui::{AppWindow, License, User}};
+use crate::{app::App, model, ui::{AppWindow, License, Shell, User}};
 
 /// One browser sign-in at a time.
 static SIGNING_IN: AtomicBool = AtomicBool::new(false);
@@ -82,7 +82,7 @@ async fn load_licenses(app: &Arc<App>) {
                 .map(|l| License { name: format!("{} {}", l.kind, l.tier).trim().into(), status: l.status.into(), key: l.identifier.into() })
                 .collect();
             let global = window.global::<User>();
-            global.set_licenses(model::update(global.get_licenses(), rows));
+            model::update(&global.get_licenses(), rows, |m| global.set_licenses(m));
         }),
         Err(error) => tracing::warn!(target: "account", %error, "could not load licenses"),
     }
@@ -106,7 +106,7 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
             app.record(Entry::user(Category::Account, "Signed out", email));
             app.on_ui(|app, window| {
                 let global = window.global::<User>();
-                global.set_licenses(model::update(global.get_licenses(), Vec::new()));
+                model::update(&global.get_licenses(), Vec::new(), |m| global.set_licenses(m));
                 super::refresh(app, window);
             });
         });
@@ -124,11 +124,26 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
         refresh(app, w);
     });
     on!(app, window, User, on_save_passphrase, |app, w| {
-        let (passphrase, this) = (take_passphrase(w), app.clone());
-        app.run_dialog(async move {
-            this.sync.set_passphrase(&passphrase).await?;
-            this.record(Entry::user(Category::Account, "Turned connection sync on", this.sync.account.email().unwrap_or_default()));
-            Ok::<_, SyncError>(())
+        let shell = w.global::<Shell>();
+        // Enter in the field comes here too.
+        if w.global::<User>().get_passphrase().is_empty() || shell.get_dialog_busy() {
+            return;
+        }
+        shell.set_dialog_busy(true);
+        let (passphrase, app) = (take_passphrase(w), app.clone());
+        app.runtime.clone().spawn(async move {
+            // There is no dialog here to say it in.
+            match app.sync.set_passphrase(&passphrase).await {
+                Ok(()) => {
+                    app.record(Entry::user(Category::Account, "Turned connection sync on", app.sync.account.email().unwrap_or_default()));
+                    app.notify("Connections sync is on");
+                }
+                Err(error) => app.notify(error.to_string()),
+            }
+            app.on_ui(|app, window| {
+                window.global::<Shell>().set_dialog_busy(false);
+                super::refresh(app, window);
+            });
         });
     });
     on!(app, window, User, on_reset_passphrase, |app, w| {

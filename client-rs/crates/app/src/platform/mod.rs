@@ -16,6 +16,8 @@ mod desktop;
 pub use desktop::*;
 #[cfg(not(target_os = "android"))]
 mod keys;
+#[cfg(not(target_os = "android"))]
+mod shortcuts;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub mod placement;
 

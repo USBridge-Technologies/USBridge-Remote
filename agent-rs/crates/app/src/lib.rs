@@ -7,6 +7,8 @@ pub mod local;
 pub mod logs;
 mod pages;
 pub mod scale;
+#[path = "../../../../client-rs/crates/app/src/platform/shortcuts.rs"]
+pub mod shortcuts;
 pub mod show;
 pub mod single;
 pub mod snapshot;

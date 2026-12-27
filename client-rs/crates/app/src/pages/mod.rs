@@ -13,6 +13,7 @@ mod mcp;
 mod pairing;
 mod preferences;
 mod session;
+pub mod sharing;
 
 use std::{sync::Arc, time::Duration};
 
@@ -55,6 +56,7 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
     charts.on_line(|values, width, height| fleet::path(values, width, height, false));
     charts.on_area(|values, width, height| fleet::path(values, width, height, true));
     machines::bind(app, window);
+    sharing::bind(app, window);
     pairing::bind(app, window);
     fleet::bind(app, window);
     activity::bind(app, window);

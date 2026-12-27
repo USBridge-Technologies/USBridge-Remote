@@ -1,0 +1,101 @@
+// What is inside of "Share access".
+
+import { Palette, Space, Size, Icons, Button, ButtonKind, IconButton, Small, TextField, Select, ChoiceGrid, SwitchLine, Field, Viewport } from "../kit.slint";
+import { Shell, Sharing, GuestAct, GuestRow } from "../state.slint";
+
+export global ShareTexts {
+    out property <string> plan: !Sharing.known ? "" : Sharing.paid ? @tr("Pro: {}", Sharing.count) : @tr("Free Plan: {}", Sharing.count);
+    out property <string> offer: Shell.sells && Sharing.known && !Sharing.paid ? @tr("Get Pro") : "";
+    out property <string> send: Sharing.sending ? @tr("Sending…") : @tr("Send invitation");
+    out property <bool> ready: Sharing.known && !Sharing.full && !Sharing.sending && Sharing.email != "";
+    public function buy() { Shell.open-url("https://billing.usbridge.io/"); }
+}
+
+component Panel inherits Rectangle {
+    border-radius: Size.radius-lg;
+    border-width: 1px;
+    border-color: Palette.divider;
+    background: Palette.sidebar;
+    VerticalLayout {
+        padding: Space.lg;
+        spacing: Space.md;
+        @children
+    }
+}
+
+component GuestLine inherits VerticalLayout {
+    in property <GuestRow> guest;
+    spacing: Space.sm;
+    HorizontalLayout {
+        spacing: Space.xs;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            Small { text: root.guest.name; color: Palette.text; overflow: elide; }
+            Small { text: root.guest.status; color: root.guest.waits ? Palette.warning : Palette.text-muted; overflow: elide; }
+        }
+        if root.guest.connected: IconButton { icon: Icons.log-out; label: @tr("Disconnect {}", root.guest.name); clicked => { Sharing.act(root.guest.id, GuestAct.disconnect); } }
+        IconButton { icon: Icons.trash-2; label: @tr("Remove {}", root.guest.name); clicked => { Sharing.act(root.guest.id, GuestAct.remove); } }
+    }
+    if root.guest.waits: HorizontalLayout {
+        spacing: Space.sm;
+        Button { horizontal-stretch: 1; kind: primary; text: @tr("Allow"); clicked => { Sharing.act(root.guest.id, GuestAct.allow); } }
+        Button { horizontal-stretch: 1; text: @tr("Deny"); clicked => { Sharing.act(root.guest.id, GuestAct.deny); } }
+    }
+}
+
+export component ShareInvitation inherits VerticalLayout {
+    spacing: 20px;
+    Field { name: @tr("Guest e-mail"); TextField { text <=> Sharing.email; label: @tr("Guest e-mail"); placeholder: "name@company.com"; accepted => { if ShareTexts.ready { Sharing.invite(); } } } }
+    Field {
+        name: @tr("Access for");
+        Select { options: [@tr("1 hour"), @tr("1 day"), @tr("7 days"), @tr("30 days"), @tr("Unlimited")]; index: Sharing.lasts; selected(i) => { Sharing.lasts = i; } }
+    }
+    SwitchLine { text: @tr("Ask me before they connect"); note: @tr("Switch off for computers nobody sits at."); checked: Sharing.asks; toggled(on) => { Sharing.asks = on; } }
+    if Sharing.link != "": Panel {
+        Small { text: @tr("The mail could not be sent. Give your guest this link yourself."); wrap: word-wrap; }
+        Button { icon: Icons.copy; text: @tr("Copy invitation"); clicked => { Sharing.copy-invitation(); } }
+    }
+    Panel {
+        HorizontalLayout {
+            Small { text: @tr("Invited guests"); font-weight: 500; horizontal-stretch: 1; }
+            Small { text: Sharing.count; }
+        }
+        if Sharing.guests.length == 0: Small { text: Sharing.note; color: Palette.text-muted; wrap: word-wrap; }
+        for guest in Sharing.guests: GuestLine { guest: guest; }
+        if Sharing.full: Small { text: @tr("Your plan is full. Remove a guest to invite another."); color: Palette.text-muted; wrap: word-wrap; }
+    }
+    // On a phone it is below everything.
+    if !Viewport.compact: Rectangle { vertical-stretch: 1; }
+    if !Viewport.compact: Button { kind: primary; icon: Icons.send; text: ShareTexts.send; enabled: ShareTexts.ready; clicked => { Sharing.invite(); } }
+}
+
+component RightsGroup inherits VerticalLayout {
+    in property <string> title;
+    in property <[string]> names;
+    // Where they begin among all rights.
+    in property <int> first;
+    alignment: start;
+    spacing: 6px;
+    horizontal-stretch: 1;
+    preferred-width: 0px;
+    Small { text: root.title; font-weight: 500; }
+    for name[i] in root.names: SwitchLine { text: name; checked: Sharing.rights[root.first + i]; toggled(on) => { Sharing.set-right(root.first + i, on); } }
+}
+
+export component ShareRights inherits VerticalLayout {
+    private property <bool> narrow: Viewport.compact;
+    alignment: start;
+    spacing: 10px;
+    Field { name: @tr("Rights"); ChoiceGrid { words: true; columns: root.narrow ? 2 : 4; options: [@tr("Viewer"), @tr("Operator"), @tr("Technician"), @tr("VFX / TPN")]; index: Sharing.preset; selected(i) => { Sharing.pick-preset(i); } } }
+    Panel {
+        GridLayout {
+            spacing-horizontal: 22px;
+            spacing-vertical: Space.lg;
+            RightsGroup { row: 0; col: 0; title: @tr("Session"); first: 0; names: [@tr("View screen"), @tr("Audio"), @tr("Mouse and keyboard"), @tr("Pen tablet (Wacom)"), @tr("Gamepads")]; }
+            RightsGroup { row: root.narrow ? 1 : 0; col: root.narrow ? 0 : 1; title: @tr("Clipboard and files"); first: 5; names: [@tr("Client to host"), @tr("Host to client"), @tr("File transfer")]; }
+            RightsGroup { row: root.narrow ? 2 : 1; col: 0; title: @tr("USB devices"); first: 8; names: [@tr("Keyboards, mice, SpaceMouse"), @tr("Pen tablets"), @tr("Audio"), @tr("Mass storage"), @tr("Other classes")]; }
+            RightsGroup { row: root.narrow ? 3 : 1; col: root.narrow ? 0 : 1; title: @tr("Displays"); first: 13; names: [@tr("Virtual displays"), @tr("Make virtual display main"), @tr("Turn other monitors off")]; }
+        }
+    }
+}

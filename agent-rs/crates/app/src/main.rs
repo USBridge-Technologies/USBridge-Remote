@@ -4,7 +4,7 @@ use std::{env, future::pending, path::{Path, PathBuf}, process::{Command, ExitCo
 
 use slint::{ComponentHandle, winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent}};
 use tokio::{runtime::Runtime, sync::watch, time::sleep};
-use usbridge_agent::{app::App, kept, local, logs, scale, single::{self, Single}, tray, ui::{AgentTray, AgentWindow}, words};
+use usbridge_agent::{app::App, kept, local, logs, scale, shortcuts, single::{self, Single}, tray, ui::{AgentTray, AgentWindow}, words};
 use usbridge_agent_admin::{Admin, transport};
 use usbridge_agent_engine::{Engine, config, engine::EngineError, permits, renew, virtual_monitor};
 use usbridge_agent_host::{about, autostart, service};
@@ -215,7 +215,7 @@ fn with_window(options: Options, folder: &Path) -> Result<ExitCode> {
     window.window().on_winit_window_event(|window, event: &WindowEvent| {
         #[cfg(target_os = "linux")]
         tell_the_lock(event);
-        if scale::hear(window, event) { EventResult::PreventDefault } else { EventResult::Propagate }
+        if scale::hear(window, event) || shortcuts::hear(window, event) { EventResult::PreventDefault } else { EventResult::Propagate }
     });
     let autostart: Arc<dyn autostart::Autostart> = if config::apart().is_some() { Arc::new(autostart::Never) } else { Arc::new(autostart::System) };
     let app = App::new(Admin::new(options.socket.clone()), autostart, runtime.handle().clone(), &window);

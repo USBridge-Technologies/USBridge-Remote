@@ -65,6 +65,10 @@ fn nothing_sticks_out() {
             shell.set_dialog(dialog);
             check(name);
         }
+        sample::sharing(&window, true);
+        shell.set_dialog(Dialog::Share);
+        check("dialog-share-guests");
+        sample::sharing(&window, false);
         window.global::<Machines>().set_over_usb(true);
         shell.set_dialog(Dialog::Machine);
         check("dialog-over-usb");

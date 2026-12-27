@@ -80,7 +80,7 @@ export component UserScreen inherits VerticalLayout {
                 first: true;
                 wide: true;
                 title: @tr("Connections sync");
-                note: Shell.dialog-error != "" ? Shell.dialog-error : User.sync-ready ? User.sync-status : @tr("Set a sync passphrase to sync your saved connections across devices (never sent to our servers).");
+                note: User.sync-ready ? User.sync-status : @tr("Set a sync passphrase to sync your saved connections across devices (never sent to our servers).");
                 HorizontalLayout {
                     spacing: Space.sm;
                     if User.sync-ready: Button { icon: Icons.refresh-cw; text: @tr("Sync now"); clicked => { User.sync-now(); } }

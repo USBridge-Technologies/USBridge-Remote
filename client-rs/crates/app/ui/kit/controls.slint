@@ -204,7 +204,7 @@ export component IconButton inherits Rectangle {
     border-color: Palette.outline;
     opacity: root.enabled ? 1 : Fade.disabled;
     background: root.on ? Palette.accent : root.active || (touch.has-hover && root.enabled) ? Palette.hover : root.framed ? Palette.control : transparent;
-    Rectangle {
+    glow := Rectangle {
         border-radius: root.border-radius;
         background: Palette.accent;
         opacity: root.glows ? 1 : 0;
@@ -597,6 +597,8 @@ export component ChoiceGrid inherits Rectangle {
     in property <[string]> options;
     in property <int> index;
     in property <int> columns: 2;
+    // Words, not figures.
+    in property <bool> words;
     callback selected(int);
     private property <length> cell: (self.width - (self.columns - 1) * Space.sm) / self.columns;
     private property <length> step: Size.control + Space.sm;
@@ -614,7 +616,8 @@ export component ChoiceGrid inherits Rectangle {
         border-width: 1px;
         border-color: i == root.index ? Palette.accent : Palette.outline;
         background: i == root.index ? Palette.accent : touch.has-hover ? Palette.hover : Palette.control;
-        Mono { text: option; color: i == root.index ? Palette.text : Palette.text-secondary; }
+        if !root.words: Mono { text: option; color: i == root.index ? Palette.text : Palette.text-secondary; }
+        if root.words: Small { text: option; font-weight: 500; horizontal-alignment: center; vertical-alignment: center; color: i == root.index ? Palette.text : Palette.text-secondary; }
         touch := TouchArea { mouse-cursor: pointer; clicked => { root.selected(i); } }
     }
 }
