@@ -67,6 +67,38 @@ impl Descriptors {
         vec![18, DEVICE, 0, 2, a, b, c, packet, v0, v1, p0, p1, r0, r1, d, e, f, 1]
     }
 
+    /// Leaves only these interfaces. Drivers would wait for the others.
+    pub fn keep(&mut self, interfaces: &[u8]) {
+        const ASSOCIATION: u8 = 11;
+        let mut kept: Vec<u8> = Vec::with_capacity(self.configuration.len());
+        let (mut keeps, mut count) = (true, 0);
+        for descriptor in each(&self.configuration) {
+            match descriptor {
+                [_, INTERFACE, number, setting, ..] => {
+                    keeps = interfaces.contains(number);
+                    count += u8::from(keeps && *setting == 0);
+                }
+                // Of several, from one on.
+                [_, ASSOCIATION, first, many, ..] => {
+                    if (*first..first.saturating_add(*many)).all(|n| interfaces.contains(&n)) {
+                        kept.extend(descriptor);
+                    }
+                    keeps = false;
+                    continue;
+                }
+                _ => {}
+            }
+            if keeps {
+                kept.extend(descriptor);
+            }
+        }
+        let length = kept.len() as u16;
+        if let [_, _, low, high, interfaces, ..] = kept.as_mut_slice() {
+            ([*low, *high], *interfaces) = (length.to_le_bytes(), count);
+        }
+        self.configuration = kept;
+    }
+
     pub fn interfaces(&self) -> Vec<[u8; 3]> {
         each(&self.configuration).filter(|d| d[1] == INTERFACE && d.len() >= 9 && d[3] == 0).map(|d| [d[5], d[6], d[7]]).collect()
     }
@@ -128,6 +160,22 @@ pub(crate) mod tests {
         assert_eq!(ask(0x80, 8, 0).unwrap(), [1]);
         assert_eq!(ask(0xa1, 1, 0), None);
         assert_eq!(string(&"x".repeat(300)).len(), 254);
+    }
+
+    #[test]
+    fn interfaces_can_be_left_out() {
+        let head = |length, count| vec![9, 2, length, 0, count, 1, 0, 0x80, 50];
+        let association = [8, 11, 0, 2, 1, 0, 0, 0];
+        let interface = |number, setting| vec![9, 4, number, setting, 1, 3, 0, 0, 0, 7, 5, 0x81 + number, 3, 8, 0, 1];
+        let all = [head(97, 3), association.into(), interface(0, 0), interface(1, 0), interface(1, 1), interface(2, 0), vec![9, 0x21, 1, 1, 0, 1, 0x22, 50, 0], ].concat();
+        let kept = |numbers: &[u8]| {
+            let mut known = Descriptors { configuration: all.clone(), ..Descriptors::default() };
+            known.keep(numbers);
+            known.configuration
+        };
+        assert_eq!(kept(&[1]), [head(41, 1), interface(1, 0), interface(1, 1)].concat());
+        assert_eq!(kept(&[0, 1]), [head(65, 2), association.into(), interface(0, 0), interface(1, 0), interface(1, 1)].concat());
+        assert_eq!(kept(&[2]), [head(34, 1), interface(2, 0), vec![9, 0x21, 1, 1, 0, 1, 0x22, 50, 0]].concat());
     }
 
     #[test]

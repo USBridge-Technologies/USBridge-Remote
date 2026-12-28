@@ -3,11 +3,12 @@
 
 use usbridge_core::api::types::{EdidPreset, EndpointCount, SystemDevice, UsbIdentity};
 use usbridge_stream::uplink::Takes;
+use usbridge_usb::{Found, Kind as UsbKind};
 
 use super::{Action, Entry, Picker, Row, Section, first, size, texts};
 use crate::{
-    host::{Facts, Host, devices::{self, Kind, Profile}},
-    session::{choices::is_virtual, pads, uplink},
+    host::{Facts, Host, Stage, devices::{self, Kind, Profile}},
+    session::{choices::is_virtual, images, pads, uplink, usb},
     ui::{Look, Sign, SnapshotRow},
 };
 
@@ -18,6 +19,7 @@ const NETWORK_MODES: [(&str, &str); 5] =
     [("auto", "Automatic"), ("wifirouter", "Share Wi-Fi"), ("etherouter", "Share Ethernet"), ("etherbridge", "Bridge Ethernet"), ("usbsetup", "Setup network")];
 /// Above this only the output in use is shown at first.
 const FEW_OUTPUTS: usize = 3;
+const FEW_DEVICES: usize = 10;
 
 /// The ways a KVM offers, each with its name.
 pub fn network_modes(info: &usbridge_core::api::types::DeviceInfo) -> &'static [(&'static str, &'static str)] {
@@ -114,7 +116,25 @@ fn input(host: &Host) -> Vec<Row> {
     let free = facts.is_kvm() && facts.profile().relative_mouse().is_none();
     let mut rows = vec![keyboard, if free { row.options(texts(&["Absolute", "Relative"]), usize::from(relative)) } else { row }];
     rows.extend(gamepads(host));
+    rows.extend(host.usb.iter().filter(|(d, _)| d.kind == UsbKind::Tablet).map(|(device, stage)| Row { sign: Sign::Pen, ..usb_device(device, stage) }.tag("Pro", false)));
     rows
+}
+
+/// One of this computer's, to give to the machine.
+fn usb_device(device: &Found, stage: &Stage) -> Row {
+    let row = Row::device(Sign::None, format!("usb:{}", device.id), pads::name(device)).note(format!("{:04x}:{:04x}", device.vendor, device.product)).switch(matches!(stage, Stage::On | Stage::Busy(true)));
+    let never = match device.kind {
+        UsbKind::Protected => "Stays here: this computer is used with it.",
+        UsbKind::Paced => "Sound and video devices cannot be handed over this way.",
+        _ => "",
+    };
+    match stage {
+        _ if !never.is_empty() => row.detail(never).locked(true),
+        Stage::Busy(true) => row.detail("Connecting…"),
+        Stage::Busy(false) => row.detail("Disconnecting…").locked(true),
+        Stage::Failed(why) => Row { warning: why.clone(), ..row },
+        Stage::On | Stage::Off => row,
+    }
 }
 
 /// The gamepads of this computer.
@@ -210,20 +230,51 @@ fn lan(host: &Host) -> Vec<Row> {
     vec![guarded(facts, row, Kind::Network, if network_mode(mode) == "usbsetup" { "setup_net" } else { "rndis" })]
 }
 
-pub(super) fn passthrough(facts: &Facts) -> Vec<Section> {
-    let mut rows = Vec::new();
-    if let Some(driver) = &facts.passthrough {
-        let ready = driver.available && driver.broker_alive;
-        let mut row = Row::status("USB driver", first(&[&driver.broker_error, &driver.driver_hint, &driver.platform])).detail(if ready { "Ready" } else { "Not ready" });
-        row.on = ready;
-        rows.push(if ready { row } else { row.actions([Action::new("install-driver", "Install driver").strong()]) });
+pub(super) fn passthrough(host: &Host) -> Vec<Section> {
+    let Some(driver) = &host.facts.passthrough else {
+        return vec![Section::new("", vec![Row::hint("This machine does not take USB devices.")])];
+    };
+    let mut state = Vec::new();
+    if !(driver.available && driver.broker_alive) {
+        let row = Row::status("USB driver", first(&[&driver.broker_error, &driver.driver_hint, &driver.platform])).detail("Not ready").actions([Action::new("install-driver", "Install driver").strong()]);
+        state.push(row);
     }
-    rows.push(Row { on: true, ..Row::hint("Handing this device's own USB devices to the machine is not part of this version yet.") });
-    vec![Section::new("", rows)]
+    let all = host.usb.len();
+    let mut rows: Vec<_> = host.usb.iter().map(|(device, stage)| usb_device(device, stage)).collect();
+    if all > FEW_DEVICES {
+        let open = host.remembered("devices") == 1;
+        if !open {
+            // Not what is on its way, or did not get there.
+            let mut few = FEW_DEVICES;
+            let mut at = 0;
+            rows.retain(|_| {
+                let stays = few > 0 || host.usb[at].1 != Stage::Off;
+                few = few.saturating_sub(1);
+                at += 1;
+                stays
+            });
+        }
+        let title = if open { "Show fewer devices".into() } else { format!("Show all {all} devices") };
+        rows.push(Row { on: open, ..Row::new(Look::More, "devices", title) });
+    }
+    if rows.is_empty() {
+        rows.push(Row::hint(if usb::SUPPORTED { "No USB devices are plugged into this computer." } else { "This system does not let an app hand over USB devices." }));
+    }
+    let devices = Section {
+        count: match all {
+            0 => String::new(),
+            1 => "1 device".into(),
+            all => format!("{all} devices"),
+        },
+        actions: if cfg!(windows) { vec![Action { explains: true, ..Action::new("driver-info", "Driver info") }] } else { Vec::new() },
+        ..Section::new("This computer", rows)
+    };
+    vec![Section::new("Machine", state), devices]
 }
 
 /// What a KVM would have here, on a machine without one.
 const NO_IMAGES: &str = "Virtual disks will appear here: the USB sticks and CD-ROMs that the KVM makes of image files.";
+const ADD_IMAGES: &str = "Add an .iso or .img file. The KVM makes a USB stick or a CD-ROM of it, for example to install a system.";
 const NO_BACKUPS: &str = "The backup flash drive will appear here. What is copied to it is kept in immutable snapshots.";
 
 fn storage_of_a_kvm() -> Vec<Section> {
@@ -232,6 +283,44 @@ fn storage_of_a_kvm() -> Vec<Section> {
         Section::new("Virtual Mass Storage & ISO Media", vec![Row::hint(NO_IMAGES)]),
         Section::new("Backups", vec![Row::hint(NO_BACKUPS)]),
     ]
+}
+
+/// Images of this computer, and those that other clients have connected.
+fn images_of_clients(host: &Host) -> Vec<Row> {
+    let facts = &host.facts;
+    let there = || devices::connected(&facts.devices).filter(|d| images::is_from_client(d));
+    let row = |name: &str, note: &str, device: Option<&usbridge_core::api::types::Device>| {
+        let id = format!("image:{name}");
+        let by_name = usize::from(name.to_lowercase().ends_with(".iso"));
+        let mode = device.and_then(|d| DRIVE_MODES.iter().position(|m| *m == d.drive_mode)).or_else(|| host.modes.get(&id).copied()).unwrap_or(by_name);
+        let (sign, shape) = if mode == 1 { (Sign::Disc, "CD-ROM") } else { (Sign::Stick, "USB Stick") };
+        Row::device(sign, id, name).note(format!("{note} · {shape}")).switch(device.is_some()).options(texts(&["USB Stick", "CD-ROM"]), mode)
+    };
+    let mut rows: Vec<_> = host.images.iter().map(|image| {
+        let device = there().find(|d| d.name == image.name);
+        let mut row = row(&image.name, &format!("{} · On this computer", image.size.map_or_else(|| "No file".into(), size)), device);
+        row.warning = match (image.size, device) {
+            _ if !image.problem.is_empty() => image.problem.clone(),
+            (None, _) => "The file is not where it was.".into(),
+            (_, Some(_)) if !image.served => "It was not connected by this app as it runs now. Switch it off and on again if the machine cannot read it.".into(),
+            _ => String::new(),
+        };
+        if let Some(copying) = &image.copying {
+            let all = image.size.unwrap_or(copying.sent).max(1);
+            let share = (copying.sent as f64 * 100.0 / all as f64).min(100.0) as f32;
+            row = row.detail(format!("Copying to the KVM: {share:.0}% · {}/s", size(copying.speed))).menu([Entry::new("Stop copying").danger()]);
+            row.share = Some(share);
+        } else {
+            let on_kvm = facts.drives.iter().any(|d| d.name == image.name);
+            let copy = Entry { locked: on_kvm || image.size.is_none(), ..Entry::new(if on_kvm { "The KVM has a copy" } else { "Copy to the KVM" }) };
+            row = row.menu([copy, Entry { locked: device.is_some(), ..Entry::new("Remove from the list").danger() }]);
+        }
+        let row = guarded(facts, row, Kind::Drive, "drive");
+        if image.size.is_none() && device.is_none() { row.locked(true) } else { row }
+    }).collect();
+    let others = there().filter(|d| host.images.iter().all(|i| i.name != d.name));
+    rows.extend(others.map(|d| row(&d.name, "From another client", Some(d)).options(Vec::new(), 0)));
+    rows
 }
 
 pub(super) fn storage(host: &Host) -> Vec<Section> {
@@ -243,7 +332,7 @@ pub(super) fn storage(host: &Host) -> Vec<Section> {
     for file in &facts.drives {
         let shared = file.source_type == "mtp";
         let wanted = if shared { Kind::Mtp } else { Kind::Drive };
-        let device = devices::connected(&facts.devices).find(|d| devices::kind(d) == wanted && d.name == file.name);
+        let device = devices::connected(&facts.devices).find(|d| devices::kind(d) == wanted && !images::is_from_client(d) && d.name == file.name);
         let human = if file.size_human.is_empty() { size(file.size) } else { file.size_human.clone() };
         if shared {
             let count = facts.snapshots.len();
@@ -260,15 +349,17 @@ pub(super) fn storage(host: &Host) -> Vec<Section> {
         let row = if device.is_none() { row.menu([Entry::new("Delete…").danger()]) } else { row };
         images.push(guarded(facts, row, wanted, "drive"));
     }
+    images.extend(images_of_clients(host));
     if images.is_empty() {
-        images.push(Row::hint(NO_IMAGES));
+        images.push(Row::hint(if host.adds_images { ADD_IMAGES } else { NO_IMAGES }));
     }
     if backups.is_empty() {
         backups.push(Row::hint(NO_BACKUPS));
     }
     let card = &facts.card;
     let usage = (card.mounted && card.total_bytes > 0).then(|| (card.used_bytes as f32 * 100.0 / card.total_bytes as f32, share_of(card.used_bytes, card.total_bytes)));
-    vec![Section::new("Virtual Mass Storage & ISO Media", images), Section { usage, ..Section::new("Backups", backups) }]
+    let add = if host.adds_images { vec![Action::new("add-image", "Add").strong()] } else { Vec::new() };
+    vec![Section { actions: add, ..Section::new("Virtual Mass Storage & ISO Media", images) }, Section { usage, ..Section::new("Backups", backups) }]
 }
 
 /// "0.1 / 2.9 GB"
@@ -549,6 +640,28 @@ mod tests {
     }
 
     #[test]
+    fn usb_devices_of_this_computer_are_offered() {
+        let mut pc = host("windows", Vec::new());
+        let usb = |n: u16, kind| Found { id: n.to_string(), name: format!("Device {n}"), vendor: 0x056a, product: n, kind, ..Default::default() };
+        pc.usb = vec![(usb(0, UsbKind::Tablet), Stage::Off), (usb(1, UsbKind::Protected), Stage::Off), (usb(2, UsbKind::Any), Stage::Failed("no".into()))];
+        let page = |host: &Host| sections(host, HostPage::Usb).remove(0);
+        assert!(page(&pc).rows.len() == 1 && page(&pc).rows[0].look == Look::Hint, "a machine that takes none");
+        pc.facts.passthrough = Some(usbridge_core::api::types::PassthroughStatus { available: true, broker_alive: true, ..Default::default() });
+        let shown = page(&pc);
+        assert_eq!((shown.count.as_str(), shown.rows[0].note.as_str(), shown.rows[2].warning.as_str()), ("3 devices", "056a:0000", "no"));
+        assert_eq!([0, 1, 2].map(|i| (shown.rows[i].on, shown.rows[i].locked)), [(false, false), (false, true), (false, false)]);
+        // The tablet is among the input devices, too.
+        let tablet = sections(&pc, HostPage::Overview)[0].rows.pop().unwrap();
+        assert_eq!((tablet.id.as_str(), tablet.tags[0].text.as_str()), ("usb:0", "Pro"));
+        // One in use is never folded away.
+        pc.usb.extend((3..13).map(|n| (usb(n, UsbKind::Any), if n == 12 { Stage::On } else { Stage::Off })));
+        let rows = page(&pc).rows;
+        assert_eq!((rows.len(), rows[10].on, rows[11].title.as_str()), (12, true, "Show all 13 devices"));
+        pc.modes.insert("devices".into(), 1);
+        assert_eq!(page(&pc).rows.len(), 14);
+    }
+
+    #[test]
     fn images_keep_the_way_they_were_connected() {
         let mut kvm = host("USBridge", vec![Device { drive_mode: "disk".into(), ..device("local", "a.iso") }]);
         let file = |name: &str, kind: &str| Drive { name: name.into(), source_type: kind.into(), size: 3 << 30, ..Default::default() };
@@ -559,6 +672,30 @@ mod tests {
         assert_eq!(modes, [0, 1, 1], "as connected, by its name, as chosen");
         assert!(row(&page, "drive:a.iso").on && row(&page, "drive:a.iso").menu.is_empty(), "one in use cannot be deleted");
         assert_eq!((row(&page, "mtp:data").title.as_str(), row(&page, "drive:b.iso").note.as_str()), ("Backup Flash", "3.0 GB · CD-ROM"));
+    }
+
+    #[test]
+    fn images_of_this_computer_can_be_given_to_a_kvm() {
+        let image = |name: &str, size| images::Shown { name: name.into(), size, ..Default::default() };
+        let mut kvm = host("USBridge", vec![Device { name: "a.iso".into(), drive_mode: "cdrom".into(), ..device("nbd", "a.iso") }, device("nbd", "other.img")]);
+        assert!(sections(&kvm, HostPage::Storage)[0].actions.is_empty(), "nothing to choose files with");
+        kvm.adds_images = true;
+        kvm.images = vec![images::Shown { served: true, ..image("a.iso", Some(3 << 30)) }, image("b.img", Some(4 << 30)), image("c.iso", None)];
+        kvm.facts.drives = vec![Drive { name: "a.iso".into(), source_type: "images".into(), size: 3 << 30, ..Default::default() }];
+        let page = sections(&kvm, HostPage::Storage);
+        assert_eq!(page[0].actions[0].id, "add-image");
+        assert!(!row(&page, "drive:a.iso").on, "the KVM's own file of that name");
+        let used = row(&page, "image:a.iso");
+        assert!(used.on && used.warning.is_empty() && used.menu.iter().all(|e| e.locked));
+        assert_eq!((row(&page, "image:b.img").note.as_str(), row(&page, "image:b.img").choice), ("4.0 GB · On this computer · USB Stick", 0));
+        assert!(row(&page, "image:c.iso").locked && !row(&page, "image:c.iso").warning.is_empty());
+        assert!(row(&page, "image:other.img").on && row(&page, "image:other.img").note.starts_with("From another client"));
+
+        kvm.images[1].copying = Some(crate::session::images::Copying { sent: 1 << 30, speed: 30 << 20 });
+        kvm.images[0].served = false;
+        let page = sections(&kvm, HostPage::Storage);
+        assert_eq!((row(&page, "image:b.img").detail.as_str(), row(&page, "image:b.img").menu.len()), ("Copying to the KVM: 25% · 30.0 MB/s", 1));
+        assert!(!row(&page, "image:a.iso").warning.is_empty());
     }
 
     #[test]

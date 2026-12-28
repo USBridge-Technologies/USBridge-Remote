@@ -8,7 +8,7 @@ use aes_gcm::{Aes256Gcm, KeyInit, aead::{Aead, Payload}};
 use futures_util::{SinkExt, StreamExt};
 use rand::RngCore;
 use sha2::{Digest, Sha256};
-use tokio::{io::{AsyncReadExt, AsyncWriteExt, DuplexStream, duplex, split}, net::TcpStream, time::timeout};
+use tokio::{io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, DuplexStream, duplex, split}, time::timeout};
 use tokio_util::{bytes::{Bytes, BytesMut}, codec::{Framed, LengthDelimitedCodec}};
 
 use crate::lock;
@@ -24,7 +24,7 @@ const NONCE: usize = 12;
 
 pub type Key = [u8; 32];
 
-fn hash(parts: &[&[u8]]) -> Key {
+pub(crate) fn hash(parts: &[&[u8]]) -> Key {
     Sha256::digest(parts.concat()).into()
 }
 
@@ -36,8 +36,12 @@ pub fn new_key(secret: &[u8], device: &str) -> (Key, [u8; 32]) {
 }
 
 fn key(secret: &[u8], device: &str, number: &[u8]) -> Key {
-    let session = hash(&[b"usbridge-usb-passthrough-v1", secret]);
-    device_key(&session, device, number)
+    device_key(&session_key(secret), device, number)
+}
+
+/// What the machine and its clients know each other by.
+pub(crate) fn session_key(secret: &[u8]) -> Key {
+    hash(&[b"usbridge-usb-passthrough-v1", secret])
 }
 
 fn device_key(session: &Key, device: &str, number: &[u8]) -> Key {
@@ -50,15 +54,18 @@ fn lost(why: &str) -> io::Error {
 
 /// One direction. Packets are numbered, so none can be left out, repeated or
 /// exchanged.
-struct Seal {
+pub(crate) struct Seal {
     cipher: Aes256Gcm,
     count: u64,
 }
 
 impl Seal {
     fn new(key: &Key, direction: &str) -> Self {
-        let key = hash(&[b"usbridge-usb-aead-dir-v2", key, direction.as_bytes()]);
-        Self { cipher: Aes256Gcm::new(&key.into()), count: 0 }
+        Self::with(&hash(&[b"usbridge-usb-aead-dir-v2", key, direction.as_bytes()]))
+    }
+
+    pub fn with(key: &Key) -> Self {
+        Self { cipher: Aes256Gcm::new(key.into()), count: 0 }
     }
 
     fn next(&self) -> ([u8; NONCE], [u8; 8]) {
@@ -68,14 +75,14 @@ impl Seal {
         (nonce, count)
     }
 
-    fn close(&mut self, plain: &[u8]) -> Bytes {
+    pub fn close(&mut self, plain: &[u8]) -> Bytes {
         let (nonce, count) = self.next();
         self.count += 1;
         let sealed = self.cipher.encrypt(&nonce.into(), Payload { msg: plain, aad: &count }).expect("it is far shorter than 64 GiB");
         [nonce.as_slice(), &sealed].concat().into()
     }
 
-    fn open(&mut self, packet: &[u8]) -> io::Result<Vec<u8>> {
+    pub fn open(&mut self, packet: &[u8]) -> io::Result<Vec<u8>> {
         let (nonce, count) = self.next();
         let sealed = packet.get(NONCE..).unwrap_or_default();
         let plain = self.cipher.decrypt(&nonce.into(), Payload { msg: sealed, aad: &count }).map_err(|_| lost("a packet is not genuine"))?;
@@ -85,45 +92,72 @@ impl Seal {
 }
 
 /// Keys that let somebody in, each once and not for long.
+///
+/// A machine without a license of its own first asks what the device is, and
+/// comes for it with the same key. So a key that was only used to ask is good
+/// once more. The broker decides that: it is told one number for both.
 #[derive(Default)]
-pub struct Keys(Mutex<Vec<(Key, Instant)>>);
+pub struct Keys(Mutex<Vec<Entry>>);
+
+struct Entry {
+    key: Key,
+    since: Instant,
+    asked: bool,
+}
+
+/// What a host came in with.
+pub struct Admitted {
+    key: Key,
+    asked: bool,
+}
 
 impl Keys {
     pub fn add(&self, key: Key) {
         let mut keys = lock(&self.0);
-        keys.retain(|(_, since)| since.elapsed() < VALID);
-        keys.push((key, Instant::now()));
+        keys.retain(|e| e.since.elapsed() < VALID);
+        keys.push(Entry { key, since: Instant::now(), asked: false });
+    }
+
+    /// The host only asked, and may come once more.
+    pub fn renew(&self, with: Admitted) {
+        if !with.asked {
+            lock(&self.0).push(Entry { key: with.key, since: Instant::now(), asked: true });
+        }
     }
 
     /// The key the first packet was made with, and what is in it.
-    fn take(&self, packet: &[u8]) -> Option<(Key, Seal, Vec<u8>)> {
+    fn take(&self, packet: &[u8]) -> Option<(Admitted, Seal, Vec<u8>)> {
         let mut keys = lock(&self.0);
-        keys.retain(|(_, since)| since.elapsed() < VALID);
-        let (at, seal, plain) = keys.iter().enumerate().find_map(|(at, (key, _))| {
-            let mut seal = Seal::new(key, FROM_HOST);
+        keys.retain(|e| e.since.elapsed() < VALID);
+        let (at, seal, plain) = keys.iter().enumerate().find_map(|(at, entry)| {
+            let mut seal = Seal::new(&entry.key, FROM_HOST);
             let plain = seal.open(packet).ok()?;
             Some((at, seal, plain))
         })?;
-        Some((keys.swap_remove(at).0, seal, plain))
+        let Entry { key, asked, .. } = keys.swap_remove(at);
+        Some((Admitted { key, asked }, seal, plain))
     }
 }
 
-fn frames(stream: TcpStream) -> Framed<TcpStream, LengthDelimitedCodec> {
+pub(crate) type Frames<S> = Framed<S, LengthDelimitedCodec>;
+
+pub(crate) fn frames<S: AsyncRead + AsyncWrite>(stream: S) -> Frames<S> {
     LengthDelimitedCodec::builder().max_frame_length(LARGEST).new_framed(stream)
 }
 
 /// Lets a host in that has one of the keys. Gives back what carries the
-/// data, which has to run, and the connection without the encryption.
-pub async fn accept(stream: TcpStream, keys: &Keys) -> io::Result<(impl Future<Output = io::Result<()>>, DuplexStream)> {
+/// data, which has to run, the connection without the encryption, and what
+/// the host came in with.
+pub async fn accept<S: AsyncRead + AsyncWrite + Unpin>(stream: S, keys: &Keys) -> io::Result<(impl Future<Output = io::Result<()>>, DuplexStream, Admitted)> {
     let mut frames = frames(stream);
     let first = timeout(HANDSHAKE, frames.next()).await?.ok_or(io::ErrorKind::UnexpectedEof)??;
-    let (key, open, first) = keys.take(&first).ok_or_else(|| lost("it has no key for a device here"))?;
+    let (with, open, first) = keys.take(&first).ok_or_else(|| lost("it has no key for a device here"))?;
     let (near, far) = duplex(PIECE);
-    Ok((carry(frames, near, Seal::new(&key, FROM_DEVICE), open, first), far))
+    Ok((carry(frames, near, Seal::new(&with.key, FROM_DEVICE), open, first), far, with))
 }
 
 /// Until one side is through.
-async fn carry(frames: Framed<TcpStream, LengthDelimitedCodec>, plain: DuplexStream, mut close: Seal, mut open: Seal, first: Vec<u8>) -> io::Result<()> {
+async fn carry<S: AsyncRead + AsyncWrite + Unpin>(frames: Frames<S>, plain: DuplexStream, mut close: Seal, mut open: Seal, first: Vec<u8>) -> io::Result<()> {
     let (mut sink, mut source) = frames.split();
     let (mut from, mut to) = split(plain);
     let out = async {
@@ -155,7 +189,7 @@ async fn carry(frames: Framed<TcpStream, LengthDelimitedCodec>, plain: DuplexStr
 
 #[cfg(test)]
 mod tests {
-    use tokio::net::TcpListener;
+    use tokio::net::{TcpListener, TcpStream};
 
     use super::*;
     use crate::{Export, gamepad::Gamepad};
@@ -194,7 +228,8 @@ mod tests {
         let (key, _) = new_key(b"secret", "pad");
         keys.add(key);
         let ask = [1, 0x11, 0x80, 5, 0, 0, 0, 0];
-        for (secret, welcome) in [([9; 32], false), (key, true), (key, false)] {
+        // It asks, then comes for the device; nobody comes a third time.
+        for (secret, welcome) in [([9; 32], false), (key, true), (key, true), (key, false)] {
             let mut host = frames(TcpStream::connect(export.address()).await.unwrap());
             host.send(Seal::new(&secret, FROM_HOST).close(&ask)).await.unwrap();
             let mut open = Seal::new(&secret, FROM_DEVICE);

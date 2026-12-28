@@ -306,6 +306,8 @@ pub struct Settings {
     pub microphone: Option<Microphone>,
     /// Devices of this computer that each machine was given, by its address.
     pub uplinks: BTreeMap<String, BTreeSet<String>>,
+    /// Disk images of this computer, by their paths.
+    pub images: Vec<String>,
     /// `None` until the app has been open once.
     pub window: Option<WindowPlace>,
 }
@@ -333,6 +335,7 @@ impl Default for Settings {
             toolbar: Toolbar::default(),
             microphone: None,
             uplinks: BTreeMap::new(),
+            images: Vec::new(),
             window: None,
         }
     }

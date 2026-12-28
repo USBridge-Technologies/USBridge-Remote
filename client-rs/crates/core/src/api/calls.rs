@@ -1,10 +1,11 @@
 //! One method per endpoint.
 
-use std::{sync::atomic::Ordering, time::{Duration, Instant}};
+use std::{sync::{Arc, atomic::{AtomicU64, Ordering}}, time::{Duration, Instant}};
 
-use reqwest::Method;
+use reqwest::{Body, Method, multipart::{Form, Part}};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use tokio::io::AsyncReadExt;
 
 use super::{AgentClient, ApiError, segment, types::*, with_query};
 use crate::crypto;
@@ -14,6 +15,8 @@ type Result<T> = std::result::Result<T, ApiError>;
 /// How long a KVM is given to rebuild its USB devices, and how often it is asked.
 const SETTLE_TIMEOUT: Duration = Duration::from_secs(30);
 const SETTLE_POLL: Duration = Duration::from_millis(500);
+/// A large image over a slow network.
+const UPLOAD_TIMEOUT: Duration = Duration::from_secs(12 * 3600);
 const SCAN_TIMEOUT: Duration = Duration::from_secs(40);
 /// The agent answers an invitation after bringing up the guest network.
 const INVITE_TIMEOUT: Duration = Duration::from_secs(150);
@@ -92,6 +95,17 @@ impl AgentClient {
     pub async fn passthrough_status(&self) -> Result<PassthroughStatus> {
         self.get("/api/usb/passthrough/status").await
     }
+    /// The machine gets ready for a device of this computer.
+    pub async fn open_passthrough(&self) -> Result<PassthroughStatus> {
+        #[derive(Default, Deserialize)]
+        #[serde(default)]
+        struct Opened {
+            listen_port: u16,
+            broker: PassthroughStatus,
+        }
+        let Opened { listen_port, broker } = self.post("/api/usb/passthrough/session", &json!({"action": "start"})).await?;
+        Ok(PassthroughStatus { listen_port, ..broker })
+    }
     pub async fn install_passthrough(&self) -> Result<()> {
         self.act("/api/usb/passthrough/install", &json!({})).await
     }
@@ -143,6 +157,22 @@ impl AgentClient {
     // Storage
     pub async fn drives(&self) -> Result<DriveList> {
         self.get("/api/drives/local").await
+    }
+    /// Copies an image to the KVM's card. `sent` counts what has gone out.
+    pub async fn upload_image(&self, name: &str, file: tokio::fs::File, size: u64, sent: Arc<AtomicU64>) -> Result<()> {
+        const PATH: &str = "/api/iso/upload";
+        const PIECE: usize = 256 << 10;
+        let pieces = futures_util::stream::try_unfold((file, sent), |(mut file, sent)| async move {
+            let mut piece = vec![0; PIECE];
+            let read = file.read(&mut piece).await?;
+            piece.truncate(read);
+            sent.fetch_add(read as u64, Ordering::Relaxed);
+            Ok::<_, std::io::Error>((read > 0).then_some((piece, (file, sent))))
+        });
+        let part = Part::stream_with_length(Body::wrap_stream(pieces), size).file_name(name.to_owned());
+        // It is too large to be signed with the rest.
+        let request = self.signed(Method::POST, PATH, &[]).header("X-File-Size", size).timeout(UPLOAD_TIMEOUT).multipart(Form::new().part("file", part));
+        self.send::<Value>(request).await.map(drop)
     }
     pub async fn delete_image(&self, name: &str) -> Result<()> {
         self.act("/api/iso/delete", &json!({"filename": name})).await

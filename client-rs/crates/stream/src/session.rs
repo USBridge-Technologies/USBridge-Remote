@@ -128,6 +128,16 @@ const PRESS: c_char = 7;
 const RELEASE: c_char = 8;
 
 /// A running stream. Dropping it ends the stream.
+/// What is said of a USB device that the host makes anew.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RawHid {
+    /// All that its driver asks.
+    Model,
+    /// What it told at this endpoint.
+    Report(u8),
+    Unplug,
+}
+
 pub struct Session {
     /// The library keeps pointers to these.
     _text: [CString; 4],
@@ -243,6 +253,32 @@ impl Session {
     pub fn supports_raw_hid(&self) -> bool {
         // SAFETY: as above.
         unsafe { ffi::us_supports_raw_hid() != 0 }
+    }
+
+    /// Whether all of it went out, in pieces that the host puts together.
+    pub fn raw_hid(&self, what: RawHid, slot: u8, data: &[u8], reliable: bool) -> bool {
+        const PIECE: usize = 64;
+        let (kind, endpoint) = match what {
+            RawHid::Model => (0, 0),
+            RawHid::Report(endpoint) => (1, endpoint),
+            RawHid::Unplug => (2, 0),
+        };
+        let (true, Ok(total)) = (self.supports_raw_hid(), u16::try_from(data.len())) else { return false };
+        // Half of it is good for nothing.
+        let reliable = reliable || data.len() > PIECE;
+        let until = std::time::Instant::now() + if reliable { std::time::Duration::from_secs(1) } else { std::time::Duration::ZERO };
+        let pieces = data.chunks(PIECE).enumerate().map(|(i, piece)| (i * PIECE, piece)).chain(data.is_empty().then_some((0, data)));
+        for (offset, piece) in pieces {
+            // SAFETY: the length is that of `piece`, which is copied.
+            while unsafe { ffi::LiSendRawHidEvent(kind, slot, endpoint, total, offset as u16, piece.as_ptr(), piece.len() as u16, reliable) } != 0 {
+                if std::time::Instant::now() >= until {
+                    return false;
+                }
+                // The queue is full for a moment.
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
+        }
+        true
     }
 
     /// The devices of this computer the host has a place for.

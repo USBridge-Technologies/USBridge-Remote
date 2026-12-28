@@ -89,6 +89,13 @@ pub fn clipboard() -> Box<dyn usbridge_clipboard::Clipboard> {
     Box::new(Clipboard)
 }
 
+/// A KVM cannot be given files of a phone yet.
+pub const PICKS_FILES: bool = false;
+
+pub async fn pick_files(_: &crate::ui::AppWindow, _: &str, _: &[&str]) -> Vec<std::path::PathBuf> {
+    Vec::new()
+}
+
 pub fn open_url(url: &str) -> Result<(), String> {
     let opened = ask(|env, activity| {
         let url = env.new_string(url)?;

@@ -10,7 +10,9 @@ use std::{collections::HashMap, time::Duration};
 use usbridge_core::api::{AgentClient, ApiError, types::*};
 use usbridge_stream::pads::Pad;
 
-pub use crate::session::uplink::Here;
+use usbridge_usb::Found;
+
+pub use crate::session::{images::Shown, uplink::Here, usb::Stage};
 use crate::ui::HostPage;
 
 const EVENTS: u32 = 100;
@@ -142,6 +144,12 @@ pub struct Host {
     pub here: Here,
     /// The gamepads of this computer.
     pub pads: Vec<Pad>,
+    /// All its USB devices, and how far each is on its way to the machine.
+    pub usb: Vec<(Found, Stage)>,
+    /// Its disk images.
+    pub images: Vec<Shown>,
+    /// The user can choose files here, and the machine takes them.
+    pub adds_images: bool,
     /// What was typed into rows and not used yet.
     pub typing: HashMap<String, String>,
     /// What the last scan found.

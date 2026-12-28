@@ -2,7 +2,7 @@
 // the callbacks; screens never keep state of their own that matters.
 
 export enum Page { connections, general, user-manager, fleet, activity, application, software-agent, kvm, resource-hub }
-export enum Dialog { none, machine, scan-qr, paste-link, delete-machine, share, reset-passphrase, delete-account, start-stream, video-settings, host, power, hotkeys, mcp, benchmark, appearance, kvm-only, scripts, snapshots }
+export enum Dialog { none, machine, scan-qr, paste-link, delete-machine, share, reset-passphrase, delete-account, start-stream, video-settings, host, power, hotkeys, mcp, benchmark, appearance, kvm-only, scripts, snapshots, usb-driver }
 export enum Os { unknown, windows, macos, linux, kvm }
 export enum Presence { checking, online, high-load, offline }
 export enum Level { info, warn, error }
@@ -255,7 +255,7 @@ export global User {
 // The machine itself: what is connected to it, and how a KVM is set up.
 // Every page is a list of the same rows; Rust knows them by their ids.
 export enum HostPage { control, overview, usb, storage, profile, network, system, sd-card, events, benchmark }
-export enum Sign { none, keyboard, mouse, monitor, sound, network, stick, disc, folder, card, script, history, video, bin, mic, music, gamepad }
+export enum Sign { none, keyboard, mouse, monitor, sound, network, stick, disc, folder, card, script, history, video, bin, mic, music, gamepad, pen }
 export enum Control { none, switch, radio }
 export enum Asked { none, text, password, choice, switch }
 // How a row is drawn. A `device` is something to connect or select, a
@@ -265,7 +265,7 @@ export enum Asked { none, text, password, choice, switch }
 export enum Look { device, status, setting, card, segments, pills, hint, event, more, offer }
 
 export struct HostTag { text: string, lit: bool, outgoing: bool }
-export struct HostAction { id: string, text: string, strong: bool, danger: bool, locked: bool }
+export struct HostAction { id: string, text: string, strong: bool, danger: bool, locked: bool, explains: bool }
 // Of a row's menu.
 export struct HostEntry { text: string, sign: Sign, switchable: bool, checked: bool, danger: bool, locked: bool }
 export struct HostRow {

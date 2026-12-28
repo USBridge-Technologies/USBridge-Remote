@@ -2,7 +2,7 @@
 
 use std::{collections::HashMap, io, net::SocketAddr, sync::{Arc, Mutex}, time::Duration};
 
-use tokio::{io::{AsyncRead, AsyncWrite, AsyncWriteExt, split}, net::{TcpListener, TcpStream}, sync::{mpsc, oneshot}, task::{AbortHandle, JoinSet}, time::{sleep, timeout}};
+use tokio::{io::{AsyncRead, AsyncWrite, AsyncWriteExt, split}, net::TcpListener, sync::{mpsc, oneshot, watch}, task::{AbortHandle, JoinSet}, time::{sleep, timeout}};
 
 use crate::{Backend, Reply, descriptors::Descriptors, lock, tunnel::{self, Keys}, wire::{self, Asked, Card, Command, Question}};
 
@@ -14,10 +14,21 @@ const HANDOVER: Duration = Duration::from_secs(3);
 /// A device to be given to a host, one at a time.
 pub struct Device {
     card: Card,
+    pub(crate) known: Descriptors,
     backend: Box<dyn Backend>,
     /// Dropped, it ends the session of now.
     session: Mutex<Option<oneshot::Sender<()>>>,
     busy: tokio::sync::Mutex<()>,
+    taken: watch::Sender<bool>,
+}
+
+/// As long as a host has the device.
+struct Taken<'a>(&'a watch::Sender<bool>);
+
+impl Drop for Taken<'_> {
+    fn drop(&mut self) {
+        self.0.send_replace(false);
+    }
 }
 
 impl Device {
@@ -37,7 +48,22 @@ impl Device {
             interfaces: known.interfaces(),
             hid_usage: [0; 2],
         };
-        Self { card, backend, session: Mutex::default(), busy: tokio::sync::Mutex::default() }
+        Self { card, known: known.clone(), backend, session: Mutex::default(), busy: tokio::sync::Mutex::default(), taken: watch::Sender::new(false) }
+    }
+
+    /// What it is for, by its report descriptor: usage page and usage.
+    pub fn used_for(mut self, usage: [u16; 2]) -> Self {
+        self.card.hid_usage = usage;
+        self
+    }
+
+    pub fn id(&self) -> &str {
+        &self.card.id
+    }
+
+    /// Whether a host has it.
+    pub fn taken(&self) -> watch::Receiver<bool> {
+        self.taken.subscribe()
     }
 
     /// There is one device: who comes later has it, or the host would show
@@ -47,6 +73,8 @@ impl Device {
         *lock(&self.session) = Some(own);
         let _busy = timeout(HANDOVER, self.busy.lock()).await;
         to.write_all(&wire::import(Some(&self.card))).await?;
+        self.taken.send_replace(true);
+        let _taken = Taken(&self.taken);
         let (answers, mut answered) = mpsc::unbounded_channel::<Vec<u8>>();
         let write = async {
             while let Some(answer) = answered.recv().await {
@@ -106,12 +134,14 @@ impl Device {
     }
 }
 
-/// Speaks with one host until it leaves.
-pub async fn serve(stream: impl AsyncRead + AsyncWrite, devices: &[Device]) -> io::Result<()> {
+/// Speaks with one host until it leaves. `asked` is told if it only wants to
+/// know what there is.
+pub async fn serve(stream: impl AsyncRead + AsyncWrite, devices: &[Device], asked: impl FnOnce()) -> io::Result<()> {
     let (mut from, mut to) = split(stream);
     let (mut from, mut to) = (std::pin::pin!(&mut from), std::pin::pin!(&mut to));
     match timeout(PATIENCE, wire::question(&mut from)).await?? {
         Question::List => {
+            asked();
             to.write_all(&wire::list(devices.iter().map(|d| &d.card))).await?;
             to.shutdown().await
         }
@@ -130,7 +160,7 @@ pub struct Export {
 
 impl Export {
     /// Only for those who have a key.
-    pub async fn open(address: SocketAddr, devices: Vec<Device>, keys: Arc<Keys>) -> io::Result<Self> {
+    pub async fn open(address: SocketAddr, devices: impl Into<Arc<[Device]>>, keys: Arc<Keys>) -> io::Result<Self> {
         let listener = TcpListener::bind(address).await?;
         let address = listener.local_addr()?;
         let task = tokio::spawn(accept(listener, devices.into(), keys)).abort_handle();
@@ -158,6 +188,7 @@ async fn accept(listener: TcpListener, devices: Arc<[Device]>, keys: Arc<Keys>) 
         };
         while hosts.try_join_next().is_some() {}
         let (devices, keys) = (devices.clone(), keys.clone());
+        let _ = stream.set_nodelay(true);
         hosts.spawn(async move {
             if let Err(error) = welcome(stream, &devices, &keys).await {
                 tracing::warn!(target: "usbip", %who, %error, "a host left");
@@ -166,10 +197,10 @@ async fn accept(listener: TcpListener, devices: Arc<[Device]>, keys: Arc<Keys>) 
     }
 }
 
-async fn welcome(stream: TcpStream, devices: &[Device], keys: &Keys) -> io::Result<()> {
-    let _ = stream.set_nodelay(true);
-    let (tunnel, plain) = tunnel::accept(stream, keys).await?;
-    let (sealed, served) = tokio::join!(tunnel, serve(plain, devices));
+/// Serves one host that has a key, whichever way it came.
+pub async fn welcome(stream: impl AsyncRead + AsyncWrite + Unpin, devices: &[Device], keys: &Keys) -> io::Result<()> {
+    let (tunnel, plain, with) = tunnel::accept(stream, keys).await?;
+    let (sealed, served) = tokio::join!(tunnel, serve(plain, devices, || keys.renew(with)));
     sealed.and(served)
 }
 
@@ -185,7 +216,7 @@ mod tests {
     fn connect(devices: &Arc<[Device]>) -> Host {
         let (near, far) = duplex(4096);
         let devices = devices.clone();
-        tokio::spawn(async move { serve(far, &devices).await });
+        tokio::spawn(async move { serve(far, &devices, || ()).await });
         Host(near)
     }
 
@@ -211,6 +242,8 @@ mod tests {
         let mut host = connect(&devices);
         let card = host.import("pad-1").await.unwrap();
         assert_eq!(card[256 + 32 + 12..][..6], [0x04, 0x5e, 0x02, 0x8e, 0x01, 0x14]);
+        let mut taken = devices[0].taken();
+        assert!(*taken.borrow_and_update());
         host.submit(1, 0, true, 18, SETUP, &[]).await;
         let (kind, seq, status, data) = host.answer().await;
         assert_eq!((kind, seq, status, data.len()), (3, 1, 0, 18));
@@ -227,6 +260,9 @@ mod tests {
         pad.set(State { buttons: 1, ..State::default() });
         let (_, seq, _, data) = host.answer().await;
         assert_eq!((seq, data[2]), (5, 1));
+        drop(host);
+        taken.changed().await.unwrap();
+        assert!(!*taken.borrow());
     }
 
     #[tokio::test]

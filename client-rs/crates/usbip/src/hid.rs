@@ -9,6 +9,7 @@ const HID: u8 = 0x21;
 const REPORT: u8 = 0x22;
 const OUTPUT: u8 = 2;
 const FEATURE: u8 = 3;
+pub const FULL_SPEED: u32 = 2;
 const REPORTS: usize = 16;
 const LARGEST_PACKET: usize = 64;
 
@@ -58,6 +59,37 @@ impl Sizes {
         }
         sizes
     }
+}
+
+/// What a device is for, by its report descriptor: usage page and usage of
+/// the first of its collections, or of the one that is a gamepad.
+pub fn usage(mut descriptor: &[u8]) -> Option<[u16; 2]> {
+    const APPLICATION: usize = 1;
+    let (mut page, mut first, mut depth) = (0, None, 0);
+    let mut found: Vec<[u16; 2]> = Vec::new();
+    while let [head, rest @ ..] = descriptor {
+        if *head == 0xfe {
+            descriptor = rest.get(rest.first().map_or(0, |l| usize::from(*l) + 2)..).unwrap_or_default();
+            continue;
+        }
+        let length = [0, 1, 2, 4][usize::from(head & 3)];
+        let Some((value, rest)) = rest.split_at_checked(length) else { break };
+        descriptor = rest;
+        let value = value.iter().rev().fold(0, |value, byte| value << 8 | usize::from(*byte));
+        match head & 0xfc {
+            0x04 => page = value as u16,
+            // A long one has its page with it.
+            0x08 => first = first.or(Some(if length == 4 { [(value >> 16) as u16, value as u16] } else { [page, value as u16] })),
+            0xa0 => {
+                found.extend(first.take().filter(|_| depth == 0 && value == APPLICATION));
+                depth += 1;
+            }
+            0xc0 => (depth, first) = (usize::saturating_sub(depth, 1), None),
+            0x80 | 0x90 | 0xb0 => first = None,
+            _ => {}
+        }
+    }
+    found.iter().find(|u| matches!(u, [1, 4 | 5])).or(found.first()).copied()
 }
 
 /// Feature reports with their numbers in front; None is one it refuses.
@@ -146,11 +178,67 @@ impl Hid {
         &self.0.known
     }
 
-    /// Passes on what the real one told. False if this one cannot tell that.
-    pub fn tell(&self, report: &[u8]) -> bool {
+    /// Sets a feature report of one byte, where there is such a one.
+    pub fn choose(&self, id: u8, value: u8) {
+        for interface in self.0.interfaces.iter().filter(|i| i.feature(id).is_some_and(|f| f.len() == 2)) {
+            interface.set_feature(id, vec![id, value]);
+        }
+    }
+
+    pub fn usage(&self) -> [u16; 2] {
+        self.0.interfaces.iter().find_map(|i| usage(&i.descriptor)).unwrap_or_default()
+    }
+
+    /// All that a driver asks, for a streamer that makes the device anew
+    /// (`virtual_rawhid.rs` there has the format).
+    pub fn model(&self) -> Vec<u8> {
+        let Shared { known, interfaces } = &*self.0;
+        let blob = |all: &mut Vec<u8>, data: &[u8]| {
+            all.extend((data.len() as u16).to_le_bytes());
+            all.extend(data);
+        };
+        let ask = |value: u16| known.answer(Setup { kind: 0x80, request: 6, value, index: 0 });
+        let mut all = b"UBH1".to_vec();
+        // Vendor, product and release are in the same order there.
+        all.extend(known.device.get(8..14).unwrap_or(&[0; 6]));
+        all.extend([FULL_SPEED as u8, 0x80 | interfaces.first().map_or(0, |i| i.endpoint)]);
+        blob(&mut all, &known.device);
+        blob(&mut all, &known.configuration);
+        let strings: Vec<_> = (1..=known.strings.len() as u16).filter_map(|n| Some((n as u8, ask(0x0300 | n)?))).collect();
+        all.push(strings.len() as u8);
+        for (number, text) in strings {
+            all.push(number);
+            blob(&mut all, &text);
+        }
+        all.push(interfaces.len() as u8);
+        for interface in interfaces {
+            all.push(interface.number);
+            blob(&mut all, &interface.descriptor);
+        }
+        let features: Vec<_> = interfaces.iter().flat_map(|i| lock(&i.features).iter().filter_map(|(id, value)| Some((i.number, *id, value.clone()?))).collect::<Vec<_>>()).collect();
+        all.extend((features.len() as u16).to_le_bytes());
+        for (interface, id, value) in features {
+            all.extend([interface, FEATURE, id]);
+            blob(&mut all, &value);
+        }
+        all
+    }
+
+    fn find<'a>(&self, report: &'a [u8]) -> Option<(&Interface, &'a [u8])> {
         let own = |report| self.0.interfaces.iter().find_map(|i| Some((i, i.own(report)?)));
         // Under Wacom's own driver for Windows they come wrapped.
-        let found = own(report).or_else(|| own(report.strip_prefix(&[0xdc])?));
+        own(report).or_else(|| own(report.strip_prefix(&[0xdc])?))
+    }
+
+    /// The report as the device tells it, with the address of the endpoint
+    /// it does so at.
+    pub fn unwrap<'a>(&self, report: &'a [u8]) -> Option<(u8, &'a [u8])> {
+        self.find(report).map(|(interface, report)| (0x80 | interface.endpoint, report))
+    }
+
+    /// Passes on what the real one told. False if this one cannot tell that.
+    pub fn tell(&self, report: &[u8]) -> bool {
+        let found = self.find(report);
         if let Some((interface, report)) = found {
             interface.reports.push(report.to_vec());
         }
@@ -209,5 +297,15 @@ mod tests {
         let sizes = Sizes::read(&descriptor);
         assert_eq!(sizes, Sizes { input: [(1, 2)].into(), feature: [(2, 2)].into() });
         assert_eq!(Sizes::read(&[0x95]), Sizes::default());
+    }
+
+    #[test]
+    fn knows_what_a_device_is_for() {
+        let mouse = [5, 1, 9, 2, 0xa1, 1, 9, 1, 0xa1, 0, 0xc0, 0xc0];
+        let pad = [5, 1, 9, 5, 0xa1, 1, 0xc0];
+        let pen = [6, 0x0d, 0xff, 9, 1, 0xa1, 1, 0xc0];
+        assert_eq!((usage(&mouse), usage(&pen), usage(&[])), (Some([1, 2]), Some([0xff0d, 1]), None));
+        assert_eq!(usage(&[mouse.as_slice(), &pad].concat()), Some([1, 5]));
+        assert_eq!(usage(&[0x0b, 2, 0, 0x0d, 0, 0xa1, 1]), Some([0x0d, 2]));
     }
 }

@@ -46,6 +46,8 @@ pub struct Action {
     pub strong: bool,
     pub danger: bool,
     pub locked: bool,
+    /// Only opens a text to read.
+    pub explains: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -223,7 +225,7 @@ pub fn sections(host: &Host, page: HostPage) -> Vec<Section> {
     let mut all = match page {
         HostPage::Control | HostPage::Benchmark => Vec::new(),
         HostPage::Overview => equipment::overview(host),
-        HostPage::Usb => equipment::passthrough(facts),
+        HostPage::Usb => equipment::passthrough(host),
         HostPage::Storage => equipment::storage(host),
         HostPage::Profile => equipment::profile(host),
         HostPage::Network => setup::network(host),

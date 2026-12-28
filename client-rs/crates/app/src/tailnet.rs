@@ -1,14 +1,14 @@
 //! Tailscale for this app: the system's when it has one, a node of our own
 //! otherwise.
 
-use std::{collections::HashMap, fs, net::{IpAddr, SocketAddr}, path::{Path, PathBuf}, sync::{Arc, Mutex}, time::{Duration, Instant}};
+use std::{collections::HashMap, fs, io, net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr}, path::{Path, PathBuf}, sync::{Arc, Mutex}, time::{Duration, Instant}};
 
 use futures_util::future::{BoxFuture, FutureExt};
 use sha2::{Digest, Sha256};
-use tokio::{runtime::Handle, task::AbortHandle};
+use tokio::{io::{AsyncRead, AsyncWrite}, net::TcpStream, runtime::Handle, task::AbortHandle, time::timeout};
 use url::Url;
 use usbridge_core::{connection::{DEFAULT_PORT, host_name, is_tailnet_host, split_host_port}, gamestream::Ports, route::Router};
-use usbridge_tailnet::{Forward, Node, NodeConfig, NodeError, NodeState, system_is_on_tailnet, system_login};
+use usbridge_tailnet::{Forward, Network, Node, NodeConfig, NodeError, NodeState, system_is_on_tailnet, system_login};
 
 use crate::app::lock;
 
@@ -17,6 +17,7 @@ const READY_POLL: Duration = Duration::from_secs(5);
 /// Between attempts to bring a node that stopped up again.
 const RETRY: Duration = Duration::from_secs(1);
 const RETRY_AT_MOST: Duration = Duration::from_secs(10);
+const DIAL: Duration = Duration::from_secs(8);
 const LOOPBACK: &str = "127.0.0.1";
 const RTSP_PORT: u16 = 48010;
 
@@ -61,6 +62,18 @@ enum Way {
     /// The system does it.
     Direct,
     Through(Node, IpAddr),
+}
+
+/// A connection, whichever way it goes.
+pub trait Wire: AsyncRead + AsyncWrite + Send {}
+impl<T: AsyncRead + AsyncWrite + Send> Wire for T {}
+pub type Line = std::pin::Pin<Box<dyn Wire>>;
+
+/// Where a machine finds this app.
+pub enum Side {
+    /// At this address of the computer.
+    Here(IpAddr),
+    Tailnet(Node),
 }
 
 /// Where a machine's streamer answers, for as long as this is kept.
@@ -299,6 +312,47 @@ impl Tailnet {
                 Some((LOOPBACK.into(), format!("{LOOPBACK}:{}", forward.port()), Some(forward)))
             }
         }
+    }
+
+    /// Where the machine finds this app, and the address it comes from.
+    pub async fn side(&self, host: &str) -> io::Result<(Side, IpAddr)> {
+        match self.path(host).await.ok_or_else(|| io::Error::new(io::ErrorKind::NotConnected, "it is only reachable through Tailscale"))? {
+            Way::Direct => {
+                let port = split_host_port(host).1.unwrap_or(DEFAULT_PORT);
+                let machine = tokio::net::lookup_host((host_name(host), port)).await?.next().ok_or(io::ErrorKind::NotFound)?;
+                // Nothing is sent. The system only says which way it would go.
+                let any: IpAddr = if machine.is_ipv4() { Ipv4Addr::UNSPECIFIED.into() } else { Ipv6Addr::UNSPECIFIED.into() };
+                let socket = tokio::net::UdpSocket::bind((any, 0)).await?;
+                socket.connect(machine).await?;
+                Ok((Side::Here(socket.local_addr()?.ip()), machine.ip()))
+            }
+            Way::Through(node, ip) => Ok((Side::Tailnet(node), ip)),
+        }
+    }
+
+    /// Connects to the first of `ports` that answers.
+    pub async fn dial(&self, host: &str, ports: &[u16]) -> io::Result<(Line, Side)> {
+        let way = self.path(host).await.ok_or_else(|| io::Error::new(io::ErrorKind::NotConnected, "it is only reachable through Tailscale"))?;
+        let mut last = io::ErrorKind::AddrNotAvailable.into();
+        for port in ports {
+            let result = match &way {
+                Way::Direct => timeout(DIAL, async {
+                    let stream = TcpStream::connect((host_name(host), *port)).await?;
+                    stream.set_nodelay(true)?;
+                    let here = stream.local_addr()?.ip();
+                    Ok((Box::pin(stream) as Line, Side::Here(here)))
+                }).await,
+                Way::Through(node, ip) => timeout(DIAL, async {
+                    let stream = node.tcp(SocketAddr::new(*ip, *port)).await?;
+                    Ok((Box::pin(stream) as Line, Side::Tailnet(node.clone())))
+                }).await,
+            };
+            match result.map_err(io::Error::from).flatten() {
+                Ok(done) => return Ok(done),
+                Err(error) => last = error,
+            }
+        }
+        Err(last)
     }
 
     async fn reach(&self, host: &str) -> Option<String> {

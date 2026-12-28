@@ -8,10 +8,11 @@ use std::{collections::HashMap, sync::LazyLock};
 
 use serde::Deserialize;
 
-use crate::{Device, descriptors::Descriptors, hid::{Features, Hid, Interface, configuration}};
+use crate::{Device, descriptors::Descriptors, hid::{FULL_SPEED, Features, Hid, Interface, configuration}};
 
 pub const VENDOR: u16 = 0x056a;
-const FULL_SPEED: u32 = 2;
+const MODE: u8 = 2;
+const TABLET_MODE: u8 = 2;
 
 #[derive(Deserialize)]
 struct Known {
@@ -44,6 +45,11 @@ struct Whole {
 /// By product number in hexadecimal.
 static KNOWN: LazyLock<HashMap<String, Known>> = LazyLock::new(|| serde_json::from_str(include_str!("../data/wacom.json")).expect("our own file"));
 static WHOLE: LazyLock<Whole> = LazyLock::new(|| serde_json::from_str(include_str!("../data/ctl-4100.json")).expect("our own file"));
+
+/// Whether there is a [`Tablet`] of this one.
+pub fn is_known(vendor: u16, product: u16) -> bool {
+    vendor == VENDOR && (product == WHOLE.pid || KNOWN.contains_key(&format!("{product:04X}")))
+}
 
 /// A tablet; clones are the same one.
 #[derive(Clone)]
@@ -79,7 +85,23 @@ impl Tablet {
     }
 
     pub fn device(&self, id: &str) -> Device {
-        Device::new(id, FULL_SPEED, self.0.known(), Box::new(self.0.clone()))
+        Device::new(id, FULL_SPEED, self.0.known(), Box::new(self.0.clone())).used_for(self.0.usage())
+    }
+
+    pub fn known(&self) -> &Descriptors {
+        self.0.known()
+    }
+
+    /// For a streamer that makes the tablet anew, see [`Hid::model`].
+    pub fn model(&self) -> Vec<u8> {
+        // Drivers first switch a tablet from being a mouse to being itself.
+        self.0.choose(MODE, TABLET_MODE);
+        self.0.model()
+    }
+
+    /// As the tablet itself tells it, with the address of the endpoint.
+    pub fn unwrap<'a>(&self, report: &'a [u8]) -> Option<(u8, &'a [u8])> {
+        self.0.unwrap(report)
     }
 
     /// Passes on a report of the real tablet, its number first. False if this
@@ -127,7 +149,57 @@ mod tests {
             let poll = Urb { endpoint: 1, to_host: true, length: 64, ..Urb::default() };
             assert_eq!(ask(&tablet, poll).await.unwrap(), pen);
         }
+        assert_eq!(tablet.unwrap(&wrapped_pen()), Some((0x81, &wrapped_pen()[1..28])));
         assert!(!tablet.tell(&[0x77, 1, 2]) && !tablet.tell(&[0x10, 1]) && !tablet.tell(&[]) && !tablet.tell(&[0xdc]));
+    }
+
+    fn wrapped_pen() -> Vec<u8> {
+        let mut report = vec![0; 193];
+        (report[0], report[1], report[2]) = (0xdc, 0x10, 0x61);
+        report
+    }
+
+    /// Reads it the way the streamer does.
+    #[test]
+    fn has_a_model_for_the_streamer() {
+        struct Rest<'a>(&'a [u8]);
+        impl<'a> Rest<'a> {
+            fn take(&mut self, n: usize) -> &'a [u8] {
+                let (head, rest) = self.0.split_at(n);
+                self.0 = rest;
+                head
+            }
+            fn blob(&mut self) -> &'a [u8] {
+                let n = self.take(2);
+                self.take(u16::from_le_bytes([n[0], n[1]]).into())
+            }
+        }
+        for product in KNOWN.keys() {
+            let tablet = Tablet::new(VENDOR, u16::from_str_radix(product, 16).unwrap(), "Tablet").unwrap();
+            assert!(matches!(tablet.0.usage()[0], 0x0d | 0xff0d | 0xff00 | 1), "{product}: {:x?}", tablet.0.usage());
+            let model = tablet.model();
+            let mut rest = Rest(&model);
+            assert_eq!(rest.take(6), b"UBH1\x6a\x05");
+            rest.take(5);
+            assert_ne!(rest.take(1)[0] & 0x0f, 0);
+            assert_eq!((rest.blob(), rest.blob()), (tablet.known().device.as_slice(), tablet.known().configuration.as_slice()));
+            for _ in 0..rest.take(1)[0] {
+                rest.take(1);
+                assert_eq!(rest.blob()[1], 3);
+            }
+            let interfaces = rest.take(1)[0];
+            assert!(interfaces > 0);
+            for _ in 0..interfaces {
+                rest.take(1);
+                rest.blob();
+            }
+            let many = rest.take(2);
+            for _ in 0..u16::from_le_bytes([many[0], many[1]]) {
+                let id = rest.take(3)[2];
+                assert_eq!(rest.blob()[0], id);
+            }
+            assert!(rest.0.is_empty(), "{product}");
+        }
     }
 
     #[tokio::test]

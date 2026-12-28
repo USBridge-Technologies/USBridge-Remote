@@ -5,12 +5,14 @@ pub mod bench;
 pub mod choices;
 pub mod clipboard;
 pub mod controls;
+pub mod images;
 pub mod keyboard;
 pub mod media;
 pub mod note;
 pub mod touch;
 pub mod pads;
 pub mod uplink;
+pub mod usb;
 pub mod vision;
 
 use std::{sync::{Arc, Mutex, atomic::{AtomicU32, Ordering}}, time::Duration};
@@ -53,7 +55,7 @@ pub enum ConnectError {
 
 /// The machine a session is with.
 pub struct Target {
-    host: String,
+    pub host: String,
     /// `None` for a GameStream host without an agent.
     pub agent: Option<AgentClient>,
     pub info: Option<VideoInfo>,

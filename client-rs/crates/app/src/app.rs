@@ -18,7 +18,7 @@ use usbridge_core::{
     sync::{ConnectionBook, SyncEngine, cloud::Cloud},
 };
 
-use crate::{host::Host, pages::{self, benchmark::Bench, game::Game, sharing::Shared}, platform::wifi, session::{Remote, uplink::Uplinks, pads::Pads, clipboard::Clipboard, controls::Controls, vision::Vision}, tailnet::Tailnet, ui::{AppWindow, Dialog, Shell}};
+use crate::{host::Host, pages::{self, benchmark::Bench, game::Game, sharing::Shared}, platform::wifi, session::{Remote, images::Images, uplink::Uplinks, pads::Pads, usb::Usb, clipboard::Clipboard, controls::Controls, vision::Vision}, tailnet::Tailnet, ui::{AppWindow, Dialog, Shell}};
 
 const CLOUD_URL: &str = "https://billing.usbridge.io";
 
@@ -53,6 +53,8 @@ pub struct App {
     pub(crate) clipboard: Clipboard,
     pub(crate) uplinks: Uplinks,
     pub(crate) pads: Pads,
+    pub(crate) usb: Usb,
+    pub(crate) images: Images,
     /// While something is streamed.
     pub(crate) wifi: Mutex<Option<wifi::Quiet>>,
     me: Weak<Self>,
@@ -90,6 +92,8 @@ impl App {
             clipboard: Clipboard::default(),
             uplinks: Uplinks::default(),
             pads: Pads::default(),
+            usb: Usb::default(),
+            images: Images::default(),
             wifi: Mutex::default(),
             sync: SyncEngine::new(account, book),
             fleet: Fleet::load(storage.clone()),
@@ -120,6 +124,8 @@ impl App {
     /// Puts back what this app changed on a machine, once its window is gone.
     pub fn close(self: &Arc<Self>) {
         pages::benchmark::finish(self);
+        crate::session::usb::finish(self);
+        crate::session::images::finish(self);
     }
 
     /// For what outlives a call but must not keep the app.

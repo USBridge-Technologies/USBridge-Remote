@@ -2,8 +2,12 @@
 //! computer only knows whole sets, and so does a KVM when one goes away:
 //! what stays connected has to be asked for again.
 
+use std::{collections::BTreeMap, sync::Mutex};
+
 use usbridge_core::api::{AgentClient, ApiError, types::{Device, DeviceInfo, DeviceStart, EndpointCount, UsbIdentity, UsbIdentityStatus}};
 use usbridge_stream::uplink::Takes;
+
+use crate::app::lock;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -83,6 +87,17 @@ pub fn mtp(name: &str) -> DeviceStart {
     DeviceStart { device: "mtp".into(), server: name.into(), ..Default::default() }
 }
 
+/// The images that a KVM reads from this app, and how they were connected.
+static SERVED: Mutex<BTreeMap<String, DeviceStart>> = Mutex::new(BTreeMap::new());
+
+pub fn keep_served(name: &str, start: Option<DeviceStart>) {
+    let mut served = lock(&SERVED);
+    match start {
+        Some(start) => served.insert(name.to_owned(), start),
+        None => served.remove(name),
+    };
+}
+
 /// The request that connected `device`, if it can be told.
 fn again(device: &Device, on_kvm: bool) -> Option<DeviceStart> {
     if !on_kvm {
@@ -106,8 +121,9 @@ fn again(device: &Device, on_kvm: bool) -> Option<DeviceStart> {
         Kind::Sound => sound(&or("uac1")),
         Kind::Gamepad => DeviceStart { device: "gamepad".into(), kind: or("directinput"), vendor_id: device.vendor_id.clone(), product_id: device.product_id.clone(), ..Default::default() },
         Kind::Mtp => mtp(&device.name),
-        // Streamed by another client, whose address is not in the list.
-        Kind::Drive if device.kind == "nbd" => return None,
+        // Where it is read from is not in the list. Of those of another client
+        // nobody here knows.
+        Kind::Drive if device.kind == "nbd" => return lock(&SERVED).get(&device.name).cloned(),
         Kind::Drive => drive(&device.name, &device.drive_mode),
         Kind::Other => return None,
     })

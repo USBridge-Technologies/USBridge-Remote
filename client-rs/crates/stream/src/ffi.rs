@@ -62,6 +62,7 @@ unsafe extern "C" {
     pub fn us_supports_raw_hid() -> c_int;
 
     pub fn LiGetHostFeatureFlags() -> u32;
+    pub fn LiSendRawHidEvent(kind: u8, slot: u8, endpoint: u8, total: u16, offset: u16, data: *const u8, length: u16, reliable: bool) -> c_int;
     pub fn LiSendMidiEvent(data: *const u8, length: u16) -> c_int;
     pub fn LiSendMicAudio(number: u16, data: *const u8, length: u16) -> c_int;
     pub fn LiSendCameraFrame(number: u16, flags: u8, data: *const u8, length: u32) -> c_int;

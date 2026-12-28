@@ -23,7 +23,7 @@ pub use recorder::{Frame, Recorder, wall_clock};
 #[cfg(any(windows, target_os = "android", target_os = "macos", target_os = "ios", target_os = "linux"))]
 pub use sample::{Sample, next_frame};
 #[cfg(any(windows, target_os = "android", target_os = "macos", target_os = "ios", target_os = "linux"))]
-pub use session::{Event, KeyAction, MouseButton, Network, Session, SessionConfig, StartError, VideoFormats, interrupt};
+pub use session::{Event, KeyAction, MouseButton, Network, RawHid, Session, SessionConfig, StartError, VideoFormats, interrupt};
 
 /// The app's window, as the system knows it.
 #[cfg(not(target_os = "linux"))]

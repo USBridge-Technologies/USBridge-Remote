@@ -1,6 +1,7 @@
 //! Gives USB devices to another computer over USB/IP: that computer sees
 //! them as if they were plugged in there.
 
+pub mod attach;
 pub mod descriptors;
 pub mod gamepad;
 mod hid;
@@ -12,7 +13,8 @@ mod wire;
 
 use std::{pin::Pin, sync::{Mutex, MutexGuard, PoisonError}};
 
-pub use server::{Device, Export, serve};
+pub use hid::usage;
+pub use server::{Device, Export, serve, welcome};
 pub use wire::{Packet, Urb};
 
 /// What a request to a device ends with. The numbers are those of Linux.
