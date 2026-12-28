@@ -92,8 +92,9 @@ pub fn clipboard() -> Box<dyn usbridge_clipboard::Clipboard> {
 /// A KVM cannot be given files of a phone yet.
 pub const PICKS_FILES: bool = false;
 
-pub async fn pick_files(_: &crate::ui::AppWindow, _: &str, _: &[&str]) -> Vec<std::path::PathBuf> {
-    Vec::new()
+// Not `async`: that would hold on to the window, which stays on its thread.
+pub fn pick_files(_: &crate::ui::AppWindow, _: &str, _: &[&str]) -> std::future::Ready<Vec<std::path::PathBuf>> {
+    std::future::ready(Vec::new())
 }
 
 pub fn open_url(url: &str) -> Result<(), String> {
