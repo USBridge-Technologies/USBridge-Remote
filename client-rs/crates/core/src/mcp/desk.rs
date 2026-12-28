@@ -179,6 +179,16 @@ pub async fn read(desk: &mut Desk, session: &Arc<dyn Session>, agent: &AgentClie
     Ok(text)
 }
 
+/// Whether steps make sense, without doing them.
+#[cfg(test)]
+pub fn understood(arguments: Value) -> Result<(), String> {
+    given::<Todo>(arguments)?.steps.iter().try_for_each(|step| {
+        step.check()?;
+        step.key.as_deref().map_or(Ok(()), |key| keys::strokes(key).map(|_| ()))?;
+        step.draw.as_deref().map_or(Ok(()), |draw| path::strokes(draw).map(|_| ()))
+    })
+}
+
 /// What was done, what the screen shows now, and a picture: of the part that
 /// changed on request, and of the whole screen if a step failed.
 pub struct Outcome {

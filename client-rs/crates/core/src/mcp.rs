@@ -6,7 +6,9 @@
 
 mod desk;
 mod keys;
+mod modern;
 mod path;
+mod skill;
 mod view;
 
 use std::{io, net::Ipv4Addr, sync::Arc};
@@ -170,6 +172,7 @@ async fn answer_here(proxied: &Proxied, agent: &AgentClient, request: &Value) ->
                 Err(why) => said(&id, Err(why)),
             }))
         }
+        skill::GUIDE if session.finds() => Some(Ok(said(&id, skill::guide(&arguments)))),
         "ui.parse" if session.finds() => {
             let picture = match shown().await {
                 Some(picture) => picture,
@@ -193,7 +196,8 @@ async fn answer_here(proxied: &Proxied, agent: &AgentClient, request: &Value) ->
 const HOW: &str = "This is the screen, keyboard and mouse of another computer. \
     Call screen.read once to know the screen, then ui.do with as many steps as you are sure of: it waits for the screen by itself and answers with what is new on it, so there is no need to look again. \
     Icons and text are found by models, which can misread or miss something: a step that fails comes with a small picture, and screen.get_image with area shows a detail; click a place [x,y] then. Take pictures only for that and for what words do not tell. Places are the same in all of them, and may have decimals: the real screen can be finer. \
-    Programs for drawing take strokes with draw, and exact measures best by their own fields and command lines.";
+    Programs for drawing take strokes with draw, and exact measures best by their own fields and command lines. \
+    More on all this is in the skill computer, and the tool ui.guide tells the same.";
 
 /// What is offered instead of single keys, clicks and pictures.
 fn tools() -> Value {
@@ -241,13 +245,14 @@ fn tools() -> Value {
             "description": "A picture of the screen, or of an area in detail.",
             "inputSchema": { "type": "object", "additionalProperties": false, "properties": { "area": area, "width": { "type": "integer", "description": "at most, 1280 if not given" } } },
         },
+        skill::tool(),
     ])
 }
 
 /// Offers the tools of this computer. Those they make needless still work, but
 /// reading of them costs.
 fn with_ours(request: &Value, answer: Vec<u8>) -> Vec<u8> {
-    const NEEDLESS: [&str; 6] = ["screen.get_image", "keyboard.send", "mouse.action", "ui.parse", "screen.read", "ui.do"];
+    const NEEDLESS: [&str; 7] = ["screen.get_image", "keyboard.send", "mouse.action", "ui.parse", "screen.read", "ui.do", skill::GUIDE];
     let method = request["method"].as_str().unwrap_or_default();
     if !matches!(method, "tools/list" | "initialize") {
         return answer;
@@ -279,13 +284,30 @@ async fn answer(State(proxied): State<Arc<Proxied>>, headers: HeaderMap, body: B
     };
     // A notification: strict assistants take any answer to it for an error.
     let Some(id) = request.get("id").cloned() else { return StatusCode::ACCEPTED.into_response() };
+    let refused = |modern::Refusal(status, error)| (status, axum::Json(json!({ "jsonrpc": "2.0", "id": id, "error": error }))).into_response();
+    let is_modern = match modern::check(&headers, &request) {
+        Ok(is_modern) => is_modern,
+        Err(why) => return refused(why),
+    };
+    let method = request["method"].as_str().unwrap_or_default();
+    let in_words = |result: Value| json!({ "jsonrpc": "2.0", "id": id, "result": result }).to_string().into_bytes();
+    let ready = |answer: Vec<u8>| {
+        let (status, answer) = if is_modern { modern::completed(method, answer) } else { (StatusCode::OK, answer) };
+        (status, [(header::CONTENT_TYPE, "application/json")], answer).into_response()
+    };
+    if is_modern && let Some(answer) = modern::answer(&request, session.finds(), HOW) {
+        return answer.map_or_else(refused, |result| ready(in_words(result)));
+    }
+    if method == "resources/read" && session.finds() && let Some(file) = skill::file(&request["params"]["uri"]) {
+        return ready(in_words(file));
+    }
     let Some(agent) = session.agent() else { return refusal(StatusCode::SERVICE_UNAVAILABLE, id, -32000, "no machine is connected in USBridge") };
     let answer = match answer_here(&proxied, &agent, &request).await {
         Some(answer) => answer,
         None => agent.mcp(body.to_vec()).await.map_err(|e| e.to_string()),
     };
     match answer.map(|a| if session.finds() { with_ours(&request, a) } else { a }) {
-        Ok(answer) => ([(header::CONTENT_TYPE, "application/json")], answer).into_response(),
+        Ok(answer) => ready(answer),
         Err(error) => refusal(StatusCode::BAD_GATEWAY, id, -32000, error),
     }
 }
@@ -352,7 +374,7 @@ mod tests {
         };
         let list = call(&streaming, Value::Null).await;
         let names: Vec<_> = list["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-        assert!(names == ["screen.read", "ui.do", "screen.get_image"] && list["id"] == 3, "in place of the machine's own");
+        assert!(names == ["screen.read", "ui.do", "screen.get_image", "ui.guide"] && list["id"] == 3, "in place of the machine's own");
         let facts = |answer: &Value| serde_json::from_str::<Value>(answer["result"]["content"][1]["text"].as_str().unwrap()).unwrap();
         let image = call(&streaming, json!({ "name": "screen.get_image" })).await;
         assert_eq!((&facts(&image)["width"], &image["result"]["content"][0]["mimeType"]), (&json!(64), &json!("image/png")));
@@ -467,6 +489,61 @@ mod tests {
         }
         let response = request.send().await.unwrap();
         (response.status().as_u16(), response.text().await.unwrap())
+    }
+
+    #[tokio::test]
+    async fn new_assistants_get_the_skill_and_old_ones_the_guide() {
+        crate::init_tls();
+        // Knows nothing of the new protocol.
+        let agent = serve(|request| {
+            let request: Value = serde_json::from_slice(&request.body).unwrap();
+            let id = &request["id"];
+            match request["method"].as_str().unwrap() {
+                "tools/list" => Reply::json(200, json!({ "jsonrpc": "2.0", "id": id, "result": { "tools": [] } })),
+                _ => Reply::json(404, json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32601, "message": "method not found" } })),
+            }
+        })
+        .await;
+        let client = AgentClient::new(agent.trim_start_matches("http://"), "secret");
+        let proxy = start(&Handle::current(), 0, Arc::new(Seeing(client.clone(), true))).await.unwrap();
+        let blind = start(&Handle::current(), 0, with(Some(client))).await.unwrap();
+        let call = async |proxy: &Proxy, version: &str, method: &str, mut params: Value, name: Option<&str>| -> (u16, Value) {
+            params["_meta"] = json!({ "io.modelcontextprotocol/protocolVersion": version, "io.modelcontextprotocol/clientCapabilities": {} });
+            let body = json!({ "jsonrpc": "2.0", "id": 7, "method": method, "params": params }).to_string();
+            let mut request = reqwest::Client::new().post(format!("http://127.0.0.1:{}/api/mcp", proxy.port)).header("MCP-Protocol-Version", version).header("Mcp-Method", method).body(body);
+            if let Some(name) = name {
+                request = request.header("Mcp-Name", name);
+            }
+            let response = request.send().await.unwrap();
+            (response.status().as_u16(), serde_json::from_str(&response.text().await.unwrap()).unwrap())
+        };
+        const NOW: &str = "2026-07-28";
+        let (status, found) = call(&proxy, NOW, "server/discover", json!({}), None).await;
+        let found = &found["result"];
+        assert!(status == 200 && found["supportedVersions"] == json!([NOW]) && found["capabilities"]["extensions"][skill::EXTENSION].is_object() && found["instructions"].is_string());
+        for method in ["skills/list", "tools/list", "server/discover"] {
+            let (_, answer) = call(&proxy, NOW, method, json!({}), None).await;
+            let result = &answer["result"];
+            assert!(result["resultType"] == "complete" && result["ttlMs"].is_u64() && result["cacheScope"] == "private" && answer["id"] == 7, "{answer}");
+        }
+        let (_, skills) = call(&proxy, NOW, "skills/list", json!({}), None).await;
+        let listed = &skills["result"]["skills"][0];
+        let uri = listed["uri"].as_str().unwrap();
+        assert_eq!(&call(&proxy, NOW, "skills/get", json!({ "uri": uri }), None).await.1["result"]["skill"], listed);
+        let (_, read) = call(&proxy, NOW, "resources/read", json!({ "uri": uri }), Some(uri)).await;
+        assert!(read["result"]["contents"][0]["text"].as_str().unwrap().starts_with("---\nname: computer") && read["result"]["resultType"] == "complete");
+
+        let code = |(status, answer): (u16, Value)| (status, answer["error"]["code"].as_i64().unwrap_or_default());
+        assert_eq!(code(call(&proxy, NOW, "skills/get", json!({ "uri": "skill://other/SKILL.md" }), None).await), (400, -32602));
+        assert_eq!(code(call(&proxy, "2027-01-01", "tools/list", json!({}), None).await), (400, -32022));
+        assert_eq!(code(call(&proxy, NOW, "resources/read", json!({ "uri": uri }), Some("skill://other")).await), (400, -32020));
+        assert_eq!(code(call(&proxy, NOW, "prompts/list", json!({}), None).await), (404, -32601));
+        // It is about tools that are not there without models.
+        assert_eq!(call(&blind, NOW, "skills/list", json!({}), None).await.1["result"]["skills"], json!([]));
+
+        let body = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "ui.guide", "arguments": { "topic": "drawing" } } }).to_string();
+        let (_, old) = ask(proxy.port, &body, None).await;
+        assert!(old.contains("SVG path") && !old.contains("resultType"));
     }
 
     #[tokio::test]
