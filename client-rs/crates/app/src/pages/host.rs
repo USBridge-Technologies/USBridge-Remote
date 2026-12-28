@@ -258,6 +258,25 @@ pub fn copied(app: &Arc<App>, window: &AppWindow) {
     }
 }
 
+/// Saves what the KVM has noted, more of it than the page shows.
+fn export_events(app: &Arc<App>, window: &AppWindow) {
+    const MOST: u32 = 1000;
+    let Some(agent) = agent(app) else { return };
+    let global = window.global::<Host>();
+    global.set_busy(true);
+    let app = app.clone();
+    app.runtime.clone().spawn(async move {
+        let events = agent.events(MOST).await;
+        app.on_ui(move |app, window| {
+            window.global::<Host>().set_busy(false);
+            match events {
+                Ok(events) => super::export(app, "usbridge-kvm", "log", view::events_text(&events)),
+                Err(error) => app.notify(format!("The KVM did not send its log: {error}")),
+            }
+        });
+    });
+}
+
 fn switch_image(app: &Arc<App>, window: &AppWindow, name: &str, mode: usize, on: bool) {
     let (this, name) = (app.clone(), name.to_owned());
     work(app, window, if on { "Connected a disk image" } else { "Disconnected a disk image" }, move |agent| async move {
@@ -426,6 +445,7 @@ fn activate(app: &Arc<App>, window: &AppWindow, id: &str) {
             lock(&app.host).modes.insert(id.to_owned(), usize::from(!on));
             return show(app, window);
         }
+        ("export-events", _) => return export_events(app, window),
         ("refresh", _) => return visit(app, window, window.global::<Host>().get_page()),
         ("install-driver", _) => return work(app, window, "Installed the USB driver", |agent| async move { agent.install_passthrough().await.map_err(failed) }),
         ("scan", _) => {
@@ -718,4 +738,51 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
         w.global::<Shell>().set_dialog(Dialog::None);
         lock(&app.host).form = None;
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use i_slint_backend_testing::{AccessibleRole, ElementHandle, mock_elapsed_time};
+    use slint::{LogicalSize, platform::{PointerEventButton, WindowEvent}};
+    use usbridge_core::{logs::LogBuffer, storage::Storage};
+
+    use super::*;
+    use crate::ui::SessionPhase;
+
+    #[test]
+    fn a_drive_can_be_connected_in_another_way() {
+        i_slint_backend_testing::init_no_event_loop();
+        usbridge_core::init_tls();
+        let data = tempfile::tempdir().unwrap();
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let window = AppWindow::new().unwrap();
+        window.window().set_size(LogicalSize::new(1280.0, 800.0));
+        let app = App::new(Storage::open(data.path()).unwrap(), LogBuffer::default(), runtime.handle().clone(), &window);
+        window.global::<crate::ui::Session>().set_phase(SessionPhase::Live);
+        window.global::<Host>().set_page(HostPage::Storage);
+        {
+            let mut host = lock(&app.host);
+            host.facts.devices.agent_os = "usbridge".into();
+            host.images = ["one.iso", "two.iso"].map(|name| images::Shown { name: name.into(), size: Some(1 << 30), ..Default::default() }).into();
+        }
+        show(&app, &window);
+        let wait = || mock_elapsed_time(Duration::from_millis(300));
+        wait();
+        let buttons = |label: &str| ElementHandle::find_by_accessible_label(&window, label).filter(|e| e.accessible_role() == Some(AccessibleRole::Button)).collect::<Vec<_>>();
+        let click = |element: &ElementHandle| {
+            let (at, size) = (element.absolute_position(), element.size());
+            let position = slint::LogicalPosition::new(at.x + size.width / 2.0, at.y + size.height / 2.0);
+            let button = PointerEventButton::Left;
+            for event in [WindowEvent::PointerMoved { position }, WindowEvent::PointerPressed { position, button }, WindowEvent::PointerReleased { position, button }] {
+                window.window().dispatch_event(event);
+            }
+            wait();
+        };
+        assert_eq!(buttons("CD-ROM").len(), 2);
+        click(&buttons("CD-ROM")[1]);
+        assert_eq!(buttons("USB Stick").len(), 1, "the menu is open");
+        click(&buttons("USB Stick")[0]);
+        assert_eq!(chosen(&app, "image:two.iso"), 0);
+        assert_eq!((buttons("CD-ROM").len(), buttons("USB Stick").len()), (1, 1), "and it shows");
+    }
 }

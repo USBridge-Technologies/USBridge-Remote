@@ -1,6 +1,6 @@
 //! How a KVM itself is set up: its network, system and card.
 
-use usbridge_core::api::types::{InfoRow, IpConfig, WifiNetwork};
+use usbridge_core::api::types::{InfoRow, IpConfig, KvmEvent, WifiNetwork};
 
 use super::{Action, Entry, Row, Section, first, size, texts};
 use crate::{host::{Facts, Host}, ui::{Level, Look, Sign}};
@@ -148,14 +148,29 @@ pub(super) fn card(host: &Host) -> Vec<Section> {
 }
 
 pub(super) fn events(facts: &Facts) -> Vec<Section> {
-    let row = |e: &usbridge_core::api::types::KvmEvent| Row::new(Look::Event, "", first(&[&e.short_desc, &e.detail_desc])).note(&e.timestamp).detail(e.kind.to_uppercase());
-    vec![Section { count: facts.events.len().to_string(), actions: vec![Action::new("refresh", "Refresh")], ..Section::new("", facts.events.iter().map(row).collect()) }]
+    let row = |e: &KvmEvent| Row::new(Look::Event, "", first(&[&e.short_desc, &e.detail_desc])).note(&e.timestamp).detail(e.kind.to_uppercase());
+    vec![Section { count: facts.events.len().to_string(), actions: vec![Action::new("export-events", "Export KVM log"), Action::new("refresh", "Refresh")], ..Section::new("", facts.events.iter().map(row).collect()) }]
+}
+
+/// The event log as a file, the oldest first.
+pub fn events_text(events: &[KvmEvent]) -> String {
+    events.iter().rev().map(|e| {
+        let more = if e.detail_desc.is_empty() || e.detail_desc == e.short_desc { String::new() } else { format!(": {}", e.detail_desc) };
+        format!("{} [{}] {}{more}\n", e.timestamp, e.kind.to_uppercase(), e.short_desc)
+    }).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::{super::{sections, tests::{host, row}}, *};
     use crate::ui::HostPage;
+
+    #[test]
+    fn events_are_written_in_their_order() {
+        let event = |at: &str, short: &str, detail: &str| KvmEvent { timestamp: at.into(), kind: "device".into(), short_desc: short.into(), detail_desc: detail.into() };
+        let text = events_text(&[event("2", "Disk off", "Disk off"), event("1", "Disk on", "Device a.iso connected")]);
+        assert_eq!(text, "1 [DEVICE] Disk on: Device a.iso connected\n2 [DEVICE] Disk off\n");
+    }
 
     #[test]
     fn an_address_is_edited_in_place() {

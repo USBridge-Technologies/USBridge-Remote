@@ -413,7 +413,8 @@ fn identity(facts: &Facts) -> Option<Picker> {
 fn edid(facts: &Facts) -> Option<Picker> {
     let edid = &facts.edid;
     if !edid.supported || edid.presets.is_empty() {
-        return None;
+        // Its place stays, so that nobody looks for it.
+        return facts.is_kvm().then(|| Picker { id: "edid".into(), options: texts(&["EDID not available"]), choice: 0, locked: true });
     }
     let current = if edid.writing { &edid.pending } else { &edid.selected };
     let choice = edid.presets.iter().position(|p| p.id == *current).unwrap_or(0);
@@ -486,7 +487,13 @@ pub(super) fn profile(host: &Host) -> Vec<Section> {
     let setting = |title: &str, picker: Picker| Row::choice(picker.id, title, picker.options, picker.choice).locked(picker.locked);
     let mut appears: Vec<_> = identity(facts).map(|p| setting("USB ID", p)).into_iter().collect();
     if let Some(picker) = edid(facts) {
-        let detail = if facts.edid.writing { format!("Writing, {}%. Leave the KVM connected.", facts.edid.progress) } else { facts.edid.error.clone() };
+        let detail = if facts.edid.writing {
+            format!("Writing, {}%. Leave the KVM connected.", facts.edid.progress)
+        } else if !facts.edid.supported {
+            "This KVM says it cannot change the monitor that the machine sees. That depends on its firmware and its capture card.".into()
+        } else {
+            facts.edid.error.clone()
+        };
         appears.push(setting("Monitor EDID", picker).detail(detail));
     }
 
@@ -548,6 +555,18 @@ mod tests {
         let page = sections(&pc, HostPage::Overview);
         let named: Vec<_> = page[1].rows.iter().map(|r| (r.title.as_str(), r.note.as_str())).collect();
         assert_eq!(named, [("Physical", "Dell (1)"), ("Virtual", "1920×1080@60 (2)")]);
+    }
+
+    #[test]
+    fn a_kvm_without_edid_says_so() {
+        let mut kvm = host("usbridge", Vec::new());
+        let picker = sections(&kvm, HostPage::Overview)[1].picker.clone().unwrap();
+        assert!(picker.locked && picker.options == ["EDID not available"]);
+        let page = sections(&kvm, HostPage::Profile);
+        assert!(row(&page, "edid").locked && !row(&page, "edid").detail.is_empty());
+        kvm.facts.edid = EdidStatus { supported: true, presets: vec![EdidPreset { id: "a".into(), ..Default::default() }], ..Default::default() };
+        let page = sections(&kvm, HostPage::Profile);
+        assert!(!row(&page, "edid").locked && row(&page, "edid").detail.is_empty());
     }
 
     #[test]
