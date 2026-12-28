@@ -1,7 +1,7 @@
 //! Finds things in the video, on this computer: for assistants that ask what
 //! is on the screen, and drawn over the picture for whoever wants to see it.
 
-use std::{sync::{Arc, Mutex, Weak}, time::Duration};
+use std::{sync::{Arc, Mutex, Weak, atomic::{AtomicBool, Ordering}}, time::Duration};
 
 use tokio::{sync::watch, task::{AbortHandle, spawn_blocking}, time::{sleep, timeout}};
 use usbridge_core::{api::AgentClient, mcp};
@@ -231,28 +231,55 @@ fn picture_of(frame: &Sample) -> Picture {
 }
 
 /// What the proxy for assistants works with: the machine a session is with.
-pub struct Assisted(pub Weak<App>);
+pub struct Assisted {
+    app: Weak<App>,
+    /// Whether the desktop is less than the last picture.
+    has_bars: AtomicBool,
+}
+
+impl Assisted {
+    pub fn new(app: Weak<App>) -> Self {
+        Self { app, has_bars: AtomicBool::new(false) }
+    }
+}
 
 impl mcp::Session for Assisted {
     fn agent(&self) -> Option<AgentClient> {
-        self.0.upgrade()?.remote.target()?.agent.clone()
+        self.app.upgrade()?.remote.target()?.agent.clone()
     }
 
     fn picture(&self) -> Option<Picture> {
-        let app = self.0.upgrade()?;
+        let app = self.app.upgrade()?;
         app.remote.media()?;
         let target = app.remote.target()?;
         let picture = picture_of(&*next_frame(FRAME)?);
         // The mouse of such a machine is placed on the desktop alone.
-        Some(if app.runtime.block_on(target.places_on_desktop()) { picture.without_bars() } else { picture })
+        let size = (picture.width, picture.height);
+        let picture = if app.runtime.block_on(target.places_on_desktop()) { picture.without_bars() } else { picture };
+        self.has_bars.store((picture.width, picture.height) != size, Ordering::Relaxed);
+        Some(picture)
+    }
+
+    fn mouse(&self, place: (f64, f64), button: Option<(u8, bool)>) -> bool {
+        // Where the picture has bars, only the agent knows the desktop in it.
+        let media = self.app.upgrade().and_then(|app| app.remote.media()).filter(|_| !self.has_bars.load(Ordering::Relaxed));
+        media.inspect(|media| media.assist(place, button)).is_some()
+    }
+
+    fn hold(&self, keys: u8, down: bool) -> bool {
+        // Left Ctrl, Shift, Alt and Super.
+        const KEYS: [u8; 4] = [0xA2, 0xA0, 0xA4, 0x5B];
+        let Some(media) = self.app.upgrade().and_then(|app| app.remote.media()) else { return false };
+        KEYS.iter().enumerate().filter(|(bit, _)| keys & 1 << bit != 0).for_each(|(_, key)| media.press(*key, down));
+        true
     }
 
     fn finds(&self) -> bool {
-        self.0.upgrade().is_some_and(|app| app.settings().local_models)
+        self.app.upgrade().is_some_and(|app| app.settings().local_models)
     }
 
     fn find(&self, picture: &Picture, text: bool) -> Result<Screen, String> {
-        let app = self.0.upgrade().ok_or("The client is closing.")?;
+        let app = self.app.upgrade().ok_or("The client is closing.")?;
         let finder = app.runtime.block_on(async { timeout(PATIENCE, app.vision.finder()).await });
         let finder = finder.map_err(|_| "The local models are still being prepared. Try again in a minute.")??;
         finder.screen(picture, text).map_err(|e| e.to_string())

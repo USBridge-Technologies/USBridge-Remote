@@ -45,7 +45,7 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
         }
         let app = app.clone();
         app.runtime.clone().spawn(async move {
-            let started = mcp::start(&app.runtime, mcp::PORT, Arc::new(Assisted(app.me()))).await;
+            let started = mcp::start(&app.runtime, mcp::PORT, Arc::new(Assisted::new(app.me()))).await;
             app.on_ui(move |app, window| {
                 match started {
                     Ok(proxy) => *lock(&app.mcp) = Some(proxy),

@@ -288,6 +288,18 @@ impl Media {
         }
     }
 
+    /// The mouse of an assistant: a place in parts of the picture, and a button
+    /// to press or let go of there.
+    pub fn assist(&self, (x, y): (f64, f64), button_there: Option<(u8, bool)>) {
+        self.note_activity();
+        let part = |v: f64| (v.clamp(0.0, 1.0) * f64::from(WHOLE)).round() as i16;
+        self.session.place_mouse(part(x), part(y), (short(WHOLE), short(WHOLE)));
+        *lock(&self.pointer) = Some((part(x), part(y)));
+        if let Some((button, pressed)) = button_there.and_then(|(number, pressed)| Some((button(number.into())?, pressed))) {
+            self.session.mouse_button(button, pressed);
+        }
+    }
+
     /// The host gets a gamepad with the first thing one does.
     pub fn pad(&self, pad: Pad) {
         self.note_activity();

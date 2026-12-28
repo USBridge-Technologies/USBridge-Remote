@@ -18,6 +18,22 @@ impl Area {
         self.y2 - self.y1
     }
 
+    pub fn middle(&self) -> (f64, f64) {
+        ((self.x1 + self.x2) / 2.0, (self.y1 + self.y2) / 2.0)
+    }
+
+    pub fn scaled(&self, by: f64) -> Self {
+        Self { x1: self.x1 * by, y1: self.y1 * by, x2: self.x2 * by, y2: self.y2 * by }
+    }
+
+    /// How much of it lies in `other`, up to 1.
+    pub(crate) fn part_in(&self, other: &Self) -> f64 {
+        if !self.touches(other) || self.size() <= 0.0 {
+            return 0.0;
+        }
+        (self.x2.min(other.x2) - self.x1.max(other.x1)) * (self.y2.min(other.y2) - self.y1.max(other.y1)) / self.size()
+    }
+
     pub(crate) fn size(&self) -> f64 {
         self.width() * self.height()
     }
@@ -26,7 +42,7 @@ impl Area {
         Self { x1: self.x1 - by, y1: self.y1 - by, x2: self.x2 + by, y2: self.y2 + by }
     }
 
-    fn around(&self, other: &Self) -> Self {
+    pub(crate) fn around(&self, other: &Self) -> Self {
         Self { x1: self.x1.min(other.x1), y1: self.y1.min(other.y1), x2: self.x2.max(other.x2), y2: self.y2.max(other.y2) }
     }
 

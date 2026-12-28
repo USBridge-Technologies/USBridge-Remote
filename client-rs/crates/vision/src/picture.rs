@@ -79,7 +79,7 @@ impl Picture {
     }
 
     /// The part of `area` that is inside.
-    pub(crate) fn crop(&self, area: &Area) -> Self {
+    pub fn crop(&self, area: &Area) -> Self {
         let inside = |v: f64, size: usize| (v.max(0.0) as usize).min(size);
         let (x1, x2) = (inside(area.x1, self.width), inside(area.x2, self.width));
         let (y1, y2) = (inside(area.y1, self.height), inside(area.y2, self.height));
@@ -137,6 +137,31 @@ impl Picture {
                     let (top, bottom) = (mix(above), mix(below));
                     *value = byte(top + (bottom - top) * down);
                 }
+            }
+        });
+        out
+    }
+
+    /// No wider than `width`. Every pixel counts, so small letters stay
+    /// readable.
+    pub fn smaller(&self, width: usize) -> Self {
+        if self.width <= width || width == 0 {
+            return self.clone();
+        }
+        let height = (self.height * width / self.width).max(1);
+        let mut out = Self::new(width, height, 0);
+        let columns: Vec<_> = (0..width).map(|x| (x * self.width / width, (x + 1) * self.width / width)).collect();
+        by_rows(&mut out.pixels, width * 3, |y, line| {
+            let (top, bottom) = (y * self.height / height, ((y + 1) * self.height / height).max(y * self.height / height + 1));
+            for (pixel, (left, right)) in line.chunks_exact_mut(3).zip(&columns) {
+                let mut sums = [0u32; 3];
+                for row in top..bottom {
+                    for from in self.pixels[(row * self.width + left) * 3..(row * self.width + right) * 3].chunks_exact(3) {
+                        sums.iter_mut().zip(from).for_each(|(sum, v)| *sum += u32::from(*v));
+                    }
+                }
+                let count = ((bottom - top) * (right - left)) as u32;
+                pixel.iter_mut().zip(sums).for_each(|(value, sum)| *value = ((sum + count / 2) / count) as u8);
             }
         });
         out
@@ -272,6 +297,16 @@ mod tests {
         // Twice its size would be 400 high; it is 640 wide, so 320 high.
         let whole = place.original(&Area { x1: 0.0, y1: 160.0, x2: 640.0, y2: 480.0 });
         assert_eq!(whole, Area { x1: 0.0, y1: 0.0, x2: 200.0, y2: 100.0 });
+    }
+
+    #[test]
+    fn a_smaller_one_is_the_mean() {
+        let mut picture = Picture::new(6, 3, 0);
+        picture.pixels.chunks_exact_mut(3).enumerate().filter(|(i, _)| i % 6 >= 3).for_each(|(_, p)| p.fill(90));
+        picture.pixels[..3].fill(9);
+        let small = picture.smaller(2);
+        assert_eq!((small.width, small.height, small.pixels), (2, 1, vec![1, 1, 1, 90, 90, 90]));
+        assert_eq!(picture.smaller(10).pixels, picture.pixels);
     }
 
     #[test]

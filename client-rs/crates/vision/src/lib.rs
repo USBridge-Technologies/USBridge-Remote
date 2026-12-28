@@ -8,7 +8,9 @@ mod area;
 mod decode;
 mod draw;
 mod files;
+mod glance;
 mod model;
+mod outline;
 mod picture;
 mod text;
 
@@ -19,6 +21,8 @@ use serde::Serialize;
 pub use area::Area;
 pub use draw::{marked, overlay};
 pub use files::{Files, download, missing};
+pub use glance::Glance;
+pub use outline::Element;
 pub use picture::Picture;
 
 use area::crowded;
@@ -145,8 +149,14 @@ impl Finder {
 
     /// Text takes longer than icons: with the models by seconds.
     pub fn screen(&self, picture: &Picture, with_text: bool) -> Result<Screen, Error> {
-        let mut icons = self.icons(picture)?;
-        let mut text = if with_text { self.reader.read(picture, &|_| true, &mut |_| ())? } else { Vec::new() };
+        let read = || if with_text { self.reader.read(picture, &|_| true, &mut |_| ()) } else { Ok(Vec::new()) };
+        // Somebody waits, so both at once.
+        let (icons, text) = std::thread::scope(|scope| {
+            let icons = scope.spawn(|| self.icons(picture));
+            let text = read();
+            (icons.join().unwrap_or_else(|_| Err(Error::Runtime("the icon detector crashed".into()))), text)
+        });
+        let (mut icons, mut text) = (icons?, text?);
         label(&mut icons, &text);
         number(&mut icons, &mut text);
         let crowded = if with_text { crowded(icons.iter().map(|i| i.bbox)) } else { Vec::new() };
