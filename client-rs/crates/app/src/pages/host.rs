@@ -8,7 +8,7 @@ use usbridge_core::{activity::{Category, Entry}, api::{AgentClient, ApiError, Ca
 use super::on;
 use crate::{
     app::{App, lock},
-    session::uplink,
+    session::{pads, uplink},
     host::{Facts, Host as State, devices::{self, Kind, Profile}, forms::{self, Act, Form, Input}, view::{self, MonitorAct}},
     model,
     ui::{AppWindow, Asked, Dialog, Host, HostAction, HostEntry, HostField, HostPage, HostPort, HostRow, HostSection, HostTag, HostUse, Shell},
@@ -60,6 +60,7 @@ pub fn meet(app: &Arc<App>, window: &AppWindow) {
 pub fn leave(app: &App, window: &AppWindow) {
     super::scripts::leave(app, window);
     super::kvm::leave(app, window);
+    super::snapshots::leave(app, window);
     let global = window.global::<Host>();
     global.set_page(HostPage::Control);
     global.set_drawer(false);
@@ -91,7 +92,7 @@ fn visit(app: &Arc<App>, window: &AppWindow, page: HostPage) {
         while lock(&app.host).visit == visit {
             let with_uplinks = async {
                 if page == HostPage::Overview {
-                    uplink::look(&app).await;
+                    tokio::join!(uplink::look(&app), pads::look(&app));
                 }
             };
             let (facts, ()) = tokio::join!(Facts::load(&agent, page), with_uplinks);
@@ -108,10 +109,11 @@ fn visit(app: &Arc<App>, window: &AppWindow, page: HostPage) {
                         }
                         if page == HostPage::Overview {
                             uplink::set_profile(app, facts.profile());
+                            pads::follow(app, &facts.devices);
                         }
                         {
                             let mut host = lock(&app.host);
-                            (host.facts, host.here) = (facts, uplink::here(app));
+                            (host.facts, host.here, host.pads) = (facts, uplink::here(app), pads::found(app));
                         }
                         show(app, window);
                     }
@@ -301,11 +303,43 @@ fn device(id: &str, choice: usize) -> Option<(Kind, DeviceStart)> {
     })
 }
 
+/// Gives the machine a gamepad of this computer, or takes it back.
+fn switch_pad(app: &Arc<App>, window: &AppWindow, id: &str, mode: usize, on: bool) {
+    let all = lock(&app.host).pads.clone();
+    let Some(place) = all.iter().position(|p| p.id == id) else { return };
+    let start = {
+        let host = lock(&app.host);
+        let info = &host.facts.devices;
+        let start = pads::start(&all[place], info, mode);
+        let held = [Kind::Keyboard, Kind::Mouse].into_iter().any(|k| devices::find(info, k).is_some());
+        if on && pads::is_alone(&start) && held {
+            drop(host);
+            return ask(app, window, Act::Instead(start));
+        }
+        start
+    };
+    work(app, window, if on { "Connected a gamepad" } else { "Disconnected a gamepad" }, |agent| async move {
+        let info = agent.device_info().await.map_err(failed)?;
+        let old = pads::matched(&all, &info)[place];
+        // A KVM of its own ways has room for one.
+        let single = on && pads::modes(&info).len() == pads::OWN.len();
+        let leaves = |d: &Device| old.is_some_and(|old| std::ptr::eq(old, d)) || single && devices::kind(d) == Kind::Gamepad;
+        let change = devices::change(&info, leaves, on.then_some(start))?;
+        devices::apply(&agent, change).await.map(drop).map_err(failed)
+    });
+}
+
 /// A switch, a radio button or a button was used.
 fn activate(app: &Arc<App>, window: &AppWindow, id: &str) {
     let on = lock(&app.host).shown.iter().flat_map(|s| &s.rows).any(|r| r.id == id && r.on);
     let choice = chosen(app, id);
+    if let Some(pad) = id.strip_prefix("pad:") {
+        return switch_pad(app, window, pad, choice, !on);
+    }
     if let Some((kind, start)) = device(id, choice) {
+        if !on && matches!(kind, Kind::Keyboard | Kind::Mouse) && pads::has_lone_pad(&lock(&app.host).facts.devices) {
+            return ask(app, window, Act::Instead(start));
+        }
         let name = start.server.clone();
         // One keyboard, one shared folder, but any number of images.
         let same = move |d: &Device| devices::kind(d) == kind && (kind != Kind::Drive || d.name == name);
@@ -494,6 +528,7 @@ fn choose(app: &Arc<App>, window: &AppWindow, id: &str, index: usize) {
             uplink::choose_microphone(app, index);
             show_uplinks(app, window);
         }
+        ("pad", pad) if on => switch_pad(app, window, pad, index, true),
         _ if on => {
             if let Some((kind, start)) = device(id, index) {
                 let name = start.server.clone();

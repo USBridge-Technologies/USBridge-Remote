@@ -18,6 +18,8 @@ pub enum Act {
     TailscaleOut,
     Format,
     Reboot,
+    /// In place of what has no room beside it.
+    Instead(DeviceStart),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -111,6 +113,10 @@ impl Form {
             }
             Act::TailscaleOut => Self::new(act, "Log the KVM out of Tailscale?", "It can then only be reached on its own network. If this session runs over Tailscale, it ends.", "Log out").dangerous(),
             Act::Format => Self::new(act, "Format the SD card?", "Everything on it is lost.", "Format").dangerous(),
+            Act::Instead(device) if device.device == "gamepad" => {
+                Self::new(act, "Disconnect the keyboard and mouse?", "An XInput gamepad has to be alone on the KVM's USB port. In DirectInput they work side by side.", "Continue")
+            }
+            Act::Instead(_) => Self::new(act, "Disconnect the gamepad?", "An XInput gamepad has to be alone on the KVM's USB port.", "Continue"),
             Act::Reboot => Self::new(act, "Restart the KVM?", "The session ends. The KVM is back in about a minute.", "Restart").dangerous(),
         }
     }
@@ -142,6 +148,11 @@ impl Form {
             Act::AddDisplay => agent.add_virtual_display(&self.display()?).await,
             Act::RemoveDisplay(id) => agent.remove_virtual_display(id).await,
             Act::DeleteImage(name) => agent.delete_image(name).await,
+            Act::Instead(device) => {
+                let info = agent.device_info().await.map_err(|e| e.to_string())?;
+                let change = devices::change(&info, |d| in_the_way(device, d), Some(device.clone()))?;
+                return devices::apply(agent, change).await.map(drop).map_err(|e| e.to_string());
+            }
             Act::Profile(profile) => return change_profile(agent, facts, *profile).await,
             Act::Edid(id) => agent.set_edid(id, self.value(0) == "1").await,
             Act::Address(interface, config) => agent.set_ip(*interface, config).await,
@@ -150,6 +161,15 @@ impl Form {
             Act::Reboot => agent.reboot().await,
         };
         done.map_err(|e| e.to_string())
+    }
+}
+
+/// Whether `old` has no room beside an XInput gamepad, or is one beside `new`.
+fn in_the_way(new: &DeviceStart, old: &Device) -> bool {
+    match devices::kind(old) {
+        Kind::Gamepad => true,
+        Kind::Keyboard | Kind::Mouse => new.device == "gamepad",
+        _ => false,
     }
 }
 

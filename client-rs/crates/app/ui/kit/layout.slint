@@ -272,7 +272,10 @@ export component Modal inherits Rectangle {
                         // None without fields.
                         spacing: fields.preferred-height > 0 ? Space.lg : 0px;
                         // The ✕ is level with the title, whatever is below it.
-                        VerticalLayout {
+                        // In a window with room to spare that is for the inside.
+                        heading := VerticalLayout {
+                            vertical-stretch: 0;
+                            max-height: heading.preferred-height;
                             HorizontalLayout {
                                 spacing: Space.sm;
                                 if root.back: VerticalLayout { alignment: center; Button { kind: ghost; icon: Icons.chevron-left; text: @tr("Back"); clicked => { root.returned(); } } }
@@ -302,7 +305,7 @@ export component Modal inherits Rectangle {
                             }
                         }
                     }
-                    if root.error != "": Small { text: root.error; color: Palette.danger; wrap: word-wrap; }
+                    if root.error != "": Small { text: root.error; color: Palette.danger; wrap: word-wrap; vertical-stretch: 0; max-height: self.preferred-height; }
                 }
                 if root.confirm != "": Divider { }
                 // A phone's button is as wide as the card.

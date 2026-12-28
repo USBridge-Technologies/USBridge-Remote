@@ -8,6 +8,7 @@ pub mod view;
 use std::{collections::HashMap, time::Duration};
 
 use usbridge_core::api::{AgentClient, ApiError, types::*};
+use usbridge_stream::pads::Pad;
 
 pub use crate::session::uplink::Here;
 use crate::ui::HostPage;
@@ -74,7 +75,7 @@ impl Facts {
                 facts.devices = devices?;
                 facts.passthrough = maybe(passthrough)?;
             }
-            HostPage::Storage | HostPage::Snapshots => {
+            HostPage::Storage => {
                 let (devices, drives, snapshots, identity, card) = tokio::join!(agent.device_info(), agent.drives(), agent.snapshots(), agent.usb_identity(), agent.sd_card());
                 facts.devices = devices?;
                 if !facts.is_kvm() {
@@ -139,6 +140,8 @@ pub struct Host {
     pub modes: Modes,
     /// The devices of this computer that the machine may be given.
     pub here: Here,
+    /// The gamepads of this computer.
+    pub pads: Vec<Pad>,
     /// What was typed into rows and not used yet.
     pub typing: HashMap<String, String>,
     /// What the last scan found.

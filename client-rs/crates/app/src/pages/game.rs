@@ -357,7 +357,7 @@ fn show(app: &Arc<App>, window: &AppWindow) {
     model::update(&global.get_controls(), shown.controls.iter().map(shown_control).collect(), |m| global.set_controls(m));
     app.controls.set_layout(shown);
     if !on && let Some(media) = app.remote.media() {
-        media.unplug_pad();
+        media.unplug_pad(crate::session::pads::TOUCH);
     }
     lay(app, window);
 }

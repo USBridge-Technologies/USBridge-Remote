@@ -6,7 +6,7 @@ mod setup;
 
 use usbridge_core::api::types::EndpointCount;
 
-pub use equipment::{DRIVE_MODES, MonitorAct, SOUND_VERSIONS, identity_choices, monitor_menu, network_mode, network_modes, preset_name};
+pub use equipment::{DRIVE_MODES, MonitorAct, SOUND_VERSIONS, identity_choices, monitor_menu, network_mode, network_modes, preset_name, snapshots};
 pub use setup::{address_of, networks};
 
 use super::{Facts, Host, devices};
@@ -225,7 +225,6 @@ pub fn sections(host: &Host, page: HostPage) -> Vec<Section> {
         HostPage::Overview => equipment::overview(host),
         HostPage::Usb => equipment::passthrough(facts),
         HostPage::Storage => equipment::storage(host),
-        HostPage::Snapshots => equipment::snapshots(facts),
         HostPage::Profile => equipment::profile(host),
         HostPage::Network => setup::network(host),
         HostPage::System => setup::system(facts),

@@ -2,6 +2,7 @@ import { Palette, Fade, Motion, Space, Size, Icons, Icon, Label, Badge, Dot, Cod
 import { Shell, Dialog, Machines, UsbSearch, Sharing, User, Session, ToolbarTools, InputTool, Host, HostPage, Asked, Mcp, Bench } from "../state.slint";
 import { ShareTexts, ShareInvitation, ShareRights } from "sharing.slint";
 import { ScriptsDialog } from "scripts.slint";
+import { SnapshotsDialog } from "snapshots.slint";
 import { KvmOffer } from "offer.slint";
 import { FullscreenTool, MoreTool, VideoTools, InputTools } from "tools.slint";
 
@@ -246,10 +247,12 @@ component ToolList inherits Rectangle {
 
 component AppearanceDialog inherits AppModal {
     private property <ToolbarTools> chosen: Session.tools;
+    // What the bar with these tools takes.
+    private property <length> bar-width;
     function save() { Session.choose-tools(root.chosen); root.chosen = Session.tools; }
     title: @tr("Toolbar Appearance");
     note: @tr("Choose which controls the bar of a session has. All of them stay in the menu.");
-    card-width: 960px;
+    card-width: max(960px, root.bar-width + 2 * Space.xl);
     steady: !Viewport.compact;
     confirm: @tr("Done");
     other: @tr("Reset to Universal");
@@ -267,7 +270,12 @@ component AppearanceDialog inherits AppModal {
         border-color: Palette.divider;
         background: Palette.sidebar;
         clip: true;
-        HorizontalLayout {
+        // In a window with no room for all of it, only the bar is cut off.
+        min-width: 0px;
+        preferred-width: 0px;
+        bar := HorizontalLayout {
+            init => { root.bar-width = self.min-width; }
+            changed min-width => { root.bar-width = self.min-width; }
             padding-left: Space.md;
             padding-right: Space.md;
             spacing: Space.sm;
@@ -661,6 +669,7 @@ export component Dialogs inherits Rectangle {
     if Shell.dialog == Dialog.appearance: AppearanceDialog { }
     if Shell.dialog == Dialog.kvm-only: KvmDialog { }
     if Shell.dialog == Dialog.scripts: ScriptsDialog { }
+    if Shell.dialog == Dialog.snapshots: SnapshotsDialog { }
     if Shell.dialog == Dialog.host: AppModal {
         title: Host.form-title;
         note: Host.form-note;

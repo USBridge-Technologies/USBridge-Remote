@@ -77,12 +77,15 @@ fn every_entry_does_something() {
     assert!(!saved().local_models && !mcp.get_models());
     shell.set_dialog(Dialog::None);
     host.set_kvm(true);
-    for (entry, page) in [("Snapshots", HostPage::Snapshots), ("Hardware Settings", HostPage::Network)] {
-        press("More");
-        press(entry);
-        assert!(host.get_page() == page, "{entry}");
-    }
+    press("More");
+    press("Hardware Settings");
+    assert!(host.get_page() == HostPage::Network);
     host.set_page(HostPage::Control);
+    press("More");
+    press("Snapshots");
+    assert!(shell.get_dialog() == Dialog::Snapshots && host.get_page() == HostPage::Control);
+    press("Close");
+    assert!(shell.get_dialog() == Dialog::None);
     press("More");
     press("Scripts");
     assert!(shell.get_dialog() == Dialog::Scripts && host.get_page() == HostPage::Control, "a window, not a page");
@@ -90,10 +93,15 @@ fn every_entry_does_something() {
     scripts.set_loading(false);
     scripts.invoke_create(0);
     assert!(scripts.get_view() == ScriptView::Edit && scripts.get_chosen().path == "/mnt/emmc/scripts/Custom_Script_1.star");
-    scripts.invoke_rename("Enter BIOS".into());
-    assert!(scripts.get_code().starts_with("# name: Enter BIOS\n"));
     // Nothing was typed, so nothing is lost.
     press("Back");
+    assert!(scripts.get_view() == ScriptView::List);
+    scripts.invoke_create(0);
+    scripts.invoke_rename("Enter BIOS".into());
+    assert!(scripts.get_code().starts_with("# name: Enter BIOS\n"));
+    press("Back");
+    assert!(scripts.get_leaving() && scripts.get_view() == ScriptView::Edit, "a name is a change");
+    press("Discard");
     assert!(scripts.get_view() == ScriptView::List);
     scripts.invoke_create(1);
     scripts.set_code("main()".into());
@@ -183,7 +191,7 @@ fn every_entry_does_something() {
     control(&window, "Place of Virtual Keyboard").unwrap().invoke_accessible_increment_action();
     assert_eq!(order()[..2], [Tool::Layout, Tool::Keyboard]);
     press("Hotkeys (Ctrl+Esc)");
-    assert_eq!((order().len(), order()[7]), (8, Tool::Hotkeys));
+    assert_eq!((order().len(), order()[10]), (11, Tool::Hotkeys));
     assert!(control(&window, "Place of Keep-alive").is_none(), "only what the bar has");
     let grip = control(&window, "Place of MCP Proxy").unwrap();
     let (at, size) = (grip.absolute_position(), grip.size());
@@ -192,8 +200,8 @@ fn every_entry_does_something() {
     use slint::platform::WindowEvent;
     window.window().dispatch_event(WindowEvent::PointerPressed { position: position(0.0), button });
     window.window().dispatch_event(WindowEvent::PointerMoved { position: position(2.0) });
-    window.window().dispatch_event(WindowEvent::PointerMoved { position: position(5.1) });
-    window.window().dispatch_event(WindowEvent::PointerReleased { position: position(5.1), button });
+    window.window().dispatch_event(WindowEvent::PointerMoved { position: position(8.1) });
+    window.window().dispatch_event(WindowEvent::PointerReleased { position: position(8.1), button });
     assert_eq!(order()[..3], [Tool::Layout, Tool::Mcp, Tool::Keyboard]);
     assert_eq!(session.get_tools_preset(), -1);
     press("Mouse Mode");

@@ -356,6 +356,13 @@ export component SessionScreen inherits FocusScope {
             interactive: menu.content > menu.height;
             content-width: self.width;
             content-height: menu.content - 2 * Space.xs;
+            // A wider menu before it, or a longer one, would leave it scrolled.
+            property <SessionMenu> shown: Session.menu;
+            changed shown => {
+                self.content-x = 0;
+                self.content-y = 0;
+            }
+            changed width => { self.content-x = 0; }
             VerticalLayout {
                 width: menu.width;
                 alignment: start;

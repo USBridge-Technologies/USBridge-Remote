@@ -116,6 +116,9 @@ msgstr "На повній частоті кожен кадр кодується 
 msgid "At least 4 characters. There is no way to look it up later."
 msgstr "Щонайменше 4 символи. Подивитися його пізніше не можна."
 
+msgid "Back"
+msgstr "Назад"
+
 msgid "Before the app"
 msgstr "Перед застосунком"
 
@@ -523,6 +526,9 @@ msgstr "Перенести сюди"
 
 msgid "My own choice"
 msgstr "Власний вибір"
+
+msgid "New"
+msgstr "Новий"
 
 msgid "NVIDIA power mode"
 msgstr "Режим живлення NVIDIA"

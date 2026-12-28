@@ -16,6 +16,7 @@ mod preferences;
 pub mod scripts;
 mod session;
 pub mod sharing;
+pub mod snapshots;
 
 use std::{sync::Arc, time::Duration};
 
@@ -72,6 +73,7 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
     mcp::bind(app, window);
     scripts::bind(app, window);
     kvm::bind(app, window);
+    snapshots::bind(app, window);
     refresh(app, window);
 }
 
@@ -140,6 +142,17 @@ fn open_dialog(window: &AppWindow, dialog: Dialog) {
     shell.set_dialog_error(Default::default());
     shell.set_dialog_busy(false);
     shell.set_dialog(dialog);
+}
+
+fn is_open(window: &AppWindow, dialog: Dialog) -> bool {
+    window.global::<Shell>().get_dialog() == dialog
+}
+
+/// Closes this one, not another that has taken its place.
+fn shut(window: &AppWindow, dialog: Dialog) {
+    if is_open(window, dialog) {
+        window.global::<Shell>().set_dialog(Dialog::None);
+    }
 }
 
 fn copy(app: &Arc<App>, text: String, done: &'static str) {

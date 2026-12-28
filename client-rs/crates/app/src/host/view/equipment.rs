@@ -7,8 +7,8 @@ use usbridge_stream::uplink::Takes;
 use super::{Action, Entry, Picker, Row, Section, first, size, texts};
 use crate::{
     host::{Facts, Host, devices::{self, Kind, Profile}},
-    session::{choices::is_virtual, uplink},
-    ui::{Look, Sign},
+    session::{choices::is_virtual, pads, uplink},
+    ui::{Look, Sign, SnapshotRow},
 };
 
 pub const SOUND_VERSIONS: [&str; 2] = ["uac1", "uac2"];
@@ -112,7 +112,22 @@ fn input(host: &Host) -> Vec<Row> {
     let relative = mouse.map_or_else(|| host.remembered("mouse") == 1, devices::is_relative);
     let row = guarded(facts, Row::device(Sign::Mouse, "mouse", "Mouse").switch(mouse.is_some()), Kind::Mouse, if relative { "mouse_relative" } else { "mouse_absolute" });
     let free = facts.is_kvm() && facts.profile().relative_mouse().is_none();
-    vec![keyboard, if free { row.options(texts(&["Absolute", "Relative"]), usize::from(relative)) } else { row }]
+    let mut rows = vec![keyboard, if free { row.options(texts(&["Absolute", "Relative"]), usize::from(relative)) } else { row }];
+    rows.extend(gamepads(host));
+    rows
+}
+
+/// The gamepads of this computer.
+fn gamepads(host: &Host) -> impl Iterator<Item = Row> {
+    let info = &host.facts.devices;
+    pads::matched(&host.pads, info).into_iter().zip(&host.pads).map(move |(device, pad)| {
+        let id = format!("pad:{}", pad.id);
+        let modes = pads::modes(info);
+        let mode = device.map(|d| pads::mode(d, info)).or_else(|| host.modes.get(&id).copied()).unwrap_or_else(|| pads::usual_mode(info));
+        let row = Row::device(Sign::Gamepad, id, pad.name.as_str()).switch(device.is_some()).options(modes.iter().map(|(_, name)| (*name).to_owned()).collect(), mode);
+        // Only this one takes a share of the port; the others go with the stream, or are alone on it.
+        guarded(&host.facts, row, Kind::Gamepad, if modes[mode.min(modes.len() - 1)].0 == "directinput" { "gamepad" } else { "" })
+    })
 }
 
 fn screens(facts: &Facts) -> Vec<Row> {
@@ -265,21 +280,23 @@ fn share_of(used: u64, all: u64) -> String {
     }
 }
 
-pub(super) fn snapshots(facts: &Facts) -> Vec<Section> {
-    let rows: Vec<_> = facts.snapshots.iter().map(|s| {
-        let on = s.connected || devices::connected(&facts.devices).any(|d| devices::kind(d) == Kind::Mtp && d.name == s.name);
-        let note = format!("{} · {} files", if s.size_human.is_empty() { size(s.size) } else { s.size_human.clone() }, s.files_count);
-        let row = Row::device(Sign::History, format!("mtp:{}", s.name), first(&[&s.date, &s.name])).note(note).switch(on);
-        let row = if s.is_latest { row.tag("Latest", true) } else { row };
-        // It takes the place of whatever is shared now, and so no more of the port.
-        guarded(facts, row, Kind::Mtp, "")
+/// The snapshots, and why none of them can be mounted now.
+pub fn snapshots(facts: &Facts) -> (Vec<SnapshotRow>, String) {
+    // One takes the place of whatever is shared now, and so no more of the port.
+    let refusal = refusal(facts, Kind::Mtp, None, "").unwrap_or_default();
+    let rows = facts.snapshots.iter().map(|s| {
+        let mounted = s.connected || devices::connected(&facts.devices).any(|d| devices::kind(d) == Kind::Mtp && d.name == s.name);
+        SnapshotRow {
+            name: s.name.as_str().into(),
+            date: first(&[&s.date, &s.name]).into(),
+            size: if s.size_human.is_empty() { size(s.size) } else { s.size_human.clone() }.into(),
+            files: format!("{} file{}", s.files_count, if s.files_count == 1 { "" } else { "s" }).into(),
+            latest: s.is_latest,
+            mounted,
+            locked: !mounted && !refusal.is_empty(),
+        }
     }).collect();
-    if rows.is_empty() {
-        return Vec::new();
-    }
-    let count = rows.len().to_string();
-    let about = Row::hint("Earlier states of the backup folder. The machine sees one at a time, as a media device.");
-    vec![Section { count, ..Section::new("Backup folder", [vec![about], rows].concat()) }]
+    (rows, refusal)
 }
 
 /// The identities offered now, the KVM's own first.
@@ -421,7 +438,7 @@ pub(super) fn function_name(kind: &str) -> &str {
 mod tests {
     use usbridge_core::api::types::*;
 
-    use usbridge_stream::uplink::{Input, Inputs};
+    use usbridge_stream::{pads::Pad, uplink::{Input, Inputs}};
 
     use super::{super::{sections, tests::{device, host, row}}, *};
     use crate::{session::uplink::Here, ui::HostPage};
@@ -474,6 +491,24 @@ mod tests {
         let tags = |on| Row::new(Look::Device, "", "").switch(on).takes(&cost).tags.into_iter().map(|t| (t.text, t.lit, t.outgoing)).collect::<Vec<_>>();
         assert_eq!(tags(false), [("2 IN · 1 OUT".to_owned(), false, false)]);
         assert_eq!(tags(true), [("2 IN".to_owned(), true, false), ("1 OUT".to_owned(), true, true)]);
+    }
+
+    #[test]
+    fn a_gamepad_is_offered_in_the_ways_the_machine_has() {
+        let pad = Pad { id: "xinput:0".into(), name: "Xbox 360 Controller".into(), vendor: "0x045e".into(), product: "0x028e".into() };
+        let given = Device { device: "gamepad".into(), kind: "dualsense".into(), vendor_id: "045e".into(), product_id: "028e".into(), status: "connected".into(), ..Default::default() };
+        let mut pc = host("windows", Vec::new());
+        pc.pads = vec![pad.clone()];
+        let shown = |host: &Host| row(&sections(host, HostPage::Overview), "pad:xinput:0");
+        let off = shown(&pc);
+        assert_eq!((off.title.as_str(), off.on, off.choice, off.options), ("Xbox 360 Controller", false, 0, texts(&["Map Xbox 360", "DualShock 4", "DualSense"])));
+        pc.facts.devices.devices = vec![given];
+        assert!(shown(&pc).on && shown(&pc).choice == 2);
+        let mut kvm = host("USBridge", Vec::new());
+        kvm.pads = vec![pad];
+        assert_eq!((shown(&kvm).options, shown(&kvm).choice), (texts(&["DirectInput", "XInput"]), 1));
+        kvm.facts.identity.profile = Profile::KeyboardMouse.id().into();
+        assert!(shown(&kvm).locked);
     }
 
     #[test]

@@ -9,6 +9,7 @@ pub mod keyboard;
 pub mod media;
 pub mod note;
 pub mod touch;
+pub mod pads;
 pub mod uplink;
 pub mod vision;
 
@@ -25,7 +26,7 @@ use usbridge_core::{
 };
 use usbridge_stream::{Event, SessionConfig, VideoFormats, Window};
 
-use crate::app::{App, lock};
+use crate::{app::{App, lock}, host::devices};
 use media::{Media, MediaError, Request};
 
 /// A host brings its virtual monitor up within this.
@@ -56,6 +57,8 @@ pub struct Target {
     /// `None` for a GameStream host without an agent.
     pub agent: Option<AgentClient>,
     pub info: Option<VideoInfo>,
+    /// It has one picture only: that of the computer it is plugged into.
+    pub kvm: bool,
     /// In place of what the settings say.
     pub video: Option<VideoPreferences>,
     places_on_desktop: OnceCell<bool>,
@@ -76,7 +79,7 @@ impl Target {
             Some(agent) => Some(agent.video_info().await?),
             None => None,
         };
-        Ok(Self { host: self.host.clone(), agent: self.agent.clone(), info, video, places_on_desktop: self.places_on_desktop.clone() })
+        Ok(Self { host: self.host.clone(), agent: self.agent.clone(), info, kvm: self.kvm, video, places_on_desktop: self.places_on_desktop.clone() })
     }
 }
 
@@ -202,7 +205,9 @@ async fn find(app: &App, connection: SavedConnection) -> Result<Target, ConnectE
     let host = connection.dial_host().ok_or(ConnectError::NoAddress)?.to_owned();
     let route = app.tailnet.route(&host).await.ok_or(ConnectError::NoTailnet)?;
     let agent = AgentClient::new(&route, &connection.master_key);
-    let (agent, info) = match agent.video_info().await {
+    let (video, device) = tokio::join!(agent.video_info(), agent.device_info());
+    let kvm = device.is_ok_and(|info| devices::is_kvm(&info));
+    let (agent, info) = match video {
         Ok(info) => (Some(agent), Some(info)),
         // Something else answers there, or nothing does: a plain streamer.
         Err(error @ (ApiError::Unsupported | ApiError::Unreachable(_) | ApiError::Malformed(_))) => {
@@ -217,7 +222,7 @@ async fn find(app: &App, connection: SavedConnection) -> Result<Target, ConnectE
         }
         Err(error) => return Err(error.into()),
     };
-    Ok(Target { host, agent, info, video: None, places_on_desktop: OnceCell::new() })
+    Ok(Target { host, agent, info, kvm, video: None, places_on_desktop: OnceCell::new() })
 }
 
 /// Starts the stream, or starts it over with other settings.

@@ -7,6 +7,7 @@ mod callbacks;
 #[cfg(any(windows, target_os = "android", target_os = "macos", target_os = "ios", target_os = "linux"))]
 mod ffi;
 pub mod input;
+pub mod pads;
 #[cfg(any(windows, target_os = "android", target_os = "macos", target_os = "ios", target_os = "linux"))]
 mod recorder;
 #[cfg(any(windows, target_os = "android", target_os = "macos", target_os = "ios", target_os = "linux"))]

@@ -3,6 +3,7 @@ use std::{
     sync::{Arc, Mutex, PoisonError, atomic::{AtomicBool, Ordering}},
 };
 
+use crate::pads::{Shape, State};
 use crate::{callbacks, ffi, uplink::{Piece, Takes}};
 
 /// moonlight-common-c keeps its session in globals: one at a time, and never
@@ -289,16 +290,27 @@ impl Session {
         }
     }
 
-    /// Tells the host of a gamepad like the one of an Xbox, the only one here.
-    pub fn plug_pad(&self) {
+    /// Tells the host of a gamepad. `all` has a bit for each one there is.
+    pub fn plug_pad(&self, number: u8, all: u16, shape: Shape) {
+        // Limelight.h: LI_CTYPE_*, LI_CCAP_* and the buttons.
         const XBOX: u8 = 1;
+        const PLAYSTATION: u8 = 2;
+        const ANALOG_TRIGGERS_AND_RUMBLE: u16 = 0x03;
         const ALL_BUTTONS: u32 = 0xFFFF;
-        unsafe { ffi::LiSendControllerArrivalEvent(0, 1, XBOX, ALL_BUTTONS, 0) };
+        const TOUCHPAD: u32 = 0x10_0000;
+        /// By which hosts tell a DualSense.
+        const MUTE: u32 = 0x20_0000;
+        let (kind, buttons, abilities) = match shape {
+            Shape::Xbox => (XBOX, ALL_BUTTONS, 0),
+            Shape::DualShock4 => (PLAYSTATION, ALL_BUTTONS | TOUCHPAD, ANALOG_TRIGGERS_AND_RUMBLE),
+            Shape::DualSense => (PLAYSTATION, ALL_BUTTONS | TOUCHPAD | MUTE, ANALOG_TRIGGERS_AND_RUMBLE),
+        };
+        unsafe { ffi::LiSendControllerArrivalEvent(number, all, kind, buttons, abilities) };
     }
 
-    /// Sticks have right and up positive.
-    pub fn pad(&self, buttons: u32, triggers: [u8; 2], left: [i16; 2], right: [i16; 2]) {
-        unsafe { ffi::LiSendMultiControllerEvent(0, 1, buttons.cast_signed(), triggers[0], triggers[1], left[0], left[1], right[0], right[1]) };
+    pub fn pad(&self, number: u8, all: u16, state: State) {
+        let State { buttons, triggers, left, right } = state;
+        unsafe { ffi::LiSendMultiControllerEvent(number.into(), all.cast_signed(), buttons.cast_signed(), triggers[0], triggers[1], left[0], left[1], right[0], right[1]) };
     }
 
     /// Whether it went out. A host without such a device gets nothing.
@@ -313,8 +325,9 @@ impl Session {
         result.is_ok_and(|code| code == 0)
     }
 
-    pub fn unplug_pad(&self) {
-        unsafe { ffi::LiSendMultiControllerEvent(0, 0, 0, 0, 0, 0, 0, 0, 0) };
+    /// `all` is what stays.
+    pub fn unplug_pad(&self, number: u8, all: u16) {
+        self.pad(number, all, State::default());
     }
 }
 
