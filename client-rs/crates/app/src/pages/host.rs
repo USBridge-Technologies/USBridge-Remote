@@ -769,9 +769,8 @@ mod tests {
         let wait = || mock_elapsed_time(Duration::from_millis(300));
         wait();
         let buttons = |label: &str| ElementHandle::find_by_accessible_label(&window, label).filter(|e| e.accessible_role() == Some(AccessibleRole::Button)).collect::<Vec<_>>();
-        let click = |element: &ElementHandle| {
-            let (at, size) = (element.absolute_position(), element.size());
-            let position = slint::LogicalPosition::new(at.x + size.width / 2.0, at.y + size.height / 2.0);
+        let click = |x: f32, y: f32| {
+            let position = slint::LogicalPosition::new(x, y);
             let button = PointerEventButton::Left;
             for event in [WindowEvent::PointerMoved { position }, WindowEvent::PointerPressed { position, button }, WindowEvent::PointerReleased { position, button }] {
                 window.window().dispatch_event(event);
@@ -779,10 +778,25 @@ mod tests {
             wait();
         };
         assert_eq!(buttons("CD-ROM").len(), 2);
-        click(&buttons("CD-ROM")[1]);
-        assert_eq!(buttons("USB Stick").len(), 1, "the menu is open");
-        click(&buttons("USB Stick")[0]);
+        // Places in a menu are counted from its own corner.
+        let list = buttons("CD-ROM").remove(1);
+        let (at, size) = (list.absolute_position(), list.size());
+        click(at.x + 10.0, at.y + 10.0);
+        let entry = buttons("USB Stick").pop().expect("the menu is open");
+        let place = entry.absolute_position();
+        click(at.x + place.x + 10.0, at.y + size.height + 6.0 + place.y + 10.0);
         assert_eq!(chosen(&app, "image:two.iso"), 0);
         assert_eq!((buttons("CD-ROM").len(), buttons("USB Stick").len()), (1, 1), "and it shows");
+
+        let picked = Rc::new(std::cell::RefCell::new(None));
+        let heard = picked.clone();
+        window.global::<Host>().on_pick(move |id, index| *heard.borrow_mut() = Some((id.to_string(), index)));
+        let more = buttons("More").pop().unwrap();
+        let (at, size) = (more.absolute_position(), more.size());
+        click(at.x + 10.0, at.y + 10.0);
+        let entry = buttons("Remove from the list").pop().expect("the menu is open");
+        let place = entry.absolute_position();
+        click(at.x + size.width - 240.0 + place.x + 10.0, at.y + size.height + 4.0 + place.y + 10.0);
+        assert_eq!(picked.take(), Some(("image:two.iso".to_owned(), 1)));
     }
 }

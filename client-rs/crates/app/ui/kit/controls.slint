@@ -619,8 +619,9 @@ export component Select inherits Rectangle {
                         mono: root.mono;
                         selected: i == root.index;
                         clicked => {
-                            menu.close();
+                            // A closed menu is gone, and with it the way to the rest.
                             root.selected(i);
+                            menu.close();
                         }
                     }
                 }

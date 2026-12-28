@@ -233,7 +233,7 @@ pub fn sections(host: &Host, page: HostPage) -> Vec<Section> {
         HostPage::SdCard => setup::card(host),
         HostPage::Events => setup::events(facts),
     };
-    all.retain(|s| !s.rows.is_empty());
+    all.retain(|s| !s.rows.is_empty() || s.picker.is_some());
     all
 }
 
