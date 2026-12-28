@@ -4,8 +4,10 @@ import { Palette, Space, Icons, Small, Mono, Label, Tag, Divider, Button, Button
 import { Snapshots, SnapshotRow } from "../state.slint";
 import { Widths, TableHead, StateCell } from "table.slint";
 
-// One button.
 global Room {
+    // "1023.9 MB / 1023.9 MB", and some air after it.
+    out property <length> size: 176px;
+    // One button.
     out property <length> actions: 104px;
 }
 
@@ -39,7 +41,7 @@ component SnapshotLine inherits Rectangle {
             }
             if !Viewport.compact: Small { text: root.snapshot.files; color: Palette.text-muted; overflow: elide; }
         }
-        if !Viewport.compact: Mono { width: Widths.cell; text: root.snapshot.size; }
+        if !Viewport.compact: Mono { width: Room.size; text: root.snapshot.size; }
         if !Viewport.compact: SnapshotState { width: Widths.cell; mounted: root.snapshot.mounted; }
         VerticalLayout {
             width: Room.actions;
@@ -75,7 +77,7 @@ export component SnapshotsDialog inherits Modal {
         vertical-stretch: 1;
         // The same for all of them, so it is said once.
         if Snapshots.refusal != "": Small { text: Snapshots.refusal; color: Palette.warning; wrap: word-wrap; vertical-stretch: 0; height: self.preferred-height + Space.md; }
-        if Snapshots.rows.length > 0: TableHead { first: @tr("Date"); second: @tr("Size"); actions: Room.actions; }
+        if Snapshots.rows.length > 0: TableHead { first: @tr("Date"); second: @tr("Size"); middle: Room.size; actions: Room.actions; }
         if Snapshots.rows.length > 0: Flickable {
             vertical-stretch: 1;
             content-height: lines.preferred-height;

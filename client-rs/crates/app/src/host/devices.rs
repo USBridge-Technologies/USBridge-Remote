@@ -2,7 +2,7 @@
 //! computer only knows whole sets, and so does a KVM when one goes away:
 //! what stays connected has to be asked for again.
 
-use std::{collections::BTreeMap, sync::Mutex};
+use std::{collections::BTreeMap, sync::{LazyLock, Mutex}};
 
 use usbridge_core::api::{AgentClient, ApiError, types::{Device, DeviceInfo, DeviceStart, EndpointCount, UsbIdentity, UsbIdentityStatus}};
 use usbridge_stream::uplink::Takes;
@@ -45,8 +45,14 @@ pub fn kind(device: &Device) -> Kind {
     }
 }
 
+/// A KVM leaves a mounted snapshot out of its list, and only its port tells of
+/// one. Which it is stays unknown.
+static UNLISTED: LazyLock<Device> = LazyLock::new(|| Device { kind: "mtp".into(), name: "The mounted snapshot".into(), status: "connected".into(), ..Default::default() });
+
 pub fn connected(info: &DeviceInfo) -> impl Iterator<Item = &Device> {
-    info.devices.iter().filter(|d| d.status == "connected")
+    let listed = || info.devices.iter().filter(|d| d.status == "connected");
+    let shares = info.usb_endpoints.as_ref().is_some_and(|port| port.functions.iter().any(|f| f.kind == "mtp"));
+    listed().chain((shares && !listed().any(|d| kind(d) == Kind::Mtp)).then(|| &*UNLISTED))
 }
 
 pub fn find(info: &DeviceInfo, wanted: Kind) -> Option<&Device> {
@@ -120,6 +126,7 @@ fn again(device: &Device, on_kvm: bool) -> Option<DeviceStart> {
         Kind::Network => network(&or("auto")),
         Kind::Sound => sound(&or("uac1")),
         Kind::Gamepad => DeviceStart { device: "gamepad".into(), kind: or("directinput"), vendor_id: device.vendor_id.clone(), product_id: device.product_id.clone(), ..Default::default() },
+        Kind::Mtp if std::ptr::eq(device, &*UNLISTED) => return None,
         Kind::Mtp => mtp(&device.name),
         // Where it is read from is not in the list. Of those of another client
         // nobody here knows.
@@ -155,7 +162,11 @@ pub fn change(info: &DeviceInfo, leaves: impl Fn(&Device) -> bool, comes: Option
     let mut wanted = Vec::with_capacity(stay.len() + 1);
     for device in stay {
         let name = [&device.name, &device.product_name, &device.device].into_iter().find(|n| !n.is_empty()).map_or("A device", |n| n.as_str());
-        wanted.push(again(device, on_kvm).ok_or_else(|| format!("“{name}” was connected by another client and would be lost. Disconnect it there first."))?);
+        wanted.push(again(device, on_kvm).ok_or_else(|| if std::ptr::eq(device, &*UNLISTED) {
+            format!("{name} would be lost. Unmount it first.")
+        } else {
+            format!("“{name}” was connected by another client and would be lost. Disconnect it there first.")
+        })?);
     }
     wanted.extend(comes);
     Ok(Change::Replace(wanted))
@@ -319,6 +330,22 @@ mod tests {
     fn names(change: Change) -> Vec<String> {
         let Change::Replace(all) = change else { panic!("{change:?}") };
         all.into_iter().map(|d| format!("{}/{}{}{}", d.device, d.kind, d.server, d.rndis_mode)).collect()
+    }
+
+    #[test]
+    fn a_snapshot_that_is_not_listed_can_be_taken_away() {
+        let mut have = info("usbridge", vec![device("keyboard", ""), device("absolute", "")]);
+        let share = |d: &Device| kind(d) == Kind::Mtp;
+        assert_eq!(change(&have, share, None), Ok(Change::Nothing));
+        let functions = vec![EndpointUse { kind: "mtp".into(), input: 2, output: 1, ..Default::default() }];
+        have.usb_endpoints = Some(UsbEndpoints { functions, ..Default::default() });
+        assert_eq!(change(&have, share, None), Ok(Change::Replace(vec![keyboard(), mouse(false)])));
+        assert_eq!(change(&have, share, Some(mtp("b"))), Ok(Change::Replace(vec![keyboard(), mouse(false), mtp("b")])), "in place of it, not beside it");
+        // Something else may be added, but nothing that would lose it.
+        assert!(matches!(change(&have, |_| false, Some(sound("uac2"))), Ok(Change::Add(_))));
+        assert!(change(&have, |d| kind(d) == Kind::Keyboard, None).unwrap_err().contains("mounted snapshot"));
+        have.devices.push(device("mtp", "data"));
+        assert_eq!(connected(&have).filter(|d| share(d)).count(), 1);
     }
 
     #[test]
