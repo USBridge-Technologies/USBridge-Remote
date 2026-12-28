@@ -665,7 +665,8 @@ component Block inherits VerticalLayout {
             if root.section.title != "": Overline { name: root.section.title; min-width: 96px; }
             if root.section.count != "": Mono { text: root.section.count; color: Palette.text-muted; }
             Rectangle { horizontal-stretch: 1; }
-            if root.section.usage != "" && root.section.share >= 0: VerticalLayout { alignment: center; Meter { width: 96px; value: root.section.share; } }
+            // On a phone a button leaves no room for it; the numbers say the same.
+            if root.section.usage != "" && root.section.share >= 0 && !(Viewport.compact && root.section.actions.length > 0): VerticalLayout { alignment: center; Meter { width: 96px; value: root.section.share; } }
             if root.section.usage != "": Mono { text: root.section.usage; color: Palette.text-muted; }
             if root.section.options.length > 0: Select {
                 width: Viewport.compact ? 196px : 224px;
