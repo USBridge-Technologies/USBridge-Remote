@@ -349,7 +349,6 @@ pub(super) fn storage(host: &Host) -> Vec<Section> {
             let count = facts.snapshots.len();
             let note = if file.name == "data" { format!("{count} snapshot{}", if count == 1 { "" } else { "s" }) } else { human };
             let row = Row::device(Sign::Folder, format!("mtp:{}", file.name), if file.name == "data" { "Backup Flash" } else { &file.name }).note(note).switch(device.is_some());
-            let row = if file.name == "data" { row.actions([Action::new("snapshots", "Snapshots")]) } else { row };
             backups.push(guarded(facts, row, wanted, "mtp"));
             continue;
         }
@@ -363,6 +362,7 @@ pub(super) fn storage(host: &Host) -> Vec<Section> {
     }
     images.extend(images_of_clients(host));
     backups.extend(snapshot(facts));
+    let list = if backups.is_empty() { Vec::new() } else { vec![Action::new("snapshots", "Snapshots")] };
     if images.is_empty() {
         images.push(Row::hint(if host.adds_images { ADD_IMAGES } else { NO_IMAGES }));
     }
@@ -372,7 +372,7 @@ pub(super) fn storage(host: &Host) -> Vec<Section> {
     let card = &facts.card;
     let usage = (card.mounted && card.total_bytes > 0).then(|| (card.used_bytes as f32 * 100.0 / card.total_bytes as f32, share_of(card.used_bytes, card.total_bytes)));
     let add = if host.adds_images { vec![Action::new("add-image", "Add").strong()] } else { Vec::new() };
-    vec![Section { actions: add, ..Section::new("Virtual Mass Storage & ISO Media", images) }, Section { usage, ..Section::new("Backups", backups) }]
+    vec![Section { actions: add, ..Section::new("Virtual Mass Storage & ISO Media", images) }, Section { usage, actions: list, ..Section::new("Backups", backups) }]
 }
 
 /// "0.1 / 2.9 GB"
@@ -743,9 +743,10 @@ mod tests {
     fn the_mounted_snapshot_or_the_newest_is_below_the_backup_drive() {
         let mut kvm = host("USBridge", vec![]);
         kvm.facts.drives = vec![Drive { name: "data".into(), source_type: "mtp".into(), ..Default::default() }];
-        let backups = |kvm: &Host| sections(kvm, HostPage::Storage).pop().unwrap().rows;
+        let section = |kvm: &Host| sections(kvm, HostPage::Storage).pop().unwrap();
+        let backups = |kvm: &Host| section(kvm).rows;
         assert_eq!(backups(&kvm).iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["mtp:data"], "nothing without snapshots");
-        assert_eq!(backups(&kvm)[0].actions[0].id, "snapshots");
+        assert_eq!(section(&kvm).actions[0].id, "snapshots");
         let snapshot = |name: &str| Snapshot { name: name.into(), date: name.into(), is_latest: name == "c", ..Default::default() };
         kvm.facts.snapshots = vec![snapshot("a"), snapshot("c"), snapshot("b")];
         let shown = |kvm: &Host| {
