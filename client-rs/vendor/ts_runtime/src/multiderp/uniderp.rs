@@ -227,12 +227,17 @@ impl Runner {
         loop {
             let pending = self.wait_for_activity().await;
             // USBridge: a node that stopped is done (upstream: reconnects in a loop).
-            if pending.is_none() && self.from_dataplane.lock().await.is_closed() {
+            if self.abandoned() || (pending.is_none() && self.from_dataplane.lock().await.is_closed()) {
                 return Ok(());
             }
             let transport = self.connect(pending).await?;
             self.run_transport(transport).await?;
         }
+    }
+
+    /// USBridge: the actor of this region is gone.
+    fn abandoned(&self) -> bool {
+        self.home_derp_rx.has_changed().is_err()
     }
 
     #[tracing::instrument(skip_all, level = "trace")]
@@ -243,7 +248,11 @@ impl Runner {
 
         while !*self.home_derp_rx.borrow_and_update() {
             tokio::select! {
-                _ = self.home_derp_rx.changed() => {
+                changed = self.home_derp_rx.changed() => {
+                    // USBridge: it fails at once from now on (upstream: spins).
+                    if changed.is_err() {
+                        return None;
+                    }
                     tracing::trace!(is_home_derp = *self.home_derp_rx.borrow());
                 },
 
@@ -325,7 +334,11 @@ impl Runner {
                     }
                 },
 
-                _ = self.home_derp_rx.changed() => {
+                changed = self.home_derp_rx.changed() => {
+                    // USBridge: as above.
+                    if changed.is_err() {
+                        return Ok(());
+                    }
                     tracing::trace!(is_home_derp = *self.home_derp_rx.borrow());
                 },
             }
@@ -337,5 +350,34 @@ async fn option_timeout(duration: Option<Instant>) {
     match duration {
         Some(dur) => tokio::time::sleep_until(dur.into()).await,
         None => core::future::pending().await,
+    }
+}
+
+// USBridge: a node that lost its network left one of these spinning per region.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_runner_ends_with_its_actor() {
+        for is_home in [false, true] {
+            let (home_derp_tx, home_derp_rx) = watch::channel(is_home);
+            let (to_dataplane, _received) = tokio::sync::mpsc::unbounded_channel();
+            // Still open: the dataplane may outlive the actor.
+            let (_to_send, from_dataplane) = tokio::sync::mpsc::unbounded_channel();
+            let region_id = RegionId(1.try_into().unwrap());
+            let mut runner = Runner {
+                region_id,
+                region: DerpRegion { info: ts_derp::RegionInfo { name: String::new(), code: String::new(), no_measure_no_home: false }, servers: Vec::new() },
+                transport_id: UnderlayTransportId(1),
+                home_derp_rx,
+                to_dataplane,
+                from_dataplane: Arc::new(Mutex::new(from_dataplane)),
+                keys: NodeKeyPair::random(),
+            };
+            drop(home_derp_tx);
+            let ended = tokio::time::timeout(Duration::from_secs(2), runner.run()).await;
+            assert!(matches!(ended, Ok(Ok(()))));
+        }
     }
 }

@@ -17,7 +17,8 @@ it from the control server's answers on their way through
 And for phones, which cut an app in the background off the network:
 
 - `src/control_runner.rs` dials the control server until it answers;
-- `src/multiderp/uniderp.rs` ends a stopped node's relay connection.
+- `src/multiderp/uniderp.rs` ends a stopped node's relay connections, which
+  otherwise reconnect or keep a processor core busy forever, one per region.
 
 Remove this copy once upstream does all of it. When updating
 `tailscale`, copy the matching `ts_runtime` and reapply the marked lines.
