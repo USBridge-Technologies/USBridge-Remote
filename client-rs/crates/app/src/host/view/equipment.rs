@@ -349,6 +349,7 @@ pub(super) fn storage(host: &Host) -> Vec<Section> {
             let count = facts.snapshots.len();
             let note = if file.name == "data" { format!("{count} snapshot{}", if count == 1 { "" } else { "s" }) } else { human };
             let row = Row::device(Sign::Folder, format!("mtp:{}", file.name), if file.name == "data" { "Backup Flash" } else { &file.name }).note(note).switch(device.is_some());
+            let row = if file.name == "data" { row.actions([Action::new("snapshots", "Snapshots")]) } else { row };
             backups.push(guarded(facts, row, wanted, "mtp"));
             continue;
         }
@@ -361,6 +362,7 @@ pub(super) fn storage(host: &Host) -> Vec<Section> {
         images.push(guarded(facts, row, wanted, "drive"));
     }
     images.extend(images_of_clients(host));
+    backups.extend(snapshot(facts));
     if images.is_empty() {
         images.push(Row::hint(if host.adds_images { ADD_IMAGES } else { NO_IMAGES }));
     }
@@ -380,6 +382,21 @@ fn share_of(used: u64, all: u64) -> String {
         (Some((number, unit)), Some((_, same))) if unit == same => format!("{number} / {whole}"),
         _ => format!("{part} / {whole}"),
     }
+}
+
+/// The snapshot that is mounted, or else the newest.
+fn snapshot(facts: &Facts) -> Option<Row> {
+    let (rows, _) = snapshots(facts);
+    let newest = || rows.iter().find(|s| s.latest).or_else(|| rows.iter().max_by_key(|s| &s.date));
+    let shown = rows.iter().find(|s| s.mounted).or_else(newest)?;
+    let id = format!("snapshot:{}", shown.name);
+    let act = if shown.mounted { Action::new(&id, "Unmount").danger() } else { Action::new(&id, "Mount").strong() };
+    let mut row = Row::device(Sign::History, &id, "Snapshot").note(format!("{} · {}", shown.date, shown.files)).actions([act.locked(shown.locked)]);
+    row.on = shown.mounted;
+    if shown.latest {
+        row = row.tag("Latest", false);
+    }
+    Some(if shown.mounted { row.tag("Mounted", true) } else { row })
 }
 
 /// The snapshots, and why none of them can be mounted now.
@@ -720,6 +737,25 @@ mod tests {
         assert_eq!(modes, [0, 1, 1], "as connected, by its name, as chosen");
         assert!(row(&page, "drive:a.iso").on && row(&page, "drive:a.iso").menu.is_empty(), "one in use cannot be deleted");
         assert_eq!((row(&page, "mtp:data").title.as_str(), row(&page, "drive:b.iso").note.as_str()), ("Backup Flash", "3.0 GB · CD-ROM"));
+    }
+
+    #[test]
+    fn the_mounted_snapshot_or_the_newest_is_below_the_backup_drive() {
+        let mut kvm = host("USBridge", vec![]);
+        kvm.facts.drives = vec![Drive { name: "data".into(), source_type: "mtp".into(), ..Default::default() }];
+        let backups = |kvm: &Host| sections(kvm, HostPage::Storage).pop().unwrap().rows;
+        assert_eq!(backups(&kvm).iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["mtp:data"], "nothing without snapshots");
+        assert_eq!(backups(&kvm)[0].actions[0].id, "snapshots");
+        let snapshot = |name: &str| Snapshot { name: name.into(), date: name.into(), is_latest: name == "c", ..Default::default() };
+        kvm.facts.snapshots = vec![snapshot("a"), snapshot("c"), snapshot("b")];
+        let shown = |kvm: &Host| {
+            let rows = backups(kvm);
+            assert_eq!(rows.len(), 2);
+            (rows[1].id.clone(), rows[1].on, rows[1].actions[0].text.clone(), rows[1].actions[0].id == rows[1].id)
+        };
+        assert_eq!(shown(&kvm), ("snapshot:c".into(), false, "Mount".into(), true));
+        kvm.facts.snapshots[0].connected = true;
+        assert_eq!(shown(&kvm), ("snapshot:a".into(), true, "Unmount".into(), true));
     }
 
     #[test]

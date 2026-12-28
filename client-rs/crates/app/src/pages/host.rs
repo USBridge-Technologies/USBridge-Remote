@@ -361,7 +361,7 @@ fn device(id: &str, choice: usize) -> Option<(Kind, DeviceStart)> {
         ("mouse", _) => (Kind::Mouse, devices::mouse(choice == 1)),
         ("network", _) => (Kind::Network, devices::network(view::network_mode(choice))),
         ("drive", name) => (Kind::Drive, devices::drive(name, at(view::DRIVE_MODES))),
-        ("mtp", name) => (Kind::Mtp, devices::mtp(name)),
+        ("mtp" | "snapshot", name) => (Kind::Mtp, devices::mtp(name)),
         _ => return None,
     })
 }
@@ -406,7 +406,13 @@ fn activate(app: &Arc<App>, window: &AppWindow, id: &str) {
         let name = start.server.clone();
         // One keyboard, one shared folder, but any number of images.
         let same = move |d: &Device| devices::kind(d) == kind && (kind != Kind::Drive || d.name == name);
-        return change(app, window, if on { "Disconnected a device" } else { "Connected a device" }, same, (!on).then_some(start));
+        let what = match (id.starts_with("snapshot:"), on) {
+            (true, true) => "Unmounted a snapshot",
+            (true, false) => "Mounted a snapshot",
+            (_, true) => "Disconnected a device",
+            (_, false) => "Connected a device",
+        };
+        return change(app, window, what, same, (!on).then_some(start));
     }
     let act = match id.split_once(':').unwrap_or((id, "")) {
         ("monitor", path) => {
@@ -445,6 +451,7 @@ fn activate(app: &Arc<App>, window: &AppWindow, id: &str) {
             lock(&app.host).modes.insert(id.to_owned(), usize::from(!on));
             return show(app, window);
         }
+        ("snapshots", _) => return super::snapshots::open(app, window),
         ("export-events", _) => return export_events(app, window),
         ("refresh", _) => return visit(app, window, window.global::<Host>().get_page()),
         ("install-driver", _) => return work(app, window, "Installed the USB driver", |agent| async move { agent.install_passthrough().await.map_err(failed) }),
