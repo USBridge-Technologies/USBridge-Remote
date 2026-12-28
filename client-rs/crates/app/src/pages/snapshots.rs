@@ -17,7 +17,7 @@ const PAUSE: Duration = Duration::from_secs(5);
 /// A higher count ends the reading for a window that was closed.
 pub type Visit = u64;
 
-fn open(app: &Arc<App>, window: &AppWindow) {
+pub(super) fn open(app: &Arc<App>, window: &AppWindow) {
     let global = window.global::<Snapshots>();
     global.set_problem(SharedString::default());
     global.set_loading(true);

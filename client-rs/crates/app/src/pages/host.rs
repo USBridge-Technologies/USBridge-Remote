@@ -258,6 +258,25 @@ pub fn copied(app: &Arc<App>, window: &AppWindow) {
     }
 }
 
+/// Saves what the KVM has noted, more of it than the page shows.
+fn export_events(app: &Arc<App>, window: &AppWindow) {
+    const MOST: u32 = 1000;
+    let Some(agent) = agent(app) else { return };
+    let global = window.global::<Host>();
+    global.set_busy(true);
+    let app = app.clone();
+    app.runtime.clone().spawn(async move {
+        let events = agent.events(MOST).await;
+        app.on_ui(move |app, window| {
+            window.global::<Host>().set_busy(false);
+            match events {
+                Ok(events) => super::export(app, "usbridge-kvm", "log", view::events_text(&events)),
+                Err(error) => app.notify(format!("The KVM did not send its log: {error}")),
+            }
+        });
+    });
+}
+
 fn switch_image(app: &Arc<App>, window: &AppWindow, name: &str, mode: usize, on: bool) {
     let (this, name) = (app.clone(), name.to_owned());
     work(app, window, if on { "Connected a disk image" } else { "Disconnected a disk image" }, move |agent| async move {
@@ -342,7 +361,7 @@ fn device(id: &str, choice: usize) -> Option<(Kind, DeviceStart)> {
         ("mouse", _) => (Kind::Mouse, devices::mouse(choice == 1)),
         ("network", _) => (Kind::Network, devices::network(view::network_mode(choice))),
         ("drive", name) => (Kind::Drive, devices::drive(name, at(view::DRIVE_MODES))),
-        ("mtp", name) => (Kind::Mtp, devices::mtp(name)),
+        ("mtp" | "snapshot", name) => (Kind::Mtp, devices::mtp(name)),
         _ => return None,
     })
 }
@@ -387,7 +406,13 @@ fn activate(app: &Arc<App>, window: &AppWindow, id: &str) {
         let name = start.server.clone();
         // One keyboard, one shared folder, but any number of images.
         let same = move |d: &Device| devices::kind(d) == kind && (kind != Kind::Drive || d.name == name);
-        return change(app, window, if on { "Disconnected a device" } else { "Connected a device" }, same, (!on).then_some(start));
+        let what = match (id.starts_with("snapshot:"), on) {
+            (true, true) => "Unmounted a snapshot",
+            (true, false) => "Mounted a snapshot",
+            (_, true) => "Disconnected a device",
+            (_, false) => "Connected a device",
+        };
+        return change(app, window, what, same, (!on).then_some(start));
     }
     let act = match id.split_once(':').unwrap_or((id, "")) {
         ("monitor", path) => {
@@ -426,6 +451,8 @@ fn activate(app: &Arc<App>, window: &AppWindow, id: &str) {
             lock(&app.host).modes.insert(id.to_owned(), usize::from(!on));
             return show(app, window);
         }
+        ("snapshots", _) => return super::snapshots::open(app, window),
+        ("export-events", _) => return export_events(app, window),
         ("refresh", _) => return visit(app, window, window.global::<Host>().get_page()),
         ("install-driver", _) => return work(app, window, "Installed the USB driver", |agent| async move { agent.install_passthrough().await.map_err(failed) }),
         ("scan", _) => {
@@ -718,4 +745,65 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
         w.global::<Shell>().set_dialog(Dialog::None);
         lock(&app.host).form = None;
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use i_slint_backend_testing::{AccessibleRole, ElementHandle, mock_elapsed_time};
+    use slint::{LogicalSize, platform::{PointerEventButton, WindowEvent}};
+    use usbridge_core::{logs::LogBuffer, storage::Storage};
+
+    use super::*;
+    use crate::ui::SessionPhase;
+
+    #[test]
+    fn a_drive_can_be_connected_in_another_way() {
+        i_slint_backend_testing::init_no_event_loop();
+        usbridge_core::init_tls();
+        let data = tempfile::tempdir().unwrap();
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let window = AppWindow::new().unwrap();
+        window.window().set_size(LogicalSize::new(1280.0, 800.0));
+        let app = App::new(Storage::open(data.path()).unwrap(), LogBuffer::default(), runtime.handle().clone(), &window);
+        window.global::<crate::ui::Session>().set_phase(SessionPhase::Live);
+        window.global::<Host>().set_page(HostPage::Storage);
+        {
+            let mut host = lock(&app.host);
+            host.facts.devices.agent_os = "usbridge".into();
+            host.images = ["one.iso", "two.iso"].map(|name| images::Shown { name: name.into(), size: Some(1 << 30), ..Default::default() }).into();
+        }
+        show(&app, &window);
+        let wait = || mock_elapsed_time(Duration::from_millis(300));
+        wait();
+        let buttons = |label: &str| ElementHandle::find_by_accessible_label(&window, label).filter(|e| e.accessible_role() == Some(AccessibleRole::Button)).collect::<Vec<_>>();
+        let click = |x: f32, y: f32| {
+            let position = slint::LogicalPosition::new(x, y);
+            let button = PointerEventButton::Left;
+            for event in [WindowEvent::PointerMoved { position }, WindowEvent::PointerPressed { position, button }, WindowEvent::PointerReleased { position, button }] {
+                window.window().dispatch_event(event);
+            }
+            wait();
+        };
+        assert_eq!(buttons("CD-ROM").len(), 2);
+        // Places in a menu are counted from its own corner.
+        let list = buttons("CD-ROM").remove(1);
+        let (at, size) = (list.absolute_position(), list.size());
+        click(at.x + 10.0, at.y + 10.0);
+        let entry = buttons("USB Stick").pop().expect("the menu is open");
+        let place = entry.absolute_position();
+        click(at.x + place.x + 10.0, at.y + size.height + 6.0 + place.y + 10.0);
+        assert_eq!(chosen(&app, "image:two.iso"), 0);
+        assert_eq!((buttons("CD-ROM").len(), buttons("USB Stick").len()), (1, 1), "and it shows");
+
+        let picked = Rc::new(std::cell::RefCell::new(None));
+        let heard = picked.clone();
+        window.global::<Host>().on_pick(move |id, index| *heard.borrow_mut() = Some((id.to_string(), index)));
+        let more = buttons("More").pop().unwrap();
+        let (at, size) = (more.absolute_position(), more.size());
+        click(at.x + 10.0, at.y + 10.0);
+        let entry = buttons("Remove from the list").pop().expect("the menu is open");
+        let place = entry.absolute_position();
+        click(at.x + size.width - 240.0 + place.x + 10.0, at.y + size.height + 4.0 + place.y + 10.0);
+        assert_eq!(picked.take(), Some(("image:two.iso".to_owned(), 1)));
+    }
 }

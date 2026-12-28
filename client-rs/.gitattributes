@@ -1,0 +1,2 @@
+# Read as they are, and compared byte by byte.
+/crates/core/src/mcp/computer/*.md text eol=lf

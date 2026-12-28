@@ -230,17 +230,28 @@ fn lan(host: &Host) -> Vec<Row> {
     vec![guarded(facts, row, Kind::Network, if network_mode(mode) == "usbsetup" { "setup_net" } else { "rndis" })]
 }
 
+const NO_PASSTHROUGH: &str = "This KVM's firmware does not take USB devices of this computer. No driver is missing. Gamepads are in the overview, and disk images in Storage & Backups.";
+
 pub(super) fn passthrough(host: &Host) -> Vec<Section> {
     let Some(driver) = &host.facts.passthrough else {
         return vec![Section::new("", vec![Row::hint("This machine does not take USB devices.")])];
     };
     let mut state = Vec::new();
-    if !(driver.available && driver.broker_alive) {
+    let ready = driver.available && driver.broker_alive;
+    // There is nothing to install on a KVM: its firmware can do it or not.
+    let never = !ready && host.facts.is_kvm();
+    if never {
+        state.push(Row::hint(NO_PASSTHROUGH));
+    } else if !ready {
         let row = Row::status("USB driver", first(&[&driver.broker_error, &driver.driver_hint, &driver.platform])).detail("Not ready").actions([Action::new("install-driver", "Install driver").strong()]);
         state.push(row);
     }
     let all = host.usb.len();
-    let mut rows: Vec<_> = host.usb.iter().map(|(device, stage)| usb_device(device, stage)).collect();
+    let mut rows: Vec<_> = host.usb.iter().map(|(device, stage)| {
+        let row = usb_device(device, stage);
+        // A tablet can also go with the stream.
+        if never && !row.on && device.kind != UsbKind::Tablet { row.locked(true) } else { row }
+    }).collect();
     if all > FEW_DEVICES {
         let open = host.remembered("devices") == 1;
         if !open {
@@ -338,6 +349,7 @@ pub(super) fn storage(host: &Host) -> Vec<Section> {
             let count = facts.snapshots.len();
             let note = if file.name == "data" { format!("{count} snapshot{}", if count == 1 { "" } else { "s" }) } else { human };
             let row = Row::device(Sign::Folder, format!("mtp:{}", file.name), if file.name == "data" { "Backup Flash" } else { &file.name }).note(note).switch(device.is_some());
+            let row = if file.name == "data" { row.actions([Action::new("snapshots", "Snapshots")]) } else { row };
             backups.push(guarded(facts, row, wanted, "mtp"));
             continue;
         }
@@ -350,6 +362,7 @@ pub(super) fn storage(host: &Host) -> Vec<Section> {
         images.push(guarded(facts, row, wanted, "drive"));
     }
     images.extend(images_of_clients(host));
+    backups.extend(snapshot(facts));
     if images.is_empty() {
         images.push(Row::hint(if host.adds_images { ADD_IMAGES } else { NO_IMAGES }));
     }
@@ -369,6 +382,21 @@ fn share_of(used: u64, all: u64) -> String {
         (Some((number, unit)), Some((_, same))) if unit == same => format!("{number} / {whole}"),
         _ => format!("{part} / {whole}"),
     }
+}
+
+/// The snapshot that is mounted, or else the newest.
+fn snapshot(facts: &Facts) -> Option<Row> {
+    let (rows, _) = snapshots(facts);
+    let newest = || rows.iter().find(|s| s.latest).or_else(|| rows.iter().max_by_key(|s| &s.date));
+    let shown = rows.iter().find(|s| s.mounted).or_else(newest)?;
+    let id = format!("snapshot:{}", shown.name);
+    let act = if shown.mounted { Action::new(&id, "Unmount").danger() } else { Action::new(&id, "Mount").strong() };
+    let mut row = Row::device(Sign::History, &id, "Snapshot").note(format!("{} · {}", shown.date, shown.files)).actions([act.locked(shown.locked)]);
+    row.on = shown.mounted;
+    if shown.latest {
+        row = row.tag("Latest", false);
+    }
+    Some(if shown.mounted { row.tag("Mounted", true) } else { row })
 }
 
 /// The snapshots, and why none of them can be mounted now.
@@ -413,7 +441,8 @@ fn identity(facts: &Facts) -> Option<Picker> {
 fn edid(facts: &Facts) -> Option<Picker> {
     let edid = &facts.edid;
     if !edid.supported || edid.presets.is_empty() {
-        return None;
+        // Its place stays, so that nobody looks for it.
+        return facts.is_kvm().then(|| Picker { id: "edid".into(), options: texts(&["EDID not available"]), choice: 0, locked: true });
     }
     let current = if edid.writing { &edid.pending } else { &edid.selected };
     let choice = edid.presets.iter().position(|p| p.id == *current).unwrap_or(0);
@@ -486,7 +515,13 @@ pub(super) fn profile(host: &Host) -> Vec<Section> {
     let setting = |title: &str, picker: Picker| Row::choice(picker.id, title, picker.options, picker.choice).locked(picker.locked);
     let mut appears: Vec<_> = identity(facts).map(|p| setting("USB ID", p)).into_iter().collect();
     if let Some(picker) = edid(facts) {
-        let detail = if facts.edid.writing { format!("Writing, {}%. Leave the KVM connected.", facts.edid.progress) } else { facts.edid.error.clone() };
+        let detail = if facts.edid.writing {
+            format!("Writing, {}%. Leave the KVM connected.", facts.edid.progress)
+        } else if !facts.edid.supported {
+            "This KVM says it cannot change the monitor that the machine sees. That depends on its firmware and its capture card.".into()
+        } else {
+            facts.edid.error.clone()
+        };
         appears.push(setting("Monitor EDID", picker).detail(detail));
     }
 
@@ -548,6 +583,18 @@ mod tests {
         let page = sections(&pc, HostPage::Overview);
         let named: Vec<_> = page[1].rows.iter().map(|r| (r.title.as_str(), r.note.as_str())).collect();
         assert_eq!(named, [("Physical", "Dell (1)"), ("Virtual", "1920×1080@60 (2)")]);
+    }
+
+    #[test]
+    fn a_kvm_without_edid_says_so() {
+        let mut kvm = host("usbridge", Vec::new());
+        let picker = sections(&kvm, HostPage::Overview)[1].picker.clone().unwrap();
+        assert!(picker.locked && picker.options == ["EDID not available"]);
+        let page = sections(&kvm, HostPage::Profile);
+        assert!(row(&page, "edid").locked && !row(&page, "edid").detail.is_empty());
+        kvm.facts.edid = EdidStatus { supported: true, presets: vec![EdidPreset { id: "a".into(), ..Default::default() }], ..Default::default() };
+        let page = sections(&kvm, HostPage::Profile);
+        assert!(!row(&page, "edid").locked && row(&page, "edid").detail.is_empty());
     }
 
     #[test]
@@ -640,6 +687,24 @@ mod tests {
     }
 
     #[test]
+    fn a_driver_is_only_offered_where_there_can_be_one() {
+        let usb = |id: &str, kind| (Found { id: id.into(), kind, ..Default::default() }, Stage::Off);
+        let page = |os: &str, ready: bool| {
+            let mut machine = host(os, Vec::new());
+            machine.usb = vec![usb("tablet", UsbKind::Tablet), usb("stick", UsbKind::Any)];
+            machine.facts.passthrough = Some(PassthroughStatus { available: ready, broker_alive: ready, broker_error: "no USB broker on this device".into(), ..Default::default() });
+            sections(&machine, HostPage::Usb)
+        };
+        let kvm = page("usbridge", false);
+        assert!(kvm[0].rows[0].look == Look::Hint && kvm[0].rows[0].actions.is_empty());
+        assert!(row(&kvm, "usb:stick").locked && !row(&kvm, "usb:tablet").locked, "a tablet can go with the stream");
+        assert_eq!(page("windows", false)[0].rows[0].actions[0].id, "install-driver");
+        assert!(!row(&page("windows", false), "usb:stick").locked);
+        // Once its firmware can do it.
+        assert!(!row(&page("usbridge", true), "usb:stick").locked);
+    }
+
+    #[test]
     fn usb_devices_of_this_computer_are_offered() {
         let mut pc = host("windows", Vec::new());
         let usb = |n: u16, kind| Found { id: n.to_string(), name: format!("Device {n}"), vendor: 0x056a, product: n, kind, ..Default::default() };
@@ -672,6 +737,25 @@ mod tests {
         assert_eq!(modes, [0, 1, 1], "as connected, by its name, as chosen");
         assert!(row(&page, "drive:a.iso").on && row(&page, "drive:a.iso").menu.is_empty(), "one in use cannot be deleted");
         assert_eq!((row(&page, "mtp:data").title.as_str(), row(&page, "drive:b.iso").note.as_str()), ("Backup Flash", "3.0 GB · CD-ROM"));
+    }
+
+    #[test]
+    fn the_mounted_snapshot_or_the_newest_is_below_the_backup_drive() {
+        let mut kvm = host("USBridge", vec![]);
+        kvm.facts.drives = vec![Drive { name: "data".into(), source_type: "mtp".into(), ..Default::default() }];
+        let backups = |kvm: &Host| sections(kvm, HostPage::Storage).pop().unwrap().rows;
+        assert_eq!(backups(&kvm).iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["mtp:data"], "nothing without snapshots");
+        assert_eq!(backups(&kvm)[0].actions[0].id, "snapshots");
+        let snapshot = |name: &str| Snapshot { name: name.into(), date: name.into(), is_latest: name == "c", ..Default::default() };
+        kvm.facts.snapshots = vec![snapshot("a"), snapshot("c"), snapshot("b")];
+        let shown = |kvm: &Host| {
+            let rows = backups(kvm);
+            assert_eq!(rows.len(), 2);
+            (rows[1].id.clone(), rows[1].on, rows[1].actions[0].text.clone(), rows[1].actions[0].id == rows[1].id)
+        };
+        assert_eq!(shown(&kvm), ("snapshot:c".into(), false, "Mount".into(), true));
+        kvm.facts.snapshots[0].connected = true;
+        assert_eq!(shown(&kvm), ("snapshot:a".into(), true, "Unmount".into(), true));
     }
 
     #[test]

@@ -7,7 +7,7 @@ mod setup;
 use usbridge_core::api::types::EndpointCount;
 
 pub use equipment::{DRIVE_MODES, MonitorAct, SOUND_VERSIONS, identity_choices, monitor_menu, network_mode, network_modes, preset_name, snapshots};
-pub use setup::{address_of, networks};
+pub use setup::{address_of, events_text, networks};
 
 use super::{Facts, Host, devices};
 use crate::ui::{Asked, Control, HostPage, Level, Look, Sign};
@@ -233,7 +233,7 @@ pub fn sections(host: &Host, page: HostPage) -> Vec<Section> {
         HostPage::SdCard => setup::card(host),
         HostPage::Events => setup::events(facts),
     };
-    all.retain(|s| !s.rows.is_empty());
+    all.retain(|s| !s.rows.is_empty() || s.picker.is_some());
     all
 }
 

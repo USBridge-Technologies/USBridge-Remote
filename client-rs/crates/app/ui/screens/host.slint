@@ -351,8 +351,11 @@ component RowMenu inherits Rectangle {
                 text: root.item.options[i];
                 selected: i == root.item.choice;
                 clicked => {
+                    // A closed menu is gone, and with it the way to the row.
+                    let id = root.item.id;
+                    let at = i;
                     popup.close();
-                    Host.choose(root.item.id, i);
+                    Host.choose(id, at);
                 }
             }
             if root.parted: Divider { }
@@ -365,8 +368,10 @@ component RowMenu inherits Rectangle {
                 danger: entry.danger;
                 enabled: !entry.locked && !Host.busy;
                 clicked => {
+                    let id = root.item.id;
+                    let at = i;
                     if !entry.switchable { popup.close(); }
-                    Host.pick(root.item.id, i);
+                    Host.pick(id, at);
                 }
             }
         }

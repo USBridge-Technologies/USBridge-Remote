@@ -68,6 +68,12 @@ Arch package, Flatpak and snap; GitHub does the same (`client-rs-linux`).
 ## Android and iOS
 
 - [ ] Android: try the new menus, the benchmark and the statistics on a phone.
+- [ ] Android: shrink and rename the Kotlin code of release builds (R8,
+      `isMinifyEnabled` in `android/app/build.gradle.kts`). Google Play warns
+      that less than 25% of it is obfuscated (1% in the Go app 3.2.109) and
+      wants it fixed by February 2027. Needs rules that keep what native code
+      calls by name, as in `client/android/app/proguard-rules.pro`, and a try
+      on a real phone: what is missing only shows as a crash there.
 - [ ] iOS: runs and streams in the Simulator (`ios/build.sh simulator --run`,
       after `ios/build_deps.sh`): Skia on Metal draws the UI, the Go client's
       `metal_video_impl_ios.m` the picture. Still to do: try it on a phone,

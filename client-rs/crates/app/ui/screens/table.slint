@@ -12,6 +12,7 @@ export global Widths {
 export component TableHead inherits VerticalLayout {
     in property <string> first;
     in property <string> second;
+    in property <length> middle: Widths.cell;
     in property <length> actions: Widths.actions;
     // What is left of the height is for the rows.
     height: 29px;
@@ -19,7 +20,7 @@ export component TableHead inherits VerticalLayout {
         padding-bottom: Space.sm;
         spacing: Space.md;
         ColumnTitle { text: root.first; horizontal-stretch: 1; }
-        if !Viewport.compact: ColumnTitle { width: Widths.cell; text: root.second; }
+        if !Viewport.compact: ColumnTitle { width: root.middle; text: root.second; }
         if !Viewport.compact: ColumnTitle { width: Widths.cell; text: @tr("State"); }
         ColumnTitle { width: root.actions; text: @tr("Actions"); horizontal-alignment: right; }
     }

@@ -28,7 +28,7 @@ use usbridge_core::{
 };
 use usbridge_stream::{Event, SessionConfig, VideoFormats, Window};
 
-use crate::{app::{App, lock}, host::devices, tailnet::Streamer};
+use crate::{app::{App, lock}, host::devices::{self, Kind}, tailnet::Streamer};
 use media::{Media, MediaError, Request};
 
 /// A host brings its virtual monitor up within this.
@@ -382,13 +382,15 @@ async fn prepare(agent: &AgentClient, info: Option<&VideoInfo>, screen: Screen, 
 }
 
 /// The keyboard and mouse still missing. Adding any restarts all USB devices
-/// of a KVM, so it is left alone while a drive is connected.
+/// of a KVM, so it is left alone while a drive is connected. Its network, which
+/// may always be there, and its sound come back by themselves.
 fn missing_input(info: &DeviceInfo) -> Vec<DeviceStart> {
-    let connected = || info.devices.iter().filter(|d| d.status == "connected").map(|d| d.kind.split(':').next().unwrap_or_default());
-    let keyboard = connected().any(|kind| kind == "keyboard");
-    let mouse = connected().any(|kind| matches!(kind, "absolute" | "double"));
-    let is_kvm = info.agent_os.to_lowercase().contains("usbridge");
-    let busy = info.mount_in_progress || is_kvm && connected().any(|kind| !matches!(kind, "keyboard" | "absolute" | "double" | "mouse" | "touchscreen"));
+    let has = |wanted: Kind| devices::find(info, wanted).is_some();
+    let keyboard = has(Kind::Keyboard);
+    // The pointer over the picture is put in places. One that is only moved
+    // would not follow it.
+    let mouse = devices::connected(info).any(|d| devices::kind(d) == Kind::Mouse && !devices::is_relative(d));
+    let busy = info.mount_in_progress || devices::is_kvm(info) && ([Kind::Drive, Kind::Mtp, Kind::Other].into_iter().any(has) || pads::has_lone_pad(info));
     if keyboard && mouse || busy {
         return Vec::new();
     }
@@ -449,8 +451,18 @@ mod tests {
     }
 
     #[test]
+    fn a_kvm_gets_a_mouse_that_can_be_placed() {
+        let kvm = |kinds: &[&str]| missing_input(&info("usbridge", kinds)).len();
+        assert_eq!(kvm(&["keyboard", "mouse", "rndis:usbsetup"]), 2, "its own network is no reason to leave a mouse that does nothing");
+        assert_eq!(kvm(&["keyboard", "mouse", "usbaudio:uac2"]), 2);
+        assert_eq!(kvm(&["keyboard", "absolute", "rndis:usbsetup"]), 0);
+    }
+
+    #[test]
     fn a_kvm_with_a_drive_is_not_restarted() {
-        assert!(missing_input(&info("USBridge OS", &["iso"])).is_empty());
+        for kind in ["local", "nbd", "mtp", "iso"] {
+            assert!(missing_input(&info("USBridge OS", &["mouse", kind])).is_empty(), "{kind}");
+        }
         assert_eq!(missing_input(&info("linux", &["iso"])).len(), 2, "a software agent has no USB to restart");
         assert!(missing_input(&DeviceInfo { mount_in_progress: true, ..info("linux", &[]) }).is_empty());
     }
