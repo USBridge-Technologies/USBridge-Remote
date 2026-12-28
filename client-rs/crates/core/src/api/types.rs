@@ -210,7 +210,7 @@ model! {
     BenchSwitch { switch_ms: f64, stop_ms: f64, start_ms: f64, }
     /// In percent; `gpu` by the part of it that works.
     HostLoad { cpu: f64, streamer_cpu: f64, gpu: std::collections::BTreeMap<String, f64>, streamer_gpu: std::collections::BTreeMap<String, f64>, }
-    PassthroughStatus { available: bool, platform: String, broker_alive: bool, listen_port: u16, #[serde(deserialize_with = "list")] sessions: Vec<String>, broker_error: String, driver_hint: String, }
+    PassthroughStatus { available: bool, platform: String, broker_alive: bool, listen_port: u16, configured_port: u16, #[serde(deserialize_with = "list")] sessions: Vec<String>, broker_error: String, driver_hint: String, }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

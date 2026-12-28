@@ -45,9 +45,11 @@ impl From<reqwest::Error> for ApiError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u32)]
 pub enum Capability {
+    Pen = 1 << 3,
     Display = 1 << 10,
     DisplayMain = 1 << 12,
     DisplayExclusive = 1 << 13,
+    Disks = 1 << 9,
 }
 
 /// The access token: the machine's master key, or a scoped
@@ -108,6 +110,11 @@ impl AgentClient {
             credentials,
             capabilities: capabilities.into(),
         }))
+    }
+
+    /// By which the machine's USB broker knows its clients.
+    pub fn secret(&self) -> &[u8] {
+        &self.0.credentials.secret
     }
 
     pub fn can(&self, capability: Capability) -> bool {
@@ -222,6 +229,27 @@ mod tests {
         client(&base, "key").save_script("a b/ü.py", "text").await.unwrap();
         assert_eq!(client(&base, "key").script_content("a b/ü.py").await.unwrap(), "body");
         assert!(matches!(client(&base, "other").act("/api/x", &()).await, Err(ApiError::Unauthorized)));
+    }
+
+    #[tokio::test]
+    async fn an_image_is_copied_in_pieces() {
+        let content: Vec<u8> = (0..600_000u32).map(|i| i as u8).collect();
+        let file = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(file.path(), &content).unwrap();
+        let wanted = content.clone();
+        let base = serve(move |r| {
+            // The image is not part of what is signed.
+            let signed = crypto::sign_request(b"key", &r.method, &r.path, r.header("x-auth-timestamp").unwrap(), b"");
+            let fits = r.path == "/api/iso/upload" && r.header("x-auth-signature") == Some(&signed) && r.header("x-file-size") == Some("600000");
+            let whole = r.header("content-length").is_some() && r.body.windows(wanted.len()).any(|w| w == wanted);
+            let named = String::from_utf8_lossy(&r.body[..300]).contains("name=\"file\"; filename=\"a b.iso\"");
+            Reply::json(if fits && whole && named { 200 } else { 400 }, json!({"success": true}))
+        })
+        .await;
+        let sent = std::sync::Arc::default();
+        let opened = tokio::fs::File::open(file.path()).await.unwrap();
+        client(&base, "key").upload_image("a b.iso", opened, content.len() as u64, std::sync::Arc::clone(&sent)).await.unwrap();
+        assert_eq!(sent.load(std::sync::atomic::Ordering::Relaxed), 600_000);
     }
 
     #[tokio::test]

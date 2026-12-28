@@ -5,7 +5,7 @@ use std::{sync::{Arc, Mutex, Weak, atomic::{AtomicBool, Ordering}}, thread::Join
 
 use tokio::sync::OwnedMutexGuard;
 use usbridge_core::{game::Pad, settings::{Codec, Nudge, StatsOverlay, VideoPreferences}};
-use usbridge_stream::{Event, KeyAction, MouseButton, Network, Session, SessionConfig, StartError, VideoFormats, Window, input::MouseEvent, pads::{self, Shape, rumble}, uplink::{Piece, Takes}, video::{Hole, Input, Overlay, Rect, Stats, VideoBackend, hdr_supported}};
+use usbridge_stream::{Event, KeyAction, MouseButton, Network, RawHid, Session, SessionConfig, StartError, VideoFormats, Window, input::MouseEvent, pads::{self, Shape, rumble}, uplink::{Piece, Takes}, video::{Hole, Input, Overlay, Rect, Stats, VideoBackend, hdr_supported}};
 use usbridge_tailnet::Forward;
 
 use super::{choices::fit, keyboard::{Held, Hotkey, Keyboard, Stroke, combination}, note, pads::Numbers};
@@ -341,6 +341,18 @@ impl Media {
     /// The devices of this computer the host has a place for.
     pub fn takes(&self) -> Takes {
         self.session.takes()
+    }
+
+    pub fn takes_tablets(&self) -> bool {
+        self.session.supports_raw_hid()
+    }
+
+    /// Says something of a tablet to the host. Whether it went out.
+    pub fn tablet(&self, what: RawHid, slot: u8, data: &[u8], reliable: bool) -> bool {
+        if matches!(what, RawHid::Report(_)) {
+            self.note_activity();
+        }
+        self.session.raw_hid(what, slot, data, reliable)
     }
 
     /// Whether it went out.

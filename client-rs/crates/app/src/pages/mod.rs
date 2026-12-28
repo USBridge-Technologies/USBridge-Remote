@@ -91,6 +91,7 @@ pub fn open_link(app: &App, window: &AppWindow, link: &str) {
 }
 
 pub fn start(app: &Arc<App>) {
+    crate::session::usb::repair(app);
     machines::resume_tailscale(app);
     let fleet = app.clone();
     app.runtime.spawn(async move {

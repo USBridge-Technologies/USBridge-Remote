@@ -5,6 +5,7 @@ use std::{collections::{BTreeMap, HashMap}, sync::{Arc, Mutex}};
 
 use usbridge_core::{api::types::{Device, DeviceInfo, DeviceStart}, game};
 use usbridge_stream::pads::{self, Capture, Pad, SUPPORTED, Shape};
+use usbridge_usb::Found;
 
 use crate::{app::{App, lock}, host::devices::{self, Kind}};
 
@@ -127,6 +128,36 @@ pub async fn look(app: &Arc<App>) {
     }
 }
 
+/// Which of the USB devices each pad is. Windows gives newer Xbox pads a
+/// product of its own, so the last one left is told by that alone.
+pub fn together(pads: &[Pad], all: &[Found]) -> Vec<Option<usize>> {
+    let mut free: Vec<_> = (0..all.len()).filter(|i| all[*i].kind == usbridge_usb::Kind::Gamepad).collect();
+    let mut found: Vec<_> = pads.iter().map(|pad| {
+        let is = |i: &usize| pad.vendor == format!("0x{:04x}", all[*i].vendor) && pad.product == format!("0x{:04x}", all[*i].product);
+        // Two of a kind cannot be told apart, nor need to be for a name.
+        free.iter().position(is).map(|at| free.remove(at))
+    }).collect();
+    let mut left = pads.iter().zip(&mut found).filter(|(pad, f)| f.is_none() && pad.id.starts_with("xinput:")).map(|(_, f)| f);
+    if let (Some(one), None, [only]) = (left.next(), left.next(), &free[..]) {
+        *one = Some(*only);
+    }
+    found
+}
+
+/// With the names they have themselves, which Windows does not pass on.
+pub fn named(mut pads: Vec<Pad>, all: &[Found]) -> Vec<Pad> {
+    let which = together(&pads, all);
+    for (pad, found) in pads.iter_mut().zip(which).filter_map(|(p, f)| Some((p, &all[f?]))) {
+        pad.name = name(found).to_owned();
+    }
+    pads
+}
+
+/// Of a device that is part of the computer, its maker says little.
+pub fn name(found: &Found) -> &str {
+    if found.built_in && found.kind == usbridge_usb::Kind::Gamepad { "Built-in Gamepad" } else { &found.name }
+}
+
 fn shape(device: &Device) -> Shape {
     match word(device) {
         "dualshock4" => Shape::DualShock4,
@@ -223,6 +254,18 @@ mod tests {
         assert_eq!(kinds(&info("windows", &[("mapx360", "1", "2")])), [Some("mapx360".into()), None, None]);
         let two = [pad("a", "0x1", "0x2"), pad("b", "0x1", "0x2")];
         assert!(matched(&two, &info("linux", &[("mapx360", "0x0001", "0x0002")])).iter().map(Option::is_some).eq([true, false]));
+    }
+
+    #[test]
+    fn a_pad_has_the_name_of_its_usb_device() {
+        let usb = |name: &str, vendor, product, built_in| Found { id: name.into(), name: name.into(), vendor, product, kind: usbridge_usb::Kind::Gamepad, built_in };
+        let pads = vec![pad("xinput:0", "0x045e", "0x02ff"), pad("xinput:1", "0x045e", "0x028e"), pad("winmm:0", "0x054c", "0x0ce6")];
+        let mut all = vec![usb("Game for windows", 0x045e, 0x028e, true), usb("Razer Wolverine V2", 0x1532, 0x0a29, false)];
+        let names = |all: &[Found]| named(pads.clone(), all).into_iter().map(|p| p.name).collect::<Vec<_>>();
+        assert_eq!(names(&all), ["Razer Wolverine V2", "Built-in Gamepad", "winmm:0"]);
+        // With two of them it could be either.
+        all.push(usb("Another", 0x1532, 0x0a14, false));
+        assert_eq!(names(&all), ["xinput:0", "Built-in Gamepad", "winmm:0"]);
     }
 
     #[test]

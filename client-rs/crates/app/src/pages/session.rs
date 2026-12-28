@@ -11,7 +11,7 @@ use crate::{
     app::{App, lock},
     model,
     platform::{self, KeyGrab, MouseCapture, WindowEvent, wifi, window_handle},
-    session::{self, ConnectError, News, Screen, Target, VirtualScreen, choices, clipboard::{self, Ask}, keyboard::{Hotkey, key_of}, media::Media, note, pads, touch::{Finger, Touch}, uplink},
+    session::{self, ConnectError, News, Screen, Target, VirtualScreen, choices, clipboard::{self, Ask}, keyboard::{Hotkey, key_of}, media::Media, note, pads, touch::{Finger, Touch}, uplink, usb},
     ui::{self, AppWindow, BarTool, Dialog, Display, HeldKeys, Host, HostPage, KeyboardMode as Mode, Session, SessionMenu, SessionPhase, Shell, ToolChoice, ToolbarTools, TouchPhase},
 };
 
@@ -690,6 +690,7 @@ fn disconnect(app: &Arc<App>, window: &AppWindow) {
         app.record(Entry::user(Category::Connection, "Disconnected", global.get_machine().as_str()));
     }
     super::host::leave(app, window);
+    usb::stop(app);
     clipboard::stop(app);
     uplink::stop(app);
     pads::stop(app);

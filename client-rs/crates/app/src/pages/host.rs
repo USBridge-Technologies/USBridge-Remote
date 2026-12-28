@@ -8,7 +8,8 @@ use usbridge_core::{activity::{Category, Entry}, api::{AgentClient, ApiError, Ca
 use super::on;
 use crate::{
     app::{App, lock},
-    session::{pads, uplink},
+    platform,
+    session::{images, pads, uplink, usb},
     host::{Facts, Host as State, devices::{self, Kind, Profile}, forms::{self, Act, Form, Input}, view::{self, MonitorAct}},
     model,
     ui::{AppWindow, Asked, Dialog, Host, HostAction, HostEntry, HostField, HostPage, HostPort, HostRow, HostSection, HostTag, HostUse, Shell},
@@ -91,12 +92,16 @@ fn visit(app: &Arc<App>, window: &AppWindow, page: HostPage) {
     app.runtime.clone().spawn(async move {
         while lock(&app.host).visit == visit {
             let with_uplinks = async {
-                if page == HostPage::Overview {
-                    tokio::join!(uplink::look(&app), pads::look(&app));
+                match page {
+                    HostPage::Overview => drop(tokio::join!(uplink::look(&app), pads::look(&app), usb::look(&app))),
+                    HostPage::Usb => usb::look(&app).await,
+                    HostPage::Storage => images::look(&app).await,
+                    _ => {}
                 }
             };
             let (facts, ()) = tokio::join!(Facts::load(&agent, page), with_uplinks);
             let wait = facts.as_ref().map_or(Duration::from_secs(5), Facts::poll);
+            let takes_images = agent.can(Capability::Disks);
             app.on_ui(move |app, window| {
                 if lock(&app.host).visit != visit {
                     return;
@@ -113,7 +118,11 @@ fn visit(app: &Arc<App>, window: &AppWindow, page: HostPage) {
                         }
                         {
                             let mut host = lock(&app.host);
-                            (host.facts, host.here, host.pads) = (facts, uplink::here(app), pads::found(app));
+                            (host.facts, host.here, host.usb) = (facts, uplink::here(app), usb::here(app));
+                            let found: Vec<_> = host.usb.iter().map(|(found, _)| found.clone()).collect();
+                            host.images = images::here(app);
+                            host.adds_images = platform::PICKS_FILES && takes_images;
+                            host.pads = pads::named(pads::found(app), &found);
                         }
                         show(app, window);
                     }
@@ -132,7 +141,7 @@ fn list<T: Clone + 'static, S>(all: &[S], make: impl Fn(&S) -> T) -> ModelRc<T> 
 }
 
 fn drawn_actions(all: &[view::Action]) -> ModelRc<HostAction> {
-    list(all, |a| HostAction { id: a.id.as_str().into(), text: a.text.as_str().into(), strong: a.strong, danger: a.danger, locked: a.locked })
+    list(all, |a| HostAction { id: a.id.as_str().into(), text: a.text.as_str().into(), strong: a.strong, danger: a.danger, locked: a.locked, explains: a.explains })
 }
 
 fn drawn_entry(e: &view::Entry) -> HostEntry {
@@ -227,6 +236,41 @@ fn show(app: &App, window: &AppWindow) {
 pub fn show_uplinks(app: &Arc<App>, window: &AppWindow) {
     let here = uplink::here(app);
     if std::mem::replace(&mut lock(&app.host).here, here.clone()) != here && window.global::<Host>().get_page() == HostPage::Overview && !window.global::<Host>().get_loading() {
+        show(app, window);
+    }
+}
+
+/// Something about the disk images of this computer is new.
+pub fn show_images(app: &Arc<App>, window: &AppWindow) {
+    let global = window.global::<Host>();
+    let here = images::here(app);
+    let old = std::mem::replace(&mut lock(&app.host).images, here.clone());
+    if old != here && global.get_page() == HostPage::Storage && !global.get_loading() {
+        show(app, window);
+    }
+}
+
+/// One was copied to the KVM, or not.
+pub fn copied(app: &Arc<App>, window: &AppWindow) {
+    show_images(app, window);
+    if window.global::<Host>().get_page() == HostPage::Storage {
+        visit(app, window, HostPage::Storage);
+    }
+}
+
+fn switch_image(app: &Arc<App>, window: &AppWindow, name: &str, mode: usize, on: bool) {
+    let (this, name) = (app.clone(), name.to_owned());
+    work(app, window, if on { "Connected a disk image" } else { "Disconnected a disk image" }, move |agent| async move {
+        if on { images::connect(&this, &agent, &name, view::DRIVE_MODES[mode.min(1)]).await } else { images::disconnect(&this, &agent, &name).await }
+    });
+}
+
+/// A USB device of this computer has come further on its way.
+pub fn show_usb(app: &Arc<App>, window: &AppWindow) {
+    let global = window.global::<Host>();
+    let here = usb::here(app);
+    let old = std::mem::replace(&mut lock(&app.host).usb, here.clone());
+    if old != here && matches!(global.get_page(), HostPage::Overview | HostPage::Usb) && !global.get_loading() {
         show(app, window);
     }
 }
@@ -371,7 +415,14 @@ fn activate(app: &Arc<App>, window: &AppWindow, id: &str) {
             uplink::toggle(app, key);
             return show_uplinks(app, window);
         }
-        ("outputs", _) => {
+        ("usb", id) => {
+            usb::toggle(app, id);
+            return show_usb(app, window);
+        }
+        ("image", name) => return switch_image(app, window, name, choice, !on),
+        ("add-image", _) => return images::choose(app, window),
+        ("driver-info", _) => return super::open_dialog(window, Dialog::UsbDriver),
+        ("outputs" | "devices", _) => {
             lock(&app.host).modes.insert(id.to_owned(), usize::from(!on));
             return show(app, window);
         }
@@ -529,6 +580,7 @@ fn choose(app: &Arc<App>, window: &AppWindow, id: &str, index: usize) {
             show_uplinks(app, window);
         }
         ("pad", pad) if on => switch_pad(app, window, pad, index, true),
+        ("image", name) if on => switch_image(app, window, name, index, true),
         _ if on => {
             if let Some((kind, start)) = device(id, index) {
                 let name = start.server.clone();
@@ -561,6 +613,11 @@ fn pick(app: &Arc<App>, window: &AppWindow, id: &str, index: usize) {
             });
         }
         ("drive", name) => ask(app, window, Act::DeleteImage(name.into())),
+        ("image", name) => {
+            let Some(agent) = agent(app) else { return };
+            if index == 0 { images::copy(app, agent, name) } else { images::forget(app, name) }
+            show_images(app, window);
+        }
         ("wifi", _) => work(app, window, "Disconnected the KVM from Wi-Fi", move |agent| async move { agent.leave_wifi(index == 1).await.map_err(failed) }),
         _ => {}
     }

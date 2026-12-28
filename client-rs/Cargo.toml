@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 exclude = ["vendor"]
-members = ["crates/core", "crates/addrmon", "crates/clipboard", "crates/tailnet", "crates/stream", "crates/usbip", "crates/vision", "crates/app", "crates/android", "../agent-rs/crates/admin", "../agent-rs/crates/app", "../agent-rs/crates/bench", "../agent-rs/crates/engine", "../agent-rs/crates/host"]
+members = ["crates/core", "crates/addrmon", "crates/clipboard", "crates/tailnet", "crates/stream", "crates/nbd", "crates/usb", "crates/usbip", "crates/vision", "crates/app", "crates/android", "../agent-rs/crates/admin", "../agent-rs/crates/app", "../agent-rs/crates/bench", "../agent-rs/crates/engine", "../agent-rs/crates/host"]
 
 [workspace.package]
 version = "4.0.0-alpha.1"
@@ -27,6 +27,8 @@ usbridge-client = { path = "crates/app" }
 usbridge-core = { path = "crates/core" }
 usbridge-stream = { path = "crates/stream" }
 usbridge-tailnet = { path = "crates/tailnet" }
+usbridge-nbd = { path = "crates/nbd" }
+usbridge-usb = { path = "crates/usb" }
 usbridge-usbip = { path = "crates/usbip" }
 usbridge-vision = { path = "crates/vision" }
 ab_glyph = "0.2"
@@ -59,6 +61,7 @@ libc = "0.2"
 hex = { version = "0.4", features = ["serde"] }
 hmac = "0.12"
 i-slint-backend-testing = "=1.19.1"
+nusb = { version = "0.2", features = ["tokio"] }
 open = "5"
 # The library itself is found while running, so nothing here needs it.
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "api-22", "load-dynamic", "directml", "coreml", "cuda", "openvino"] }
@@ -67,6 +70,7 @@ rand = "0.8"
 rcgen = { version = "0.14", default-features = false, features = ["pem", "aws_lc_rs"] }
 regex = "1"
 roxmltree = "0.21"
+rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots-no-provider", "json", "stream", "multipart"] }
 rqrr = { version = "0.11", default-features = false }
 rsa = { version = "0.9", features = ["sha2"] }

@@ -1,16 +1,17 @@
 //! Every page and dialog, filled with something to show.
 
 use slint::{ComponentHandle, ModelRc, SharedString};
-use usbridge_client::{fill_benchmark, fill_host, host::{Here, Host as Machine, view}, ui::*};
+use usbridge_client::{fill_benchmark, fill_host, host::{Here, Host as Machine, Stage, view}, ui::*};
 use usbridge_stream::{pads::Pad, uplink::{Input, Inputs, Takes}};
+use usbridge_usb::{Found, Kind};
 use usbridge_core::{api::types::*, benchmark::{Figures, Report}};
 
 pub const PAGES: [(Page, &str); 9] = [
     (Page::Connections, "connections"), (Page::Fleet, "fleet"), (Page::Activity, "activity"), (Page::Application, "application"), (Page::General, "general"),
     (Page::UserManager, "user"), (Page::SoftwareAgent, "agent"), (Page::Kvm, "kvm"), (Page::ResourceHub, "resources"),
 ];
-pub const DIALOGS: [(Dialog, &str); 7] = [
-    (Dialog::Machine, "dialog-machine"), (Dialog::DeleteMachine, "dialog-delete"), (Dialog::PasteLink, "dialog-link"), (Dialog::ScanQr, "dialog-scan"), (Dialog::Share, "dialog-share"),
+pub const DIALOGS: [(Dialog, &str); 8] = [
+    (Dialog::Machine, "dialog-machine"), (Dialog::UsbDriver, "dialog-usb-driver"), (Dialog::DeleteMachine, "dialog-delete"), (Dialog::PasteLink, "dialog-link"), (Dialog::ScanQr, "dialog-scan"), (Dialog::Share, "dialog-share"),
     (Dialog::ResetPassphrase, "dialog-reset"), (Dialog::DeleteAccount, "dialog-account"),
 ];
 pub const SESSION_DIALOGS: [(Dialog, &str); 11] = [
@@ -268,6 +269,15 @@ pub fn kvm() -> Machine {
         on: ["mic".to_owned()].into(),
         ..Default::default()
     };
+    let usb = |name: &str, vendor, product, kind| Found { id: name.into(), name: name.into(), vendor, product, kind, ..Default::default() };
+    host.usb = vec![
+        (usb("CS9711Fingerprint", 0x2541, 0x9711, Kind::Any), Stage::Off),
+        (usb("Intuos S", 0x056a, 0x0374, Kind::Tablet), Stage::On),
+        (usb("Razer Wolverine V2", 0x1532, 0x0a29, Kind::Gamepad), Stage::Busy(true)),
+        (usb("USB 10/100 LAN adapter with a rather long name of its own", 0x1a86, 0x5394, Kind::Any), Stage::Failed("Windows uses this device with its own driver. See Driver info.".into())),
+        (usb("USB Camera", 0x058e, 0x3864, Kind::Paced), Stage::Off),
+        (usb("Razer Viper V3 Pro", 0x1532, 0x00c0, Kind::Protected), Stage::Off),
+    ];
     host.modes = [("emulation".to_owned(), 1), ("address:ethernet".to_owned(), 1)].into();
     host
 }

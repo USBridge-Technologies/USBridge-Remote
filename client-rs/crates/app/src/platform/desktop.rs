@@ -1,3 +1,4 @@
+use slint::{ComponentHandle, winit_030::WinitWindowAccessor};
 use usbridge_core::game::{Mark, Phase};
 pub use usbridge_stream::input::{KeyGrab, MouseCapture};
 
@@ -36,6 +37,17 @@ pub fn read_text() -> Option<String> {
 
 pub fn clipboard() -> Box<dyn usbridge_clipboard::Clipboard> {
     usbridge_clipboard::real()
+}
+
+/// Has files the user can choose from.
+pub const PICKS_FILES: bool = true;
+
+/// Lets the user choose files of these kinds.
+pub fn pick_files(window: &crate::ui::AppWindow, what: &str, kinds: &[&str]) -> impl Future<Output = Vec<std::path::PathBuf>> + Send + 'static {
+    let dialog = rfd::AsyncFileDialog::new().add_filter(what, kinds);
+    let ours = window.window().with_winit_window(|w| dialog.clone().set_parent(w));
+    let files = ours.unwrap_or(dialog).pick_files();
+    async move { files.await.unwrap_or_default().into_iter().map(|f| f.path().to_owned()).collect() }
 }
 
 pub fn open_url(url: &str) -> Result<(), String> {

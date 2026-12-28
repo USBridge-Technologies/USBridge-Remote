@@ -82,18 +82,24 @@ Compared on 2026-12-24.
 
 Devices of this computer for the machine:
 
-- [ ] USB passthrough. `crates/usbip` has the protocol; only the agent uses it.
+- [ ] USB passthrough: written (`crates/usb`, `crates/app/src/session/usb.rs`),
+      not yet tried with a real device against a real machine. On Windows a
+      device needs the WinUSB driver, except Wacom tablets and Xbox pads.
+      Missing: other HID devices without WinUSB, sound and video devices,
+      asking for access on Linux (now it takes a udev rule), Android and iOS.
 - [ ] Gamepads: Windows has them (XInput and WinMM), with rumble on Xbox pads.
       Missing: rumble, gyroscope, touchpad, light, triggers and sound of
       PlayStation pads, and macOS, Linux, Android and iOS (`crates/stream/src/pads`).
-- [ ] Pens (Wacom), with pressure.
+- [ ] Pens (Wacom), with pressure: on Windows with USB passthrough, or with the
+      stream when the streamer takes them. Missing: other makers, other systems.
 - [ ] Microphone and MIDI on macOS and Linux; these and the camera on Android
       and iOS. Windows has them all; the others need an `uplink/<system>.rs` in
       `crates/stream` for the sources in `client/internal/platform/uplink_*`,
       and their permissions.
 - [ ] Camera on Linux: try it with a real one.
-- [ ] Disk images: uploading an ISO to the KVM, and mounting one from this
-      computer (NBD), with the picker of Android.
+- [ ] Disk images of a phone, with its picker of files. Computers have them.
+      Missing everywhere: VMDK, QCOW2 and VDI, which need `qemu-nbd`, and images
+      the machine can write to.
 
 Session:
 

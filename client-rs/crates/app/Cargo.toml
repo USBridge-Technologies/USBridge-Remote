@@ -12,8 +12,11 @@ ab_glyph.workspace = true
 png.workspace = true
 usbridge-clipboard.workspace = true
 usbridge-core.workspace = true
+usbridge-nbd.workspace = true
 usbridge-stream.workspace = true
 usbridge-tailnet.workspace = true
+usbridge-usb.workspace = true
+usbridge-usbip.workspace = true
 usbridge-vision.workspace = true
 chrono.workspace = true
 futures-util.workspace = true
@@ -31,6 +34,7 @@ url.workspace = true
 arboard.workspace = true
 dirs.workspace = true
 open.workspace = true
+rfd.workspace = true
 rqrr.workspace = true
 slint = { workspace = true, features = ["backend-winit", "renderer-femtovg", "renderer-software", "unstable-winit-030"] }
 

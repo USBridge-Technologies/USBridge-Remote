@@ -287,10 +287,10 @@ component Actions inherits HorizontalLayout {
         Button {
             horizontal-stretch: root.wide ? 1 : 0;
             min-width: root.heading ? self.preferred-width : max(self.preferred-width, 96px - root.taken);
-            icon: root.heading && action.strong ? Icons.plus : @image-url("");
-            kind: action.strong ? ButtonKind.primary : action.danger ? ButtonKind.danger : ButtonKind.secondary;
+            icon: action.explains ? Icons.info : root.heading && action.strong ? Icons.plus : @image-url("");
+            kind: action.explains ? ButtonKind.ghost : action.strong ? ButtonKind.primary : action.danger ? ButtonKind.danger : ButtonKind.secondary;
             text: action.text;
-            enabled: !action.locked && !Host.busy;
+            enabled: !action.locked && (action.explains || !Host.busy);
             clicked => { Host.activate(action.id); }
         }
     }
@@ -312,6 +312,7 @@ global Signs {
             : sign == Sign.mic ? Icons.mic
             : sign == Sign.music ? Icons.music
             : sign == Sign.gamepad ? Icons.gamepad
+            : sign == Sign.pen ? Icons.pencil
             : sign == Sign.card ? Icons.sd-card
             : sign == Sign.bin ? Icons.trash-2 : Icons.hard-drive
     }
