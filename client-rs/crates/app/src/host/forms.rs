@@ -95,11 +95,12 @@ impl Form {
                 let note = match chip {
                     "ms2130" => "Takes about four minutes. Leave the capture card connected. The machine sees the new monitor after the card is unplugged and plugged in again.",
                     "ms2109" => "Takes a few seconds. The machine sees the new monitor after the capture card is unplugged and plugged in again.",
+                    "rk628" => "The machine sees the new monitor at once: its screen goes dark for a moment, and a stream starts anew.",
                     _ => "The machine sees the new monitor after the KVM is unplugged from power and plugged in again.",
                 };
                 let faster = match chip {
                     "ms2130" => Some("120 and 240 Hz modes"),
-                    "ms2109" if !own => Some("120 and 240 Hz modes"),
+                    "ms2109" | "rk628" if !own => Some("120 and 240 Hz modes"),
                     "lt6911" if !own => Some("120 Hz mode at 720p"),
                     _ => None,
                 };

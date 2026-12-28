@@ -147,6 +147,8 @@ func (dw *DiskWidget) newDashboardEDIDPicker() fyne.CanvasObject {
 		}
 		msg := fmt.Sprintf("Write the %s EDID into the KVM's HDMI chip?\n\nThe PC sees the new monitor after the KVM is unplugged from power and plugged back in.", label)
 		switch s.Chip {
+		case "rk628":
+			msg = fmt.Sprintf("Show the PC the %s monitor?\n\nThe PC sees it at once: its screen goes dark for a moment.", label)
 		case "ms2130":
 			msg = fmt.Sprintf("Write the %s EDID into the KVM's capture card?\n\nIt takes about 4 minutes: keep the card plugged in meanwhile. The PC sees the new monitor after the capture card is unplugged and plugged back in.", label)
 		case "ms2109":
@@ -156,7 +158,7 @@ func (dw *DiskWidget) newDashboardEDIDPicker() fyne.CanvasObject {
 			}
 		}
 		checkLabel := ""
-		if s.Chip == "ms2130" || (s.Chip == "ms2109" && id != s.Presets[0].ID) {
+		if s.Chip == "ms2130" || ((s.Chip == "ms2109" || s.Chip == "rk628") && id != s.Presets[0].ID) {
 			checkLabel = "120 & 240 Hz mode"
 		} else if s.Chip == "lt6911" && id != s.Presets[0].ID {
 			checkLabel = "120 Hz mode (720p@120)"
@@ -259,6 +261,10 @@ func (dw *DiskWidget) followEDID(client *api.USBClient, s *models.EDIDStatus, er
 		dw.endEDIDFlashUI()
 		if s.Chip == "ms2130" || s.Chip == "ms2109" {
 			view.ShowChromeActionDialog(dw.window, "Monitor (EDID)", "Written into the capture card. Unplug the capture card and plug it back in so the PC sees the new monitor.", "OK", nil)
+			return
+		}
+		if s.Chip == "rk628" {
+			view.ShowChromeActionDialog(dw.window, "Monitor (EDID)", "The PC sees the new monitor now.", "OK", nil)
 			return
 		}
 		view.ShowChromeActionDialog(dw.window, "Monitor (EDID)", "Written. Unplug the KVM from power and plug it back in so the PC sees the new monitor.", "OK", nil)
