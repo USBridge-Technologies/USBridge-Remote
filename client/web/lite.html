@@ -2303,7 +2303,17 @@ onmessage = (e) => {
     return t ? t.host : location.hostname;
   }
 
+  // Each request is signed with a number of its own, so that nobody who
+  // recorded it can send it again. Older KVMs take no notice of it.
+  function once(path) {
+    var b = new Uint8Array(16), s = '';
+    crypto.getRandomValues(b);
+    for (var i = 0; i < 16; i++) s += (b[i] < 16 ? '0' : '') + b[i].toString(16);
+    return path + (path.indexOf('?') < 0 ? '?' : '&') + '_n=' + s;
+  }
+
   async function api(method, path, body) {
+    path = once(path);
     if (!state.masterKey) {
       openConnectionModal('Master key required');
       throw new Error('Master key required');
@@ -2325,7 +2335,11 @@ onmessage = (e) => {
     });
     var text = await r.text(), json = null;
     try { json = JSON.parse(text); } catch(e) {}
-    if (!r.ok) throw new Error((json && json.error) ? json.error : ('HTTP ' + r.status));
+    if (!r.ok) {
+      var failed = new Error((json && json.error) ? json.error : ('HTTP ' + r.status));
+      failed.waiting = r.status === 409 && json && json.data && json.data.waiting;
+      throw failed;
+    }
     return json && json.data !== undefined ? json.data : json;
   }
 
@@ -3778,7 +3792,7 @@ onmessage = (e) => {
     pbox.style.display = 'block';
     btn.disabled = true;
 
-    var endpoint = '/api/iso/upload?filename=' + encodeURIComponent(file.name);
+    var endpoint = once('/api/iso/upload?filename=' + encodeURIComponent(file.name));
     var enc = new TextEncoder();
     var ts = String(Math.floor(Date.now() / 1000));
     var derived = sha256(enc.encode(state.masterKey));
@@ -4173,10 +4187,10 @@ onmessage = (e) => {
     }
   }
 
-  window.submitMoonlightPIN = async function() {
+  window.submitMoonlightPIN = async function(client) {
     var pin = document.getElementById('cfgMoonlightPin').value.trim();
     var msg = document.getElementById('cfgPinMsg');
-    if (!/^\\d{4}$/.test(pin)) {
+    if (!/^\d{4}$/.test(pin)) {
       msg.textContent = 'Please enter 4 digits.';
       msg.style.color = 'var(--err)';
       return;
@@ -4184,11 +4198,15 @@ onmessage = (e) => {
     msg.textContent = 'Sending PIN…';
     msg.style.color = 'var(--lime)';
     try {
-      await api('POST', '/api/moonlight/pin', { pin: pin });
+      await api('POST', '/api/moonlight/pin', typeof client === 'string' ? { pin: pin, client: client } : { pin: pin });
       msg.textContent = 'PIN accepted! Finishing pairing…';
       document.getElementById('cfgMoonlightPin').value = '';
       setTimeout(loadMoonlightSettings, 2000);
     } catch(e) {
+      if (e.waiting && typeof client !== 'string') {
+        var mine = prompt('Several devices want to pair: ' + e.waiting.join(', ') + '\nType the address of yours. If there is one that you do not know, cancel.', '');
+        if (mine) return submitMoonlightPIN(mine.trim());
+      }
       msg.textContent = 'PIN rejected: ' + e.message;
       msg.style.color = 'var(--err)';
     }

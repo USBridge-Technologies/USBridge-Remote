@@ -1,4 +1,4 @@
-use std::{fs, io::Write, path::{Path, PathBuf}, sync::Arc};
+use std::{fs, io::Write, path::{Path, PathBuf}, sync::{Arc, Mutex, PoisonError}};
 
 use rcgen::{CertificateParams, DnType, ExtendedKeyUsagePurpose, IsCa, KeyPair, KeyUsagePurpose, SerialNumber};
 use rsa::{RsaPrivateKey, pkcs1::{DecodeRsaPrivateKey, EncodeRsaPrivateKey, LineEnding}, pkcs1v15::SigningKey, pkcs8::EncodePrivateKey, signature::{SignatureEncoding, Signer}};
@@ -97,7 +97,7 @@ impl Identity {
         SigningKey::<Sha256>::new(self.key.clone()).sign(data).to_vec()
     }
 
-    pub(super) fn tls(&self) -> Result<ClientConfig, GameStreamError> {
+    pub(super) fn tls(&self, expected: Arc<Expected>) -> Result<ClientConfig, GameStreamError> {
         let cert = CertificateDer::from_pem_slice(self.cert_pem.as_bytes()).map_err(bad)?;
         let key = PrivateKeyDer::from_pem_slice(self.key_pem.as_bytes()).map_err(bad)?;
         let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
@@ -105,7 +105,7 @@ impl Identity {
             .with_safe_default_protocol_versions()
             .map_err(bad)?
             .dangerous()
-            .with_custom_certificate_verifier(Arc::new(AnyCertificate(provider)))
+            .with_custom_certificate_verifier(Arc::new(Pinned { provider, expected }))
             .with_client_auth_cert(vec![cert], key)
             .map_err(bad)?;
         // Sunshine answers a resumed session with a fatal alert.
@@ -114,25 +114,63 @@ impl Identity {
     }
 }
 
-/// Streamers sign their own certificates, so there is no authority to ask.
-#[derive(Debug)]
-struct AnyCertificate(Arc<CryptoProvider>);
+/// The certificate a streamer has to show, and whether it showed another.
+#[derive(Debug, Default)]
+pub(super) struct Expected(Mutex<(Option<[u8; 32]>, bool)>);
 
-impl ServerCertVerifier for AnyCertificate {
-    fn verify_server_cert(&self, _: &CertificateDer, _: &[CertificateDer], _: &ServerName, _: &[u8], _: UnixTime) -> Result<ServerCertVerified, rustls::Error> {
-        Ok(ServerCertVerified::assertion())
+impl Expected {
+    pub(super) fn new(certificate: Option<[u8; 32]>) -> Self {
+        Self(Mutex::new((certificate, false)))
+    }
+
+    pub(super) fn get(&self) -> Option<[u8; 32]> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).0
+    }
+
+    pub(super) fn set(&self, certificate: Option<[u8; 32]>) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = (certificate, false);
+    }
+
+    /// Since the last time somebody asked.
+    pub(super) fn met_a_stranger(&self) -> bool {
+        std::mem::take(&mut self.0.lock().unwrap_or_else(PoisonError::into_inner).1)
+    }
+
+    fn check(&self, certificate: &[u8]) -> bool {
+        let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let is_it = state.0 == Some(Sha256::digest(certificate).into());
+        state.1 |= !is_it;
+        is_it
+    }
+}
+
+/// Streamers sign their own certificates, so there is no authority to ask:
+/// it has to be the one that the PIN has proven.
+#[derive(Debug)]
+struct Pinned {
+    provider: Arc<CryptoProvider>,
+    expected: Arc<Expected>,
+}
+
+impl ServerCertVerifier for Pinned {
+    fn verify_server_cert(&self, shown: &CertificateDer, _: &[CertificateDer], _: &ServerName, _: &[u8], _: UnixTime) -> Result<ServerCertVerified, rustls::Error> {
+        if self.expected.check(shown) {
+            Ok(ServerCertVerified::assertion())
+        } else {
+            Err(rustls::CertificateError::ApplicationVerificationFailure.into())
+        }
     }
 
     fn verify_tls12_signature(&self, message: &[u8], cert: &CertificateDer, dss: &DigitallySignedStruct) -> Result<HandshakeSignatureValid, rustls::Error> {
-        verify_tls12_signature(message, cert, dss, &self.0.signature_verification_algorithms)
+        verify_tls12_signature(message, cert, dss, &self.provider.signature_verification_algorithms)
     }
 
     fn verify_tls13_signature(&self, message: &[u8], cert: &CertificateDer, dss: &DigitallySignedStruct) -> Result<HandshakeSignatureValid, rustls::Error> {
-        verify_tls13_signature(message, cert, dss, &self.0.signature_verification_algorithms)
+        verify_tls13_signature(message, cert, dss, &self.provider.signature_verification_algorithms)
     }
 
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        self.0.signature_verification_algorithms.supported_schemes()
+        self.provider.signature_verification_algorithms.supported_schemes()
     }
 }
 
@@ -149,7 +187,7 @@ mod tests {
         assert_eq!(first.client_id, second.client_id);
         assert_eq!((first.client_id.len(), first.cert_signature.len()), (32, 256));
         assert!(first.key_pem.starts_with("-----BEGIN RSA PRIVATE KEY-----"), "PKCS#1, as the Go client reads it");
-        second.tls().unwrap();
+        second.tls(Arc::default()).unwrap();
     }
 
     #[test]

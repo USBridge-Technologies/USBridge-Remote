@@ -7,6 +7,9 @@ use tokio_rustls::TlsAcceptor;
 
 pub struct Request {
     pub method: String,
+    /// As it was sent and signed.
+    pub uri: String,
+    /// Without the number that makes each request another.
     pub path: String,
     pub headers: HashMap<String, String>,
     pub body: Vec<u8>,
@@ -37,7 +40,7 @@ async fn answer(stream: impl AsyncRead + AsyncWrite + Unpin, handler: Handler) {
     let mut line = String::new();
     stream.read_line(&mut line).await.unwrap();
     let mut first = line.split_whitespace().map(str::to_owned);
-    let (Some(method), Some(path)) = (first.next(), first.next()) else { return };
+    let (Some(method), Some(uri)) = (first.next(), first.next()) else { return };
     let mut headers = HashMap::new();
     loop {
         line.clear();
@@ -48,7 +51,7 @@ async fn answer(stream: impl AsyncRead + AsyncWrite + Unpin, handler: Handler) {
     let length = headers.get("content-length").and_then(|v| v.parse().ok()).unwrap_or(0);
     let mut body = vec![0; length];
     stream.read_exact(&mut body).await.unwrap();
-    let Reply(status, text) = handler(Request { method, path, headers, body });
+    let Reply(status, text) = handler(Request { method, path: uri.split("_n=").next().unwrap_or_default().trim_end_matches(['?', '&']).to_owned(), uri, headers, body });
     let head = format!("HTTP/1.1 {status} X\r\ncontent-length: {}\r\nconnection: close\r\n\r\n", text.len());
     let _ = stream.write_all((head + &text).as_bytes()).await;
     let _ = stream.shutdown().await;
@@ -84,11 +87,13 @@ pub async fn serve(handler: impl Fn(Request) -> Reply + Send + Sync + 'static) -
     format!("http://127.0.0.1:{}", listen(Arc::new(handler), None).await)
 }
 
-/// The same over TLS, with a certificate nobody signed. Returns the port.
-pub async fn serve_tls(handler: impl Fn(Request) -> Reply + Send + Sync + 'static) -> u16 {
+/// The same over TLS, with a certificate nobody signed. Returns the port and
+/// the hash of that.
+pub async fn serve_tls(handler: impl Fn(Request) -> Reply + Send + Sync + 'static) -> (u16, [u8; 32]) {
     crate::init_tls();
     let own = rcgen::generate_simple_self_signed(["localhost".to_owned()]).unwrap();
     let key = rustls::pki_types::PrivateKeyDer::try_from(own.signing_key.serialize_der()).unwrap();
     let config = rustls::ServerConfig::builder_with_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider())).with_safe_default_protocol_versions().unwrap().with_no_client_auth().with_single_cert(vec![own.cert.der().clone()], key).unwrap();
-    listen(Arc::new(handler), Some(Arc::new(config).into())).await
+    let hash = <sha2::Sha256 as sha2::Digest>::digest(own.cert.der()).into();
+    (listen(Arc::new(handler), Some(Arc::new(config).into())).await, hash)
 }

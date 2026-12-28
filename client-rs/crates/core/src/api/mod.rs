@@ -135,6 +135,7 @@ impl AgentClient {
     }
 
     fn signed(&self, method: Method, uri: &str, body: &[u8]) -> reqwest::RequestBuilder {
+        let uri = &once(uri);
         let request = self.0.http.request(method.clone(), format!("{}{uri}", self.0.base));
         self.signature(&method, uri, body).into_iter().fold(request, |request, (name, value)| request.header(name, value))
     }
@@ -195,6 +196,14 @@ impl AgentClient {
     }
 }
 
+/// With a random number: the machine carries each signed request out only
+/// once, and would take the same one twice in a second for a recording. It is
+/// part of the address, so the signature has it, and older ones ignore it.
+fn once(uri: &str) -> String {
+    let number: [u8; 16] = rand::random();
+    format!("{uri}{}_n={}", if uri.contains('?') { '&' } else { '?' }, hex::encode(number))
+}
+
 /// Query strings are signed exactly as sent, so they are built in one place.
 fn with_query(path: &str, pairs: &[(&str, &str)]) -> String {
     let query: String = url::form_urlencoded::Serializer::new(String::new()).extend_pairs(pairs).finish();
@@ -211,6 +220,7 @@ fn segment(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use serde_json::json;
+    use sha2::Digest;
 
     use super::*;
     use crate::testing::{Reply, serve};
@@ -222,7 +232,7 @@ mod tests {
     #[tokio::test]
     async fn requests_are_signed_over_what_is_sent() {
         let base = serve(|r| {
-            let signed = crypto::sign_request(b"key", &r.method, &r.path, r.header("x-auth-timestamp").unwrap(), &r.body);
+            let signed = crypto::sign_request(b"key", &r.method, &r.uri, r.header("x-auth-timestamp").unwrap(), &r.body);
             Reply::json(if r.header("x-auth-signature") == Some(&signed) { 200 } else { 401 }, json!({"success": true, "data": "body"}))
         })
         .await;
@@ -232,15 +242,47 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn no_two_requests_are_the_same() {
+        let seen = std::sync::Mutex::new(std::collections::HashSet::new());
+        let base = serve(move |r| {
+            let new = r.uri.starts_with("/api/pcpanel/button?_n=") && seen.lock().unwrap().insert(r.header("x-auth-signature").unwrap().to_owned());
+            Reply::json(if new { 200 } else { 409 }, json!({"success": true}))
+        })
+        .await;
+        let c = client(&base, "key");
+        for _ in 0..5 {
+            c.act("/api/pcpanel/button", &()).await.unwrap();
+        }
+    }
+
+    /// Whoever listens learns nothing, and the machine knows whom it is for.
+    #[tokio::test]
+    async fn a_pin_travels_sealed_and_with_a_name() {
+        let base = serve(|r| {
+            let body: serde_json::Value = serde_json::from_slice(&r.body).unwrap();
+            let text = |name: &str| body[name].as_str().unwrap().to_owned();
+            let sealed = crypto::Sealed { ciphertext: text("payload"), nonce: text("iv") };
+            let told: serde_json::Value = serde_json::from_slice(&crypto::open(&crypto::derive_agent_key(b"key"), &sealed).unwrap()).unwrap();
+            let fits = r.path == "/api/auth/sync" && told["moonlight_client"] == "ab12" && !String::from_utf8_lossy(&r.body).contains("1234");
+            let status = if fits && told["moonlight_pin"] == "1234" { "paired" } else { "error" };
+            Reply::json(200, json!({"success": true, "data": {"sunshine_status": status}}))
+        })
+        .await;
+        client(&base, "key").submit_pin("1234", "ab12").await.unwrap();
+        assert!(client(&base, "key").submit_pin("9", "ab12").await.is_err());
+    }
+
+    #[tokio::test]
     async fn an_image_is_copied_in_pieces() {
         let content: Vec<u8> = (0..600_000u32).map(|i| i as u8).collect();
         let file = tempfile::NamedTempFile::new().unwrap();
         std::fs::write(file.path(), &content).unwrap();
         let wanted = content.clone();
         let base = serve(move |r| {
-            // The image is not part of what is signed.
-            let signed = crypto::sign_request(b"key", &r.method, &r.path, r.header("x-auth-timestamp").unwrap(), b"");
-            let fits = r.path == "/api/iso/upload" && r.header("x-auth-signature") == Some(&signed) && r.header("x-file-size") == Some("600000");
+            // The image itself is signed by its hash.
+            let hash = hex::encode(sha2::Sha256::digest(&r.body));
+            let signed = crypto::sign_request(b"key", &r.method, &r.uri, r.header("x-auth-timestamp").unwrap(), b"");
+            let fits = r.path == format!("/api/iso/upload?_sha256={hash}") && r.header("x-auth-signature") == Some(&signed) && r.header("x-file-size") == Some("600000");
             let whole = r.header("content-length").is_some() && r.body.windows(wanted.len()).any(|w| w == wanted);
             let named = String::from_utf8_lossy(&r.body[..300]).contains("name=\"file\"; filename=\"a b.iso\"");
             Reply::json(if fits && whole && named { 200 } else { 400 }, json!({"success": true}))

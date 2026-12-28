@@ -25,6 +25,8 @@ model! {
     /// Encrypted payload of `/api/auth/sync`.
     SyncRequest {
         #[serde(skip_serializing_if = "String::is_empty")] moonlight_pin: String,
+        /// Whom the PIN is for: the hash of this client's certificate.
+        #[serde(skip_serializing_if = "String::is_empty")] moonlight_client: String,
         #[serde(skip_serializing_if = "String::is_empty")] tailscale_key: String,
         #[serde(skip_serializing_if = "std::ops::Not::not")] tailscale_register: bool,
         #[serde(skip_serializing_if = "String::is_empty")] hostname: String,

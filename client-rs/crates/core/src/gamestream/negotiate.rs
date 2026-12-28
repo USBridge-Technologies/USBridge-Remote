@@ -121,7 +121,13 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use super::*;
-    use crate::{gamestream::{Identity, Ports}, testing::{Reply, serve_tls}};
+    use crate::{gamestream::{Identity, Machine, Pins, Ports}, testing::{Reply, serve_tls}};
+
+    fn known(port: u16, certificate: [u8; 32]) -> GameStreamClient {
+        let machine = Machine::new(Pins::in_memory(), None, "x");
+        machine.has(certificate);
+        GameStreamClient::new("127.0.0.1", Ports { http: 1, https: port }, Arc::new(Identity::generate().unwrap()), machine).unwrap()
+    }
 
     #[test]
     fn the_desktop_is_the_default_app() {
@@ -136,7 +142,7 @@ mod tests {
     #[tokio::test]
     async fn a_host_tells_what_it_offers_only_to_whom_it_knows() {
         let host = async |paired: u8| {
-            let port = serve_tls(move |r| {
+            let (port, certificate) = serve_tls(move |r| {
                 Reply::text(200, if r.path.starts_with("/applist") {
                     "<root status_code=\"200\"><App><AppTitle>Desktop</AppTitle><ID>1</ID></App><App><AppTitle>Steam Big Picture</AppTitle><ID>2</ID></App></root>".to_owned()
                 } else {
@@ -144,7 +150,7 @@ mod tests {
                 })
             })
             .await;
-            GameStreamClient::new("127.0.0.1", Ports { http: 1, https: port }, Arc::new(Identity::generate().unwrap())).unwrap()
+            known(port, certificate)
         };
         let titles: Vec<_> = offered(&host(1).await, None).await.unwrap().into_iter().map(|a| a.title).collect();
         assert_eq!(titles, ["Desktop", "Steam Big Picture"]);
@@ -155,7 +161,7 @@ mod tests {
     async fn a_paired_host_launches_the_chosen_app_after_ending_another() {
         let calls = Arc::new(Mutex::new(Vec::new()));
         let seen = calls.clone();
-        let port = serve_tls(move |r| {
+        let (port, certificate) = serve_tls(move |r| {
             let path = r.path.split('?').next().unwrap().to_owned();
             seen.lock().unwrap().push(path.clone());
             Reply::text(200, match path.as_str() {
@@ -169,7 +175,7 @@ mod tests {
             })
         })
         .await;
-        let client = GameStreamClient::new("127.0.0.1", Ports { http: 1, https: port }, Arc::new(Identity::generate().unwrap())).unwrap();
+        let client = known(port, certificate);
         let options = LaunchOptions { app_id: 7, width: 1280, height: 720, fps: 60, ..Default::default() };
         let steps = Mutex::new(Vec::new());
         let done = negotiate(&client, None, options, |s| steps.lock().unwrap().push(s)).await.unwrap();

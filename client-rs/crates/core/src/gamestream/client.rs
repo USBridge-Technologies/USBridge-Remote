@@ -3,7 +3,7 @@ use std::{sync::Arc, time::Duration};
 use rand::RngCore;
 use roxmltree::{Document, Node};
 
-use super::{GameStreamError, Identity};
+use super::{GameStreamError, Identity, Machine, identity::Expected};
 use crate::{api::CONNECT_TIMEOUT, root_cause};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -32,6 +32,8 @@ impl Ports {
 
 pub struct GameStreamClient {
     pub(super) identity: Arc<Identity>,
+    pub(super) machine: Machine,
+    pub(super) expected: Arc<Expected>,
     host: String,
     ports: Ports,
     http: reqwest::Client,
@@ -114,14 +116,16 @@ fn flag(text: &str) -> bool {
 }
 
 impl GameStreamClient {
-    pub fn new(host: &str, ports: Ports, identity: Arc<Identity>) -> Result<Self, GameStreamError> {
+    pub fn new(host: &str, ports: Ports, identity: Arc<Identity>, machine: Machine) -> Result<Self, GameStreamError> {
         // Streamers close connections they seemed to keep, so none is used twice.
         let builder = || reqwest::Client::builder().no_proxy().timeout(TIMEOUT).connect_timeout(CONNECT_TIMEOUT).pool_max_idle_per_host(0);
         let build = |b: reqwest::ClientBuilder| b.build().map_err(|e| GameStreamError::Identity(e.to_string()));
+        let expected = Arc::new(Expected::new(machine.certificate()));
         Ok(Self {
             http: build(builder())?,
-            // Streamers sign their own certificate; pairing is what proves it.
-            https: build(builder().use_preconfigured_tls(identity.tls()?))?,
+            https: build(builder().use_preconfigured_tls(identity.tls(expected.clone())?))?,
+            machine,
+            expected,
             host: if host.contains(':') { format!("[{host}]") } else { host.to_owned() },
             ports,
             identity,
@@ -129,6 +133,11 @@ impl GameStreamClient {
     }
 
     pub(super) async fn call(&self, secure: bool, path: &str, params: &[(&str, &str)], timeout: Duration) -> Result<Xml, GameStreamError> {
+        if secure && self.expected.get().is_none() {
+            // Paired by an earlier version, if at all, which kept nothing to
+            // know the streamer by.
+            return Err(GameStreamError::NotPaired);
+        }
         let (client, scheme, port) = if secure { (&self.https, "https", self.ports.https) } else { (&self.http, "http", self.ports.http) };
         let response = client
             .get(format!("{scheme}://{}:{port}{path}", self.host))
@@ -138,7 +147,7 @@ impl GameStreamClient {
             .send()
             .await
             // Only the cause: the address holds pairing secrets and the stream key.
-            .map_err(|e| GameStreamError::Unreachable(root_cause(&e)))?;
+            .map_err(|e| if secure && self.expected.met_a_stranger() { GameStreamError::Stranger } else { GameStreamError::Unreachable(root_cause(&e)) })?;
         if response.status() == reqwest::StatusCode::UNAUTHORIZED {
             return Err(GameStreamError::NotPaired);
         }
@@ -148,14 +157,19 @@ impl GameStreamClient {
 
     /// Asks as a paired client first; only that answer says `paired`.
     pub async fn server_info(&self) -> Result<ServerInfo, GameStreamError> {
-        let xml = match self.call(true, "/serverinfo", &[], TIMEOUT).await {
-            Ok(xml) => xml,
-            Err(_) => self.call(false, "/serverinfo", &[], TIMEOUT).await?,
+        let (xml, proven) = match self.call(true, "/serverinfo", &[], TIMEOUT).await {
+            Ok(xml) => (xml, true),
+            Err(error) => {
+                if matches!(error, GameStreamError::Stranger) {
+                    tracing::warn!(target: "video", %error, "it has to prove itself with a PIN");
+                }
+                (self.call(false, "/serverinfo", &[], TIMEOUT).await?, false)
+            }
         };
         xml.read(|root| ServerInfo {
             app_version: child(root, "appversion"),
             gfe_version: child(root, "GfeVersion"),
-            paired: child(root, "PairStatus") == "1",
+            paired: proven && child(root, "PairStatus") == "1",
             codec_modes: child(root, "ServerCodecModeSupport").parse().unwrap_or(0),
             mac: child(root, "mac"),
             current_game: child(root, "currentgame").parse().unwrap_or(0),
@@ -222,19 +236,42 @@ impl GameStreamClient {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{Reply, serve};
+    use crate::{gamestream::Pins, testing::{Reply, serve, serve_tls}};
 
     #[tokio::test]
     async fn unpaired_info_comes_over_http() {
         let base = serve(|r| {
             assert!(r.path.starts_with("/serverinfo?uniqueid="));
-            Reply::text(200, r#"<?xml version="1.0"?><root status_code="200"><appversion>7.1.431.-1</appversion><PairStatus>0</PairStatus><currentgame>5</currentgame><VirtualDisplayCapable>true</VirtualDisplayCapable></root>"#)
+            Reply::text(200, r#"<?xml version="1.0"?><root status_code="200"><appversion>7.1.431.-1</appversion><PairStatus>1</PairStatus><currentgame>5</currentgame><VirtualDisplayCapable>true</VirtualDisplayCapable></root>"#)
         })
         .await;
         let port = base.rsplit(':').next().unwrap().parse().unwrap();
-        let client = GameStreamClient::new("127.0.0.1", Ports { http: port, https: 1 }, Arc::new(Identity::generate().unwrap())).unwrap();
+        let client = GameStreamClient::new("127.0.0.1", Ports { http: port, https: 1 }, Arc::new(Identity::generate().unwrap()), Machine::new(Pins::in_memory(), None, "x")).unwrap();
         let info = client.server_info().await.unwrap();
         assert_eq!((info.app_version.as_str(), info.paired, info.current_game, info.virtual_display), ("7.1.431.-1", false, 5, false));
+    }
+
+    /// The key of the stream goes to nobody but the streamer that was paired.
+    #[tokio::test]
+    async fn another_streamer_gets_no_request() {
+        let asked = Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let count = asked.clone();
+        let (port, certificate) = serve_tls(move |_| {
+            count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            Reply::text(200, "<root status_code=\"200\"><sessionUrl0>rtsp://x:1</sessionUrl0></root>")
+        })
+        .await;
+        let identity = Arc::new(Identity::generate().unwrap());
+        let client = |pin: Option<[u8; 32]>| {
+            let machine = Machine::new(Pins::in_memory(), None, "x");
+            pin.into_iter().for_each(|pin| machine.has(pin));
+            GameStreamClient::new("127.0.0.1", Ports { http: 1, https: port }, identity.clone(), machine).unwrap()
+        };
+        let options = LaunchOptions::default();
+        assert!(matches!(client(Some([1; 32])).launch(&options).await, Err(GameStreamError::Stranger)));
+        assert!(matches!(client(None).launch(&options).await, Err(GameStreamError::NotPaired)));
+        assert_eq!(asked.load(std::sync::atomic::Ordering::Relaxed), 0);
+        assert!(client(Some(certificate)).launch(&options).await.is_ok());
     }
 
     #[test]

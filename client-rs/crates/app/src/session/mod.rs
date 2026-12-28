@@ -22,13 +22,13 @@ use usbridge_core::{
     api::{AgentClient, ApiError, types::{DeviceInfo, DeviceStart, VideoInfo, VirtualDisplay}},
     connection::SavedConnection,
     storage::Storage,
-    gamestream::{self, GameStreamClient, GameStreamError, Identity, LaunchOptions, Ports, Step, negotiate},
+    gamestream::{self, GameStreamClient, GameStreamError, Identity, LaunchOptions, Machine, Pins, Ports, Step, negotiate},
     route::Router,
     settings::VideoPreferences,
 };
 use usbridge_stream::{Event, SessionConfig, VideoFormats, Window};
 
-use crate::{app::{App, lock}, host::devices};
+use crate::{app::{App, lock}, host::devices, tailnet::Streamer};
 use media::{Media, MediaError, Request};
 
 /// A host brings its virtual monitor up within this.
@@ -118,6 +118,7 @@ pub struct Remote {
     /// A streamer pairs with one at a time.
     pairing: tokio::sync::Mutex<()>,
     identity: OnceCell<Arc<Identity>>,
+    pins: std::sync::OnceLock<Arc<Pins>>,
     /// The app to start, 0 for the desktop.
     pub app: AtomicU32,
 }
@@ -203,6 +204,12 @@ pub fn open(app: &Arc<App>, connection: SavedConnection, done: impl FnOnce(&Arc<
     app.remote.keep(generation, task.abort_handle());
 }
 
+/// Talks to that machine's streamer and to no other.
+async fn client(app: &App, streamer: &Streamer, agent: Option<&AgentClient>, host: &str) -> Result<GameStreamClient, GameStreamError> {
+    let pins = app.remote.pins.get_or_init(|| Pins::load(app.storage.clone())).clone();
+    GameStreamClient::new(&streamer.host, streamer.ports, app.remote.identity(&app.storage).await?, Machine::new(pins, agent, host))
+}
+
 async fn find(app: &App, connection: SavedConnection) -> Result<Target, ConnectError> {
     let host = connection.dial_host().ok_or(ConnectError::NoAddress)?.to_owned();
     let route = app.tailnet.route(&host).await.ok_or(ConnectError::NoTailnet)?;
@@ -215,7 +222,7 @@ async fn find(app: &App, connection: SavedConnection) -> Result<Target, ConnectE
         Err(error @ (ApiError::Unsupported | ApiError::Unreachable(_) | ApiError::Malformed(_))) => {
             tracing::info!(target: "video", %error, "no agent, trying the streamer itself");
             let streamer = app.tailnet.streamer(&host, Ports::default()).await.ok_or(ConnectError::NoTailnet)?;
-            let client = GameStreamClient::new(&streamer.host, streamer.ports, app.remote.identity(&app.storage).await?)?;
+            let client = client(app, &streamer, None, &host).await?;
             // Of the two reasons, the agent's is the one to act on.
             if client.server_info().await.is_err() {
                 return Err(error.into());
@@ -275,7 +282,7 @@ async fn run(
 
     let ports = Ports::beside(target.info.as_ref().map_or(0, |i| i.sunshine_port));
     let streamer = app.tailnet.streamer(&target.host, ports).await.ok_or(ConnectError::NoTailnet)?;
-    let client = GameStreamClient::new(&streamer.host, streamer.ports, app.remote.identity(&app.storage).await?)?;
+    let client = client(app, &streamer, target.agent.as_ref(), &target.host).await?;
     let stock = target.agent.is_none();
     let options = LaunchOptions {
         app_id: app.remote.app.load(Ordering::Relaxed),
@@ -341,7 +348,7 @@ pub async fn apps(app: &App, target: &Target) -> Vec<gamestream::App> {
     let ask = async {
         let ports = Ports::beside(target.info.as_ref().map_or(0, |i| i.sunshine_port));
         let streamer = app.tailnet.streamer(&target.host, ports).await?;
-        let client = GameStreamClient::new(&streamer.host, streamer.ports, app.remote.identity(&app.storage).await.ok()?).ok()?;
+        let client = client(app, &streamer, target.agent.as_ref(), &target.host).await.ok()?;
         let _pairing = app.remote.pairing.lock().await;
         gamestream::offered(&client, target.agent.as_ref()).await.inspect_err(|error| tracing::info!(target: "video", %error, "no list of apps")).ok()
     };
@@ -412,7 +419,7 @@ pub fn close(app: &Arc<App>) {
         let quit = async {
             let ports = Ports::beside(target.info.as_ref().map_or(0, |i| i.sunshine_port));
             let streamer = app.tailnet.streamer(&target.host, ports).await?;
-            let client = GameStreamClient::new(&streamer.host, streamer.ports, app.remote.identity(&app.storage).await.ok()?).ok()?;
+            let client = client(&app, &streamer, target.agent.as_ref(), &target.host).await.ok()?;
             client.quit().await.ok()
         };
         let _ = timeout(FAREWELL, quit).await;

@@ -5,11 +5,13 @@ mod client;
 mod identity;
 mod negotiate;
 mod pairing;
+mod pins;
 
 pub use client::{App, GameStreamClient, LaunchOptions, Ports, ServerInfo, Session};
 pub use identity::Identity;
 pub use negotiate::{Negotiated, Step, negotiate, offered, pick};
 pub use pairing::generate_pin;
+pub use pins::{Machine, Pins};
 
 #[derive(Debug, thiserror::Error)]
 pub enum GameStreamError {
@@ -19,6 +21,8 @@ pub enum GameStreamError {
     Malformed,
     #[error("This client is not paired with the streamer.")]
     NotPaired,
+    #[error("Another streamer answers than the one this client has paired with.")]
+    Stranger,
     #[error("Pairing failed: {0}")]
     Pairing(&'static str),
     #[error("The streamer refused: {0}")]

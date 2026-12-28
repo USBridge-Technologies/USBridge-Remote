@@ -47,13 +47,14 @@ fn random() -> [u8; 16] {
 struct ServerCert {
     key: RsaPublicKey,
     signature: Vec<u8>,
+    fingerprint: [u8; 32],
 }
 
 impl ServerCert {
     fn parse(pem: &[u8]) -> Option<Self> {
         let (_, pem) = x509_parser::pem::parse_x509_pem(pem).ok()?;
         let (_, cert) = x509_parser::certificate::X509Certificate::from_der(&pem.contents).ok()?;
-        Some(Self { key: RsaPublicKey::from_public_key_der(cert.public_key().raw).ok()?, signature: cert.signature_value.data.to_vec() })
+        Some(Self { key: RsaPublicKey::from_public_key_der(cert.public_key().raw).ok()?, signature: cert.signature_value.data.to_vec(), fingerprint: Sha256::digest(&pem.contents).into() })
     }
 
     /// Whether the server that signed knows the PIN: `secret` must hash to
@@ -122,9 +123,17 @@ impl GameStreamClient {
         let sent = hex::encode([&secret[..], &self.identity.sign(&secret)].concat());
         self.pair_step(&[("clientpairingsecret", &sent)], "", WRONG_PIN).await?;
 
+        // It knows the PIN, so this certificate is its own.
+        let before = self.expected.get();
+        self.expected.set(Some(server.fingerprint));
         let params = [("devicename", "roth"), ("updateState", "1"), ("phrase", "pairchallenge")];
-        let done = self.call(true, "/pair", &params, Duration::from_secs(10)).await?;
-        if done.text("paired")? == "1" { Ok(()) } else { Err(GameStreamError::NotPaired) }
+        let done = self.call(true, "/pair", &params, Duration::from_secs(10)).await.and_then(|xml| xml.text("paired"));
+        if !done.as_ref().is_ok_and(|paired| paired == "1") {
+            self.expected.set(before);
+            return Err(done.err().unwrap_or(GameStreamError::NotPaired));
+        }
+        self.machine.has(server.fingerprint);
+        Ok(())
     }
 }
 
@@ -133,7 +142,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use super::*;
-    use crate::{gamestream::Identity, testing::{Reply, serve}};
+    use crate::{gamestream::{Identity, Machine, Pins}, testing::{Reply, serve}};
 
     #[test]
     fn cipher_pads_with_zeros() {
@@ -177,7 +186,7 @@ mod tests {
         })
         .await;
         let port = base.rsplit(':').next().unwrap().parse().unwrap();
-        let client = GameStreamClient::new("127.0.0.1", crate::gamestream::Ports { http: port, https: 1 }, Arc::new(Identity::generate().unwrap())).unwrap();
+        let client = GameStreamClient::new("127.0.0.1", crate::gamestream::Ports { http: port, https: 1 }, Arc::new(Identity::generate().unwrap()), Machine::new(Pins::in_memory(), None, "x")).unwrap();
         let result = client.pair("1234").await;
         let proved = *client_proved.lock().unwrap();
         (result, proved)
