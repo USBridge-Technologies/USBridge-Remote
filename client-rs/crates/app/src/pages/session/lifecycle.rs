@@ -31,6 +31,7 @@ fn tell(app: &Arc<App>, window: &AppWindow, generation: u64, news: News) {
             show(window, SessionPhase::Connecting, "Waiting for the machine to accept this client.");
             window.global::<Session>().set_pin(pin.into());
         }
+        News::Waiting => show(window, SessionPhase::Connecting, "Waiting for the person at the computer to let you in…"),
         News::Live => {
             show(window, SessionPhase::Live, "");
             // One entry is enough for all streams of a benchmark.

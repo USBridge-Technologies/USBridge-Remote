@@ -17,6 +17,7 @@ pub mod game;
 pub mod gamestream;
 pub mod guests;
 mod http;
+pub mod invitation;
 pub mod logs;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod mcp;

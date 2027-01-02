@@ -65,6 +65,23 @@ impl Engine {
         }
         Ok(())
     }
+
+    /// The owner's offer as the relay has packed it: who sent it has signed the
+    /// description alone, and the streamer wants all of it signed. Any other
+    /// stays as it is, and the streamer refuses it.
+    pub(crate) fn sign_relayed(&self, method: &str, uri: &str, headers: &mut HeaderMap, body: &[u8]) {
+        let (key, now) = (self.config().master_key.clone(), Utc::now());
+        let signed = signed_part(body);
+        let request = Signed { method, uri, time: text(headers, TIME.as_str()), signature: text(headers, SIGNATURE.as_str()), body: &signed };
+        if !request.is_recent(now.timestamp()) || !request.by_secret(&key) {
+            return;
+        }
+        let time = now.timestamp().to_string();
+        let signature = crypto::sign_request(key.as_bytes(), method, uri, &time, body);
+        for (name, value) in [(TIME, time), (SIGNATURE, signature)] {
+            headers.insert(name, HeaderValue::try_from(value).expect("digits only"));
+        }
+    }
 }
 
 /// Belongs to one connection, not to the request.

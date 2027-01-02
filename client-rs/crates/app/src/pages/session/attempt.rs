@@ -21,8 +21,11 @@ pub fn open(app: &Arc<App>, window: &AppWindow, connection: SavedConnection) {
             match result {
                 Ok(target) => {
                     enter(app, window, &connection);
+                    if target.is_distant() {
+                        window.global::<Session>().set_route("Internet".into());
+                    }
                     offer(app, window, &target, generation);
-                    if let Some(agent) = target.agent.clone() {
+                    if let Some(agent) = target.agent.clone().filter(|_| !target.is_distant()) {
                         machines::enroll(app, agent, connection);
                     }
                 }
@@ -33,6 +36,16 @@ pub fn open(app: &Arc<App>, window: &AppWindow, connection: SavedConnection) {
             }
         });
     });
+}
+
+/// To a machine that somebody else has invited to.
+#[cfg(target_arch = "wasm32")]
+pub fn open_as_guest(app: &Arc<App>, window: &AppWindow, guest: Arc<usbridge_core::invitation::Guest>) {
+    let connection = SavedConnection { name: guest.device_name(), ..Default::default() };
+    *lock(&app.opened) = None;
+    let (generation, target) = session::open_as_guest(app, guest);
+    enter(app, window, &connection);
+    offer(app, window, &target, generation);
 }
 
 /// What went wrong, and what can be done about it.
@@ -58,7 +71,11 @@ fn enter(app: &Arc<App>, window: &AppWindow, connection: &SavedConnection) {
     let global = window.global::<Session>();
     global.set_attempt(SharedString::default());
     global.set_machine(connection.name.as_str().into());
-    global.set_route(if connection.effective_route() == Route::Tailscale { "Tailscale" } else { "LAN" }.into());
+    global.set_route(match connection.effective_route() {
+        _ if connection.dial_host().is_none() => "Internet",
+        Route::Tailscale => "Tailscale",
+        _ => "LAN",
+    }.into());
     global.set_stats(SharedString::default());
     global.set_displays(ModelRc::default());
     show_switches(app, window);

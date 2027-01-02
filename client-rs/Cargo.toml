@@ -47,6 +47,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "serd
 dirs = "6"
 bitflags = "2"
 cc = "1"
+p256 = { version = "0.13", default-features = false, features = ["ecdsa", "std"] }
 pkg-config = "0.3"
 windows = "0.62"
 windows-core = "0.62"

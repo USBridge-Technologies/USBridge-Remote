@@ -8,8 +8,8 @@ use usbridge_core::api::{AgentClient, types::{Device, DeviceStart}};
 use usbridge_nbd::Image;
 use usbridge_tailnet::{Inbound, Node};
 
-use super::{Copying, KINDS, Shown, is_from_client};
-use crate::{app::{App, lock}, host::{devices, view::size}, platform, tailnet::Side};
+use super::{Copying, KINDS, Shown, clean, is_from_client, room_for};
+use crate::{app::{App, lock}, host::devices, platform, tailnet::Side};
 
 /// The port that NBD has, and those after it.
 const PORT: u16 = 10809;
@@ -74,6 +74,7 @@ pub fn here(app: &App) -> Vec<Shown> {
             served: served.get(name).is_some_and(|s| s.host == host),
             copying: copies.get(name).filter(|c| c.host == host).map(|c| c.now.clone()),
             problem: problems.get(name).cloned().unwrap_or_default(),
+            only_copied: false,
         }
     }).collect()
 }
@@ -266,25 +267,12 @@ pub fn copy(app: &Arc<App>, agent: AgentClient, name: &str) {
     }
 }
 
-/// What is left of a copy that did not get through.
-async fn clean(agent: &AgentClient, name: &str) {
-    if agent.drives().await.is_ok_and(|d| d.drives.iter().any(|d| d.name == name)) {
-        let _ = agent.delete_image(name).await;
-    }
-}
-
 async fn send(app: &Arc<App>, agent: &AgentClient, name: &str) -> Result<(), String> {
     let path = path_of(app, name).ok_or("This image is not in the list any more.")?;
-    let there = agent.drives().await.map_err(|e| e.to_string())?;
-    if there.drives.iter().any(|d| d.name == name) {
-        return Err("The KVM has a file with this name already.".into());
-    }
     let read = |e: io::Error| format!("“{name}” cannot be read: {e}.");
     let file = tokio::fs::File::open(&path).await.map_err(read)?;
     let all = file.metadata().await.map_err(read)?.len();
-    if let Ok(card) = agent.sd_card().await && card.total_bytes > 0 && card.free_bytes < all {
-        return Err(format!("There is not enough room on the KVM: {} is needed, {} is free.", size(all), size(card.free_bytes)));
-    }
+    room_for(agent, name, all).await?;
     let sent = Arc::new(AtomicU64::new(0));
     let start = Instant::now();
     let news = async {

@@ -26,6 +26,8 @@ use usbridge_core::{api::ApiError, gamestream::GameStreamError};
 pub use prepare::{Screen, VirtualScreen};
 pub use remote::Remote;
 pub use stream::{News, close, halt, stream};
+#[cfg(target_arch = "wasm32")]
+pub use target::open_as_guest;
 pub use target::{Target, apps, open};
 
 #[derive(Debug, thiserror::Error)]

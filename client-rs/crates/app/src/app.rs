@@ -123,7 +123,7 @@ impl App {
     }
 
     /// Shows what a `usbridge://` link would add; the user decides.
-    pub fn open_link(&self, window: &AppWindow, link: &str) {
+    pub fn open_link(self: &Arc<Self>, window: &AppWindow, link: &str) {
         pages::open_link(self, window, link);
     }
 

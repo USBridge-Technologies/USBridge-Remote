@@ -15,9 +15,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let window = AppWindow::new()?;
     let app = App::new(storage, log, usbridge_rt::Handle, &window);
     app.start();
-    // usbridge://… after the #, which the browser sends to no server.
+    // usbridge://… or an invitation after the #, which the browser sends to no
+    // server.
     let link = web_sys::window().and_then(|w| w.location().hash().ok()).unwrap_or_default();
-    if let Some(link) = link.strip_prefix('#').filter(|l| l.starts_with("usbridge://")) {
+    let invited = link.starts_with("#/join/").then_some(link.as_str());
+    if let Some(link) = invited.or_else(|| link.strip_prefix('#').filter(|l| l.starts_with("usbridge://"))) {
         app.open_link(&window, link);
         // It has the key in it, which is not for the address bar or the history.
         if let Some(window) = web_sys::window() {

@@ -9,6 +9,9 @@ use serde_json::{Value, json};
 use crate::{crypto::Sealed, http::{self, fetch}};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
+#[cfg(any(target_arch = "wasm32", test))]
+/// The server itself waits 10 seconds for the machine.
+const RELAY_TIMEOUT: Duration = Duration::from_secs(15);
 const BACKEND: &str = "https://usbridge-entitlement.fatkulinamir80.workers.dev";
 
 #[derive(Debug, thiserror::Error)]
@@ -20,10 +23,37 @@ pub enum CloudError {
     /// Another device wrote first. Carries its record when there is one.
     #[error("another device synced first")]
     Conflict(Option<Record>),
+    /// There was something, and it is over.
+    #[error("this has ended")]
+    Gone,
+    #[error("too many attempts, try again later")]
+    TooOften,
     #[error("{0}")]
     Rejected(String),
     #[error("the account service cannot be reached: {0}")]
     Network(#[from] reqwest::Error),
+}
+
+/// Why an offer did not get to a distant machine, or was not taken there.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum RelayError {
+    /// The person there has not answered yet.
+    #[error("Waiting for the person at the computer.")]
+    Pending,
+    #[error("The person at the computer declined the connection.")]
+    Denied,
+    #[error("This access has ended.")]
+    Ended,
+    #[error("The machine cannot be reached directly, and connecting through the USBridge server needs Pro on it.")]
+    NeedsPro,
+    #[error("The machine is not connected to the internet, or does not take connections from outside now.")]
+    NotThere,
+    #[error("Too many attempts. Try again later.")]
+    TooOften,
+    #[error("The USBridge server cannot be reached: {0}")]
+    Unreachable(String),
+    #[error("The machine refused the connection: {0}")]
+    Other(String),
 }
 
 /// The vault as the backend stores it.
@@ -73,6 +103,30 @@ pub struct License {
     /// `licensed`, `trial`, `trial_used`, `revoked`.
     pub status: String,
     pub tier: String,
+}
+
+/// An invitation, as everyone with its link may see it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Share {
+    pub device_name: String,
+    pub role: String,
+    pub require_consent: bool,
+    /// Whom it was sent to, mostly hidden.
+    pub email_hint: String,
+    pub live: bool,
+}
+
+/// Lets a guest in, together with the key it was made for.
+#[derive(Clone, Deserialize)]
+pub struct Ticket {
+    pub ticket: String,
+    #[serde(default)]
+    pub expires_in: u64,
+    #[serde(default)]
+    pub hw_id: String,
+    #[serde(default)]
+    pub device_name: String,
 }
 
 /// Named as Go's `runtime.GOOS` and `GOARCH`, as the Go client and the
@@ -128,6 +182,8 @@ impl Cloud {
                 let body: Value = serde_json::from_slice(&response.body).unwrap_or_default();
                 Err(match status {
                     StatusCode::NOT_FOUND => CloudError::NotFound,
+                    StatusCode::GONE => CloudError::Gone,
+                    StatusCode::TOO_MANY_REQUESTS => CloudError::TooOften,
                     StatusCode::CONFLICT if body["message"].is_null() => {
                         CloudError::Conflict(serde_json::from_value(body["current"].clone()).ok())
                     }
@@ -152,6 +208,42 @@ impl Cloud {
 
     pub async fn refresh(&self, token: &str) -> Result<Refreshed, CloudError> {
         self.call(Method::POST, "/v1/account/token/refresh", Some(token), None).await
+    }
+
+    pub async fn share(&self, id: &str) -> Result<Share, CloudError> {
+        self.call(Method::GET, &format!("/v1/shares/{id}/public"), None, None).await
+    }
+
+    pub async fn ticket(&self, token: &str, id: &str, public_key: &str) -> Result<Ticket, CloudError> {
+        self.call(Method::POST, &format!("/v1/shares/{id}/ticket"), Some(token), Some(json!({"guest_pubkey": public_key}))).await
+    }
+
+    /// Hands a browser's offer to a machine that only the server reaches, and
+    /// takes its answer back. The machine knows by `signature` whose it is.
+    #[cfg(any(target_arch = "wasm32", test))]
+    pub(crate) async fn relay_offer(&self, signature: Vec<(&'static str, String)>, body: Value) -> Result<String, RelayError> {
+        #[derive(Default, Deserialize)]
+        #[serde(default)]
+        struct Said {
+            sdp: String,
+            error: String,
+        }
+        let request = self.http.post(format!("{}/v1/webrtc/signal-relay/offer", self.base)).timeout(RELAY_TIMEOUT).json(&body);
+        let request = signature.into_iter().fold(request, |request, (name, value)| request.header(name, value));
+        let answer = fetch(request).await.map_err(|e| RelayError::Unreachable(e.without_url().to_string()))?;
+        let Said { sdp, error } = serde_json::from_slice(&answer.body).unwrap_or_default();
+        if answer.status.is_success() && !sdp.is_empty() {
+            return Ok(sdp);
+        }
+        Err(match error.as_str() {
+            _ if answer.status == StatusCode::TOO_MANY_REQUESTS => RelayError::TooOften,
+            "consent_pending" => RelayError::Pending,
+            "consent_denied" => RelayError::Denied,
+            "share_ended" => RelayError::Ended,
+            "not_pro" => RelayError::NeedsPro,
+            "agent_unreachable" | "timeout" => RelayError::NotThere,
+            _ => RelayError::Other(if error.is_empty() { format!("HTTP {}", answer.status.as_u16()) } else { error }),
+        })
     }
 
     pub async fn licenses(&self, token: &str) -> Result<Vec<License>, CloudError> {

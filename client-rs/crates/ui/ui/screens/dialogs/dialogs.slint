@@ -1,7 +1,7 @@
 // The dialog that is open.
 
 import { Button, ButtonKind, Divider, Field, Icons, Mono, Overline, Palette, Segmented, Select, Size, Slider, Small, Space, SwitchLine, TextField, Viewport } from "../../kit.slint";
-import { Asked, Dialog, Host, Machines, Session, Sharing, Shell, User } from "../../state.slint";
+import { Asked, Dialog, Host, Invitation, Machines, Session, Sharing, Shell, User } from "../../state.slint";
 import { ScriptsDialog } from "../scripts.slint";
 import { ShareInvitation, ShareRights, ShareTexts } from "../sharing.slint";
 import { SnapshotsDialog } from "../snapshots.slint";
@@ -86,6 +86,23 @@ export component Dialogs inherits Rectangle {
             spacing: 22px;
             ShareInvitation { preferred-width: 311px; horizontal-stretch: 0; }
             ShareRights { preferred-width: 0px; horizontal-stretch: 1; }
+        }
+    }
+    if Shell.dialog == Dialog.join: AppModal {
+        title: Invitation.name == "" ? @tr("Invitation") : @tr("Invitation: {}", Invitation.name);
+        note: Invitation.note;
+        confirm: !Invitation.ready ? "" : Invitation.email == "" ? @tr("Sign in and connect") : @tr("Connect");
+        confirmed => { Invitation.accept(); }
+        if Invitation.ready && Invitation.sign-in-page == "" && Invitation.email == "": Small { text: @tr("Sign in with the e-mail address that received the invitation."); wrap: word-wrap; }
+        if Invitation.ready && Invitation.sign-in-page == "" && Invitation.email != "": HorizontalLayout {
+            spacing: Space.md;
+            Small { text: @tr("Signed in as {}", Invitation.email); overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
+            Button { kind: ghost; text: @tr("Use another account"); enabled: !Shell.dialog-busy; clicked => { Invitation.change-account(); } }
+        }
+        if Invitation.sign-in-page != "": VerticalLayout {
+            spacing: Space.md;
+            Small { text: @tr("Finish signing in on the page that has opened, then come back here."); wrap: word-wrap; }
+            HorizontalLayout { alignment: start; Button { text: @tr("Open the sign-in page"); clicked => { Invitation.open-sign-in(); } } }
         }
     }
     if Shell.dialog == Dialog.reset-passphrase: AppModal {

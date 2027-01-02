@@ -306,7 +306,8 @@ fn linked(window: &AppWindow) -> Option<SavedConnection> {
             connection.tailscale_register = form.get_form_register();
             return Some(connection);
         }
-        Ok(_) => "Guest invitations cannot be opened by this version yet.".into(),
+        Ok(_) if cfg!(target_arch = "wasm32") => "This is an invitation: there is nothing to save. Choose Connect.".into(),
+        Ok(_) => "This app cannot accept an invitation yet. Open its link in a browser.".into(),
         Err(error) => error.to_string(),
     };
     window.global::<Shell>().set_dialog_error(error.into());
@@ -416,6 +417,11 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
         try_out(app, w, connection);
     });
     on!(app, window, Machines, on_try_link, |app, w| {
+        #[cfg(target_arch = "wasm32")]
+        if matches!(deeplink::parse(&w.global::<Machines>().get_link()), Ok(DeepLink::Join { .. })) {
+            let link = w.global::<Machines>().get_link();
+            return super::open_link(app, w, &link);
+        }
         if let Some(connection) = linked(w) {
             try_out(app, w, connection);
         }

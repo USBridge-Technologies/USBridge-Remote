@@ -26,7 +26,7 @@ pub(super) fn offer(app: &Arc<App>, window: &AppWindow, target: &Arc<Target>, ge
     show_choices(app, window);
     global.set_refresh(choices::nearest(&choices::REFRESH_RATES, choices::REFRESH) as i32);
     // A benchmark has to end first; the window waits for that.
-    if target.kvm && !benchmark::is_running(app) {
+    if (target.kvm || target.is_distant()) && !benchmark::is_running(app) {
         app.remote.app.store(0, Ordering::Relaxed);
         return stream(app, window, Screen::Physical);
     }

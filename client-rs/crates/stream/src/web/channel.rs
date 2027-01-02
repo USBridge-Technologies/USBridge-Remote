@@ -11,6 +11,8 @@ extern "C" {
     pub type RawChannel;
     #[wasm_bindgen(method, catch)]
     fn send(this: &RawChannel, text: &str) -> Result<(), JsValue>;
+    #[wasm_bindgen(method, catch, js_name = send)]
+    fn send_bytes(this: &RawChannel, bytes: &js_sys::Uint8Array) -> Result<(), JsValue>;
     #[wasm_bindgen(method)]
     fn close(this: &RawChannel);
 
@@ -29,11 +31,11 @@ extern "C" {
 
 enum News {
     Open,
-    Text(String),
+    Message(Vec<u8>),
     Over,
 }
 
-/// Messages of text, each whole. Dropping it closes the channel.
+/// Messages, each whole. Dropping it closes the channel.
 pub struct Channel {
     raw: SendWrapper<(RawChannel, [Closure<dyn FnMut(Event)>; 4])>,
     news: UnboundedReceiver<News>,
@@ -58,19 +60,24 @@ impl Channel {
             call
         };
         // WebRTC tells text and bytes apart.
-        let text = |event: &Event| {
+        let message = |event: &Event| {
             let data = event.unchecked_ref::<Message>().data();
-            News::Text(data.as_string().unwrap_or_else(|| String::from_utf8_lossy(&js_sys::Uint8Array::new(&data).to_vec()).into_owned()))
+            News::Message(data.as_string().map_or_else(|| js_sys::Uint8Array::new(&data).to_vec(), String::into_bytes))
         };
-        let calls = [on("open", |_| News::Open), on("message", text), on("error", |_| News::Over), on("close", |_| News::Over)];
+        let calls = [on("open", |_| News::Open), on("message", message), on("error", |_| News::Over), on("close", |_| News::Over)];
         let mut this = Self { raw: SendWrapper::new((raw, calls)), news };
         matches!(this.news.recv().await, Some(News::Open)).then_some(this)
     }
 
     /// `None` once it is closed.
     pub async fn next(&mut self) -> Option<String> {
+        self.next_bytes().await.map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+    }
+
+    /// The same for what is no text.
+    pub async fn next_bytes(&mut self) -> Option<Vec<u8>> {
         match self.news.recv().await? {
-            News::Text(text) => Some(text),
+            News::Message(bytes) => Some(bytes),
             News::Open | News::Over => None,
         }
     }
@@ -78,6 +85,10 @@ impl Channel {
     /// Whether it went out.
     pub fn send(&self, text: &str) -> bool {
         self.raw.0.send(text).is_ok()
+    }
+
+    pub fn send_bytes(&self, bytes: &[u8]) -> bool {
+        self.raw.0.send_bytes(&js_sys::Uint8Array::from(bytes)).is_ok()
     }
 }
 

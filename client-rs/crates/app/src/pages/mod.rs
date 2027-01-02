@@ -7,6 +7,8 @@ pub mod benchmark;
 mod fleet;
 pub mod game;
 pub mod host;
+#[cfg(target_arch = "wasm32")]
+mod join;
 pub mod kvm;
 mod log;
 mod machines;
@@ -73,6 +75,8 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
     preferences::bind(app, window);
     account::bind(app, window);
     session::bind(app, window);
+    #[cfg(target_arch = "wasm32")]
+    join::bind(app, window);
     host::bind(app, window);
     benchmark::bind(app, window);
     mcp::bind(app, window);
@@ -91,7 +95,11 @@ pub fn refresh(app: &Arc<App>, window: &AppWindow) {
     account::refresh(app, window);
 }
 
-pub fn open_link(app: &App, window: &AppWindow, link: &str) {
+pub fn open_link(app: &Arc<App>, window: &AppWindow, link: &str) {
+    #[cfg(target_arch = "wasm32")]
+    if let Ok(usbridge_core::deeplink::DeepLink::Join { share_id }) = usbridge_core::deeplink::parse(link) {
+        return join::open(app, window, share_id);
+    }
     machines::open_link(app, window, link);
 }
 

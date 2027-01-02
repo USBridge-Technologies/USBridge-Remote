@@ -1,8 +1,9 @@
 name: client-rs-web
 
 # Builds the Rust client as a page (client-rs/web/build.sh), uploaded as the
-# client-rs-web artifact. web-deploy.yml still publishes the Go one.
+# client-rs-web artifact. web-deploy.yml publishes it.
 on:
+  workflow_call: {}
   workflow_dispatch: {}
   push:
     branches: [rust]
@@ -12,7 +13,8 @@ on:
       - "client-rs/Cargo.lock"
 
 concurrency:
-  group: client-rs-web-${{ github.ref }}
+  # Called by a release it must not be stopped by a push.
+  group: client-rs-web-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:

@@ -43,7 +43,7 @@ if [ "$profile" = release ]; then
     wasm-opt -O3 --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals --enable-reference-types --enable-multivalue "$page" -o "$page.small"
     mv "$page.small" "$page"
 fi
-cp web/index.html web/icon.svg "$out/"
+cp web/index.html web/join.html web/icon.svg "$out/"
 # Each build's files have names of their own for the browser, which else may put
 # the program of this one and the script of the last one together.
 version=$(cat "$page" "$out/usbridge-client.js" | cksum | cut -d' ' -f1)

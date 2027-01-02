@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, follow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>USBridge Guest Access</title>
+<link rel="icon" href="icon.svg">
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-content: center; gap: 12px; padding: 24px; box-sizing: border-box; text-align: center; background: #0c0d10; color: #9aa0ab; font: 15px/1.5 system-ui, sans-serif; }
+  a { padding: 10px 16px; border: 1px solid #2a2d35; border-radius: 8px; color: #e9ebef; text-decoration: none; }
+</style>
+</head>
+<body>
+<noscript>USBridge Remote needs JavaScript.</noscript>
+<script>
+  // Invitations by mail lead here: join.html#/join/<id>, or with ?app=1 for the
+  // app. What follows the # stays in the browser, so only it can take that
+  // along to the client.
+  const page = "./" + location.hash;
+  const share = /^#\/join\/([A-Za-z0-9_-]{22,64})$/.exec(location.hash);
+  if (share && new URLSearchParams(location.search).get("app") === "1") {
+    const link = (text, to) => {
+      const a = document.createElement("a");
+      [a.textContent, a.href] = [text, to];
+      document.body.append(a);
+      return a;
+    };
+    document.body.append("Opening the USBridge app…");
+    const app = link("Open in the USBridge app", "usbridge://join?share=" + share[1]);
+    link("Continue in this browser", page);
+    app.click();
+  } else {
+    location.replace(page);
+  }
+</script>
+</body>
+</html>

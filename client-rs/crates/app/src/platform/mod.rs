@@ -14,6 +14,8 @@ mod camera;
 mod desktop;
 #[cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))]
 pub use desktop::*;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod qr;
 #[cfg(any(target_os = "android", target_os = "ios"))]
 mod phone;
 #[cfg(any(target_os = "android", target_os = "ios"))]

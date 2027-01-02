@@ -37,11 +37,13 @@ usbridge-vision.workspace = true
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 console_error_panic_hook = "0.1"
 js-sys.workspace = true
+rqrr.workspace = true
+send_wrapper.workspace = true
 slint = { workspace = true, features = ["backend-winit", "renderer-femtovg", "unstable-winit-030"] }
 tokio = { version = "1", default-features = false, features = ["macros", "sync"] }
 wasm-bindgen.workspace = true
 wasm-bindgen-futures.workspace = true
-web-sys = { workspace = true, features = ["Blob", "Clipboard", "Document", "Element", "History", "HtmlAnchorElement", "HtmlElement", "Location", "Navigator", "Url", "Window"] }
+web-sys = { workspace = true, features = ["Blob", "BlobPropertyBag", "CanvasRenderingContext2d", "Clipboard", "ClipboardItem", "Document", "Element", "File", "FileList", "History", "HtmlAnchorElement", "HtmlCanvasElement", "HtmlElement", "HtmlInputElement", "HtmlMediaElement", "HtmlVideoElement", "ImageBitmap", "ImageData", "Location", "MediaDevices", "MediaStream", "MediaStreamConstraints", "MediaStreamTrack", "Navigator", "Node", "Url", "Window"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))'.dependencies]
 arboard.workspace = true

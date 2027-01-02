@@ -25,6 +25,8 @@ use std::sync::Arc;
 use slint::{ComponentHandle, SharedString};
 use usbridge_core::settings::Settings;
 
+#[cfg(target_arch = "wasm32")]
+pub use self::attempt::open_as_guest;
 pub use self::{attempt::open, fullscreen::set_fullscreen, layout::arrange, lifecycle::report, mouse::release_mouse, start::start_over, toolbar::show_bar};
 use super::on;
 use crate::{app::App, ui::{AppWindow, Session, SessionMenu, SessionPhase}};

@@ -16,6 +16,7 @@ chrono.workspace = true
 futures-util.workspace = true
 hex.workspace = true
 hmac.workspace = true
+p256.workspace = true
 rand.workspace = true
 regex.workspace = true
 semver.workspace = true
@@ -26,6 +27,7 @@ thiserror.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 url.workspace = true
+usbridge-clipboard.workspace = true
 usbridge-rt.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
@@ -38,7 +40,6 @@ rsa.workspace = true
 rustls.workspace = true
 tokio.workspace = true
 tokio-tungstenite.workspace = true
-usbridge-clipboard.workspace = true
 usbridge-vision.workspace = true
 x509-parser.workspace = true
 
@@ -47,8 +48,10 @@ chrono = { workspace = true, features = ["wasmbind"] }
 getrandom = { version = "0.2", features = ["js"] }
 reqwest = { version = "0.12", default-features = false, features = ["json"] }
 tokio = { version = "1", default-features = false, features = ["macros", "sync"] }
+js-sys.workspace = true
 wasm-bindgen.workspace = true
-web-sys = { workspace = true, features = ["console", "Location", "Storage", "Window"] }
+wasm-bindgen-futures.workspace = true
+web-sys = { workspace = true, features = ["Blob", "console", "File", "Location", "ProgressEvent", "Storage", "Window", "XmlHttpRequest", "XmlHttpRequestEventTarget", "XmlHttpRequestUpload"] }
 
 [dev-dependencies]
 tokio-rustls.workspace = true

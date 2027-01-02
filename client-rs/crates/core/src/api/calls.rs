@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use usbridge_rt::Instant;
 
 use super::{AgentClient, ApiError, segment, types::*, with_query};
-use crate::{crypto, http::{Answer, fetch}};
+use crate::{crypto, http::Answer};
 
 type Result<T> = std::result::Result<T, ApiError>;
 
@@ -317,7 +317,7 @@ impl AgentClient {
     /// answer back.
     pub async fn mcp(&self, request: Vec<u8>) -> Result<Vec<u8>> {
         let request = self.request(Method::POST, "/api/mcp", request).timeout(MCP_TIMEOUT);
-        let Answer { status, body } = fetch(request).await?;
+        let Answer { status, body } = self.fetch(request).await?;
         match status.as_u16() {
             // What was wrong with a request is an answer, too.
             _ if serde_json::from_slice::<Value>(&body).is_ok_and(|v| v["jsonrpc"].is_string()) => Ok(body),
@@ -361,7 +361,7 @@ impl AgentClient {
     /// The machine's clock, in microseconds since 1970. Without the usual
     /// envelope, to be quick.
     pub async fn bench_time(&self) -> Result<i64> {
-        let answer = fetch(self.request(Method::GET, "/api/bench/time", Vec::new())).await?;
+        let answer = self.fetch(self.request(Method::GET, "/api/bench/time", Vec::new())).await?;
         let answer: Value = serde_json::from_slice(&answer.body).map_err(|e| ApiError::Malformed(e.to_string()))?;
         answer["us"].as_i64().filter(|us| *us > 0).ok_or(ApiError::Unsupported)
     }

@@ -40,6 +40,8 @@ fn main() {
         None => {
             runtime.block_on(the_engine_looks_after_its_streamer());
             println!("test the_engine_looks_after_its_streamer ... ok");
+            // Threads that wait for a program's output must not keep it here.
+            runtime.shutdown_timeout(Duration::from_secs(1));
         }
     }
 }

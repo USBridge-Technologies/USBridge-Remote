@@ -1,7 +1,7 @@
 use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
 
 use slint::ComponentHandle;
-use usbridge_core::{activity::{Category, Entry}, sync::SyncError};
+use usbridge_core::{account::LoginError, activity::{Category, Entry}, sync::SyncError};
 
 use super::{on, open_url};
 use crate::{app::App, model, ui::{AppWindow, License, Shell, User}};
@@ -44,24 +44,32 @@ pub async fn sync(app: &Arc<App>) {
     });
 }
 
+/// Opens the page to sign in on, tells where it is, and waits.
+pub(super) async fn log_in(app: &Arc<App>, tell: impl FnOnce(&Arc<App>, String)) -> Result<(), LoginError> {
+    let account = &app.sync.account;
+    let first = !SIGNING_IN.swap(true, Ordering::Relaxed);
+    let result = async {
+        let start = account.start_login().await?;
+        open_url(app, &start.verification_url);
+        tell(app, start.verification_url);
+        app.on_ui(refresh);
+        account.finish_login(&start.code).await
+    }
+    .await;
+    if first {
+        SIGNING_IN.store(false, Ordering::Relaxed);
+    }
+    if result.is_ok() {
+        app.record(Entry::user(Category::Account, "Signed in", account.email().unwrap_or_default()));
+    }
+    result
+}
+
 fn sign_in(app: &Arc<App>) {
     let app = app.clone();
-    let first = !SIGNING_IN.swap(true, Ordering::Relaxed);
     app.runtime.clone().spawn(async move {
-        let account = &app.sync.account;
-        let result = async {
-            let start = account.start_login().await?;
-            open_url(&app, &start.verification_url);
-            app.on_ui(refresh);
-            account.finish_login(&start.code).await
-        }
-        .await;
-        if first {
-            SIGNING_IN.store(false, Ordering::Relaxed);
-        }
-        match result {
+        match log_in(&app, |_, _| {}).await {
             Ok(()) => {
-                app.record(Entry::user(Category::Account, "Signed in", account.email().unwrap_or_default()));
                 sync(&app).await;
                 load_licenses(&app).await;
             }

@@ -131,17 +131,14 @@ Machines:
 
 Browser (`web/build.sh`; with the USBridge Streamer, over WebTransport or WebRTC):
 
-- [ ] The relay for offers, for machines that the page cannot reach itself, as in
-      `signal_relay.go`, and the `api-tunnel` that goes with it.
 - [ ] HDR.
-- [ ] USB devices (WebUSB) and disk images of this computer.
-- [ ] Pictures and files in the clipboard; now it is text.
-- [ ] Scanning a QR code.
+- [ ] USB devices of this computer: gamepads go with the stream, but a pen tablet
+      (WebHID, as in `pen_capture_wasm.go`) does not.
 - [ ] MCP with the models in the page (onnxruntime-web, as in the Go client): now
       every request goes on to the machine. And Safari, which lets no page with
       https connect to the bridge.
-- [ ] Joining by an invitation.
-- [ ] To take the place of the Go page in `web-deploy.yml`.
+- [ ] Files from this computer's clipboard: browsers do not give them to a page.
+      Those of the machine are downloaded.
 
 App:
 

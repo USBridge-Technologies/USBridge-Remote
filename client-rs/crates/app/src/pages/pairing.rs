@@ -55,19 +55,31 @@ fn scan(app: &Arc<App>, window: &AppWindow) {
         open_dialog(window, Dialog::ScanQr);
     }
     let app = app.clone();
+    #[cfg(not(target_arch = "wasm32"))]
     app.runtime.clone().spawn_blocking(move || {
         let result = platform::scan_qr(|picture| show(&app, &scan, picture));
-        app.on_ui(move |app, window| {
-            if !scan.wanted(window) {
-                return;
-            }
-            match result {
-                Ok(None) => {}
-                Ok(Some(text)) => machines::open_link(app, window, &link_of_code(&text)),
-                Err(error) if platform::SCANS_IN_DIALOG => window.global::<Shell>().set_dialog_error(error.into()),
-                Err(error) => app.notify(error),
-            }
-        });
+        scanned(&app, scan, result);
+    });
+    // Begun here, while the click still counts.
+    #[cfg(target_arch = "wasm32")]
+    {
+        let (this, showing) = (app.clone(), scan.clone());
+        let scanning = platform::scan_qr(move |picture| show(&this, &showing, picture));
+        app.runtime.clone().spawn(async move { scanned(&app, scan, scanning.await) });
+    }
+}
+
+fn scanned(app: &Arc<App>, scan: Arc<Scan>, result: Result<Option<String>, String>) {
+    app.on_ui(move |app, window| {
+        if !scan.wanted(window) {
+            return;
+        }
+        match result {
+            Ok(None) => {}
+            Ok(Some(text)) => super::open_link(app, window, &link_of_code(&text)),
+            Err(error) if platform::SCANS_IN_DIALOG => window.global::<Shell>().set_dialog_error(error.into()),
+            Err(error) => app.notify(error),
+        }
     });
 }
 
