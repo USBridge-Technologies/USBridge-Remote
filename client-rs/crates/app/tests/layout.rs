@@ -74,6 +74,10 @@ fn nothing_sticks_out() {
             shell.set_page(page);
             check(name);
         }
+        window.global::<User>().set_sync_ready(false);
+        shell.set_page(Page::UserManager);
+        check("user-passphrase");
+        window.global::<User>().set_sync_ready(true);
         shell.set_page(Page::Connections);
         window.global::<Machines>().set_tailscale_logged_in(false);
         check("connections-signed-out");

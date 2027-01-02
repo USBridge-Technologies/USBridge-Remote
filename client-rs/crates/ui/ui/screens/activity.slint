@@ -1,7 +1,7 @@
 // What was done, by whom.
 
 import { ListView } from "std-widgets.slint";
-import { ControlSize, Button, Card, ColumnTitle, Divider, EmptyState, Icon, Icons, Label, ListRow, MenuItem, MenuPanel, Mono, PageHeader, Palette, Select, Small, Space, TextField, Type, Viewport } from "../kit.slint";
+import { ControlSize, Button, ColumnTitle, EmptyState, Icon, Icons, Label, ListRow, MenuItem, MenuPanel, Mono, PageHeader, Palette, Select, Small, Space, TextField, Viewport } from "../kit.slint";
 import { Activity, ActivityRow } from "../state.slint";
 import { FilterBar } from "filter.slint";
 import { Columns } from "fleet.slint";
@@ -53,16 +53,28 @@ export component ExportButton inherits Button {
     }
 }
 
-export component ActivityItem inherits ListRow {
+// Opens if there is more to tell.
+component ActivityLine inherits ListRow {
     in property <ActivityRow> entry;
     in property <int> index;
-    private property <bool> open: Activity.expanded == root.index;
-    clickable: true;
+    out property <bool> more: root.entry.details.length > 0;
+    out property <bool> open: root.more && Activity.expanded == root.index;
+    clickable: root.more;
     clicked => { Activity.expand(root.index); }
+}
+
+component Chevron inherits VerticalLayout {
+    in property <bool> shown;
+    in property <bool> open;
+    alignment: center;
+    Icon { source: root.open ? Icons.chevron-down : Icons.chevron-right; size: 14px; visible: root.shown; }
+}
+
+export component ActivityItem inherits ActivityLine {
     HorizontalLayout {
         height: 48px;
         spacing: Space.md;
-        VerticalLayout { alignment: center; Icon { source: root.open ? Icons.chevron-down : Icons.chevron-right; size: 14px; } }
+        Chevron { shown: root.more; open: root.open; }
         Mono { text: root.entry.time; color: Palette.text-muted; width: Columns.time; }
         Label { text: root.entry.action; horizontal-stretch: 1; overflow: elide; }
         Small { text: root.entry.actor; width: 90px; }
@@ -78,43 +90,32 @@ export component ActivityItem inherits ListRow {
             Small { text: detail.name + ":"; color: Palette.text-muted; }
             Mono { text: detail.value; color: Palette.text; overflow: elide; }
         }
-        if root.entry.details.length == 0: Small { text: @tr("No further details."); color: Palette.text-muted; }
     }
 }
 
-export component ActivityCard inherits VerticalLayout {
-    in property <ActivityRow> entry;
-    in property <int> index;
-    private property <bool> open: Activity.expanded == root.index;
-    padding-bottom: 10px;
-    Card {
-        Rectangle {
-            TouchArea { mouse-cursor: pointer; clicked => { Activity.expand(root.index); } }
+export component ActivityItemSmall inherits ActivityLine {
+    HorizontalLayout {
+        padding-top: Space.md;
+        padding-bottom: Space.md;
+        spacing: Space.md;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: Space.xs;
+            Label { text: root.entry.action; wrap: word-wrap; }
             HorizontalLayout {
-                padding: Space.lg;
-                spacing: Space.md;
-                VerticalLayout { alignment: start; padding-top: 3px; Icon { source: root.open ? Icons.chevron-down : Icons.chevron-right; size: 14px; } }
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    spacing: 6px;
-                    Label { text: root.entry.action; font-size: Type.row-title; wrap: word-wrap; }
-                    HorizontalLayout {
-                        Mono { text: root.entry.time + " · "; color: Palette.text-muted; }
-                        Mono { text: root.entry.actor + " · " + root.entry.target; overflow: elide; horizontal-stretch: 1; }
-                    }
-                }
+                Mono { text: root.entry.time + " · "; color: Palette.text-muted; }
+                Mono { text: root.entry.actor + (root.entry.target != "" ? " · " + root.entry.target : ""); overflow: elide; horizontal-stretch: 1; }
             }
         }
-        if root.open: Divider { }
-        if root.open: VerticalLayout {
-            padding: Space.lg;
+        Chevron { shown: root.more; open: root.open; }
+    }
+    if root.open: VerticalLayout {
+        padding-bottom: Space.lg;
+        spacing: Space.sm;
+        for detail in root.entry.details: HorizontalLayout {
             spacing: Space.md;
-            for detail in root.entry.details: HorizontalLayout {
-                spacing: Space.md;
-                Small { text: detail.name; color: Palette.text-muted; }
-                Mono { text: detail.value; color: Palette.text; wrap: word-wrap; horizontal-stretch: 1; horizontal-alignment: right; }
-            }
-            if root.entry.details.length == 0: Small { text: @tr("No further details."); color: Palette.text-muted; }
+            Small { text: detail.name; color: Palette.text-muted; }
+            Mono { text: detail.value; color: Palette.text; wrap: word-wrap; horizontal-stretch: 1; horizontal-alignment: right; }
         }
     }
 }
@@ -160,7 +161,7 @@ export component ActivityScreen inherits VerticalLayout {
         ListView {
             horizontal-scrollbar-policy: always-off;
             for entry[i] in Activity.rows: VerticalLayout {
-                if Viewport.compact: ActivityCard { entry: entry; index: i; }
+                if Viewport.compact: ActivityItemSmall { entry: entry; index: i; }
                 if !Viewport.compact: ActivityItem { entry: entry; index: i; }
             }
         }

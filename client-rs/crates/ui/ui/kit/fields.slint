@@ -30,7 +30,7 @@ export component TextField inherits Rectangle {
     vertical-stretch: 0;
     border-radius: Size.radius;
     border-width: 1px;
-    border-color: input.has-focus ? Palette.text-muted : Palette.divider;
+    border-color: input.has-focus ? Palette.accent : Palette.divider;
     background: Palette.sidebar;
     HorizontalLayout {
         padding-left: Space.md;
@@ -120,7 +120,7 @@ export component CodeField inherits Rectangle {
     min-height: 80px;
     border-radius: Size.radius;
     border-width: Size.border;
-    border-color: input.has-focus ? Palette.text-muted : Palette.divider;
+    border-color: input.has-focus ? Palette.accent : Palette.divider;
     background: Palette.code;
     clip: true;
     if input.text == "": Mono { x: Space.lg; y: Space.md; text: root.placeholder; color: Palette.text-muted; }

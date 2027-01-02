@@ -80,7 +80,6 @@ export component Dialogs inherits Rectangle {
         confirm-icon: Icons.send;
         confirm-enabled: ShareTexts.ready;
         confirmed => { Sharing.invite(); }
-        if Viewport.compact && ShareTexts.plan != "": Small { text: ShareTexts.plan; }
         if Viewport.compact: VerticalLayout { spacing: Space.xl; ShareInvitation { } ShareRights { } }
         if !Viewport.compact: HorizontalLayout {
             spacing: 22px;

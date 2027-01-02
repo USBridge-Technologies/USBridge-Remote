@@ -80,6 +80,21 @@ pub fn hardware(window: &AppWindow) {
     ]));
 }
 
+/// With more to tell of some, the first of which is open.
+pub fn activity(window: &AppWindow) {
+    let activity = window.global::<Activity>();
+    let entry = |action: &str, target: &str, details: &[Detail]| ActivityRow { time: "Dec 16, 14:22:08".into(), action: action.into(), category: "Settings".into(), actor: "User".into(), target: target.into(), details: list(details) };
+    let details = [Detail { name: "Old value".into(), value: "Auto".into() }, Detail { name: "New value".into(), value: "Vulkan".into() }];
+    activity.set_rows(list(&[
+        entry("Changed video renderer", "Connection 4", &details),
+        entry("Added connection", "A KVM with a rather long name that has to be cut", &[]),
+        entry("Turned Tailscale off", "", &[]),
+        entry("Edited connection", "Connection 6", &details),
+    ]));
+    activity.set_targets(list(&["All targets".into()]));
+    activity.set_expanded(0);
+}
+
 fn gauge(share: f32, text: &str) -> Gauge {
     Gauge { known: true, share, text: text.into() }
 }
@@ -130,12 +145,7 @@ pub fn sample(window: &AppWindow) {
     let chart = |title: &str| Chart { title: title.into(), summary: "24% · peak 34%".into(), values: list(&values) };
     fleet.set_charts(list(&[chart("CPU Utilization"), chart("GPU Encode"), chart("RAM & Network")]));
 
-    let activity = window.global::<Activity>();
-    let details = list(&[Detail { name: "Old value".into(), value: "Auto".into() }, Detail { name: "New value".into(), value: "Vulkan".into() }]);
-    let entry = |action: &str| ActivityRow { time: "Dec 16, 14:22:08".into(), action: action.into(), category: "Settings".into(), actor: "User".into(), target: "Connection 4".into(), details: details.clone() };
-    activity.set_rows(list(&[entry("Changed video renderer"), entry("Added connection")]));
-    activity.set_targets(list(&["All targets".into()]));
-    activity.set_expanded(0);
+    activity(window);
 
     let session = window.global::<Session>();
     session.set_machine("Connection 6".into());

@@ -49,6 +49,20 @@ export component GeneralScreen inherits VerticalLayout {
     }
 }
 
+component PassphraseField inherits TextField {
+    password: true;
+    placeholder: @tr("Sync passphrase");
+    text <=> User.passphrase;
+    accepted => { User.save-passphrase(); }
+}
+
+component SavePassphrase inherits Button {
+    kind: primary;
+    text: Shell.dialog-busy ? @tr("Working…") : @tr("Save");
+    enabled: User.passphrase != "" && !Shell.dialog-busy;
+    clicked => { User.save-passphrase(); }
+}
+
 export component UserScreen inherits VerticalLayout {
     PageHeader { title: @tr("User Manager"); subtitle: @tr("Manage your account, connections sync, passphrase, and active session."); }
     PageBody {
@@ -83,12 +97,9 @@ export component UserScreen inherits VerticalLayout {
                 wide: true;
                 title: @tr("Connections sync");
                 note: User.sync-ready ? User.sync-status : @tr("Set a sync passphrase to sync your saved connections across devices (never sent to our servers).");
-                HorizontalLayout {
-                    spacing: Space.sm;
-                    if User.sync-ready: Button { icon: Icons.refresh-cw; text: @tr("Sync now"); clicked => { User.sync-now(); } }
-                    if !User.sync-ready: TextField { width: Viewport.compact ? self.preferred-width : 200px; password: true; placeholder: @tr("Sync passphrase"); text <=> User.passphrase; accepted => { User.save-passphrase(); } }
-                    if !User.sync-ready: Button { kind: primary; text: Shell.dialog-busy ? @tr("Working…") : @tr("Save"); enabled: User.passphrase != "" && !Shell.dialog-busy; clicked => { User.save-passphrase(); } }
-                }
+                if User.sync-ready: Button { icon: Icons.refresh-cw; text: @tr("Sync now"); clicked => { User.sync-now(); } }
+                if !User.sync-ready && Viewport.compact: VerticalLayout { spacing: Space.md; PassphraseField { } SavePassphrase { } }
+                if !User.sync-ready && !Viewport.compact: HorizontalLayout { spacing: Space.sm; PassphraseField { width: 200px; } SavePassphrase { } }
             }
             SettingRow { title: @tr("Sync new connections automatically"); note: @tr("Automatically upload newly added connections to your encrypted cloud vault."); switchable: true; checked: User.auto-sync; toggled(on) => { User.set-auto-sync(on); } }
             SettingRow { wide: true; title: @tr("Passphrase"); note: @tr("Forgot your passphrase or want to set a new one?"); Button { icon: Icons.lock; text: @tr("Reset passphrase"); clicked => { User.passphrase = ""; Shell.dialog = Dialog.reset-passphrase; } } }

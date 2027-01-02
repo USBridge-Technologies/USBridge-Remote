@@ -417,12 +417,14 @@ export component Field inherits VerticalLayout {
     in property <string> name;
     in property <string> hint;
     in property <bool> optional;
+    // At the right end of the line of the name.
+    in property <string> aside;
     spacing: 6px;
     HorizontalLayout {
-        alignment: start;
         spacing: Space.xs;
         Small { text: root.name; color: Palette.text; font-weight: 500; }
         if root.optional: Small { text: @tr("(optional)"); }
+        Small { text: root.aside; horizontal-stretch: 1; horizontal-alignment: right; }
     }
     @children
     if root.hint != "": Small { text: root.hint; color: Palette.text-muted; wrap: word-wrap; }

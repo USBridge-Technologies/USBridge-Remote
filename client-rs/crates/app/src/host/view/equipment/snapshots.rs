@@ -1,26 +1,10 @@
 //! The snapshots of the backup drive.
 
-
 use super::port::refusal;
 use crate::{
-    host::{Facts, devices::{self, Kind}, view::{Action, Row, first, size}},
-    ui::{Sign, SnapshotRow},
+    host::{Facts, devices::{self, Kind}, view::{first, size}},
+    ui::SnapshotRow,
 };
-
-/// The snapshot that is mounted, or else the newest.
-pub(super) fn snapshot(facts: &Facts) -> Option<Row> {
-    let (rows, _) = snapshots(facts);
-    let newest = || rows.iter().find(|s| s.latest).or_else(|| rows.iter().max_by_key(|s| &s.date));
-    let shown = rows.iter().find(|s| s.mounted).or_else(newest)?;
-    let id = format!("snapshot:{}", shown.name);
-    let act = if shown.mounted { Action::new(&id, "Unmount").danger() } else { Action::new(&id, "Mount").strong() };
-    let mut row = Row::device(Sign::History, &id, "Snapshot").note(format!("{} · {}", shown.date, shown.files)).actions([act.locked(shown.locked)]);
-    row.on = shown.mounted;
-    if shown.latest {
-        row = row.tag("Latest", false);
-    }
-    Some(if shown.mounted { row.tag("Mounted", true) } else { row })
-}
 
 /// The snapshots, and why none of them can be mounted now.
 pub fn snapshots(facts: &Facts) -> (Vec<SnapshotRow>, String) {
@@ -45,25 +29,15 @@ pub fn snapshots(facts: &Facts) -> (Vec<SnapshotRow>, String) {
 mod tests {
     use usbridge_core::api::types::*;
 
-    use crate::{host::{Host, view::{sections, tests::host}}, ui::HostPage};
+    use crate::{host::view::{sections, tests::host}, ui::HostPage};
 
     #[test]
-    fn the_mounted_snapshot_or_the_newest_is_below_the_backup_drive() {
+    fn only_a_button_leads_to_the_snapshots() {
         let mut kvm = host("USBridge", vec![]);
         kvm.facts.drives = vec![Drive { name: "data".into(), source_type: "mtp".into(), ..Default::default() }];
-        let section = |kvm: &Host| sections(kvm, HostPage::Storage).pop().unwrap();
-        let backups = |kvm: &Host| section(kvm).rows;
-        assert_eq!(backups(&kvm).iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["mtp:data"], "nothing without snapshots");
-        assert_eq!(section(&kvm).actions[0].id, "snapshots");
-        let snapshot = |name: &str| Snapshot { name: name.into(), date: name.into(), is_latest: name == "c", ..Default::default() };
-        kvm.facts.snapshots = vec![snapshot("a"), snapshot("c"), snapshot("b")];
-        let shown = |kvm: &Host| {
-            let rows = backups(kvm);
-            assert_eq!(rows.len(), 2);
-            (rows[1].id.clone(), rows[1].on, rows[1].actions[0].text.clone(), rows[1].actions[0].id == rows[1].id)
-        };
-        assert_eq!(shown(&kvm), ("snapshot:c".into(), false, "Mount".into(), true));
-        kvm.facts.snapshots[0].connected = true;
-        assert_eq!(shown(&kvm), ("snapshot:a".into(), true, "Unmount".into(), true));
+        kvm.facts.snapshots = vec![Snapshot { name: "a".into(), connected: true, ..Default::default() }];
+        let backups = sections(&kvm, HostPage::Storage).pop().unwrap();
+        assert_eq!(backups.rows.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["mtp:data"]);
+        assert_eq!(backups.actions[0].id, "snapshots");
     }
 }

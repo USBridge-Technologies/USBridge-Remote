@@ -2,7 +2,7 @@
 
 use usbridge_core::api::types::Device;
 
-use super::{port::guarded, snapshots::snapshot};
+use super::port::guarded;
 use crate::{
     host::{Host, devices::{self, Kind}, view::{Action, Entry, Row, Section, size, texts}},
     session::images,
@@ -87,7 +87,6 @@ pub fn storage(host: &Host) -> Vec<Section> {
         images.push(guarded(facts, row, wanted, "drive"));
     }
     images.extend(images_of_clients(host));
-    backups.extend(snapshot(facts));
     let list = if backups.is_empty() { Vec::new() } else { vec![Action::new("snapshots", "Snapshots")] };
     if images.is_empty() {
         images.push(Row::hint(if host.adds_images { ADD_IMAGES } else { NO_IMAGES }));

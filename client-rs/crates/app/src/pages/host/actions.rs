@@ -30,7 +30,7 @@ fn device(id: &str, choice: usize) -> Option<(Kind, DeviceStart)> {
         ("mouse", _) => (Kind::Mouse, devices::mouse(choice == 1)),
         ("network", _) => (Kind::Network, devices::network(view::network_mode(choice))),
         ("drive", name) => (Kind::Drive, devices::drive(name, at(view::DRIVE_MODES))),
-        ("mtp" | "snapshot", name) => (Kind::Mtp, devices::mtp(name)),
+        ("mtp", name) => (Kind::Mtp, devices::mtp(name)),
         _ => return None,
     })
 }
@@ -47,12 +47,7 @@ fn activate(app: &Arc<App>, window: &AppWindow, id: &str) {
             return ask(app, window, Act::Instead(start));
         }
         let name = start.server.clone();
-        let what = match (id.starts_with("snapshot:"), on) {
-            (true, true) => "Unmounted a snapshot",
-            (true, false) => "Mounted a snapshot",
-            (_, true) => "Disconnected a device",
-            (_, false) => "Connected a device",
-        };
+        let what = if on { "Disconnected a device" } else { "Connected a device" };
         return change(app, window, what, same(kind, name), (!on).then_some(start));
     }
     let act = match id.split_once(':').unwrap_or((id, "")) {

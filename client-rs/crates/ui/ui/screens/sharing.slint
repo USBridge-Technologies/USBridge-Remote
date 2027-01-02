@@ -46,7 +46,7 @@ component GuestLine inherits VerticalLayout {
 
 export component ShareInvitation inherits VerticalLayout {
     spacing: 20px;
-    Field { name: @tr("Guest e-mail"); TextField { text <=> Sharing.email; label: @tr("Guest e-mail"); placeholder: "name@company.com"; accepted => { if ShareTexts.ready { Sharing.invite(); } } } }
+    Field { name: @tr("Guest e-mail"); aside: Viewport.compact ? ShareTexts.plan : ""; TextField { text <=> Sharing.email; label: @tr("Guest e-mail"); placeholder: "name@company.com"; accepted => { if ShareTexts.ready { Sharing.invite(); } } } }
     Field {
         name: @tr("Access for");
         Select { options: [@tr("1 hour"), @tr("1 day"), @tr("7 days"), @tr("30 days"), @tr("Unlimited")]; index: Sharing.lasts; selected(i) => { Sharing.lasts = i; } }

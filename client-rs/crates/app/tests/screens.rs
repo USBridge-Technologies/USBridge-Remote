@@ -65,6 +65,13 @@ fn every_page_draws_at_both_widths() {
             shell.set_page(page);
             shot(name);
         }
+        sample::activity(&window);
+        shell.set_page(Page::Activity);
+        shot("activity");
+        window.global::<User>().set_sync_ready(false);
+        shell.set_page(Page::UserManager);
+        shot("user-passphrase");
+        window.global::<User>().set_sync_ready(true);
         shell.set_page(Page::Connections);
         for (dialog, name) in sample::DIALOGS {
             shell.set_dialog(dialog);

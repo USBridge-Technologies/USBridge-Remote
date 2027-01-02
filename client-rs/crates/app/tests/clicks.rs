@@ -309,3 +309,51 @@ fn a_tap_on_the_text_switches() {
     wait();
     assert_eq!((moved.get(), switched.borrow().len()), (Some((0, 1)), 2), "dragging does not switch");
 }
+
+/// An entry of the log opens only if there is something in it.
+#[test]
+fn only_entries_with_details_open() {
+    i_slint_backend_testing::init_no_event_loop();
+    let window = AppWindow::new().unwrap();
+    window.show().unwrap();
+    let (shell, activity) = (window.global::<Shell>(), window.global::<Activity>());
+    let entry = |action: &str, details: Vec<Detail>| ActivityRow { action: action.into(), details: slint::ModelRc::new(slint::VecModel::from(details)), ..Default::default() };
+    activity.set_rows(slint::ModelRc::new(slint::VecModel::from(vec![entry("Empty", vec![]), entry("Full", vec![Detail { name: "Name".into(), value: "a value".into() }])])));
+    let weak = window.as_weak();
+    activity.on_expand(move |index| weak.unwrap().global::<Activity>().set_expanded(index));
+    for width in [390.0, 1280.0] {
+        window.window().set_size(LogicalSize::new(width, 800.0));
+        shell.set_page(Page::Activity);
+        activity.set_expanded(-1);
+        let text = |text: &str| {
+            i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(100));
+            ElementHandle::find_by_accessible_label(&window, text).next()
+        };
+        let tap = |label: &str| text(label).unwrap().mock_single_click(slint::platform::PointerEventButton::Left);
+        tap("Empty");
+        assert_eq!(activity.get_expanded(), -1, "nothing to open at {width}");
+        tap("Full");
+        assert!(activity.get_expanded() == 1 && text("a value").is_some(), "at {width}");
+    }
+}
+
+/// On a phone the button is below the passphrase, and both are as wide as the card.
+#[test]
+fn the_passphrase_has_a_line_of_its_own_on_a_phone() {
+    i_slint_backend_testing::init_no_event_loop();
+    let window = AppWindow::new().unwrap();
+    window.show().unwrap();
+    window.global::<User>().set_email("me@example.com".into());
+    window.global::<Shell>().set_page(Page::UserManager);
+    for (width, below) in [(390.0, true), (1280.0, false)] {
+        window.window().set_size(LogicalSize::new(width, 1200.0));
+        i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(100));
+        let place = |kind: &str| {
+            let element = ElementHandle::find_by_element_type_name(&window, kind).next().unwrap_or_else(|| panic!("no {kind}"));
+            (element.absolute_position(), element.size())
+        };
+        let ((field, field_size), (button, button_size)) = (place("PassphraseField"), place("SavePassphrase"));
+        assert_eq!(button.y >= field.y + field_size.height, below, "at {width}");
+        assert_eq!(field_size.width == button_size.width && field_size.width > 250.0, below, "at {width}: {field_size:?} {button_size:?}");
+    }
+}
