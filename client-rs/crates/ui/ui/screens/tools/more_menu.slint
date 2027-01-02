@@ -28,7 +28,7 @@ export component SubmenuEntry inherits MenuItem {
 }
 
 export component MoreEntries inherits VerticalLayout {
-    if !Shell.in-browser: MenuItem { prominent: true; icon: Icons.bot; text: @tr("MCP"); status: Mcp.running ? @tr("Running") : @tr("Stopped"); active: Mcp.running; clicked => { Menus.dialog(Dialog.mcp); } }
+    MenuItem { prominent: true; icon: Icons.bot; text: @tr("MCP"); status: Mcp.running ? @tr("Running") : @tr("Stopped"); active: Mcp.running; clicked => { Menus.dialog(Dialog.mcp); } }
     SubmenuEntry { menu: SessionMenu.keep-alive; icon: Icons.coffee; text: @tr("Keep-alive"); status: KeepAlive.status; active: Session.keep-alive > 0; }
     SubmenuEntry { menu: SessionMenu.note; icon: Icons.sliders-vertical; text: @tr("Stats Overlay Settings"); }
     MenuItem { prominent: true; icon: Icons.keyboard; text: @tr("Hotkeys"); status: "Ctrl+Esc"; clicked => { Menus.dialog(Dialog.hotkeys); } }

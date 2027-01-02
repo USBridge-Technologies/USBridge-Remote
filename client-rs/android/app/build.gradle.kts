@@ -40,11 +40,12 @@ kotlin {
     }
 }
 
-// What the C code of the Go client calls, until both move here.
+// What the C code of the Go client calls, and its service for signing in, until
+// they move here.
 val bridges = layout.buildDirectory.dir("generated/bridges")
 val copyBridges = tasks.register<Sync>("copyBridges") {
     from(goClient.resolve("java")) {
-        listOf("VulkanOverlayBridge", "VideoSurfaceBridge", "PhaseBridge", "HapticBridge").forEach { include("**/$it.kt") }
+        listOf("VulkanOverlayBridge", "VideoSurfaceBridge", "PhaseBridge", "HapticBridge", "SignInKeepAliveService").forEach { include("**/$it.kt") }
     }
     into(bridges)
 }
@@ -61,6 +62,8 @@ tasks.named("preBuild") { dependsOn(copyBridges, copyLooks) }
 dependencies {
     // For the themes in the shared resources.
     implementation("androidx.appcompat:appcompat:1.6.1")
+    // Shows a page to sign in over the app.
+    implementation("androidx.browser:browser:1.8.0")
     // Reads QR codes from the camera.
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 }

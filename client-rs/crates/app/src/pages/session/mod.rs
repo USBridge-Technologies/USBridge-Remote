@@ -25,9 +25,11 @@ use std::sync::Arc;
 use slint::{ComponentHandle, SharedString};
 use usbridge_core::settings::Settings;
 
-pub use self::{attempt::open, fullscreen::set_fullscreen, layout::arrange, lifecycle::report, mouse::release_mouse, start::start_over, toolbar::show_bar};
+#[cfg(target_arch = "wasm32")]
+pub use self::attempt::open_as_guest;
+pub use self::{attempt::open, cursors::refresh_cursors, fullscreen::set_fullscreen, layout::{arrange, touch_room}, lifecycle::report, mouse::release_mouse, start::start_over, toolbar::show_bar};
 use super::on;
-use crate::{app::App, ui::{AppWindow, Session, SessionMenu, SessionPhase}};
+use crate::{app::App, platform, ui::{AppWindow, Session, SessionMenu, SessionPhase}};
 
 fn names<T>(values: &[T], name: impl Fn(&T) -> String) -> Vec<SharedString> {
     values.iter().map(|v| name(v).into()).collect()
@@ -44,6 +46,10 @@ fn show_switches(app: &App, window: &AppWindow) {
     global.set_clipboard_sync(settings.clipboard_sync);
     global.set_wifi_streaming(settings.wifi_streaming);
     global.set_can_capture(!cfg!(any(target_os = "android", target_os = "ios")));
+    let touch_cursor = platform::TOUCH_CURSOR && settings.touch_cursor;
+    global.set_can_touch_cursor(platform::TOUCH_CURSOR);
+    global.set_touch_cursor(touch_cursor);
+    global.set_has_cursor(touch_cursor || global.get_can_capture());
     cursors::show_choice(settings.cursors(), window);
     keyboard::show_mode(settings.keyboard_mode, window);
     keep_awake::show(settings.keep_alive, window);

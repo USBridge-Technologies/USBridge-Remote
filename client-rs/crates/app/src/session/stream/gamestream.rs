@@ -7,7 +7,7 @@ use usbridge_rt::spawn_blocking;
 use usbridge_stream::{SessionConfig, VideoFormats, Window};
 
 use super::{News, listener};
-use crate::{app::App, session::{ConnectError, choices, media::{Media, Request}, prepare::{Screen, prepare}, target::{Target, dial}}};
+use crate::{app::App, session::{ConnectError, choices, frame::Frame, media::{Media, Request}, prepare::{Screen, prepare}, target::{Target, dial}}};
 
 pub(super) async fn run(
     app: &Arc<App>,
@@ -66,6 +66,7 @@ pub(super) async fn run(
         // Others are not told, and show theirs.
         remote_cursor: stock || remote_cursor,
         kvm: target.kvm,
+        frame: Frame::new((video.width, video.height), target.info.as_ref(), target.kvm, target.places_on_desktop().await),
         video,
         forward,
         turn,

@@ -254,6 +254,25 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
+    async fn an_owners_offer_over_the_relay_is_signed_for_the_streamer() {
+        let folder = tempfile::tempdir().unwrap();
+        let (engine, _) = start(folder.path()).await;
+        let key = engine.config().master_key;
+        let body = br#"{"type":"offer","request_id":"1","sdp":"v=0","codec":"h264"}"#;
+        let time = (chrono::Utc::now().timestamp() - 20).to_string();
+        let signed = |secret: &str, time: &str| {
+            let signature = crypto::sign_request(secret.as_bytes(), "POST", "/webrtc/offer", time, b"v=0");
+            let mut headers: axum::http::HeaderMap = [("x-auth-timestamp", time), ("x-auth-signature", &signature)].into_iter().map(|(n, v)| (n.parse().unwrap(), v.parse().unwrap())).collect::<axum::http::HeaderMap>();
+            engine.sign_relayed("POST", "/webrtc/offer", &mut headers, body);
+            let text = |name: &str| headers[name].to_str().unwrap().to_owned();
+            let all = crypto::sign_request(key.as_bytes(), "POST", "/webrtc/offer", &text("x-auth-timestamp"), body);
+            all == text("x-auth-signature")
+        };
+        assert!(signed(&key, &time));
+        assert!(!signed("wrong", &time) && !signed(&key, "1800000"), "by another, and long ago");
+    }
+
+    #[tokio::test]
     async fn a_guest_gets_what_they_were_given() {
         let folder = tempfile::tempdir().unwrap();
         let (engine, host) = start(folder.path()).await;

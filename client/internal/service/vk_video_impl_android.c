@@ -831,11 +831,19 @@ static void vk_destroy_swapchain(void) {
 
 static int vk_recreate_swapchain(void) {
     if (!g_dev) return 0;
-    VLOGI("recreating swapchain and checking for new surface");
-    vkDeviceWaitIdle(g_dev);
-
     // Check if JNI has a new surface for us (e.g. after a destroy/create cycle).
     ANativeWindow *win = java_get_pending_window();
+
+    // In the background the surface is gone while frames go on coming: one
+    // attempt in a while is enough until there is a new one.
+    static struct timespec gone;
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    if (!win && g_swap_ext.width == 0 && (now.tv_sec - gone.tv_sec) * 1000 + (now.tv_nsec - gone.tv_nsec) / 1000000 < 500) return 0;
+    gone = now;
+
+    VLOGI("recreating swapchain and checking for new surface");
+    vkDeviceWaitIdle(g_dev);
     if (win) {
         VLOGI("found new surface, recreating VkSurfaceKHR");
         vk_destroy_swapchain();

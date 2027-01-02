@@ -11,8 +11,17 @@ extern "C" {
     pub type RawChannel;
     #[wasm_bindgen(method, catch)]
     fn send(this: &RawChannel, text: &str) -> Result<(), JsValue>;
+    #[wasm_bindgen(method, catch, js_name = send)]
+    fn send_bytes(this: &RawChannel, bytes: &js_sys::Uint8Array) -> Result<(), JsValue>;
     #[wasm_bindgen(method)]
     fn close(this: &RawChannel);
+
+    #[wasm_bindgen(extends = RawChannel)]
+    type WebSocket;
+    #[wasm_bindgen(constructor, catch)]
+    fn new(url: &str) -> Result<WebSocket, JsValue>;
+    #[wasm_bindgen(method, setter, js_name = binaryType)]
+    fn set_binary_type(this: &WebSocket, kind: &str);
 
     #[wasm_bindgen(extends = Event)]
     type Message;
@@ -22,17 +31,23 @@ extern "C" {
 
 enum News {
     Open,
-    Text(String),
+    Message(Vec<u8>),
     Over,
 }
 
-/// Messages of text, each whole. Dropping it closes the channel.
+/// Messages, each whole. Dropping it closes the channel.
 pub struct Channel {
     raw: SendWrapper<(RawChannel, [Closure<dyn FnMut(Event)>; 4])>,
     news: UnboundedReceiver<News>,
 }
 
 impl Channel {
+    /// To a server of web sockets, which may send its text as bytes.
+    pub fn connect(url: &str) -> impl Future<Output = Option<Self>> + use<> {
+        let raw = WebSocket::new(url).inspect(|raw| raw.set_binary_type("arraybuffer")).ok();
+        usbridge_rt::local(async move { Self::open(raw?.unchecked_into()).await })
+    }
+
     /// `None` when the other end has nobody for it.
     pub(super) async fn open(raw: RawChannel) -> Option<Self> {
         let (tell, news) = unbounded_channel();
@@ -45,19 +60,24 @@ impl Channel {
             call
         };
         // WebRTC tells text and bytes apart.
-        let text = |event: &Event| {
+        let message = |event: &Event| {
             let data = event.unchecked_ref::<Message>().data();
-            News::Text(data.as_string().unwrap_or_else(|| String::from_utf8_lossy(&js_sys::Uint8Array::new(&data).to_vec()).into_owned()))
+            News::Message(data.as_string().map_or_else(|| js_sys::Uint8Array::new(&data).to_vec(), String::into_bytes))
         };
-        let calls = [on("open", |_| News::Open), on("message", text), on("error", |_| News::Over), on("close", |_| News::Over)];
+        let calls = [on("open", |_| News::Open), on("message", message), on("error", |_| News::Over), on("close", |_| News::Over)];
         let mut this = Self { raw: SendWrapper::new((raw, calls)), news };
         matches!(this.news.recv().await, Some(News::Open)).then_some(this)
     }
 
     /// `None` once it is closed.
     pub async fn next(&mut self) -> Option<String> {
+        self.next_bytes().await.map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+    }
+
+    /// The same for what is no text.
+    pub async fn next_bytes(&mut self) -> Option<Vec<u8>> {
         match self.news.recv().await? {
-            News::Text(text) => Some(text),
+            News::Message(bytes) => Some(bytes),
             News::Open | News::Over => None,
         }
     }
@@ -65,6 +85,10 @@ impl Channel {
     /// Whether it went out.
     pub fn send(&self, text: &str) -> bool {
         self.raw.0.send(text).is_ok()
+    }
+
+    pub fn send_bytes(&self, bytes: &[u8]) -> bool {
+        self.raw.0.send_bytes(&js_sys::Uint8Array::from(bytes)).is_ok()
     }
 }
 

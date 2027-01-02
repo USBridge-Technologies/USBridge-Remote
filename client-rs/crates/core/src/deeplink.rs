@@ -3,7 +3,7 @@
 
 use url::Url;
 
-use crate::connection::{Route, SavedConnection, is_tailnet_host};
+use crate::{connection::{Route, SavedConnection, is_tailnet_host}, invitation::is_share_id};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DeepLink {
@@ -38,6 +38,12 @@ pub enum LinkError {
 }
 
 pub fn parse(link: &str) -> Result<DeepLink, LinkError> {
+    // From the mail of an invitation, which opens in a browser.
+    if let Some((page, share_id)) = link.trim().split_once("#/join/")
+        && (page.is_empty() || page.starts_with("https://"))
+    {
+        return if is_share_id(share_id) { Ok(DeepLink::Join { share_id: share_id.into() }) } else { Err(LinkError::MissingShare) };
+    }
     let url = Url::parse(&link_of_code(link)).map_err(|_| LinkError::Malformed)?;
     if url.scheme() != "usbridge" {
         return Err(LinkError::Scheme);
@@ -46,7 +52,7 @@ pub fn parse(link: &str) -> Result<DeepLink, LinkError> {
         url.query_pairs().find(|(k, _)| k == name).map(|(_, v)| v.trim().to_owned()).filter(|v| !v.is_empty())
     };
     match url.host_str() {
-        Some("join") => get("share").map(|share_id| DeepLink::Join { share_id }).ok_or(LinkError::MissingShare),
+        Some("join") => get("share").filter(|s| is_share_id(s)).map(|share_id| DeepLink::Join { share_id }).ok_or(LinkError::MissingShare),
         Some("connect" | "sync") => {
             let (mut lan, mut tailscale) = (get("internal_host"), get("tailscale_host"));
             if lan.is_none() && tailscale.is_none() {
@@ -152,7 +158,17 @@ mod tests {
         ] {
             assert_eq!(parse(link), Err(error));
         }
-        assert_eq!(parse("usbridge://join?share=s1"), Ok(DeepLink::Join { share_id: "s1".into() }));
+    }
+
+    #[test]
+    fn invitations_are_read_from_a_link_and_from_a_mail() {
+        let share = "AbCdEfGhIjKlMnOpQrSt-_";
+        for link in [format!("usbridge://join?share={share}"), format!("https://web.example/join.html#/join/{share}"), format!("#/join/{share}")] {
+            assert_eq!(parse(&link), Ok(DeepLink::Join { share_id: share.into() }), "{link}");
+        }
+        for link in ["usbridge://join?share=s1", "https://web.example/join.html#/join/", "https://web.example/join.html#/join/../../../account"] {
+            assert_eq!(parse(link), Err(LinkError::MissingShare), "{link}");
+        }
     }
 
     #[test]

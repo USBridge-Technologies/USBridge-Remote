@@ -7,26 +7,42 @@ pub mod benchmark;
 mod fleet;
 pub mod game;
 pub mod host;
+#[cfg(target_arch = "wasm32")]
+mod join;
 pub mod kvm;
 mod log;
 mod machines;
 #[cfg(not(target_arch = "wasm32"))]
 mod mcp;
+#[cfg(target_arch = "wasm32")]
+#[path = "mcp_web.rs"]
+pub(crate) mod mcp;
 mod pairing;
 mod preferences;
 pub mod scripts;
 mod session;
 pub mod sharing;
 pub mod snapshots;
+mod touch_layer;
 
 use std::{sync::Arc, time::Duration};
 
 use slint::{ComponentHandle, platform::{Key, WindowEvent}};
+use usbridge_core::game::Phase;
 
-use crate::{app::App, platform, ui::{AppWindow, Charts, Dialog, Shell, Viewport}};
+use crate::{app::App, platform, ui::{AppWindow, Charts, Dialog, Shell, TouchPhase, Viewport}};
 
 const SYNC_INTERVAL: Duration = Duration::from_secs(30);
 const LOG_INTERVAL: Duration = Duration::from_millis(500);
+
+fn phase_of(phase: TouchPhase) -> Phase {
+    match phase {
+        TouchPhase::Down => Phase::Down,
+        TouchPhase::Moved => Phase::Moved,
+        TouchPhase::Up => Phase::Up,
+        TouchPhase::Lost => Phase::Lost,
+    }
+}
 
 pub fn bind(app: &Arc<App>, window: &AppWindow) {
     let shell = window.global::<Shell>();
@@ -70,9 +86,10 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
     preferences::bind(app, window);
     account::bind(app, window);
     session::bind(app, window);
+    #[cfg(target_arch = "wasm32")]
+    join::bind(app, window);
     host::bind(app, window);
     benchmark::bind(app, window);
-    #[cfg(not(target_arch = "wasm32"))]
     mcp::bind(app, window);
     scripts::bind(app, window);
     kvm::bind(app, window);
@@ -89,7 +106,11 @@ pub fn refresh(app: &Arc<App>, window: &AppWindow) {
     account::refresh(app, window);
 }
 
-pub fn open_link(app: &App, window: &AppWindow, link: &str) {
+pub fn open_link(app: &Arc<App>, window: &AppWindow, link: &str) {
+    #[cfg(target_arch = "wasm32")]
+    if let Ok(usbridge_core::deeplink::DeepLink::Join { share_id }) = usbridge_core::deeplink::parse(link) {
+        return join::open(app, window, share_id);
+    }
     machines::open_link(app, window, link);
 }
 
@@ -129,7 +150,17 @@ pub fn start(app: &Arc<App>) {
 }
 
 fn open_url(app: &Arc<App>, url: &str) {
-    if let Err(error) = platform::open_url(url) {
+    opened(app, url, platform::open_url(url));
+}
+
+/// Opens a page to sign in on. Whoever hears that it is done calls
+/// `platform::come_back`.
+fn open_sign_in(app: &Arc<App>, url: &str) {
+    opened(app, url, platform::open_sign_in(url));
+}
+
+fn opened(app: &Arc<App>, url: &str, result: Result<(), String>) {
+    if let Err(error) = result {
         tracing::warn!(target: "app", error, "could not open the browser");
         app.notify(format!("Could not open {url}"));
     }

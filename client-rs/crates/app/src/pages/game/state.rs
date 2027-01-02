@@ -6,7 +6,7 @@ use slint::ComponentHandle;
 use usbridge_core::game::{FILE, Layout, Library};
 
 use super::{drawing::{layer, shown_control}, editor::show_draft, library::rows};
-use crate::{app::{App, lock}, model, platform, session::controls::Place, ui::{AppWindow, Game as Page, GameLooks}};
+use crate::{app::{App, lock}, model, pages::session, platform, session::controls::Place, ui::{AppWindow, Game as Page, GameLooks}};
 
 /// Layouts are made for a phone held sideways, this wide at least. In less
 /// room controls shrink. The same as `GameLooks.roomy`.
@@ -110,24 +110,34 @@ pub(super) fn show(app: &Arc<App>, window: &AppWindow) {
     lay(app, window);
 }
 
+pub fn is_on(app: &App) -> bool {
+    lock(&app.game).on
+}
+
+/// Where a layer of the system has to draw the controls, and how they look.
+pub fn wanted_layer(app: &App, window: &AppWindow) -> Option<([f32; 4], String)> {
+    let game = lock(&app.game);
+    Some((game.area?, layer(window, &game.shown())))
+}
+
+/// The look of a layer that only takes fingers.
+pub fn no_controls(window: &AppWindow) -> String {
+    layer(window, &Layout::default())
+}
+
 /// Puts the controls where the screen said, or takes them away.
 fn lay(app: &Arc<App>, window: &AppWindow) {
-    let (area, layout) = {
+    let area = {
         let game = lock(&app.game);
-        (game.area.filter(|_| game.on), game.shown())
+        game.area.filter(|_| game.on)
     };
     match area {
         Some([x, y, width, height]) => {
             let scale = window.window().scale_factor();
             app.controls.arrange(Place { x: x * scale, y: y * scale, scale }, (width, height));
-            if platform::GAME_LAYER {
-                platform::show_controls([x, y, width, height].map(|v| (v * scale).round() as i32), &layer(window, &layout));
-            }
         }
-        None => {
-            platform::hide_controls();
-            app.controls.release();
-        }
+        None => app.controls.release(),
     }
-    crate::pages::session::arrange(app, window);
+    session::arrange(app, window);
+    session::refresh_cursors(app, window);
 }

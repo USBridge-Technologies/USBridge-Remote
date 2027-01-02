@@ -126,6 +126,20 @@ unsafe extern "C" {
     pub fn android_vk_destroy();
     pub fn android_vk_update_rect(x: c_int, y: c_int, w: c_int, h: c_int);
     pub fn android_vk_set_hidden(hidden: c_int);
+    pub fn android_vk_set_viewport_and_cursor(
+        u0: c_float,
+        v0: c_float,
+        u1: c_float,
+        v1: c_float,
+        cursor_u: c_float,
+        cursor_v: c_float,
+        cursor_visible: c_int,
+        pan_x: c_float,
+        pan_y: c_float,
+        zoom: c_float,
+    );
+    pub fn android_vk_set_cursor_pixels(rgba: *const u8, width: c_int, height: c_int);
+    pub fn vk_video_set_content_crop(x: c_float, y: c_float, width: c_float, height: c_float);
     pub fn android_vk_set_holes(xywh: *const c_int, count: c_int);
     pub fn android_vk_try_submit(rgba: *mut u8, width: c_int, height: c_int, stride: c_int) -> c_int;
     pub fn android_vk_get_gpu_name(out: *mut c_char, length: c_int);

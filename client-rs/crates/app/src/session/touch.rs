@@ -1,8 +1,9 @@
-//! A finger on the picture as a mouse: a tap clicks, holding still clicks
+//! A finger on the picture as a mouse, where there is no touchpad: a tap clicks, holding still clicks
 //! right, and moving drags.
 
 use std::time::Duration;
 
+use usbridge_core::game::Phase;
 use usbridge_rt::Instant;
 use usbridge_stream::video::Input;
 
@@ -11,15 +12,6 @@ const HOLD: Duration = Duration::from_millis(500);
 const SLIP: f32 = 10.0;
 const LEFT: i32 = 1;
 const RIGHT: i32 = 3;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Finger {
-    Down,
-    Moved,
-    Up,
-    /// The system took the finger over.
-    Lost,
-}
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Act {
@@ -56,14 +48,14 @@ struct Held {
 pub struct Touch(Option<Held>);
 
 impl Touch {
-    pub fn act(&mut self, finger: Finger, at: (f32, f32), now: Instant) -> Vec<Step> {
+    pub fn act(&mut self, finger: Phase, at: (f32, f32), now: Instant) -> Vec<Step> {
         let step = |act| Step { act, at };
-        if finger == Finger::Down {
+        if finger == Phase::Down {
             self.0 = Some(Held { from: at, since: now, dragging: false });
             return vec![step(Act::Move)];
         }
         let Some(held) = &mut self.0 else { return Vec::new() };
-        if finger == Finger::Moved {
+        if finger == Phase::Moved {
             if held.dragging {
                 return vec![step(Act::Move)];
             }
@@ -77,7 +69,7 @@ impl Touch {
         if held.dragging {
             return vec![step(Act::Release(LEFT))];
         }
-        if finger == Finger::Lost {
+        if finger == Phase::Lost {
             return Vec::new();
         }
         let button = if now - held.since >= HOLD { RIGHT } else { LEFT };
@@ -91,31 +83,31 @@ mod tests {
     use super::*;
 
     /// Buttons pressed and let go, for events a number of milliseconds apart.
-    fn acts(events: &[(Finger, f32, u64)]) -> Vec<Act> {
+    fn acts(events: &[(Phase, f32, u64)]) -> Vec<Act> {
         let (mut touch, start) = (Touch::default(), Instant::now());
         events.iter().flat_map(|&(finger, x, ms)| touch.act(finger, (x, 0.0), start + Duration::from_millis(ms))).map(|s| s.act).collect()
     }
 
     #[test]
     fn a_tap_clicks_and_a_long_one_clicks_right() {
-        assert_eq!(acts(&[(Finger::Down, 5.0, 0), (Finger::Moved, 9.0, 40), (Finger::Up, 9.0, 80)]), [Act::Move, Act::Press(LEFT), Act::Release(LEFT)]);
-        assert_eq!(acts(&[(Finger::Down, 5.0, 0), (Finger::Up, 5.0, 600)]), [Act::Move, Act::Press(RIGHT), Act::Release(RIGHT)]);
+        assert_eq!(acts(&[(Phase::Down, 5.0, 0), (Phase::Moved, 9.0, 40), (Phase::Up, 9.0, 80)]), [Act::Move, Act::Press(LEFT), Act::Release(LEFT)]);
+        assert_eq!(acts(&[(Phase::Down, 5.0, 0), (Phase::Up, 5.0, 600)]), [Act::Move, Act::Press(RIGHT), Act::Release(RIGHT)]);
     }
 
     #[test]
     fn moving_drags_from_where_it_began() {
         let mut touch = Touch::default();
         let now = Instant::now();
-        touch.act(Finger::Down, (5.0, 5.0), now);
-        let steps = touch.act(Finger::Moved, (50.0, 5.0), now);
+        touch.act(Phase::Down, (5.0, 5.0), now);
+        let steps = touch.act(Phase::Moved, (50.0, 5.0), now);
         assert_eq!(steps[0], Step { act: Act::Press(LEFT), at: (5.0, 5.0) });
         assert_eq!(steps[1], Step { act: Act::Move, at: (50.0, 5.0) });
-        assert_eq!(touch.act(Finger::Up, (60.0, 5.0), now)[0].act, Act::Release(LEFT));
+        assert_eq!(touch.act(Phase::Up, (60.0, 5.0), now)[0].act, Act::Release(LEFT));
     }
 
     #[test]
     fn a_lost_finger_leaves_nothing_pressed() {
-        assert_eq!(acts(&[(Finger::Down, 0.0, 0), (Finger::Moved, 50.0, 10), (Finger::Lost, 50.0, 20)]), [Act::Move, Act::Press(LEFT), Act::Move, Act::Release(LEFT)]);
-        assert_eq!(acts(&[(Finger::Down, 0.0, 0), (Finger::Lost, 0.0, 20), (Finger::Up, 0.0, 30)]), [Act::Move]);
+        assert_eq!(acts(&[(Phase::Down, 0.0, 0), (Phase::Moved, 50.0, 10), (Phase::Lost, 50.0, 20)]), [Act::Move, Act::Press(LEFT), Act::Move, Act::Release(LEFT)]);
+        assert_eq!(acts(&[(Phase::Down, 0.0, 0), (Phase::Lost, 0.0, 20), (Phase::Up, 0.0, 30)]), [Act::Move]);
     }
 }

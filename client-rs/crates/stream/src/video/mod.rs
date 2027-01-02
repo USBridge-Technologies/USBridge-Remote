@@ -6,6 +6,8 @@ mod shared;
 mod apple;
 #[cfg(any(windows, target_os = "android", target_os = "linux"))]
 mod vulkan;
+#[cfg(any(test, target_os = "android"))]
+mod arrow;
 
 #[cfg(target_os = "android")]
 pub mod android;
@@ -85,6 +87,16 @@ pub enum Input {
     FocusLost,
 }
 
+/// What is seen of the picture, where the renderer fits it by itself.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Look {
+    pub zoom: f32,
+    /// How far its middle is from that of the window, in physical pixels.
+    pub pan: (f32, f32),
+    /// A cursor to draw, at a place in parts of the whole frame.
+    pub cursor: Option<(f32, f32)>,
+}
+
 /// Of a note over the picture, in its own pixels.
 pub const NOTE_SIZE: (u32, u32) = (640, 400);
 
@@ -108,6 +120,13 @@ pub trait VideoBackend {
     fn takes_pointer(&self) -> bool {
         true
     }
+    /// Shows only a part of each frame: where it begins and its size, in parts
+    /// of the frame. Returns whether the renderer does that; it then also fits
+    /// the picture into the window by itself, and takes a `Look`.
+    fn cut(&self, _part: [f32; 4]) -> bool {
+        false
+    }
+    fn set_look(&self, _look: Look) {}
     /// The next event the video window got in place of the app's.
     fn next_input(&self) -> Option<Input>;
     /// Draws `NOTE_SIZE` pixels of RGBA in the bottom right corner of the

@@ -1,0 +1,16 @@
+// An invitation to somebody's machine, before it is accepted.
+
+export global Invitation {
+    // Of the machine.
+    in property <string> name;
+    in property <string> note;
+    // There is something to accept.
+    in property <bool> ready;
+    // Who is signed in.
+    in property <string> email;
+    // Where to sign in, while that is waited for.
+    in property <string> sign-in-page;
+    callback accept;
+    callback change-account;
+    callback open-sign-in;
+}

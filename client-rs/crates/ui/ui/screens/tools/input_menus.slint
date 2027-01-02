@@ -55,14 +55,19 @@ export component MouseEntries inherits VerticalLayout {
         Session.menu = SessionMenu.none;
         if Session.mouse-captured != on { Session.toggle-capture(); }
     }
-    MenuItem { choice: true; prominent: true; text: @tr("Absolute"); selected: !Session.mouse-captured; clicked => { root.capture(false); } }
+    function touch(cursor: bool) {
+        Session.menu = SessionMenu.none;
+        Session.choose-touch-cursor(cursor);
+    }
+    MenuItem { choice: true; prominent: true; text: @tr("Absolute"); selected: !Session.mouse-captured && !Session.touch-cursor; clicked => { if Session.can-touch-cursor { root.touch(false); } else { root.capture(false); } } }
+    if Session.can-touch-cursor: MenuItem { choice: true; prominent: true; text: @tr("Cursor"); selected: Session.touch-cursor; clicked => { root.touch(true); } }
     if Session.can-capture: MenuItem { choice: true; prominent: true; text: @tr("Capture"); selected: Session.mouse-captured; clicked => { root.capture(true); } }
-    if Session.can-capture || !Host.kvm: MenuDivider { }
-    if Session.can-capture && !Host.kvm: Seen { cursors: Cursors.local; text: @tr("Local Cursor"); }
-    if Session.can-capture: Seen { cursors: Cursors.remote; text: @tr("Remote Cursor"); }
-    if Session.can-capture: Seen { cursors: Cursors.both; text: @tr("Both Cursors"); }
-    // A phone has none of its own.
-    if !Session.can-capture && !Host.kvm: MenuItem { prominent: true; text: @tr("Show Mouse"); switchable: true; checked: Session.cursors != Cursors.local; clicked => { Session.choose-cursors(Session.cursors == Cursors.local ? Cursors.both : Cursors.local); } }
+    if Session.has-cursor || !Host.kvm: MenuDivider { }
+    if Session.has-cursor && !Host.kvm: Seen { cursors: Cursors.local; text: @tr("Local Cursor"); }
+    if Session.has-cursor: Seen { cursors: Cursors.remote; text: @tr("Remote Cursor"); }
+    if Session.has-cursor: Seen { cursors: Cursors.both; text: @tr("Both Cursors"); }
+    // A finger that is the mouse itself has none.
+    if !Session.has-cursor && !Host.kvm: MenuItem { prominent: true; text: @tr("Show Mouse"); switchable: true; checked: Session.cursors != Cursors.local; clicked => { Session.choose-cursors(Session.cursors == Cursors.local ? Cursors.both : Cursors.local); } }
 }
 
 export component ClipboardEntries inherits VerticalLayout {

@@ -17,10 +17,12 @@ use usbridge_core::{
 };
 use usbridge_rt::Handle;
 
-use crate::{host::Host, pages::{self, benchmark::Bench, game::Game, sharing::Shared}, platform::wifi, session::{Remote, images::Images, uplink::Uplinks, pads::Pads, usb::Usb, clipboard::Clipboard, controls::Controls}, tailnet::Tailnet, ui::{AppWindow, Dialog, Shell}};
+use crate::{host::Host, pages::{self, benchmark::Bench, game::Game, sharing::Shared}, platform::wifi, session::{Remote, images::Images, uplink::Uplinks, pads::Pads, usb::Usb, clipboard::Clipboard, controls::Controls, touchpad::Touchpad}, tailnet::Tailnet, ui::{AppWindow, Dialog, Shell}};
 
 #[cfg(not(target_arch = "wasm32"))]
 use {crate::session::vision::Vision, usbridge_core::mcp::Proxy};
+#[cfg(target_arch = "wasm32")]
+use crate::pages::mcp::Bridge as Proxy;
 
 const CLOUD_URL: &str = "https://billing.usbridge.io";
 
@@ -49,8 +51,9 @@ pub struct App {
     pub(crate) game: Mutex<Game>,
     /// The game controls over the picture.
     pub(crate) controls: Arc<Controls>,
+    /// The picture itself, where it is one.
+    pub(crate) touchpad: Arc<Touchpad>,
     /// For AI assistants, while it is switched on.
-    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) mcp: Mutex<Option<Proxy>>,
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) vision: Vision,
@@ -91,7 +94,7 @@ impl App {
             bench: Mutex::new(Bench::new(storage.load(benchmark::FILE))),
             game: Mutex::new(Game::new(storage.load(game::FILE))),
             controls: Arc::new(Controls::new(me.clone())),
-            #[cfg(not(target_arch = "wasm32"))]
+            touchpad: Arc::new(Touchpad::new(me.clone())),
             mcp: Mutex::default(),
             #[cfg(not(target_arch = "wasm32"))]
             vision: Vision::default(),
@@ -123,7 +126,7 @@ impl App {
     }
 
     /// Shows what a `usbridge://` link would add; the user decides.
-    pub fn open_link(&self, window: &AppWindow, link: &str) {
+    pub fn open_link(self: &Arc<Self>, window: &AppWindow, link: &str) {
         pages::open_link(self, window, link);
     }
 

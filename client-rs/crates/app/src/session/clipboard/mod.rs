@@ -139,9 +139,31 @@ impl Share {
         if content.is_empty() {
             return Ok(false);
         }
+        // A page puts no files on the clipboard, but they can be downloaded.
+        #[cfg(target_arch = "wasm32")]
+        if let Content::Files(files) = &content {
+            for file in files {
+                let name = if file.is_folder { format!("{}.tar", file.name) } else { file.name.clone() };
+                platform::save_download(&name, &file.data)?;
+            }
+            return Ok(true);
+        }
         let watch = self.watch.clone();
         spawn_blocking(move || watch.put(&content, ME)).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
         Ok(true)
+    }
+
+    /// Returns the hash the machine knows it by. What it does not take is no
+    /// reason to end the connection.
+    async fn give(&self, line: &mut ClipboardLine, content: &Content) -> Result<Option<String>, ApiError> {
+        match line.put(content).await {
+            Ok(hash) => Ok(Some(hash)),
+            Err(ApiError::Refused { message, .. }) => {
+                (self.tell)(format!("The clipboard was not sent: {message}"));
+                Ok(None)
+            }
+            Err(error) => Err(error),
+        }
     }
 
     async fn answer(&self, line: &ClipboardLine, event: Option<Event>) {
@@ -167,9 +189,9 @@ impl Share {
         if (self.by_itself)()
             && let Ok(Some(content)) = self.here().await
         {
-            let hash = line.put(&content).await?;
+            let hash = self.give(&mut line, &content).await?;
             line.send(&Event::request()).await?;
-            settling = Some((hash, Instant::now() + ANSWER));
+            settling = hash.map(|hash| (hash, Instant::now() + ANSWER));
         }
         loop {
             let deadline = asked;
@@ -184,7 +206,7 @@ impl Share {
                     match change {
                         Change::Soon { files, size } => line.send(&Event::soon(files, size)).await?,
                         Change::Now(content) => {
-                            line.put(&content).await?;
+                            self.give(&mut line, &content).await?;
                         }
                     }
                 },
@@ -202,6 +224,11 @@ impl Share {
                     }
                     if asked.take().is_some() {
                         self.answer(&line, Some(event)).await;
+                    } else if cfg!(target_arch = "wasm32") && event.kind == "file" {
+                        // Downloads only for somebody who wants them.
+                        if !old && (self.by_itself)() {
+                            (self.tell)("Files were copied on the machine. Get its clipboard to download them.".into());
+                        }
                     } else if !old && (self.by_itself)()
                         && let Err(error) = self.take(&line, event).await
                     {
@@ -214,14 +241,13 @@ impl Share {
                         line.send(&Event::request()).await?;
                         asked = Some(Instant::now() + ANSWER);
                     }
-                    Some(Ask::Send) => (self.tell)(match self.here().await {
-                        Ok(Some(content)) => {
-                            line.put(&content).await?;
-                            "Sent to the machine's clipboard.".into()
-                        }
-                        Ok(None) => "The clipboard is empty.".into(),
-                        Err(error) => format!("Could not read the clipboard: {error}"),
-                    }),
+                    Some(Ask::Send) => match self.here().await {
+                        Ok(Some(content)) => if self.give(&mut line, &content).await?.is_some() {
+                            (self.tell)("Sent to the machine's clipboard.".into());
+                        },
+                        Ok(None) => (self.tell)("The clipboard is empty.".into()),
+                        Err(error) => (self.tell)(format!("Could not read the clipboard: {error}")),
+                    },
                 },
                 () = too_late => {
                     asked = None;

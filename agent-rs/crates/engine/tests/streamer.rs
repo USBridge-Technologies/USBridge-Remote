@@ -40,6 +40,8 @@ fn main() {
         None => {
             runtime.block_on(the_engine_looks_after_its_streamer());
             println!("test the_engine_looks_after_its_streamer ... ok");
+            // Threads that wait for a program's output must not keep it here.
+            runtime.shutdown_timeout(Duration::from_secs(1));
         }
     }
 }
@@ -221,8 +223,9 @@ impl Internet {
     }
 }
 
+/// One that the agent takes, too: it needs some above.
 fn free_port() -> u16 {
-    TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
+    std::iter::repeat_with(|| TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()).find(|p| *p <= 65500).unwrap()
 }
 
 async fn until(what: &str, check: impl AsyncFn() -> bool) {

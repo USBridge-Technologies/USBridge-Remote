@@ -1,12 +1,19 @@
 //! The agent's HTTP API, the same on the software agent and the KVM.
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(any(target_arch = "wasm32", test))]
 pub mod browser;
+mod beside;
 mod calls;
 #[cfg(not(target_arch = "wasm32"))]
 mod clipboard;
+mod form;
+#[cfg(any(target_arch = "wasm32", test))]
+pub mod tunnel;
 pub mod types;
 #[cfg(not(target_arch = "wasm32"))]
+mod upload;
+#[cfg(target_arch = "wasm32")]
+#[path = "upload_web.rs"]
 mod upload;
 
 use std::{sync::{Arc, atomic::{AtomicU32, Ordering}}, time::Duration};
@@ -16,12 +23,12 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use usbridge_rt::Instant;
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(any(target_arch = "wasm32", test))]
 pub use browser::BrowserStream;
 #[cfg(not(target_arch = "wasm32"))]
 pub use clipboard::ClipboardLine;
 
-use crate::{connection::split_host_port, crypto, http::{self, Answer, fetch}, root_cause};
+use crate::{connection::split_host_port, invitation::Guest, crypto, http::{self, Answer, fetch}, root_cause};
 
 const TIMEOUT: Duration = Duration::from_secs(15);
 /// A machine that is there takes the connection at once.
@@ -66,6 +73,8 @@ pub enum Capability {
 struct Credentials {
     token_id: Option<String>,
     secret: Vec<u8>,
+    /// Invited by mail: has tickets in place of a secret.
+    guest: Option<Arc<Guest>>,
 }
 
 impl Credentials {
@@ -74,9 +83,9 @@ impl Credentials {
         let parts: Vec<_> = token.split('.').collect();
         match parts[..] {
             ["usbloc1", id, secret] if !id.is_empty() && secret.len() >= 32 => {
-                Self { token_id: Some(id.to_owned()), secret: secret.into() }
+                Self { token_id: Some(id.to_owned()), secret: secret.into(), guest: None }
             }
-            _ => Self { token_id: None, secret: token.into() },
+            _ => Self { token_id: None, secret: token.into(), guest: None },
         }
     }
 }
@@ -86,6 +95,19 @@ struct Inner {
     base: String,
     credentials: Credentials,
     capabilities: AtomicU32,
+    #[cfg(any(target_arch = "wasm32", test))]
+    way: std::sync::Mutex<Way>,
+}
+
+/// How requests get to the machine.
+#[cfg(any(target_arch = "wasm32", test))]
+#[derive(Clone, Default)]
+pub enum Way {
+    #[default]
+    Direct,
+    /// Nothing reaches it until there is a stream.
+    Distant,
+    Tunnel(tunnel::Tunnel),
 }
 
 /// Cheap to clone; clones share one connection pool.
@@ -109,15 +131,28 @@ impl AgentClient {
     pub fn new(host: &str, token: &str) -> Self {
         let (name, port) = split_host_port(host);
         let name = if name.contains(':') { format!("[{name}]") } else { name.to_owned() };
-        let credentials = Credentials::parse(token);
+        Self::with(&name, port, Credentials::parse(token))
+    }
+
+    /// Somebody who was invited to a machine, which only the stream reaches.
+    #[cfg(any(target_arch = "wasm32", test))]
+    pub fn of_guest(guest: Arc<Guest>) -> Self {
+        let this = Self::with("usbridge", None, Credentials { token_id: None, secret: Vec::new(), guest: Some(guest) });
+        this.set_way(Way::Distant);
+        this
+    }
+
+    fn with(name: &str, port: Option<u16>, credentials: Credentials) -> Self {
         // Until the agent says otherwise, a scoped token holds nothing.
-        let capabilities = if credentials.token_id.is_some() { 0 } else { u32::MAX };
+        let capabilities = if credentials.token_id.is_some() || credentials.guest.is_some() { 0 } else { u32::MAX };
         let http = http::near(CONNECT_TIMEOUT).build().expect("TLS provider is installed");
         Self(Arc::new(Inner {
             http,
-            base: http::base(&name, port),
+            base: http::base(name, port),
             credentials,
             capabilities: capabilities.into(),
+            #[cfg(any(target_arch = "wasm32", test))]
+            way: Default::default(),
         }))
     }
 
@@ -130,9 +165,48 @@ impl AgentClient {
         self.0.capabilities.load(Ordering::Relaxed) & capability as u32 != 0
     }
 
+    #[cfg(any(target_arch = "wasm32", test))]
+    fn way(&self) -> std::sync::MutexGuard<'_, Way> {
+        self.0.way.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    #[cfg(any(target_arch = "wasm32", test))]
+    pub fn set_way(&self, way: Way) {
+        *self.way() = way;
+    }
+
+    /// Whether only the stream reaches the machine.
+    #[cfg(any(target_arch = "wasm32", test))]
+    pub fn is_distant(&self) -> bool {
+        !matches!(*self.way(), Way::Direct)
+    }
+
+    async fn fetch(&self, request: reqwest::RequestBuilder) -> Result<Answer, ApiError> {
+        self.fetch_within(request, TIMEOUT).await
+    }
+
+    /// `_limit` is for a tunnel: other requests have theirs already.
+    async fn fetch_within(&self, request: reqwest::RequestBuilder, _limit: Duration) -> Result<Answer, ApiError> {
+        #[cfg(any(target_arch = "wasm32", test))]
+        {
+            let way = self.way().clone();
+            match way {
+                Way::Direct => {}
+                Way::Distant => return Err(ApiError::Unreachable("there is no stream to it".into())),
+                Way::Tunnel(tunnel) => {
+                    return usbridge_rt::timeout(_limit, tunnel::carry(&tunnel, request)).await.unwrap_or_else(|_| Err(ApiError::Unreachable("timed out".into())));
+                }
+            }
+        }
+        Ok(fetch(request).await?)
+    }
+
     /// The headers that say who asks.
     fn signature(&self, method: &Method, uri: &str, body: &[u8]) -> Vec<(&'static str, String)> {
-        let Credentials { token_id, secret } = &self.0.credentials;
+        let Credentials { token_id, secret, guest } = &self.0.credentials;
+        if let Some(guest) = guest {
+            return guest.signature(method.as_str(), uri, body);
+        }
         let mut headers = Vec::new();
         if !secret.is_empty() {
             let timestamp = chrono::Utc::now().timestamp().to_string();
@@ -154,7 +228,10 @@ impl AgentClient {
     }
 
     async fn send<T: DeserializeOwned>(&self, request: reqwest::RequestBuilder) -> Result<T, ApiError> {
-        let Answer { status, body } = fetch(request).await?;
+        Self::understood(self.fetch(request).await?)
+    }
+
+    fn understood<T: DeserializeOwned>(Answer { status, body }: Answer) -> Result<T, ApiError> {
         let envelope = serde_json::from_slice::<Envelope>(&body);
         match status {
             StatusCode::NOT_FOUND | StatusCode::NOT_IMPLEMENTED => return Err(ApiError::Unsupported),
@@ -196,7 +273,7 @@ impl AgentClient {
     pub async fn ping(&self) -> Result<Duration, ApiError> {
         let start = Instant::now();
         let request = self.0.http.get(format!("{}/api/healthz", self.0.base)).timeout(PROBE_TIMEOUT);
-        let status = fetch(request).await?.status;
+        let status = self.fetch(request).await?.status;
         // Older ones have no such check, but say what they are.
         let there = status.is_success() || status == StatusCode::NOT_FOUND && self.device_info().await.is_ok();
         if there { Ok(start.elapsed()) } else { Err(ApiError::Refused { status: status.as_u16(), message: "Not a USBridge agent.".into() }) }

@@ -1,6 +1,6 @@
-use std::ffi::{c_int, c_void};
+use std::{ffi::{c_int, c_void}, sync::atomic::{AtomicU32, Ordering}};
 
-use super::{Api, Hole, Input, Rect, Stats, VideoBackend, shared::{Claim, gpu_name, picture}, vulkan};
+use super::{Api, Hole, Input, Look, Rect, Stats, VideoBackend, arrow::arrow, shared::{Claim, gpu_name, picture}, vulkan};
 use crate::ffi;
 
 /// Tells the C code where Java is. Its classes are the Go client's
@@ -26,9 +26,14 @@ unsafe extern "C" fn Java_io_usbridge_client_PhaseBridge_onVsync(env: *mut c_voi
     unsafe { ffi::us_on_vsync(env, class, time_ns, period_ns) }
 }
 
+/// Of the cursor, for each pixel of a logical one.
+const CURSOR_SCALE: f32 = 0.7;
+
 /// A `SurfaceView` over the app, drawn with Vulkan or by the decoder itself.
 pub struct Overlay {
     _claim: Claim,
+    /// Of the cursor it has now.
+    scale: AtomicU32,
 }
 
 impl Overlay {
@@ -40,7 +45,7 @@ impl Overlay {
         if unsafe { ffi::android_vk_create(area.x, area.y, area.width, area.height) } == 0 {
             return None;
         }
-        Some(Self { _claim: claim })
+        Some(Self { _claim: claim, scale: AtomicU32::new(0) })
     }
 }
 
@@ -72,11 +77,28 @@ impl VideoBackend for Overlay {
         unsafe { ffi::android_vk_update_rect(area.x, area.y, area.width, area.height) };
     }
 
+    fn set_scale(&self, scale: f32) {
+        if self.scale.swap(scale.to_bits(), Ordering::Relaxed) != scale.to_bits() {
+            let (pixels, width, height) = arrow((scale * CURSOR_SCALE).max(1.0));
+            unsafe { ffi::android_vk_set_cursor_pixels(pixels.as_ptr(), width as c_int, height as c_int) };
+        }
+    }
+
+    fn cut(&self, [x, y, width, height]: [f32; 4]) -> bool {
+        unsafe { ffi::vk_video_set_content_crop(x, y, width, height) };
+        true
+    }
+
+    fn set_look(&self, Look { zoom, pan, cursor }: Look) {
+        let (x, y) = cursor.unwrap_or_default();
+        unsafe { ffi::android_vk_set_viewport_and_cursor(0.0, 0.0, 1.0, 1.0, x, y, cursor.is_some().into(), pan.0, pan.1, zoom) };
+    }
+
     fn set_visible(&self, visible: bool) {
         unsafe { ffi::android_vk_set_hidden((!visible).into()) };
     }
 
-    /// There is no pointer over it.
+    /// Its cursor is part of the look.
     fn set_cursor_visible(&self, _visible: bool) {}
 
     fn set_holes(&self, holes: &[Hole]) {

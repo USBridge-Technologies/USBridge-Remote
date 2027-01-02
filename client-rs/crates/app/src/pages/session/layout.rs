@@ -5,9 +5,11 @@ use std::{cell::RefCell, sync::Arc};
 use slint::ComponentHandle;
 use usbridge_stream::video::{Hole, Rect};
 
-use crate::{app::App, pages::{game, on}, ui::{AppWindow, Session}};
+use crate::{app::App, pages::{game, on, touch_layer}, ui::{AppWindow, Session}};
 
 const MENU_RADIUS: f32 = 8.0;
+/// Which of the covers is a note.
+const NOTE: usize = 3;
 
 /// Where video goes, as the screen last said, in logical pixels.
 #[derive(Default, Clone, Copy)]
@@ -27,7 +29,20 @@ fn physical([x, y, width, height]: [f32; 4], scale: f32) -> Rect {
     Rect { x: edge(x), y: edge(y), width: edge(x + width) - edge(x), height: edge(y + height) - edge(y) }
 }
 
-pub fn arrange(app: &App, window: &AppWindow) {
+/// Where fingers move the cursor: over the picture, unless something lies
+/// there that they are to reach. A note goes by itself.
+pub fn touch_room(app: &App) -> Option<[f32; 4]> {
+    let Layout { room, covers } = LAYOUT.with_borrow(|l| *l);
+    room.filter(|_| covers[..NOTE].iter().all(Option::is_none) && app.remote.media().is_some_and(|m| m.zooms()))
+}
+
+/// In logical pixels of the window.
+pub(super) fn room_corner() -> (f32, f32) {
+    LAYOUT.with_borrow(|l| l.room).map_or((0.0, 0.0), |[x, y, ..]| (x, y))
+}
+
+pub fn arrange(app: &Arc<App>, window: &AppWindow) {
+    touch_layer::lay(app, window);
     if let Some(media) = app.remote.media() {
         let scale = window.window().scale_factor();
         let Layout { room, covers } = LAYOUT.with_borrow(|l| *l);
@@ -46,7 +61,7 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
         arrange(app, w);
     });
     on!(app, window, Session, on_cover, |app, w, cover, open, x, y, width, height| {
-        LAYOUT.with_borrow_mut(|l| l.covers[cover.clamp(0, 3) as usize] = open.then_some([x, y, width, height]));
+        LAYOUT.with_borrow_mut(|l| l.covers[cover.clamp(0, NOTE as i32) as usize] = open.then_some([x, y, width, height]));
         arrange(app, w);
     });
 }

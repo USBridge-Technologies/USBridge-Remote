@@ -128,7 +128,11 @@ impl Engine {
             }
         }
         headers.insert("content-type", HeaderValue::from_static("application/json"));
+        let is_owner = !headers.contains_key("x-guest-ticket") && !headers.contains_key("x-access-token-id");
         self.authorize_offer("POST", OFFER, &mut headers, message).map_err(|(_, code)| code.to_owned())?;
+        if is_owner {
+            self.sign_relayed("POST", OFFER, &mut headers, message);
+        }
         let (http, streamer) = self.streamer.signalling().map_err(|e| e.to_string())?;
         let answer = http.post(streamer + OFFER).headers(headers).timeout(PATIENCE).body(message.to_vec()).send().await.map_err(|e| e.without_url().to_string())?;
         let status = answer.status();

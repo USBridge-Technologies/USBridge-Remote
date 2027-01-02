@@ -8,7 +8,7 @@ use futures_util::StreamExt;
 use sha2::{Digest, Sha256};
 use tokio::{fs::File, io::AsyncWriteExt};
 
-use crate::{Error, lock};
+use crate::{Error, lock, text};
 
 struct Download {
     name: &'static str,
@@ -16,12 +16,10 @@ struct Download {
     size: u64,
 }
 
+/// The first finds icons, the others read text.
 const MODELS: &[Download] = &[
     Download { name: "icon_detect.onnx", sha256: "2c4e4414c329a6d9dc967f2757d02c53b1bdb76d1f903e199c880c9d5ae9d515", size: 80_428_860 },
-    // Apple's systems read text by themselves.
-    #[cfg(not(target_vendor = "apple"))]
     Download { name: "dbnet.onnx", sha256: "9aae32bbd3e70ff035e493e51f15ae254a56dec923b74124199a6520605bd2cd", size: 2_434_297 },
-    #[cfg(not(target_vendor = "apple"))]
     Download { name: "svtr.onnx", sha256: "1c8d08a309032e31df69e21ea08d8bde643e48e8d37716ed3ceac8802457a6d0", size: 8_989_019 },
 ];
 /// A commit, since a branch moves.
@@ -187,9 +185,14 @@ fn is_there(folder: &Path, model: &Download) -> bool {
     fs::metadata(folder.join(model.name)).is_ok_and(|m| m.len() == model.size)
 }
 
+/// Those that this system needs.
+fn models() -> &'static [Download] {
+    if text::has_own() { &MODELS[..1] } else { MODELS }
+}
+
 /// How many bytes `download` would get.
 pub fn missing(files: &Files) -> u64 {
-    let models: u64 = MODELS.iter().filter(|m| !is_there(&files.models, m)).map(|m| m.size).sum();
+    let models: u64 = models().iter().filter(|m| !is_there(&files.models, m)).map(|m| m.size).sum();
     models + if files.library.exists() { 0 } else { RUNTIME.iter().map(|p| p.file.size).sum() }
 }
 
@@ -201,7 +204,7 @@ pub async fn download(files: &Files, progress: impl Fn(u64)) -> Result<(), Error
         if !files.library.exists() {
             install(RUNTIME, &files.library, &mut came, &progress).await?;
         }
-        download_from(SOURCE, MODELS, &files.models, &mut came, &progress).await
+        download_from(SOURCE, models(), &files.models, &mut came, &progress).await
     };
     work.await.map_err(|e| Error::Download(e.to_string()))
 }

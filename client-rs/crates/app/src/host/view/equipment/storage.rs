@@ -57,7 +57,7 @@ fn images_of_clients(host: &Host) -> Vec<Row> {
             row = row.menu([copy, Entry { locked: device.is_some(), ..Entry::new("Remove from the list").danger() }]);
         }
         let row = guarded(facts, row, Kind::Drive, "drive");
-        if image.size.is_none() && device.is_none() { row.locked(true) } else { row }
+        if (image.size.is_none() || image.only_copied) && device.is_none() { row.locked(true) } else { row }
     }).collect();
     let others = there().filter(|d| host.images.iter().all(|i| i.name != d.name));
     rows.extend(others.map(|d| row(&d.name, "From another client", Some(d)).options(Vec::new(), 0)));

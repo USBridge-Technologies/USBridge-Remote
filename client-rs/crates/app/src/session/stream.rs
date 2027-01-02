@@ -24,6 +24,9 @@ const FAREWELL: Duration = Duration::from_millis(1500);
 #[derive(Debug)]
 pub enum News {
     Step(Step),
+    /// For the person at the machine to let a guest in.
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    Waiting,
     Live,
     Ended,
     Failed(String),

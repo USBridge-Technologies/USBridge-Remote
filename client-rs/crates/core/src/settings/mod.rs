@@ -92,6 +92,8 @@ pub struct Settings {
     pub show_remote_cursor: bool,
     /// Beside the machine's: without that one it is always shown.
     pub show_local_cursor: bool,
+    /// A finger moves a cursor, rather than being the mouse at its place.
+    pub touch_cursor: bool,
     pub audio_muted: bool,
     pub video: VideoPreferences,
     pub keep_alive: KeepAlive,
@@ -126,6 +128,7 @@ impl Default for Settings {
             wifi_streaming: true,
             show_remote_cursor: false,
             show_local_cursor: true,
+            touch_cursor: true,
             audio_muted: false,
             video: VideoPreferences::default(),
             keep_alive: KeepAlive::default(),

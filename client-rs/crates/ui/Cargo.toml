@@ -7,6 +7,12 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+# It has no tests, and making them would build it a second time, at once with
+# the first: more memory than a small computer has.
+[lib]
+test = false
+doctest = false
+
 [dependencies]
 slint.workspace = true
 

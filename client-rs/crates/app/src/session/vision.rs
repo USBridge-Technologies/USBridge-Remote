@@ -1,22 +1,26 @@
 //! Finds things in the video, on this computer: for assistants that ask what
 //! is on the screen, and drawn over the picture for whoever wants to see it.
 
-use std::{sync::{Arc, Mutex, Weak, atomic::{AtomicBool, Ordering}}, time::Duration};
+use std::{sync::{Arc, Mutex, Weak, atomic::{AtomicBool, Ordering}}, time::{Duration, Instant}};
 
 use tokio::{sync::watch, task::{AbortHandle, spawn_blocking}, time::{sleep, timeout}};
 use usbridge_core::{api::AgentClient, mcp};
 use usbridge_stream::{Sample, next_frame};
-use usbridge_vision::{Error, Files, Finder, Icon, Picture, Screen, Text, download, missing, overlay};
+use usbridge_vision::{Error, Files, Finder, Icon, Picture, Screen, Text, Watch, download, missing, number, overlay};
 
-use crate::app::{App, lock};
+use crate::{app::{App, lock}, session::media::Media};
 
 /// A still screen sends no frames.
 const FRAME: Duration = Duration::from_secs(2);
 /// The marks keep their own pace, 5 to 10 a second at most, whatever the
 /// stream's: a pause between looks, after the look itself.
 const ICONS_EVERY: Duration = Duration::from_millis(100);
-/// Where the system reads it, that takes less than the pause.
-const TEXT_EVERY: Duration = Duration::from_millis(if cfg!(target_vendor = "apple") { 500 } else { 2000 });
+const TEXT_EVERY: Duration = Duration::from_millis(2000);
+/// Where the system reads it. A look that took long is followed by a longer
+/// pause: reading may take a third of the time at most, and the computer is
+/// there for the stream.
+const QUICK_TEXT_EVERY: Duration = Duration::from_millis(500);
+const REST: u32 = 2;
 /// An assistant waits this long for the models, and then hears that it should
 /// ask again.
 const PATIENCE: Duration = Duration::from_secs(20);
@@ -186,44 +190,73 @@ pub fn draw(app: &Arc<App>, on: bool) {
     }
 }
 
+/// What the last look saw, of what stream.
+#[derive(Default)]
+struct Seen {
+    media: Option<Weak<Media>>,
+    icons: Watch<Icon>,
+    text: Watch<Text>,
+}
+
 /// Icons are found many times faster than text is read, so each has its own
 /// pace.
 async fn look(app: Weak<App>, text: bool) {
+    let mut seen = Seen::default();
     loop {
+        let mut pause = if text { TEXT_EVERY } else { ICONS_EVERY };
         {
             let Some(app) = app.upgrade() else { return };
-            if app.remote.media().is_some() && let Ok(finder) = app.vision.finder().await {
-                let looked = spawn_blocking(move || look_once(&app, &finder, text)).await;
-                if let Ok(Err(error)) = looked {
-                    tracing::warn!(target: "vision", %error, "could not look at the video");
+            if let Some(media) = app.remote.media() && let Ok(finder) = app.vision.finder().await {
+                // The marks went with the stream they were drawn on.
+                if !seen.media.as_ref().is_some_and(|last| last.ptr_eq(&Arc::downgrade(&media))) {
+                    seen = Seen { media: Some(Arc::downgrade(&media)), ..Seen::default() };
+                }
+                let quick = text && finder.reads_quickly();
+                let mut last = std::mem::take(&mut seen);
+                let looked = spawn_blocking(move || {
+                    let result = look_once(&app, &finder, text, &mut last);
+                    (last, result)
+                })
+                .await;
+                if let Ok((last, result)) = looked {
+                    seen = last;
+                    match result {
+                        Ok(took) if quick => pause = QUICK_TEXT_EVERY.max(took * REST),
+                        Ok(_) => (),
+                        Err(error) => tracing::warn!(target: "vision", %error, "could not look at the video"),
+                    }
                 }
             }
         }
-        sleep(if text { TEXT_EVERY } else { ICONS_EVERY }).await;
+        sleep(pause).await;
     }
 }
 
-fn look_once(app: &Arc<App>, finder: &Finder, text: bool) -> Result<(), Error> {
+/// How long it took, without the wait for a frame.
+fn look_once(app: &Arc<App>, finder: &Finder, text: bool, seen: &mut Seen) -> Result<Duration, Error> {
     // What is drawn stays on a still screen.
-    let Some(frame) = next_frame(FRAME) else { return Ok(()) };
+    let Some(frame) = next_frame(FRAME) else { return Ok(Duration::ZERO) };
+    let start = Instant::now();
     let picture = picture_of(&frame);
     let publish = |change: &dyn Fn(&mut Marks)| {
         let mut marks = lock(&app.vision.marks);
         // It may have been switched off meanwhile.
         if let (true, Some(media)) = (app.vision.draws(), app.remote.media()) {
             change(&mut marks);
+            let marks = &mut *marks;
+            number(&mut marks.icons, &mut marks.text);
             let (width, height) = (frame.width as u32, frame.height as u32);
             media.set_marks(Some((&overlay(&marks.icons, &marks.text, width, height), width, height)));
         }
     };
     if text {
-        let found = finder.text(&picture, |placed| publish(&|m| m.text.clone_from(&placed)))?;
-        publish(&|m| m.text.clone_from(&found));
-    } else {
-        let found = finder.icons(&picture)?;
+        if let Some(found) = seen.text.text(finder, &picture, |placed| publish(&|m| m.text.clone_from(&placed)))? {
+            publish(&|m| m.text.clone_from(&found));
+        }
+    } else if let Some(found) = seen.icons.icons(finder, &picture)? {
         publish(&|m| m.icons.clone_from(&found));
     }
-    Ok(())
+    Ok(start.elapsed())
 }
 
 fn picture_of(frame: &Sample) -> Picture {

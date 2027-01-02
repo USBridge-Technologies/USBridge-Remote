@@ -6,12 +6,12 @@ use slint::ComponentHandle;
 use usbridge_rt::Instant;
 use usbridge_stream::video::Input;
 
-use super::cursors::show_cursors;
+use super::{cursors::show_cursors, layout::room_corner};
 use crate::{
     app::App,
-    pages::on,
+    pages::{on, phase_of},
     platform::{MouseCapture, window_handle},
-    session::touch::{Finger, Touch},
+    session::touch::Touch,
     ui::{AppWindow, Session, TouchPhase},
 };
 
@@ -73,16 +73,15 @@ pub(super) fn toggle_capture(app: &Arc<App>, window: &AppWindow) {
 
 pub fn bind(app: &Arc<App>, window: &AppWindow) {
     on!(app, window, Session, on_toggle_capture, |app, w| toggle_capture(app, w));
-    on!(app, window, Session, on_touch, |app, w, finger, x, y| {
+    on!(app, window, Session, on_touch, |app, w, phase, x, y| {
         if let Some(media) = app.remote.media() {
-            let finger = match finger {
-                TouchPhase::Down => Finger::Down,
-                TouchPhase::Moved => Finger::Moved,
-                TouchPhase::Up => Finger::Up,
-                TouchPhase::Lost => Finger::Lost,
-            };
+            let phase = phase_of(phase);
+            if media.zooms() {
+                let (left, top) = room_corner();
+                return app.touchpad.touch(0, phase, (x - left, y - top));
+            }
             let scale = w.window().scale_factor();
-            for input in TOUCH.with_borrow_mut(|t| t.act(finger, (x, y), Instant::now())) {
+            for input in TOUCH.with_borrow_mut(|t| t.act(phase, (x, y), Instant::now())) {
                 media.touch(input.scaled(scale));
             }
         }

@@ -13,7 +13,7 @@ use usbridge_core::{
 };
 
 use super::{close_dialog, copy, on, open_dialog};
-use crate::{app::{App, lock}, model, tailnet::{self, Login, Status}, ui::{self, AppWindow, Dialog, MachineRow, Machines, Os, Shell}};
+use crate::{app::{App, lock}, model, platform, tailnet::{self, Login, Status}, ui::{self, AppWindow, Dialog, MachineRow, Machines, Os, Shell}};
 
 pub fn os(connection: &SavedConnection) -> Os {
     let os = connection.remote_os.to_lowercase();
@@ -121,8 +121,11 @@ fn turn_tailscale_on(app: &Arc<App>, opens_page: bool) {
     let (this, opens_page) = (Arc::downgrade(app), AtomicBool::new(opens_page));
     app.tailnet.turn_on(control(app), move |status| {
         let Some(app) = this.upgrade() else { return };
+        if matches!(status, Status::Ready | Status::System) {
+            platform::come_back();
+        }
         match status {
-            Status::SignIn(url) if opens_page.swap(false, Ordering::Relaxed) => super::open_url(&app, url.as_str()),
+            Status::SignIn(url) if opens_page.swap(false, Ordering::Relaxed) => super::open_sign_in(&app, url.as_str()),
             // It was only started to log in; turning it on is up to the user.
             Status::Ready | Status::System if !app.settings().tailscale_enabled => app.tailnet.turn_off(),
             Status::Ready | Status::System => app.fleet.refresh(),
@@ -207,11 +210,12 @@ pub(super) fn enroll(app: &Arc<App>, agent: AgentClient, connection: SavedConnec
         };
         let sign_in = |page: String| {
             app.notify(format!("Sign in to Tailscale in your browser to add {}", connection.name));
-            super::open_url(&app, &page);
+            super::open_sign_in(&app, &page);
         };
         let address = enroll::enroll(&agent, enroll::WAIT, wanted, sign_in).await;
         lock(&GOING_ON).retain(|k| *k != key);
         let Some(address) = address else { return };
+        platform::come_back();
         if let Some((index, mut saved)) = saved() {
             saved.tailscale_host = enroll::beside(&address, connection.dial_host().unwrap_or_default());
             app.sync.book.update(index, saved);
@@ -306,7 +310,8 @@ fn linked(window: &AppWindow) -> Option<SavedConnection> {
             connection.tailscale_register = form.get_form_register();
             return Some(connection);
         }
-        Ok(_) => "Guest invitations cannot be opened by this version yet.".into(),
+        Ok(_) if cfg!(target_arch = "wasm32") => "This is an invitation: there is nothing to save. Choose Connect.".into(),
+        Ok(_) => "This app cannot accept an invitation yet. Open its link in a browser.".into(),
         Err(error) => error.to_string(),
     };
     window.global::<Shell>().set_dialog_error(error.into());
@@ -340,7 +345,7 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
     });
     on!(app, window, Machines, on_tailscale_log_in, |app, w| {
         if let Status::SignIn(url) = app.tailnet.status() {
-            super::open_url(app, url.as_str());
+            super::open_sign_in(app, url.as_str());
         } else {
             turn_tailscale_on(app, true);
             refresh(app, w);
@@ -417,6 +422,11 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
         try_out(app, w, connection);
     });
     on!(app, window, Machines, on_try_link, |app, w| {
+        #[cfg(target_arch = "wasm32")]
+        if matches!(deeplink::parse(&w.global::<Machines>().get_link()), Ok(DeepLink::Join { .. })) {
+            let link = w.global::<Machines>().get_link();
+            return super::open_link(app, w, &link);
+        }
         if let Some(connection) = linked(w) {
             try_out(app, w, connection);
         }
