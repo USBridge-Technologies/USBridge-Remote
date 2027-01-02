@@ -11,7 +11,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-profile=web
+profile=release
 serve=
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -23,14 +23,8 @@ while [ $# -gt 0 ]; do
 done
 
 target=wasm32-unknown-unknown
-# A Rust from Homebrew or a distribution has no such target; one of rustup may.
-if [ ! -d "$(rustc --print sysroot)/lib/rustlib/$target" ]; then
-    for toolchain in "${RUSTUP_HOME:-$HOME/.rustup}"/toolchains/*; do
-        if [ -d "$toolchain/lib/rustlib/$target" ]; then
-            export PATH="$toolchain/bin:$PATH" RUSTC="$toolchain/bin/rustc"
-        fi
-    done
-fi
+source ../scripts/rust_for.sh
+rust_for "$target"
 
 wanted=$(sed -n '/^name = "wasm-bindgen"$/{n;s/version = "\(.*\)"/\1/p;}' Cargo.lock)
 if [ "$(wasm-bindgen --version | cut -d' ' -f2)" != "$wanted" ]; then
@@ -38,13 +32,14 @@ if [ "$(wasm-bindgen --version | cut -d' ' -f2)" != "$wanted" ]; then
     exit 1
 fi
 
-cargo build --locked --profile "$profile" --target "$target" -p usbridge-client --bin usbridge-client
+settings=(); [ "$profile" = release ] && settings=(--config web/release.toml)
+cargo build --locked --profile "$profile" ${settings[@]+"${settings[@]}"} --target "$target" --target-dir target/cross -p usbridge-client --bin usbridge-client
 out=target/page
 rm -rf "$out"
 mkdir -p "$out"
-wasm-bindgen --target web --no-typescript --out-dir "$out" "target/$target/$profile/usbridge-client.wasm"
+wasm-bindgen --target web --no-typescript --out-dir "$out" "target/cross/$target/$profile/usbridge-client.wasm"
 page="$out/usbridge-client_bg.wasm"
-if [ "$profile" = web ]; then
+if [ "$profile" = release ]; then
     wasm-opt -O3 --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals --enable-reference-types --enable-multivalue "$page" -o "$page.small"
     mv "$page.small" "$page"
 fi
@@ -55,11 +50,12 @@ version=$(cat "$page" "$out/usbridge-client.js" | cksum | cut -d' ' -f1)
 sed -i.old "s/usbridge-client_bg\.wasm/&?v=$version/" "$out/usbridge-client.js"
 sed -i.old -e "s/usbridge-client_bg\.wasm/&?v=$version/" -e "s/usbridge-client\.js/&?v=$version/" "$out/index.html"
 rm "$out"/*.old
-if [ "$profile" = web ]; then
+if [ "$profile" = release ]; then
     gzip -k -9 "$page" "$out/usbridge-client.js"
     if command -v brotli >/dev/null 2>&1; then brotli -k -q 11 "$page" "$out/usbridge-client.js"; fi
 fi
 ls -lh "$out"
+../scripts/tidy_builds.py
 
 if [ -n "$serve" ]; then
     echo "http://localhost:$serve"

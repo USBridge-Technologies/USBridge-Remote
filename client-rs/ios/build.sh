@@ -21,25 +21,21 @@ for arg in "$@"; do
 done
 TARGET=aarch64-apple-ios; [ "$WHERE" = simulator ] && TARGET=aarch64-apple-ios-sim
 
-# Homebrew's Rust has no iOS; rustup's has, beside it.
-if ! rustc --print target-list >/dev/null 2>&1 || [ ! -d "$(rustc --print sysroot)/lib/rustlib/$TARGET" ]; then
-    for toolchain in "$HOME"/.rustup/toolchains/*; do
-        if [ -d "$toolchain/lib/rustlib/$TARGET" ]; then export PATH="$toolchain/bin:$PATH"; break; fi
-    done
-fi
-[ -d "$(rustc --print sysroot)/lib/rustlib/$TARGET" ] || { echo "No Rust for $TARGET: rustup target add $TARGET" >&2; exit 1; }
+source "$ROOT/scripts/rust_for.sh"
+rust_for "$TARGET"
 
 DEPS="$ROOT/client/moonlight-common-c/build/ios"; [ "$WHERE" = simulator ] && DEPS="$DEPS-sim"
 [ -f "$DEPS/openssl/lib/libssl.a" ] || "$ROOT/client-rs/ios/build_deps.sh" "$WHERE"
 
 export IPHONEOS_DEPLOYMENT_TARGET=16.0
-(cd "$ROOT/client-rs" && cargo build -p usbridge-client --bin usbridge-client --target "$TARGET" --target-dir target/ios --profile "$PROFILE")
+(cd "$ROOT/client-rs" && cargo build -p usbridge-client --bin usbridge-client --target "$TARGET" --target-dir target/cross --profile "$PROFILE")
 
-VERSION="$(cat "$ROOT/client/VERSION")"
+# The App Store takes three numbers and no more.
+VERSION="$("$ROOT/scripts/version.sh")"; VERSION="${VERSION%%-*}"
 BUILD="$(git -C "$ROOT" rev-list --count HEAD)"
-APP="$ROOT/client-rs/target/ios/$TARGET/$PROFILE/USBridge.app"
+APP="$ROOT/client-rs/target/cross/$TARGET/$PROFILE/USBridge.app"
 rm -rf "$APP"; mkdir -p "$APP"
-cp "$ROOT/client-rs/target/ios/$TARGET/$PROFILE/usbridge-client" "$APP/USBridge"
+cp "$ROOT/client-rs/target/cross/$TARGET/$PROFILE/usbridge-client" "$APP/USBridge"
 for size in 120 152 167 180; do sips -z $size $size "$ROOT/client/Icon.png" --out "$APP/Icon-$size.png" >/dev/null; done
 
 PLATFORM=iPhoneOS; [ "$WHERE" = simulator ] && PLATFORM=iPhoneSimulator

@@ -3,6 +3,9 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// Like 4.0.3129-alpha, from scripts/version.sh.
+val version = providers.exec { commandLine("bash", rootDir.resolve("../../scripts/version.sh").path) }.standardOutput.asText.get().trim()
+
 val goClient = rootDir.resolve("../../client/android/app/src/main")
 
 android {
@@ -13,10 +16,9 @@ android {
         applicationId = "io.usbridge.client"
         minSdk = 26
         targetSdk = 36
-        // The numbering of the released app (major 7 digits, minor 5, patch),
-        // above every 3.x and below the final 4.0.0.
-        versionCode = 39_900_001
-        versionName = "4.0.0-alpha.1"
+        // The numbering of the released app: 40003129 for 4.0.3129.
+        versionCode = version.substringBefore('-').split('.').map(String::toInt).let { (major, minor, patch) -> major * 10_000_000 + minor * 100_000 + patch }
+        versionName = version
     }
 
     // ORG_GRADLE_PROJECT_idSuffix=.test installs beside the released app.

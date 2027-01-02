@@ -34,6 +34,7 @@ BIN="$TARGET/$FOLDER/usbridge-client$EXE"
 [ "$(uname -s)" = Linux ] && "$ROOT/client/scripts/build_pyrowave.sh" >&2
 
 (cd "$ROOT/client-rs" && cargo build -p usbridge-client --profile "$PROFILE" --target-dir "$TARGET" ${EXTRA[@]+"${EXTRA[@]}"})
+command -v python3 >/dev/null && python3 "$ROOT/scripts/tidy_builds.py" >&2
 echo "=> $BIN"
 
 if [ "${1:-}" = --run ]; then

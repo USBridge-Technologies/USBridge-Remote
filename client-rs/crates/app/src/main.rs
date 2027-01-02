@@ -35,7 +35,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // With every library loaded, so packages are tried with it.
     let argument = std::env::args_os().nth(1).unwrap_or_default().to_string_lossy().into_owned();
     if matches!(argument.as_str(), "--version" | "-version") {
-        println!("{}", env!("CARGO_PKG_VERSION"));
+        println!("{}", env!("USBRIDGE_VERSION"));
         return Ok(());
     }
     usbridge_core::init_tls();

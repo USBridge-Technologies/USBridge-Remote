@@ -1,0 +1,12 @@
+# The release profile for browsers: every byte is loaded before the page shows
+# anything. Not a profile of its own, which would build again what runs on this
+# computer during a build and is the same for every system.
+[profile.release]
+opt-level = "s"
+lto = "fat"
+panic = "abort"
+strip = true
+
+# Draws, which has to be quick there too.
+[profile.release.package.femtovg]
+opt-level = 3

@@ -7823,7 +7823,7 @@ dependencies = [
 
 [[package]]
 name = "usbridge-addrmon"
-version = "4.0.0-alpha.1"
+version = "4.0.0-alpha"
 dependencies = [
  "futures-util",
  "if-addrs",
@@ -7834,7 +7834,7 @@ dependencies = [
 
 [[package]]
 name = "usbridge-agent"
-version = "4.0.0-alpha.1"
+version = "4.0.0-alpha"
 dependencies = [
  "arboard",
  "chrono",
@@ -7861,7 +7861,7 @@ dependencies = [
 
 [[package]]
 name = "usbridge-agent-admin"
-version = "4.0.0-alpha.1"
+version = "4.0.0-alpha"
 dependencies = [
  "bitflags 2.13.2",
  "chrono",
@@ -7879,7 +7879,7 @@ dependencies = [
 
 [[package]]
 name = "usbridge-agent-engine"
-version = "4.0.0-alpha.1"
+version = "4.0.0-alpha"
 dependencies = [
  "argon2",
  "aws-lc-rs",
@@ -7926,7 +7926,7 @@ dependencies = [
 
 [[package]]
 name = "usbridge-agent-host"
-version = "4.0.0-alpha.1"
+version = "4.0.0-alpha"
 dependencies = [
  "base64 0.22.1",
  "libc",
@@ -7950,8 +7950,9 @@ dependencies = [
 
 [[package]]
 name = "usbridge-android"
-version = "4.0.0-alpha.1"
+version = "4.0.0-alpha"
 dependencies = [
+ "cc",
  "slint",
  "tokio",
  "tracing",
@@ -7961,11 +7962,11 @@ dependencies = [
 
 [[package]]
 name = "usbridge-awdl"
-version = "4.0.0-alpha.1"
+version = "4.0.0-alpha"
 
 [[package]]
 name = "usbridge-bench"
-version = "4.0.0-alpha.1"
+version = "4.0.0-alpha"
 dependencies = [
  "chrono",
  "glow",
@@ -7982,7 +7983,7 @@ dependencies = [
 
 [[package]]
 name = "usbridge-client"
-version = "4.0.0-alpha.1"
+version = "4.0.0-alpha"
 dependencies = [
  "ab_glyph",
  "arboard",
@@ -8032,7 +8033,7 @@ dependencies = [
 
 [[package]]
 name = "usbridge-clipboard"
-version = "4.0.0-alpha.1"
+version = "4.0.0-alpha"
 dependencies = [
  "hex",
  "objc2 0.6.5",
@@ -8053,7 +8054,7 @@ dependencies = [
 
 [[package]]
 name = "usbridge-core"
-version = "4.0.0-alpha.1"
+version = "4.0.0-alpha"
 dependencies = [
  "aes",
  "aes-gcm",
@@ -8095,7 +8096,7 @@ dependencies = [
 
 [[package]]
 name = "usbridge-nbd"
-version = "4.0.0-alpha.1"
+version = "4.0.0-alpha"
 dependencies = [
  "tempfile",
  "tokio",
@@ -8103,7 +8104,7 @@ dependencies = [
 
 [[package]]
 name = "usbridge-rt"
-version = "4.0.0-alpha.1"
+version = "4.0.0-alpha"
 dependencies = [
  "futures-util",
  "js-sys",
@@ -8116,7 +8117,7 @@ dependencies = [
 
 [[package]]
 name = "usbridge-stream"
-version = "4.0.0-alpha.1"
+version = "4.0.0-alpha"
 dependencies = [
  "bitflags 2.13.2",
  "cc",
@@ -8137,7 +8138,7 @@ dependencies = [
 
 [[package]]
 name = "usbridge-tailnet"
-version = "4.0.0-alpha.1"
+version = "4.0.0-alpha"
 dependencies = [
  "base64 0.22.1",
  "serde_json",
@@ -8153,7 +8154,7 @@ dependencies = [
 
 [[package]]
 name = "usbridge-ui"
-version = "4.0.0-alpha.1"
+version = "4.0.0-alpha"
 dependencies = [
  "slint",
  "slint-build",
@@ -8161,7 +8162,7 @@ dependencies = [
 
 [[package]]
 name = "usbridge-usb"
-version = "4.0.0-alpha.1"
+version = "4.0.0-alpha"
 dependencies = [
  "nusb",
  "tokio",
@@ -8172,7 +8173,7 @@ dependencies = [
 
 [[package]]
 name = "usbridge-usbip"
-version = "4.0.0-alpha.1"
+version = "4.0.0-alpha"
 dependencies = [
  "aes-gcm",
  "futures-util",
@@ -8188,7 +8189,7 @@ dependencies = [
 
 [[package]]
 name = "usbridge-vision"
-version = "4.0.0-alpha.1"
+version = "4.0.0-alpha"
 dependencies = [
  "futures-util",
  "hex",

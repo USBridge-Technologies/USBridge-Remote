@@ -22,7 +22,7 @@ case "${1:-}" in release|fast) KIND="$1"; shift ;; esac
 OUT="$ROOT/client-rs/target/package"
 APPDIR="$OUT/linux/AppDir"
 RUNTIME="$ROOT/client-rs/target/onnxruntime-linux"
-VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' "$ROOT/client-rs/Cargo.toml" | head -1)"
+VERSION="$("$ROOT/scripts/version.sh")"
 
 has() { command -v "$1" > /dev/null 2>&1; }
 FORMATS=("$@")

@@ -30,7 +30,7 @@ const LOG_INTERVAL: Duration = Duration::from_millis(500);
 
 pub fn bind(app: &Arc<App>, window: &AppWindow) {
     let shell = window.global::<Shell>();
-    shell.set_version(env!("CARGO_PKG_VERSION").into());
+    shell.set_version(env!("USBRIDGE_VERSION").into());
     shell.set_sells(platform::SELLS);
     shell.set_in_browser(platform::IN_BROWSER);
     shell.on_open_url({

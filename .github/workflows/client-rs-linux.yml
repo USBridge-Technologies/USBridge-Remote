@@ -28,6 +28,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+          # The commits make the version; their files are not needed.
+          fetch-depth: 0
+          filter: blob:none
       - name: Install build deps
         run: |
           sudo apt-get update

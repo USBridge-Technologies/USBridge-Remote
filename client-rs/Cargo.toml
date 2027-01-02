@@ -4,7 +4,8 @@ exclude = ["vendor"]
 members = ["crates/core", "crates/addrmon", "crates/clipboard", "crates/tailnet", "crates/stream", "crates/nbd", "crates/usb", "crates/usbip", "crates/vision", "crates/ui", "crates/app", "crates/awdl", "crates/rt", "crates/android", "../agent-rs/crates/admin", "../agent-rs/crates/app", "../agent-rs/crates/bench", "../agent-rs/crates/engine", "../agent-rs/crates/host"]
 
 [workspace.package]
-version = "4.0.0-alpha.1"
+# The third number is the number of commits: scripts/version.sh.
+version = "4.0.0-alpha"
 edition = "2024"
 rust-version = "1.97"
 license = "GPL-3.0-only"
@@ -114,18 +115,19 @@ x509-parser = "0.18"
 [patch.crates-io]
 ts_runtime = { path = "vendor/ts_runtime" }
 
+# Without line numbers in backtraces: on a Mac they keep every object file of
+# every build, tens of gigabytes. CARGO_PROFILE_DEV_DEBUG=line-tables-only
+# brings them back for one build.
 [profile.dev]
-debug = "line-tables-only"
+debug = false
 
 [profile.dev.package."*"]
 opt-level = 1
-debug = false
 
-# Made by Slint, and huge. Nobody steps through it, and a change of the window
+# Made by Slint, and huge. A change of the window
 # changes most of it: what is kept for the next build would be gigabytes, for
 # little.
 [profile.dev.package.usbridge-ui]
-debug = false
 incremental = false
 
 # Goes over every pixel.
@@ -140,18 +142,6 @@ opt-level = 2
 lto = "thin"
 codegen-units = 1
 strip = "debuginfo"
-
-# For browsers: every byte is loaded before the page shows anything.
-[profile.web]
-inherits = "release"
-opt-level = "s"
-lto = "fat"
-panic = "abort"
-strip = true
-
-# Draws, which has to be quick there too.
-[profile.web.package.femtovg]
-opt-level = 3
 
 # For trying things out: quick to build again, and quick enough to stream with.
 [profile.fast]

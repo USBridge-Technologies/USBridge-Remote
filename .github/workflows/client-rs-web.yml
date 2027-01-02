@@ -26,6 +26,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The commits make the version; their files are not needed.
+          fetch-depth: 0
+          filter: blob:none
 
       - name: Rust
         run: |

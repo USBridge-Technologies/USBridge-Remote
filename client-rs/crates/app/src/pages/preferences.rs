@@ -61,7 +61,7 @@ fn check_updates(app: &Arc<App>, window: &AppWindow) {
     global.set_update_status(Default::default());
     let (app, channel) = (app.clone(), app.settings().update_channel);
     app.runtime.clone().spawn(async move {
-        let result = updates::check(channel, env!("CARGO_PKG_VERSION")).await;
+        let result = updates::check(channel, env!("USBRIDGE_VERSION")).await;
         app.on_ui(move |app, window| {
             let global = window.global::<Preferences>();
             global.set_checking_updates(false);
