@@ -1,16 +1,34 @@
 //! Talks GameStream to the streamer of a machine.
 
+use std::ops::Deref;
+
 use usbridge_core::{api::AgentClient, gamestream::{self, GameStreamClient, GameStreamError, Machine, Pins, Ports}};
 use usbridge_rt::timeout;
 
 use super::Target;
 use crate::{app::App, session::{ConnectError, prepare::PREPARE}, tailnet::Streamer};
 
+/// Talks to a streamer, and keeps the way there open: on a tailnet that is
+/// ports of our own, which close with it.
+pub(in crate::session) struct Dialed {
+    client: GameStreamClient,
+    _way: Streamer,
+}
+
+impl Deref for Dialed {
+    type Target = GameStreamClient;
+
+    fn deref(&self) -> &GameStreamClient {
+        &self.client
+    }
+}
+
 /// The streamer of a machine that was found.
-pub(in crate::session) async fn dial(app: &App, target: &Target) -> Result<GameStreamClient, ConnectError> {
+pub(in crate::session) async fn dial(app: &App, target: &Target) -> Result<Dialed, ConnectError> {
     let ports = Ports::beside(target.info.as_ref().map_or(0, |i| i.sunshine_port));
     let streamer = app.tailnet.streamer(&target.host, ports).await.ok_or(ConnectError::NoTailnet)?;
-    Ok(client(app, &streamer, target.agent.as_ref(), &target.host).await?)
+    let client = client(app, &streamer, target.agent.as_ref(), &target.host).await?;
+    Ok(Dialed { client, _way: streamer })
 }
 
 /// Talks to that machine's streamer and to no other.

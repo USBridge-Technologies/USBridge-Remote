@@ -7,6 +7,9 @@ In `src/lib.rs`, as tailscale-rs offers no way to set either:
 - the network monitor on Android and iOS, where upstream has none
   (`crates/addrmon`, a dependency added to `Cargo.toml`).
 
+`src/direct.rs` gives its sockets 4 MiB buffers, as a phone's own do not hold the
+burst of a video frame (`socket2` added to `Cargo.toml`).
+
 For speed, `src/netstack_actor.rs` passes on all packets that are ready at once
 instead of one by one.
 

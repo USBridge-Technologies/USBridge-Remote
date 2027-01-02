@@ -47,6 +47,9 @@ path = "src/lib.rs"
 [dependencies.bytes]
 version = "1"
 
+[dependencies.socket2]
+version = "0.6"
+
 [dependencies.futures]
 version = "0.3"
 default-features = false

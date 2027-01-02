@@ -89,8 +89,10 @@ void us_ios_buzz(void) {
 }
 
 // Turns the screen with the picture, and back to how it is held.
+// A tablet has room either way, and stays as it is held.
 void us_ios_set_landscape(int on) {
     dispatch_async(dispatch_get_main_queue(), ^{
+        if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad) return;
         UIInterfaceOrientationMask how = on || UIDeviceOrientationIsLandscape(UIDevice.currentDevice.orientation) ? UIInterfaceOrientationMaskLandscape : UIInterfaceOrientationMaskPortrait;
         UIWindowSceneGeometryPreferencesIOS *wish = [[UIWindowSceneGeometryPreferencesIOS alloc] initWithInterfaceOrientations:how];
         [key_window().windowScene requestGeometryUpdateWithPreferences:wish errorHandler:^(NSError *error) { NSLog(@"[USBridge] the screen was not turned: %@", error); }];

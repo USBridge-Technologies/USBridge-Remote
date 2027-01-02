@@ -108,12 +108,22 @@ void us_ios_video_hide(int hidden) {
     us_on_main(^{ g_us_hidden = hidden != 0; us_look(); });
 }
 
+// They are told from the corner of the view; the renderer wants them from the
+// corner of the window.
 void us_ios_video_set_holes(const int *xywhr, int n) {
-    float s = (float)g_us_scale;
-    float *points = calloc(n > 0 ? (size_t)n * 5 : 1, sizeof(float));
-    for (int i = 0; i < n * 5; i++) points[i] = xywhr[i] / s;
-    metal_video_set_holes(points, n);
-    free(points);
+    NSData *told = [NSData dataWithBytes:xywhr length:n > 0 ? (size_t)n * 5 * sizeof(int) : 0];
+    CGFloat s = g_us_scale;
+    us_on_main(^{
+        const int *from = told.bytes;
+        float *points = calloc(n > 0 ? (size_t)n * 5 : 1, sizeof(float));
+        for (int i = 0; i < n * 5; i++) points[i] = from[i] / s;
+        for (int i = 0; i < n; i++) {
+            points[i * 5] += g_us_area.origin.x;
+            points[i * 5 + 1] += g_us_area.origin.y;
+        }
+        metal_video_set_holes(points, n);
+        free(points);
+    });
 }
 
 void us_ios_video_destroy(void) {

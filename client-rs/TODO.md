@@ -74,7 +74,7 @@ Arch package, Flatpak and snap; GitHub does the same (`client-rs-linux`).
       wants it fixed by February 2027. Needs rules that keep what native code
       calls by name, as in `client/android/app/proguard-rules.pro`, and a try
       on a real phone: what is missing only shows as a crash there.
-- [ ] iOS: the app starts in the Simulator (`ios/build.sh simulator --run`,
+- [ ] iOS: the app starts on an iPhone and in the Simulator (`ios/build.sh simulator --run`,
       after `ios/build_deps.sh`): Skia on Metal draws the UI, the Go client's
       `metal_video_impl_ios.m` the picture. Written like on Android, but not
       yet tried with a stream: the cursor that a finger moves, zoom, the game

@@ -8,7 +8,10 @@ use std::{
     time::Duration,
 };
 
+use slint::{ComponentHandle, winit_030::{WinitWindowAccessor, winit::platform::ios::WindowExtIOS}};
+
 pub use super::keys::{on_window_event, window_handle};
+use crate::ui::AppWindow;
 
 unsafe extern "C" {
     fn us_ios_free(text: *mut c_char);
@@ -119,8 +122,12 @@ pub fn scan_qr(_show: impl Fn(&super::Picture) -> bool) -> Result<Option<String>
     }
 }
 
-/// Turns the phone with the picture.
-pub fn fullscreen_changed(on: bool) {
+/// Turns the phone with the picture, and puts away what the system shows over it.
+pub fn fullscreen_changed(window: &AppWindow, on: bool) {
+    window.window().with_winit_window(|w| {
+        w.set_prefers_status_bar_hidden(on);
+        w.set_prefers_home_indicator_hidden(on);
+    });
     // SAFETY, here and below: goes to the main thread itself.
     unsafe { us_ios_set_landscape(on.into()) };
 }
