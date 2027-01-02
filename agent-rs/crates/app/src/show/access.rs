@@ -1,5 +1,7 @@
 //! Who may connect.
 
+use std::cmp::Reverse;
+
 use chrono::Utc;
 use slint::ComponentHandle;
 
@@ -30,7 +32,14 @@ pub(super) fn access(window: &AgentWindow, s: &Snapshot) {
         limit if budget.paid => tr!("{} of {} in use.", budget.used, limit),
         limit => tr!("{} of {} in use; Pro allows more.", budget.used, limit),
     }.into());
-    page.set_moonlight(list(s.slow.moonlight.iter().map(|c| row(&c.uuid, if c.name.is_empty() { &c.uuid } else { &c.name }.as_str(), "", Sign::Good))));
+    // Those with a name first, then the newest.
+    let mut clients: Vec<_> = s.slow.moonlight.iter().collect();
+    clients.sort_by_key(|c| (c.name.is_empty(), c.name.to_lowercase(), Reverse(c.since)));
+    page.set_moonlight(list(clients.into_iter().map(|c| {
+        let id = c.uuid.get(..8).unwrap_or(&c.uuid).to_uppercase();
+        let note = if c.since == 0 { tr!("ID {}", id) } else { tr!("Since {} · ID {}", when(c.since), id) };
+        row(&c.uuid, if c.name.is_empty() { tr!("Unnamed device") } else { &c.name }, note, Sign::Good)
+    })));
     page.set_always_ask(s.security.always_require);
     page.set_master_off(s.security.disable_master_remote);
 }

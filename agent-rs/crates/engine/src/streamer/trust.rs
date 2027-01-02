@@ -14,6 +14,7 @@ use sha2::{Digest, Sha256};
 use super::{StreamerError, kind::{Family, Places}};
 use crate::{engine::lock, files};
 
+const LONGEST_NAME: usize = 64;
 const FAMILIES: [Family; 3] = [Family::Sunshine, Family::Usbridge, Family::Punktfunk];
 
 fn to_base64<S: Serializer>(der: &[u8], to: S) -> Result<S::Ok, S::Error> {
@@ -46,6 +47,15 @@ pub struct Client {
 impl Client {
     fn new(certificate: Vec<u8>) -> Self {
         Self { fingerprint: hex::encode(Sha256::digest(&certificate)), certificate, ..Default::default() }
+    }
+
+    /// When it made its certificate. Ours of this version are dated a year
+    /// back, and have the time in microseconds as their number.
+    pub fn since(&self) -> i64 {
+        let Ok((_, certificate)) = x509_parser::parse_x509_certificate(&self.certificate) else { return 0 };
+        let dated = certificate.validity().not_before.timestamp();
+        let number = certificate.serial.to_string().parse::<i64>().unwrap_or_default() / 1_000_000;
+        if (dated..=chrono::Utc::now().timestamp()).contains(&number) { number } else { dated }
     }
 }
 
@@ -179,7 +189,22 @@ impl Trust {
     }
 
     pub fn clients(&self, family: Family) -> Vec<Client> {
-        paired(&self.places, family)
+        let named = self.book().clients;
+        let name = |c: &Client| named.iter().find(|n| n.fingerprint == c.fingerprint && !n.name.is_empty()).map(|n| n.name.clone());
+        paired(&self.places, family).into_iter().map(|c| Client { name: name(&c).unwrap_or_else(|| c.name.clone()), ..c }).collect()
+    }
+
+    /// Takes the name a client has for its device. False while it is not paired.
+    pub fn call(&self, fingerprint: &str, name: &str) -> io::Result<bool> {
+        let name: String = name.chars().filter(|c| !c.is_control()).take(LONGEST_NAME).collect();
+        let _lock = lock(&self.lock);
+        let mut book = self.book();
+        let Some(client) = book.clients.iter_mut().find(|c| c.fingerprint.eq_ignore_ascii_case(fingerprint)) else { return Ok(false) };
+        if client.name != name.trim() {
+            client.name = name.trim().to_owned();
+            self.save(&mut book)?;
+        }
+        Ok(true)
     }
 
     pub fn fingerprints(&self, family: Family) -> HashSet<String> {
@@ -461,6 +486,35 @@ pub(super) mod tests {
         for family in FAMILIES {
             assert_eq!(trust.fingerprints(family), [second.clone()].into(), "{family:?}");
         }
+    }
+
+    #[test]
+    fn a_client_tells_its_name() {
+        let folder = tempfile::tempdir().unwrap();
+        let places = places(folder.path());
+        let trust = Trust::new(places.clone());
+        assert!(!trust.call("ab12", "Phone").unwrap(), "nobody is paired");
+        let one = pair_with_streamer(&places, "0123456789ABCDEF");
+        let other = pair_with_streamer(&places, "0123456789ABCDEF");
+        trust.reconcile().unwrap();
+        assert!(trust.call(&one, " Anna's\n phone ").unwrap());
+        for family in FAMILIES {
+            let name = |of: &str| trust.find(family, of).unwrap().name;
+            assert_eq!((name(&one).as_str(), name(&other).as_str()), ("Anna's phone", ""), "{family:?}");
+        }
+    }
+
+    #[test]
+    fn a_certificate_tells_when_it_was_made() {
+        let made = |serial: u64| {
+            let key = KeyPair::generate().unwrap();
+            let mut form = CertificateParams::default();
+            form.not_before = rcgen::date_time_ymd(2025, 1, 1);
+            form.serial_number = Some(serial.into());
+            Client::new(form.self_signed(&key).unwrap().der().to_vec()).since()
+        };
+        assert_eq!((made(1_750_000_000_000_000), made(7)), (1_750_000_000, 1_735_689_600));
+        assert_eq!(Client::default().since(), 0);
     }
 
     #[test]

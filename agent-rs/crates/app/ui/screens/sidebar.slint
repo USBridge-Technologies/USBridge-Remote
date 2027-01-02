@@ -42,7 +42,7 @@ export component Sidebar inherits Rectangle {
                 spacing: Space.sm;
                 alignment: start;
                 NavRow { text: @tr("Overview"); icon: Icons.monitor; current: Shell.page == Page.overview; clicked => { root.go(Page.overview); } }
-                NavRow { text: @tr("Access"); icon: Icons.key-round; current: Shell.page == Page.access; clicked => { root.go(Page.access); } }
+                NavRow { text: @tr("Guest access"); icon: Icons.key-round; current: Shell.page == Page.access; clicked => { root.go(Page.access); } }
                 NavRow { text: @tr("Streaming"); icon: Icons.zap; current: Shell.page == Page.streaming; clicked => { root.go(Page.streaming); } }
                 NavRow { text: @tr("Apps"); icon: Icons.layout-grid; current: Shell.page == Page.apps; clicked => { root.go(Page.apps); } }
                 NavRow { text: @tr("Network"); icon: Icons.network; current: Shell.page == Page.network; clicked => { root.go(Page.network); } }

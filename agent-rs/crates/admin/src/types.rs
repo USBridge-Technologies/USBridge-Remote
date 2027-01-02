@@ -363,8 +363,11 @@ pub struct Security {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Moonlight {
+    /// Empty while the client has not told it.
     pub name: String,
     pub uuid: String,
+    /// When it made its certificate, in Unix seconds; 0 is unknown.
+    pub since: i64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

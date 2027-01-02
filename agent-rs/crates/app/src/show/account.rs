@@ -24,7 +24,7 @@ pub(super) fn account(window: &AgentWindow, s: &Snapshot) {
     page.set_paying(e.link_in_progress);
     page.set_plan(plan(&e.tier).into());
     let until = e.expires_at.map(|t| format!(" {}", tr!("Checked again by {}.", when(t.timestamp())))).unwrap_or_default();
-    page.set_plan_note(if e.link_in_progress { tr!("Waiting for the payment in your browser…").into() } else if free { tr!("Everything works. Pro adds full colour (4:4:4) and pen tablets.").into() } else { format!("{}{until}", tr!("Full colour (4:4:4) and pen tablets are on.")) }.into());
+    page.set_plan_note(if e.link_in_progress { tr!("Waiting for the payment in your browser…").into() } else if free { tr!("Everything works, with access for one guest. Pro lets in more.").into() } else { format!("{}{until}", tr!("Access for any number of guests.")) }.into());
     page.set_licenses(list(a.licenses.iter().map(|l| {
         let state = match l.status.as_str() {
             "licensed" => tr!("Active"),

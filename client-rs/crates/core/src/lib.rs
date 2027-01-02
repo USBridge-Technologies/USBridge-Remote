@@ -10,6 +10,7 @@ pub mod benchmark;
 pub mod connection;
 pub mod crypto;
 pub mod deeplink;
+pub mod device;
 pub mod enroll;
 pub mod fleet;
 pub mod format;

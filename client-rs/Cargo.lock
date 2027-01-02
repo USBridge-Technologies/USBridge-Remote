@@ -8187,6 +8187,7 @@ dependencies = [
  "hex",
  "hmac 0.12.1",
  "js-sys",
+ "libc",
  "p256",
  "rand 0.8.8",
  "rcgen",

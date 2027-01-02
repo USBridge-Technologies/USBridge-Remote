@@ -41,7 +41,7 @@ pub fn fill(engine: &Fake) {
             { "id": "b2", "label": "Render farm support", "local": true, "local_secret": "00aa", "policy": policy(0x3, false), "expires_at": 1_893_500_000 },
             { "id": "c3", "label": "Old contractor", "local": true, "local_secret": "00bb", "policy": policy(0x5, false), "revoked_at": 1_700_000_000 },
         ])),
-        ("/token/clients", json!([{ "name": "Living room TV", "uuid": "u1" }, { "name": "Steam Deck", "uuid": "u2" }])),
+        ("/token/clients", json!([{ "name": "Living room TV", "uuid": "u1" }, { "name": "Steam Deck", "uuid": "u2", "since": 1790000000 }, { "name": "", "uuid": "dd4a34ee7f", "since": 1789000000 }])),
         ("/token/apps", json!([{ "name": "Desktop" }, { "name": "Steam", "detached": ["steam://open/bigpicture"] }, { "name": "DaVinci Resolve", "cmd": "C:\\Program Files\\Blackmagic Design\\DaVinci Resolve\\Resolve.exe" }])),
         ("/token/gpus", json!([{ "name": "NVIDIA GeForce RTX 4080", "vendor": "nvidia", "monitors": ["DELL U2723QE", "LG OLED"], "streaming": true }, { "name": "AMD Radeon Graphics", "vendor": "amd" }])),
         ("/token/nvidia-power-mode-supported", of(true.into())),
