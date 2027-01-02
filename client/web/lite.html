@@ -5,31 +5,41 @@
 <meta name="robots" content="noindex, follow">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
 <title>USBridge KVM Lite</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23c4e77a' d='M16 2L2 9l14 7 14-7-14-7zM2 23l14 7 14-7v-6l-14 7-14-7v6z'/%3E%3C/svg%3E">
-<link rel="shortcut icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23c4e77a' d='M16 2L2 9l14 7 14-7-14-7zM2 23l14 7 14-7v-6l-14 7-14-7v6z'/%3E%3C/svg%3E">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%2334d399' d='M16 2L2 9l14 7 14-7-14-7zM2 23l14 7 14-7v-6l-14 7-14-7v6z'/%3E%3C/svg%3E">
+<link rel="shortcut icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%2334d399' d='M16 2L2 9l14 7 14-7-14-7zM2 23l14 7 14-7v-6l-14 7-14-7v6z'/%3E%3C/svg%3E">
 <style>
-/* USBridge official dark palette (1:1 matching USBridge-Remote GUI) */
+/* The colours, sizes and fonts of the client (client-rs/crates/ui/ui/tokens.slint). */
 :root {
-  --win: #0b0f12;
-  --head: #181c1f;
-  --panel: #111417;
-  --panel-hover: #1b2024;
-  --input: #171b1e;
-  --line: #2b3136;
-  --line-active: #4a545c;
-  --text: #f0f3f5;
-  --muted: #a0a8ae;
-  --dim: #6c757c;
-  --lime: #c4e77a;
-  --lime-hover: #d6f79c;
-  --lime-text: #172105;
-  --teal: #41e0c3;
-  --alert: #e98a2b;
-  --err: #ff6b6b;
-  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  color-scheme: dark;
+  --sidebar: #151515;
+  --surface: #1a1a1a;
+  --control: #242424;
+  --hover: #2c2c2c;
+  --divider: #2c2c2c;
+  --outline: #383838;
+  --code: #0e1012;
+  --dimming: rgba(0,0,0,0.72);
+  --shadow: rgba(0,0,0,0.5);
+  --text: #ffffff;
+  --muted: #9ca3af;
+  --dim: #6b7280;
+  --accent: #18593d;
+  --accent-hover: #1f6b4a;
+  --positive: #34d399;
+  --warning: #fcd34d;
+  --danger: #f87171;
+  --danger-hover: #fca5a5;
+  --danger-outline: var(--danger-outline);
+  --font: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: "Spline Sans Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
-html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); color: var(--text); font-family: var(--font); overflow: hidden; user-select: none; }
+button, input, select, textarea { font-family: inherit; }
+::file-selector-button { height: 28px; margin-right: 10px; padding: 0 12px; border: 1px solid var(--outline); border-radius: 6px; background: var(--control); color: var(--text); font: 600 12px var(--font); cursor: pointer; }
+::file-selector-button:hover { background: var(--hover); }
+#toast { position: fixed; left: 50%; bottom: 44px; transform: translateX(-50%); max-width: calc(100vw - 32px); padding: 12px 16px; background: var(--control); border: 1px solid var(--outline); border-radius: 8px; box-shadow: 0 8px 24px var(--shadow); font-size: 12px; opacity: 0; pointer-events: none; transition: opacity 0.2s ease-out; z-index: 4000; }
+#toast.on { opacity: 1; }
+html, body { width: 100%; height: 100%; height: 100dvh; background: var(--surface); color: var(--text); font-family: var(--font); overflow: hidden; user-select: none; }
 
 #app {
   display: flex;
@@ -42,8 +52,8 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
 /* App Header */
 #header {
   height: 48px;
-  background: var(--head);
-  border-bottom: 1px solid var(--line);
+  background: var(--sidebar);
+  border-bottom: 1px solid var(--divider);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -59,14 +69,14 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
   font-size: 14px;
   font-weight: 700;
   letter-spacing: 0.5px;
-  color: #fff;
+  color: var(--text);
   text-decoration: none;
 }
 .brand-badge {
   font-size: 10px;
   font-weight: 700;
-  background: var(--lime);
-  color: var(--lime-text);
+  background: var(--accent);
+  color: var(--text);
   padding: 1px 6px;
   border-radius: 4px;
   text-transform: uppercase;
@@ -79,17 +89,17 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
   align-items: center;
   gap: 6px;
   padding: 6px 12px;
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 600;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
   color: var(--muted);
   background: transparent;
   border: none;
   cursor: pointer;
   transition: all 0.14s ease;
 }
-.tab-btn:hover { color: var(--text); background: var(--panel-hover); }
-.tab-btn.active { color: var(--lime); background: rgba(196,231,122,0.12); font-weight: 700; }
+.tab-btn:hover { color: var(--text); background: var(--hover); }
+.tab-btn.active { color: var(--text); background: var(--control); }
 .tab-btn svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2; flex-shrink: 0; }
 
 .header-right { display: flex; align-items: center; gap: 8px; }
@@ -97,22 +107,22 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
-  font-weight: 500;
-  padding: 5px 10px;
-  border-radius: 6px;
-  border: 1px solid var(--line);
-  background: var(--panel);
+  height: 32px;
+  font: 600 12px var(--font);
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--outline);
+  background: var(--control);
   color: var(--text);
   cursor: pointer;
   white-space: nowrap;
-  transition: all 0.15s ease;
+  transition: background 0.12s ease-out;
   text-decoration: none;
 }
-.pill:hover { background: var(--panel-hover); border-color: var(--line-active); }
-.pill.active { background: var(--lime); color: var(--lime-text); border-color: var(--lime); font-weight: 600; }
-.pill.danger { border-color: rgba(255,107,107,0.4); color: var(--err); }
-.pill.danger:hover { background: rgba(255,107,107,0.15); }
+.pill:hover { background: var(--hover); }
+.pill.active { background: var(--accent); color: var(--text); border-color: var(--accent); }
+.pill.danger { border-color: var(--danger-outline); color: var(--danger); }
+.pill.danger:hover { background: rgba(248,113,113,0.15); }
 .pill svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; flex-shrink: 0; }
 
 .status-dot {
@@ -122,9 +132,9 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
   background: var(--dim);
   display: inline-block;
 }
-.status-dot.connected { background: var(--teal); box-shadow: 0 0 8px rgba(65,224,195,0.6); }
-.status-dot.connecting { background: var(--alert); animation: pulse 1.2s infinite; }
-.status-dot.disconnected { background: var(--err); }
+.status-dot.connected { background: var(--positive); box-shadow: 0 0 8px rgba(52,211,153,0.6); }
+.status-dot.connecting { background: var(--warning); animation: pulse 1.2s infinite; }
+.status-dot.disconnected { background: var(--danger); }
 @keyframes pulse { 0%{opacity:0.4} 50%{opacity:1} 100%{opacity:0.4} }
 
 /* Main Content Area */
@@ -132,7 +142,7 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
   flex: 1;
   position: relative;
   overflow: hidden;
-  background: var(--win);
+  background: var(--surface);
 }
 .tab-view {
   position: absolute;
@@ -172,40 +182,39 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
   bottom: 50px;
   left: 50%;
   transform: translateX(-50%);
-  background: rgba(17, 20, 23, 0.9);
-  border: 1px solid var(--line);
+  background: rgba(21,21,21,0.92);
+  border: 1px solid var(--divider);
   border-radius: 8px;
   padding: 8px 16px;
   font-size: 13px;
-  color: var(--lime);
+  color: var(--positive);
   display: none;
   z-index: 500;
   pointer-events: none;
   box-shadow: 0 4px 16px rgba(0,0,0,0.5);
 }
 
-.footer-popup .menu-item.sel { color: var(--lime); }
+.footer-popup .menu-item.sel { color: var(--positive); }
 .footer-popup .menu-item.sel::after { content: '✓'; }
 #osk {
   position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%);
   display: none; flex-direction: column; gap: 4px; padding: 8px;
   width: min(980px, calc(100% - 16px)); box-sizing: border-box;
-  background: rgba(17, 20, 23, 0.94); backdrop-filter: blur(8px);
-  border: 1px solid var(--line); border-radius: 8px; z-index: 70;
+  background: rgba(21,21,21,0.92); backdrop-filter: blur(8px);
+  border: 1px solid var(--divider); border-radius: 8px; z-index: 70;
   user-select: none; -webkit-user-select: none; touch-action: manipulation;
 }
 #osk.open { display: flex; }
 #osk .osk-row { display: flex; gap: 4px; }
 #osk .osk-key {
   flex: 1 1 0; min-width: 0; height: 34px; padding: 0 4px;
-  background: var(--head); border: 1px solid var(--line); border-radius: 4px;
+  background: var(--sidebar); border: 1px solid var(--divider); border-radius: 4px;
   color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-#osk .osk-key:hover { background: var(--panel-hover); }
-#osk .osk-key:active, #osk .osk-key.held { background: var(--lime); color: #111; border-color: var(--lime); }
+#osk .osk-key:hover { background: var(--hover); }
+#osk .osk-key:active, #osk .osk-key.held { background: var(--accent); color: var(--text); border-color: var(--accent); }
 #osk .osk-key.fn { font-size: 11px; color: var(--muted); }
-#osk .osk-key.held { color: #111; }
 @media (max-width: 640px) { #osk .osk-key { height: 30px; font-size: 10px; padding: 0 1px; } }
 
 /* Views: Devices, Snapshots, Scripts Cards Layout */
@@ -219,31 +228,30 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
   gap: 20px;
 }
 .card {
-  background: var(--panel);
-  border: 1px solid var(--line);
+  background: var(--surface);
+  border: 1px solid var(--divider);
   border-radius: 12px;
   padding: 20px 24px;
   display: flex;
   flex-direction: column;
   gap: 16px;
-  box-shadow: 0 4px 24px rgba(0,0,0,0.3);
 }
 .card-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--divider);
   padding-bottom: 12px;
 }
 .card-title {
   font-size: 16px;
   font-weight: 700;
-  color: #fff;
+  color: var(--text);
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.card-title svg { width: 18px; height: 18px; stroke: var(--lime); }
+.card-title svg { width: 16px; height: 16px; stroke: var(--muted); stroke-width: 2; fill: none; flex-shrink: 0; }
 .card-sub { font-size: 13px; color: var(--muted); }
 
 /* Table Styles */
@@ -257,11 +265,11 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
   padding: 8px 12px;
   color: var(--muted);
   font-weight: 600;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--divider);
 }
 .data-table td {
   padding: 10px 12px;
-  border-bottom: 1px solid rgba(43,49,54,0.5);
+  border-bottom: 1px solid var(--divider);
   color: var(--text);
 }
 .data-table tr:last-child td { border-bottom: none; }
@@ -275,10 +283,10 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
   right: 0;
   margin-top: 6px;
   min-width: 180px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  box-shadow: 0 8px 28px rgba(0,0,0,0.6);
+  background: var(--control);
+  border: 1px solid var(--outline);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px var(--shadow);
   padding: 4px;
   display: none;
   flex-direction: column;
@@ -301,17 +309,16 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
   width: 100%;
   transition: background 0.12s;
 }
-.menu-item:hover { background: var(--panel-hover); color: #fff; }
-.menu-item.danger { color: var(--err); }
-.menu-item.danger:hover { background: rgba(255,107,107,0.15); }
-.menu-sep { height: 1px; background: var(--line); margin: 4px 0; }
+.menu-item:hover { background: var(--hover); color: var(--text); }
+.menu-item.danger { color: var(--danger); }
+.menu-item.danger:hover { background: rgba(248,113,113,0.15); }
+.menu-sep { height: 1px; background: var(--divider); margin: 4px 0; }
 
 /* Modals */
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0,0,0,0.75);
-  backdrop-filter: blur(4px);
+  background: var(--dimming);
   z-index: 3000;
   display: none;
   align-items: center;
@@ -322,8 +329,8 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
 .modal {
   width: 100%;
   max-width: 520px;
-  background: var(--panel);
-  border: 1px solid var(--line);
+  background: var(--surface);
+  border: 1px solid var(--divider);
   border-radius: 12px;
   padding: 24px;
   box-shadow: 0 12px 40px rgba(0,0,0,0.7);
@@ -341,57 +348,66 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
   font-size: 20px;
   line-height: 1;
 }
-.modal-close:hover { color: #fff; }
+.modal-close:hover { color: var(--text); }
 .input-row { display: flex; flex-direction: column; gap: 6px; }
 .input-row label { font-size: 12px; color: var(--muted); font-weight: 500; }
 .input-row input, .input-row select {
-  background: var(--input);
-  border: 1px solid var(--line);
+  background: var(--sidebar);
+  border: 1px solid var(--divider);
   border-radius: 6px;
   padding: 10px 12px;
   font-size: 14px;
-  color: #fff;
+  color: var(--text);
   outline: none;
 }
-.input-row input:focus { border-color: var(--lime); }
+.input-row input:focus, .input-row select:focus { border-color: var(--dim); }
 /* Share Access dialog fields */
 .field-row { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
 .field-label { display: block; font-size: 12px; color: var(--muted); font-weight: 500; margin-bottom: 6px; }
 .field-row .field-label { margin-bottom: 0; }
 .field-input {
   width: 100%; box-sizing: border-box; height: 34px; padding: 0 10px;
-  background: var(--head); border: 1px solid var(--line); border-radius: 6px;
+  background: var(--sidebar); border: 1px solid var(--divider); border-radius: 6px;
   color: var(--text); font-size: 13px; outline: none;
 }
-.field-input:focus { border-color: var(--lime); }
+.field-input:focus { border-color: var(--dim); }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 .btn {
-  padding: 8px 16px;
-  border-radius: 6px;
-  font-size: 13px;
-  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: 8px;
+  font: 600 12px var(--font);
   cursor: pointer;
   border: 1px solid transparent;
-  transition: all 0.15s;
+  white-space: nowrap;
+  transition: background 0.12s ease-out;
 }
-.btn-primary { background: var(--lime); color: var(--lime-text); }
-.btn-primary:hover { background: var(--lime-hover); }
-.btn-secondary { background: var(--head); color: var(--text); border-color: var(--line); }
-.btn-secondary:hover { background: var(--panel-hover); }
+/* In the heading or a row of a card. */
+.card-head .btn, .data-table .btn, .device-row .btn { min-height: 28px; border-radius: 6px; }
+.btn:focus-visible, .pill:focus-visible, .tab-btn:focus-visible { outline: 1px solid var(--dim); }
+.btn:disabled { opacity: 0.4; cursor: default; }
+.btn-primary { background: var(--accent); color: var(--text); }
+.btn-primary:hover { background: var(--accent-hover); }
+.btn-secondary { background: var(--control); color: var(--text); border-color: var(--outline); }
+.btn-secondary:hover { background: var(--hover); }
 
 /* Progress bar */
-.progress-wrap { height: 6px; background: var(--input); border-radius: 3px; overflow: hidden; margin-top: 4px; }
-.progress-fill { height: 100%; width: 0%; background: var(--lime); transition: width 0.15s ease; }
+.progress-wrap { height: 6px; background: var(--sidebar); border-radius: 3px; overflow: hidden; margin-top: 4px; }
+.progress-fill { height: 100%; width: 0%; background: var(--accent); transition: width 0.15s ease; }
 
 /* Console / Log box */
 .log-box {
-  background: #080a0c;
-  border: 1px solid var(--line);
+  background: var(--code);
+  border: 1px solid var(--divider);
   border-radius: 8px;
   padding: 12px;
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 12px;
-  color: #b0b8c0;
+  color: var(--muted);
   height: 220px;
   overflow-y: auto;
   white-space: pre-wrap;
@@ -415,13 +431,13 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
   justify-content: space-between;
   align-items: center;
   padding: 8px 0;
-  border-bottom: 1px solid rgba(43,49,54,0.4);
+  border-bottom: 1px solid var(--divider);
   font-size: 13px;
   gap: 8px;
   flex-wrap: wrap;
 }
 .device-row:last-child { border-bottom: none; }
-.dev-name { display: flex; align-items: center; gap: 8px; color: #fff; flex-shrink: 0; }
+.dev-name { display: flex; align-items: center; gap: 8px; color: var(--text); flex-shrink: 0; }
 .badge {
   display: inline-flex;
   align-items: center;
@@ -429,17 +445,17 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
   border-radius: 4px;
   font-size: 11px;
   font-weight: 500;
-  background: var(--input);
-  border: 1px solid var(--line);
+  background: var(--sidebar);
+  border: 1px solid var(--divider);
   color: var(--muted);
 }
-.badge.active { color: var(--teal); border-color: rgba(65,224,195,0.4); }
+.badge.active { color: var(--positive); border-color: rgba(52,211,153,0.4); }
 
 /* App Bottom Status Indicator Bar / Footer (1:1 with native Fyne client) */
 #appFooter {
   height: 28px;
-  background: var(--head);
-  border-top: 1px solid var(--line);
+  background: var(--sidebar);
+  border-top: 1px solid var(--divider);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -450,26 +466,26 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
   z-index: 90;
 }
 .footer-left { display: flex; align-items: center; gap: 10px; }
-.footer-version { font-family: monospace; font-size: 11px; color: var(--dim); }
+.footer-version { font-family: var(--mono); font-size: 11px; color: var(--dim); }
 .footer-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 1px 7px;
   border-radius: 4px;
-  background: var(--panel);
-  border: 1px solid var(--line);
+  background: var(--surface);
+  border: 1px solid var(--divider);
   cursor: pointer;
   font-size: 11px;
   transition: all 0.15s;
 }
-.footer-chip.running { color: var(--lime); border-color: rgba(196,231,122,0.4); }
-.footer-chip.done { color: var(--teal); border-color: rgba(65,224,195,0.4); }
-.footer-chip.error { color: var(--err); border-color: rgba(255,107,107,0.4); }
+.footer-chip.running { color: var(--positive); border-color: rgba(52,211,153,0.4); }
+.footer-chip.done { color: var(--positive); border-color: rgba(52,211,153,0.4); }
+.footer-chip.error { color: var(--danger); border-color: var(--danger-outline); }
 
 .footer-right { display: flex; align-items: center; gap: 8px; }
-.footer-stat { font-family: monospace; font-size: 11px; color: var(--lime); }
-.footer-divider { width: 1px; height: 12px; background: var(--line); margin: 0 2px; }
+.footer-stat { font-family: var(--mono); font-size: 11px; color: var(--positive); }
+.footer-divider { width: 1px; height: 12px; background: var(--divider); margin: 0 2px; }
 .footer-icon-group { display: flex; align-items: center; gap: 4px; }
 .footer-icon {
   display: inline-flex;
@@ -482,8 +498,8 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
   transition: all 0.15s;
   cursor: default;
 }
-.footer-icon.active { color: var(--teal); }
-.footer-icon.green { color: var(--lime); }
+.footer-icon.active { color: var(--positive); }
+.footer-icon.green { color: var(--positive); }
 .footer-icon svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; }
 
 /* Storage Progress Chip in Footer */
@@ -493,20 +509,20 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
   gap: 6px;
   padding: 1px 8px;
   border-radius: 4px;
-  background: var(--panel);
-  border: 1px solid var(--line);
+  background: var(--surface);
+  border: 1px solid var(--divider);
   cursor: pointer;
   transition: all 0.15s;
 }
-.footer-storage-chip:hover { border-color: var(--line-active); background: var(--panel-hover); }
+.footer-storage-chip:hover { border-color: var(--outline); background: var(--hover); }
 .footer-storage-chip svg { color: var(--muted); }
-.footer-storage-bar-wrap { width: 44px; height: 5px; background: #202428; border-radius: 2.5px; overflow: hidden; }
-.footer-storage-bar-fill { height: 100%; width: 0%; background: var(--teal); transition: width 0.3s; }
+.footer-storage-bar-wrap { width: 44px; height: 5px; background: var(--control); border-radius: 2.5px; overflow: hidden; }
+.footer-storage-bar-fill { height: 100%; width: 0%; background: var(--positive); transition: width 0.3s; }
 .spinner-small {
   width: 10px;
   height: 10px;
-  border: 2px solid rgba(196,231,122,0.3);
-  border-top-color: var(--lime);
+  border: 2px solid rgba(52,211,153,0.3);
+  border-top-color: var(--positive);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
   display: inline-block;
@@ -515,16 +531,16 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
 
 /* Footer Clickable Elements & Dropdowns */
 .footer-stat.clickable { cursor: pointer; transition: all 0.15s; }
-.footer-stat.clickable:hover { color: var(--lime); background: var(--panel-hover); border-radius: 4px; padding: 0 4px; }
+.footer-stat.clickable:hover { color: var(--text); background: var(--hover); border-radius: 4px; padding: 0 4px; }
 .footer-icon.clickable { cursor: pointer; transition: all 0.15s; }
-.footer-icon.clickable:hover { color: var(--lime); transform: scale(1.1); }
+.footer-icon.clickable:hover { color: var(--text); transform: scale(1.1); }
 .footer-popup {
   position: fixed;
   bottom: 32px;
-  background: var(--panel);
-  border: 1px solid var(--line-active);
-  border-radius: 8px;
-  box-shadow: 0 8px 30px rgba(0,0,0,0.7);
+  background: var(--control);
+  border: 1px solid var(--outline);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px var(--shadow);
   z-index: 1000;
   display: none;
   flex-direction: column;
@@ -539,7 +555,7 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
   text-transform: uppercase;
   letter-spacing: 0.5px;
   color: var(--muted);
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--divider);
 }
 .footer-popup .menu-item {
   display: flex;
@@ -554,13 +570,13 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
   width: 100%;
   text-align: left;
 }
-.footer-popup .menu-item:hover { background: var(--panel-hover); color: var(--lime); }
-.footer-popup .menu-item.active { color: var(--lime); font-weight: 600; }
-.footer-popup .menu-sep { height: 1px; background: var(--line); margin: 4px 0; }
+.footer-popup .menu-item:hover { background: var(--hover); color: var(--text); }
+.footer-popup .menu-item.active { color: var(--positive); font-weight: 600; }
+.footer-popup .menu-sep { height: 1px; background: var(--divider); margin: 4px 0; }
 
 /* KVM Gear Button in Overlay */
 #kvmGearBtn {
-  background: rgba(17,20,23,0.75);
+  background: rgba(21,21,21,0.92);
   border: 1px solid rgba(255,255,255,0.1);
   color: var(--text);
   cursor: pointer;
@@ -569,16 +585,16 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
   gap: 6px;
 }
 #kvmGearBtn:hover {
-  background: var(--panel-hover);
-  border-color: var(--lime);
-  color: var(--lime);
+  background: var(--hover);
+  border-color: var(--outline);
+  color: var(--text);
 }
 
 /* Modal Tabs */
 .modal-tabs {
   display: flex;
   gap: 4px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--divider);
   margin-bottom: 16px;
   padding-bottom: 4px;
 }
@@ -593,15 +609,15 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
   cursor: pointer;
   transition: all 0.15s;
 }
-.modal-tab-btn:hover { color: var(--text); background: var(--panel-hover); }
-.modal-tab-btn.active { color: var(--lime); background: rgba(196,231,122,0.12); }
+.modal-tab-btn:hover { color: var(--text); background: var(--hover); }
+.modal-tab-btn.active { color: var(--text); background: var(--control); }
 .modal-tab-pane { display: none; }
 .modal-tab-pane.active { display: block; }
 
 /* MCP Bridge Card */
 .mcp-card {
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: 1px solid var(--divider);
   border-radius: 10px;
   padding: 16px 18px;
   margin-bottom: 18px;
@@ -621,13 +637,13 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
   color: var(--text);
 }
 .mcp-codebox {
-  background: #090b0d;
-  border: 1px solid var(--line);
-  border-radius: 6px;
+  background: var(--code);
+  border: 1px solid var(--divider);
+  border-radius: 8px;
   padding: 10px 12px;
-  font-family: monospace;
+  font-family: var(--mono);
   font-size: 11px;
-  color: #41e0c3;
+  color: var(--text);
   margin: 10px 0;
   position: relative;
   overflow-x: auto;
@@ -637,25 +653,25 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
   position: absolute;
   top: 8px;
   right: 8px;
-  background: var(--panel);
-  border: 1px solid var(--line);
+  background: var(--surface);
+  border: 1px solid var(--divider);
   color: var(--muted);
   border-radius: 4px;
   padding: 3px 8px;
   font-size: 10px;
   cursor: pointer;
 }
-.mcp-copy-btn:hover { color: var(--lime); border-color: var(--lime); }
+.mcp-copy-btn:hover { color: var(--text); background: var(--hover); }
 
 /* Devices Interactive Button Groups */
 .btn-group-pills {
   display: inline-flex;
   flex-wrap: wrap;
   gap: 2px;
-  background: #090b0d;
+  background: var(--sidebar);
   padding: 2px;
   border-radius: 6px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--divider);
   max-width: 100%;
 }
 .btn-pill-opt {
@@ -670,8 +686,35 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
   white-space: nowrap;
   transition: all 0.15s;
 }
-.btn-pill-opt:hover { color: var(--text); background: var(--panel-hover); }
-.btn-pill-opt.active { color: #000; background: var(--lime); box-shadow: 0 1px 6px rgba(196,231,122,0.3); }
+.btn-pill-opt:hover { color: var(--text); background: var(--hover); }
+.btn-pill-opt.active { color: var(--text); background: var(--control); }
+
+/* As the client below 1000 px: the tabs have a row of their own, tools are
+   icons, and nothing is wider than the window. */
+@media (max-width: 1000px) {
+  #header { height: auto; flex-wrap: wrap; padding: 0 12px; }
+  .header-left { display: contents; }
+  .brand, .header-right { height: 48px; }
+  .header-right { gap: 6px; min-width: 0; }
+  .tabs { order: 1; width: 100%; padding-bottom: 6px; }
+  .tab-btn { flex: 1; justify-content: center; height: 36px; padding: 0 4px; }
+  .pill { padding: 0 9px; }
+  .header-right .pill svg { width: 16px; height: 16px; }
+  .header-right .pill svg + span { display: none; }
+  #statusLabel { max-width: 30vw; overflow: hidden; text-overflow: ellipsis; }
+  .container-cards { padding: 12px; gap: 12px; }
+  .dashboard-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .card { padding: 16px !important; min-width: 0; }
+  .card-head { flex-wrap: wrap; gap: 8px; }
+  .modal { max-height: calc(100dvh - 32px); overflow-y: auto; }
+  .modal-actions { flex-wrap: wrap; }
+}
+@media (max-width: 640px) {
+  .tab-btn svg, .footer-version, .brand-badge { display: none; }
+  .header-right #statusLabel { display: none; }
+  .data-table th, .data-table td { padding: 8px 6px; }
+  .data-table { display: block; overflow-x: auto; }
+}
 
 </style>
 </head>
@@ -765,8 +808,9 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
       </div>
 
       <!-- Switch to Full WASM Client Link -->
-      <a href="index.html" class="pill" id="fullAppBtn" title="Switch to Full Fyne WASM Client">
-        <span>WASM App</span>
+      <a href="./" class="pill" id="fullAppBtn" title="Open the full client">
+        <svg viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+        <span>Full client</span>
       </a>
     </div>
   </header>
@@ -838,7 +882,7 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
               <div class="device-rows">
                 <div class="device-row">
                   <div class="dev-name"><span class="status-dot connected"></span><b>Capture Source</b></div>
-                  <span class="badge" style="color:var(--teal);">NanoKVM Hardware HDMI</span>
+                  <span class="badge" style="color:var(--positive);">NanoKVM Hardware HDMI</span>
                 </div>
                 <div class="device-row">
                   <div class="dev-name"><span class="status-dot connected"></span><b>Video Codec</b></div>
@@ -906,7 +950,7 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
                 </div>
                 <div class="device-row">
                   <div class="dev-name"><span style="color:var(--muted); font-size:12px;">Active Profile</span></div>
-                  <span class="badge" id="devBadgeRndis" style="color:var(--lime);">10.55.0.1 (Setup Network)</span>
+                  <span class="badge" id="devBadgeRndis" style="color:var(--positive);">10.55.0.1 (Setup Network)</span>
                 </div>
               </div>
             </div>
@@ -924,10 +968,10 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
               </div>
 
               <!-- Storage capacity bar -->
-              <div style="background:var(--input); border:1px solid var(--line); border-radius:8px; padding:12px 14px;">
+              <div style="background:var(--sidebar); border:1px solid var(--divider); border-radius:8px; padding:12px 14px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
                   <span style="font-size:12px; font-weight:600; color:var(--text);" id="storageSummary">SD Card Storage</span>
-                  <span style="font-size:12px; font-family:monospace; color:var(--teal);" id="storagePercentText">--% Used</span>
+                  <span style="font-size:12px; font-family:var(--mono); color:var(--positive);" id="storagePercentText">--% Used</span>
                 </div>
                 <div class="progress-wrap"><div class="progress-fill" id="storageSummaryBar" style="width: 0%;"></div></div>
                 <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--muted); margin-top:6px;">
@@ -937,7 +981,7 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
               </div>
 
               <!-- Upload ISO Section -->
-              <div style="background:var(--input); border:1px solid var(--line); border-radius:8px; padding:14px; display:flex; flex-direction:column; gap:10px;">
+              <div style="background:var(--sidebar); border:1px solid var(--divider); border-radius:8px; padding:14px; display:flex; flex-direction:column; gap:10px;">
                 <div style="display:flex; justify-content:space-between; align-items:center;">
                   <span style="font-weight:600; font-size:13px;">Upload Image (ISO / IMG)</span>
                   <span style="font-size:11px; color:var(--muted);">Stores on SD card (/mnt/emmc/iso)</span>
@@ -993,10 +1037,10 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
           <p class="card-sub">Create restore points and instant Btrfs snapshots of the KVM rootfs and user configuration.</p>
 
           <!-- Storage capacity info box -->
-          <div style="background:var(--input); border:1px solid var(--line); border-radius:8px; padding:12px 14px;">
+          <div style="background:var(--sidebar); border:1px solid var(--divider); border-radius:8px; padding:12px 14px;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
               <span style="font-size:12px; font-weight:600; color:var(--text);" id="snapshotStorageSummary">Storage Space</span>
-              <span style="font-size:12px; font-family:monospace; color:var(--teal);" id="snapshotStoragePercentText">--%</span>
+              <span style="font-size:12px; font-family:var(--mono); color:var(--positive);" id="snapshotStoragePercentText">--%</span>
             </div>
             <div class="progress-wrap"><div class="progress-fill" id="snapshotStorageBar" style="width: 0%;"></div></div>
             <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--muted); margin-top:6px;">
@@ -1028,7 +1072,7 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
             </div>
             <div style="display:flex; gap:8px;">
               <button class="btn btn-secondary" onclick="loadScriptsTab()">Refresh</button>
-              <button class="btn btn-secondary" style="color:var(--err);" onclick="stopScript()">Stop Running</button>
+              <button class="btn btn-secondary" style="color:var(--danger);" onclick="stopScript()">Stop Running</button>
             </div>
           </div>
           <p class="card-sub">Run Starlark automation scripts on the KVM device (automated BIOS entry, terminal installers, benchmark macros).</p>
@@ -1037,10 +1081,10 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
             <div style="color:var(--dim); font-size:13px;">Loading scripts…</div>
           </div>
 
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; border-top:1px solid var(--line); padding-top:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; border-top:1px solid var(--divider); padding-top:12px;">
             <div style="display:flex; align-items:center; gap:8px;">
               <span style="font-weight:600; font-size:13px;">Execution Log</span>
-              <span class="badge" id="scriptStatusBadge" style="background:#172105; color:var(--lime); border:1px solid rgba(196,231,122,0.3);">Idle</span>
+              <span class="badge" id="scriptStatusBadge" style="background:var(--accent); color:var(--text);">Idle</span>
             </div>
             <div style="display:flex; gap:6px;">
               <button class="btn btn-secondary" style="padding:3px 10px; font-size:11px;" id="copyLogBtn" onclick="copyScriptLog()">Copy Log</button>
@@ -1119,7 +1163,7 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
   <div class="modal" style="max-width: 480px;">
     <div class="modal-head">
       <div style="display:flex; align-items:center; gap:10px;">
-        <div style="width:32px; height:32px; border-radius:8px; background:rgba(196,231,122,0.12); border:1px solid rgba(196,231,122,0.35); display:flex; align-items:center; justify-content:center; color:var(--lime);">
+        <div style="width:32px; height:32px; border-radius:8px; background:var(--accent); display:flex; align-items:center; justify-content:center; color:var(--text);">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
         </div>
         <div>
@@ -1133,15 +1177,15 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
     <!-- Quick action toolbar -->
     <div style="display:flex; justify-content:flex-end;">
       <button class="btn btn-secondary" id="togglePasteBtn" style="padding:4px 10px; font-size:11px;" onclick="togglePasteView()">
-        <span id="pasteBtnLabel">🔗 Paste Link</span>
+        <span id="pasteBtnLabel">Paste Link</span>
       </button>
     </div>
 
     <!-- Inline Paste View (collapsible) -->
-    <div id="pasteBox" style="display:none; flex-direction:column; gap:6px; background:#080b0e; border:1px solid #242a30; border-radius:8px; padding:10px;">
+    <div id="pasteBox" style="display:none; flex-direction:column; gap:6px; background:var(--sidebar); border:1px solid var(--divider); border-radius:8px; padding:10px;">
       <div style="font-size:11px; color:var(--muted);">Paste usbridge://connect link here:</div>
-      <textarea id="pasteInput" rows="2" style="width:100%; font-family:monospace; font-size:11px; background:#111417; border:1px solid var(--line); border-radius:6px; color:#fff; padding:6px; resize:none;" placeholder="usbridge://connect?internal_host=...&master_key=..."></textarea>
-      <div id="pasteErr" style="font-size:11px; color:var(--err);"></div>
+      <textarea id="pasteInput" rows="2" style="width:100%; font-family:var(--mono); font-size:11px; background:var(--control); border:1px solid var(--divider); border-radius:6px; color:var(--text); padding:6px; resize:none;" placeholder="usbridge://connect?internal_host=...&master_key=..."></textarea>
+      <div id="pasteErr" style="font-size:11px; color:var(--danger);"></div>
       <div style="display:flex; justify-content:flex-end; gap:6px;">
         <button class="btn btn-secondary" style="padding:3px 8px; font-size:11px;" onclick="togglePasteView(false)">Cancel</button>
         <button class="btn btn-primary" style="padding:3px 10px; font-size:11px;" onclick="applyPastedLink()">Apply</button>
@@ -1149,52 +1193,52 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
     </div>
 
     <!-- Feedback Message Banner -->
-    <div id="connFeedback" style="display:none; font-size:12px; padding:8px 12px; border-radius:6px; background:rgba(196,231,122,0.1); border:1px solid rgba(196,231,122,0.3); color:var(--lime);"></div>
+    <div id="connFeedback" style="display:none; font-size:12px; padding:8px 12px; border-radius:6px; background:rgba(52,211,153,0.1); border:1px solid rgba(52,211,153,0.3); color:var(--positive);"></div>
 
     <!-- Stats Card / Form (styled 1:1 like Fyne NewConnectionCardEditableStatsBox) -->
-    <div style="background:#080b0e; border:1px solid #242a30; border-radius:8px; padding:2px 12px; display:flex; flex-direction:column;">
+    <div style="background:var(--sidebar); border:1px solid var(--divider); border-radius:8px; padding:2px 12px; display:flex; flex-direction:column;">
       <!-- Name Row -->
       <div style="display:flex; align-items:center; min-height:36px;">
         <span style="width:65px; font-size:12px; color:var(--muted); font-weight:500;">Name</span>
-        <input type="text" id="connName" value="USBridge KVM" placeholder="USBridge KVM" style="flex:1; background:transparent; border:none; color:#fff; font-size:13px; outline:none;">
+        <input type="text" id="connName" value="USBridge KVM" placeholder="USBridge KVM" style="flex:1; background:transparent; border:none; color:var(--text); font-size:13px; outline:none;">
       </div>
-      <div style="height:1px; background:#1e2428;"></div>
+      <div style="height:1px; background:var(--divider);"></div>
 
       <!-- LAN Row -->
       <div style="display:flex; align-items:center; min-height:36px;">
         <span style="width:65px; font-size:12px; color:var(--muted); font-weight:500;">LAN</span>
-        <input type="text" id="connLan" placeholder="e.g. 192.168.200.25" style="flex:1; background:transparent; border:none; color:#fff; font-size:13px; font-family:monospace; outline:none;">
+        <input type="text" id="connLan" placeholder="e.g. 192.168.200.25" style="flex:1; background:transparent; border:none; color:var(--text); font-size:13px; font-family:var(--mono); outline:none;">
         <button class="icon-btn" onclick="copyField('connLan')" title="Copy LAN address" style="background:none; border:none; color:var(--muted); cursor:pointer; padding:4px;">
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
         </button>
       </div>
-      <div style="height:1px; background:#1e2428;"></div>
+      <div style="height:1px; background:var(--divider);"></div>
 
       <!-- TS Row -->
       <div style="display:flex; align-items:center; min-height:36px;">
         <span style="width:65px; font-size:12px; color:var(--muted); font-weight:500;">TS</span>
-        <input type="text" id="connTs" placeholder="Tailscale IP (optional)" style="flex:1; background:transparent; border:none; color:#ebffbc; font-size:13px; font-family:monospace; outline:none;">
+        <input type="text" id="connTs" placeholder="Tailscale IP (optional)" style="flex:1; background:transparent; border:none; color:var(--text); font-size:13px; font-family:var(--mono); outline:none;">
         <button class="icon-btn" onclick="copyField('connTs')" title="Copy TS address" style="background:none; border:none; color:var(--muted); cursor:pointer; padding:4px;">
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
         </button>
       </div>
-      <div style="height:1px; background:#1e2428;"></div>
+      <div style="height:1px; background:var(--divider);"></div>
 
       <!-- Protocol Row -->
       <div style="display:flex; align-items:center; min-height:36px;">
         <span style="width:65px; font-size:12px; color:var(--muted); font-weight:500;">Protocol</span>
-        <select id="connProtocol" style="flex:1; background:transparent; border:none; color:#41e0c3; font-size:12px; font-weight:600; outline:none; cursor:pointer;">
-          <option value="auto" style="background:#111417; color:#fff;" selected>Auto (WebTransport → WebRTC fallback)</option>
-          <option value="webtransport" style="background:#111417; color:#fff;">WebTransport (Direct QUIC)</option>
-          <option value="webrtc" style="background:#111417; color:#fff;">WebRTC</option>
+        <select id="connProtocol" style="flex:1; min-width:0; background:transparent; border:none; color:var(--text); font-size:12px; font-weight:600; outline:none; cursor:pointer;">
+          <option value="auto" selected>Auto (WebTransport → WebRTC fallback)</option>
+          <option value="webtransport">WebTransport (Direct QUIC)</option>
+          <option value="webrtc">WebRTC</option>
         </select>
       </div>
-      <div style="height:1px; background:#1e2428;"></div>
+      <div style="height:1px; background:var(--divider);"></div>
 
       <!-- Token Row -->
       <div style="display:flex; align-items:center; min-height:36px;">
         <span style="width:65px; font-size:12px; color:var(--muted); font-weight:500;">Token</span>
-        <input type="password" id="connToken" placeholder="Master Key / Token" style="flex:1; background:transparent; border:none; color:#fff; font-size:12px; font-family:monospace; outline:none;">
+        <input type="password" id="connToken" placeholder="Master Key / Token" style="flex:1; background:transparent; border:none; color:var(--text); font-size:12px; font-family:var(--mono); outline:none;">
         <button class="icon-btn" id="toggleTokenBtn" onclick="toggleTokenVisibility()" title="Show/hide token" style="background:none; border:none; color:var(--muted); cursor:pointer; padding:4px;">
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
         </button>
@@ -1209,7 +1253,7 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
       <button class="btn btn-secondary" onclick="openSetupNet()">Setup (10.55.0.1)</button>
       <span style="flex:1;"></span>
       <button class="btn btn-secondary" onclick="closeModal('connModal')">Cancel</button>
-      <button class="btn btn-secondary" style="background:#1e2428 !important; border:1px solid #3a4248 !important; color:#e0e0e0 !important;" onclick="saveConnectionOnly()">Save</button>
+      <button class="btn btn-secondary" onclick="saveConnectionOnly()">Save</button>
       <button class="btn btn-primary" onclick="applyConnectionAndConnect()">
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
         <span>Connect</span>
@@ -1223,7 +1267,7 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
   <div class="modal" style="max-width: 560px;">
     <div class="modal-head">
       <div style="display:flex; align-items:center; gap:10px;">
-        <div style="width:32px; height:32px; border-radius:8px; background:rgba(196,231,122,0.12); border:1px solid rgba(196,231,122,0.35); display:flex; align-items:center; justify-content:center; color:var(--lime);">
+        <div style="width:32px; height:32px; border-radius:8px; background:var(--accent); display:flex; align-items:center; justify-content:center; color:var(--text);">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         </div>
         <div>
@@ -1246,26 +1290,26 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
     <div class="modal-tab-pane active" id="kvmPanePower">
       <div style="font-size:13px; color:var(--muted); margin-bottom:14px;">Direct physical control of host PC power button and reset pins via optocouplers.</div>
       <div style="display:flex; flex-direction:column; gap:10px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px 14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; background:var(--surface); border:1px solid var(--divider); border-radius:8px; padding:12px 14px;">
           <div>
             <div style="font-weight:600; font-size:13px;">Power On Host</div>
             <div style="font-size:11px; color:var(--muted);">Sends momentary short-press (200ms) to power switch pins</div>
           </div>
           <button class="btn btn-primary" onclick="sendKVMPowerAction('power_on')">Power On</button>
         </div>
-        <div style="display:flex; justify-content:space-between; align-items:center; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px 14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; background:var(--surface); border:1px solid var(--divider); border-radius:8px; padding:12px 14px;">
           <div>
-            <div style="font-weight:600; font-size:13px; color:#ff8585;">Force Power Off</div>
+            <div style="font-weight:600; font-size:13px; color:var(--danger);">Force Power Off</div>
             <div style="font-size:11px; color:var(--muted);">Holds power button pins for 5 seconds to force shutdown</div>
           </div>
-          <button class="btn btn-secondary" style="color:#ff8585; border-color:rgba(255,133,133,0.3);" onclick="sendKVMPowerAction('power_off')">Force Off (5s)</button>
+          <button class="btn btn-secondary" style="color:var(--danger); border-color:var(--danger-outline);" onclick="sendKVMPowerAction('power_off')">Force Off (5s)</button>
         </div>
-        <div style="display:flex; justify-content:space-between; align-items:center; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px 14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; background:var(--surface); border:1px solid var(--divider); border-radius:8px; padding:12px 14px;">
           <div>
-            <div style="font-weight:600; font-size:13px; color:#ff8585;">Hardware Reset</div>
+            <div style="font-weight:600; font-size:13px; color:var(--danger);">Hardware Reset</div>
             <div style="font-size:11px; color:var(--muted);">Sends hardware reset signal to restart the target PC</div>
           </div>
-          <button class="btn btn-secondary" style="color:#ff8585; border-color:rgba(255,133,133,0.3);" onclick="sendKVMPowerAction('reset')">Reset PC</button>
+          <button class="btn btn-secondary" style="color:var(--danger); border-color:var(--danger-outline);" onclick="sendKVMPowerAction('reset')">Reset PC</button>
         </div>
       </div>
     </div>
@@ -1283,18 +1327,18 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
         </div>
         <div class="device-row">
           <span style="color:var(--muted); font-size:12px;">Capture Streamer</span>
-          <span class="badge" style="color:var(--lime);">rust-shine (Zero-Copy VENC)</span>
+          <span class="badge" style="color:var(--positive);">rust-shine (Zero-Copy VENC)</span>
         </div>
       </div>
       <div style="display:flex; gap:10px;">
         <button class="btn btn-secondary" style="flex:1;" onclick="checkKVMUpdates()">Check Updates</button>
-        <button class="btn btn-secondary" style="flex:1; color:#ff8585; border-color:rgba(255,133,133,0.3);" onclick="rebootKVMDevice()">Reboot KVM</button>
+        <button class="btn btn-secondary" style="flex:1; color:var(--danger); border-color:var(--danger-outline);" onclick="rebootKVMDevice()">Reboot KVM</button>
       </div>
     </div>
 
     <!-- Tab 3: Network -->
     <div class="modal-tab-pane" id="kvmPaneNet">
-      <div id="kvmNetStatusBox" style="background:#090b0d; border:1px solid var(--line); border-radius:6px; padding:10px 12px; font-family:monospace; font-size:11px; line-height:1.6; margin-bottom:12px;">
+      <div id="kvmNetStatusBox" style="background:var(--code); border:1px solid var(--divider); border-radius:6px; padding:10px 12px; font-family:var(--mono); font-size:11px; line-height:1.6; margin-bottom:12px;">
         Loading network configuration…
       </div>
       <button class="btn btn-secondary" style="width:100%;" onclick="loadKVMNetwork()">Refresh Network Info</button>
@@ -1302,7 +1346,7 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
 
     <!-- Tab 4: Event Log -->
     <div class="modal-tab-pane" id="kvmPaneEvents">
-      <div id="kvmEventsBox" style="background:#090b0d; border:1px solid var(--line); border-radius:6px; padding:10px 12px; font-family:monospace; font-size:11px; max-height:220px; overflow-y:auto; line-height:1.5;">
+      <div id="kvmEventsBox" style="background:var(--code); border:1px solid var(--divider); border-radius:6px; padding:10px 12px; font-family:var(--mono); font-size:11px; max-height:220px; overflow-y:auto; line-height:1.5;">
         Loading system events…
       </div>
       <button class="btn btn-secondary" style="width:100%; margin-top:10px;" onclick="loadKVMEvents()">Refresh Events</button>
@@ -1320,7 +1364,7 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
   <div class="modal" style="max-width: 500px;">
     <div class="modal-head">
       <div style="display:flex; align-items:center; gap:10px;">
-        <div style="width:32px; height:32px; border-radius:8px; background:rgba(65,224,195,0.12); border:1px solid rgba(65,224,195,0.35); display:flex; align-items:center; justify-content:center; color:var(--teal);">
+        <div style="width:32px; height:32px; border-radius:8px; background:var(--accent); display:flex; align-items:center; justify-content:center; color:var(--text);">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="4"/><path d="M6 12h4M8 10v4M15 11h2M16 10v2"/></svg>
         </div>
         <div>
@@ -1334,13 +1378,13 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
     <div>
       <p style="font-size: 12px; color: var(--muted); margin-bottom: 8px;">Enter the 4-digit PIN Moonlight shows on your client:</p>
       <div style="display:flex; gap:8px;">
-        <input type="text" id="cfgMoonlightPin" maxlength="4" placeholder="····" style="width: 110px; text-align:center; font-size:18px; letter-spacing:4px; font-family:monospace; background:var(--input); border:1px solid var(--line); border-radius:6px; color:#fff;">
+        <input type="text" id="cfgMoonlightPin" maxlength="4" placeholder="····" style="width: 110px; text-align:center; font-size:18px; letter-spacing:4px; font-family:var(--mono); background:var(--sidebar); border:1px solid var(--divider); border-radius:6px; color:var(--text);">
         <button class="btn btn-primary" onclick="submitMoonlightPIN()">Send PIN</button>
       </div>
       <div id="cfgPinMsg" style="font-size: 12px; margin-top: 6px; min-height: 1.2em;"></div>
     </div>
 
-    <div style="border-top: 1px solid var(--line); padding-top: 12px;">
+    <div style="border-top: 1px solid var(--divider); padding-top: 12px;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
         <span style="font-size: 13px; font-weight: 600;">Authorized Clients</span>
         <button class="btn btn-secondary" style="padding:2px 8px; font-size:11px;" onclick="unpairAllMoonlight()">Remove All</button>
@@ -1359,7 +1403,7 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
   <div class="modal" style="max-width:480px;">
     <div class="modal-head">
       <div style="display:flex; align-items:center; gap:10px;">
-        <div style="width:32px; height:32px; border-radius:8px; background:rgba(65,224,195,0.12); border:1px solid rgba(65,224,195,0.35); display:flex; align-items:center; justify-content:center; color:var(--teal);">
+        <div style="width:32px; height:32px; border-radius:8px; background:var(--accent); display:flex; align-items:center; justify-content:center; color:var(--text);">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
         </div>
         <div>
@@ -1414,21 +1458,21 @@ html, body { width: 100%; height: 100%; height: 100dvh; background: var(--win); 
 
     <div id="shareInviteMsg" style="font-size: 12px; min-height: 1.2em; margin-bottom:8px;"></div>
 
-    <div id="shareResultBox" style="display:none; background:rgba(65,224,195,0.06); border:1px solid rgba(65,224,195,0.3); border-radius:8px; padding:10px 12px; margin-bottom:12px;">
-      <div style="font-size:12px; font-weight:600; color:var(--teal); margin-bottom:6px;">Invitation created!</div>
+    <div id="shareResultBox" style="display:none; background:rgba(52,211,153,0.06); border:1px solid rgba(52,211,153,0.3); border-radius:8px; padding:10px 12px; margin-bottom:12px;">
+      <div style="font-size:12px; font-weight:600; color:var(--positive); margin-bottom:6px;">Invitation created!</div>
       <div style="display:flex; align-items:center; gap:6px; margin-bottom:4px; font-size:11px;">
         <span style="color:var(--muted); width:36px;">LINK:</span>
-        <span id="shareResultLink" style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:monospace; color:var(--text);"></span>
+        <span id="shareResultLink" style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:var(--mono); color:var(--text);"></span>
         <button class="btn btn-secondary" style="padding:2px 8px; font-size:11px;" onclick="copyText(document.getElementById('shareResultLink').textContent, 'Invite Link')">Copy</button>
       </div>
       <div style="display:flex; align-items:center; gap:6px; font-size:11px;">
         <span style="color:var(--muted); width:36px;">CODE:</span>
-        <span id="shareResultCode" style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:monospace; color:var(--lime);"></span>
+        <span id="shareResultCode" style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:var(--mono); color:var(--positive);"></span>
         <button class="btn btn-secondary" style="padding:2px 8px; font-size:11px;" onclick="copyText(document.getElementById('shareResultCode').textContent, 'Share Code')">Copy</button>
       </div>
     </div>
 
-    <div style="border-top: 1px solid var(--line); padding-top: 12px;">
+    <div style="border-top: 1px solid var(--divider); padding-top: 12px;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
         <span style="font-size: 13px; font-weight: 600;">Guests with access</span>
         <button class="btn btn-secondary" style="padding:2px 8px; font-size:11px;" onclick="loadShareGuests()">Refresh</button>
@@ -2082,6 +2126,21 @@ onmessage = (e) => {
     return s;
   }
 
+  function showToast(text) {
+    var toast = document.getElementById('toast');
+    if (!toast) {
+      toast = document.createElement('div');
+      toast.id = 'toast';
+      toast.setAttribute('role', 'status');
+      document.body.appendChild(toast);
+    }
+    toast.textContent = text;
+    toast.classList.add('on');
+    clearTimeout(showToast.timer);
+    showToast.timer = setTimeout(function() { toast.classList.remove('on'); }, 3000 + 70 * String(text).length);
+  }
+  window.showToast = showToast;
+
   // --- Global State ---
   var state = {
     name: 'USBridge KVM',
@@ -2110,8 +2169,15 @@ onmessage = (e) => {
   var linkDetected = false;
   var immediateConnect = false;
 
+  // The same link as the KVM's QR code, which the full client understands. Made
+  // when it is asked for: the key stays out of the page until then.
   var fullAppBtn = document.getElementById('fullAppBtn');
-  if (fullAppBtn) fullAppBtn.href = 'index.html' + location.hash;
+  if (fullAppBtn) fullAppBtn.addEventListener('click', function(event) {
+    if (!state.masterKey) return;
+    event.preventDefault();
+    var link = new URLSearchParams({ internal_host: state.host || '', tailscale_host: state.tsHost || '', master_key: state.masterKey });
+    location.href = './#usbridge://connect?' + link;
+  });
 
   function parseConnectionURI(raw) {
     if (!raw) return null;
@@ -3006,7 +3072,7 @@ onmessage = (e) => {
     }
     guests.forEach(function(g) {
       var row = document.createElement('div');
-      row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:8px 10px; font-size:12px;';
+      row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; background:var(--surface); border:1px solid var(--divider); border-radius:6px; padding:8px 10px; font-size:12px;';
       var left = document.createElement('div');
       left.style.cssText = 'min-width:0; flex:1; margin-right:8px;';
       var email = document.createElement('div');
@@ -3025,7 +3091,7 @@ onmessage = (e) => {
       if (g.session === 'pending') {
         var allowBtn = document.createElement('button');
         allowBtn.className = 'btn btn-secondary';
-        allowBtn.style.cssText = 'padding:2px 8px; font-size:11px; color:var(--lime);';
+        allowBtn.style.cssText = 'padding:2px 8px; font-size:11px; color:var(--positive);';
         allowBtn.textContent = 'Allow';
         allowBtn.onclick = async function() {
           try { await api('POST', '/api/guests/' + encodeURIComponent(g.id) + '/decide', { allow: true }); loadShareGuests(); } catch(e) { alert(e.message); }
@@ -3034,7 +3100,7 @@ onmessage = (e) => {
 
         var denyBtn = document.createElement('button');
         denyBtn.className = 'btn btn-secondary';
-        denyBtn.style.cssText = 'padding:2px 8px; font-size:11px; color:#ff8585;';
+        denyBtn.style.cssText = 'padding:2px 8px; font-size:11px; color:var(--danger);';
         denyBtn.textContent = 'Deny';
         denyBtn.onclick = async function() {
           try { await api('POST', '/api/guests/' + encodeURIComponent(g.id) + '/decide', { allow: false }); loadShareGuests(); } catch(e) { alert(e.message); }
@@ -3053,7 +3119,7 @@ onmessage = (e) => {
       }
       var revBtn = document.createElement('button');
       revBtn.className = 'btn btn-secondary';
-      revBtn.style.cssText = 'padding:2px 8px; font-size:11px; color:#ff8585; border-color:rgba(255,133,133,0.3);';
+      revBtn.style.cssText = 'padding:2px 8px; font-size:11px; color:var(--danger); border-color:var(--danger-outline);';
       revBtn.textContent = 'Revoke';
       revBtn.onclick = async function() {
         if (!confirm('Revoke access for ' + g.email + '?')) return;
@@ -3070,7 +3136,7 @@ onmessage = (e) => {
     var email = (emailInput.value || '').trim();
     var msg = document.getElementById('shareInviteMsg');
     if (!email || email.indexOf('@') === -1) {
-      if (msg) { msg.style.color = '#ff8585'; msg.textContent = 'Enter a valid email address.'; }
+      if (msg) { msg.style.color = 'var(--danger)'; msg.textContent = 'Enter a valid email address.'; }
       return;
     }
     var role = document.getElementById('shareGuestRole').value;
@@ -3081,7 +3147,7 @@ onmessage = (e) => {
     try {
       var res = await api('POST', '/api/guests', { email: email, role: role, expires_in: exp, require_consent: consent });
       if (msg) {
-        msg.style.color = 'var(--teal)';
+        msg.style.color = 'var(--positive)';
         msg.textContent = res && res.mail_sent ? 'Invitation sent to ' + email + '!' : 'Invitation created!';
       }
       var link = res && res.invite_url || '';
@@ -3095,7 +3161,7 @@ onmessage = (e) => {
       emailInput.value = '';
       loadShareGuests();
     } catch(e) {
-      if (msg) { msg.style.color = '#ff8585'; msg.textContent = 'Invitation failed: ' + e.message; }
+      if (msg) { msg.style.color = 'var(--danger)'; msg.textContent = 'Invitation failed: ' + e.message; }
     }
   };
 
@@ -3186,13 +3252,13 @@ onmessage = (e) => {
     if (badge) {
       if (mode === 'usbsetup') {
         badge.textContent = '10.55.0.1 (Setup Network)';
-        badge.style.color = 'var(--lime)';
+        badge.style.color = 'var(--positive)';
       } else if (mode === 'auto' || mode === 'router') {
         badge.textContent = 'NAT Router (Internet Share)';
-        badge.style.color = 'var(--teal)';
+        badge.style.color = 'var(--positive)';
       } else if (mode === 'etherbridge' || mode === 'bridge') {
         badge.textContent = 'Ethernet Bridge (LAN)';
-        badge.style.color = 'var(--teal)';
+        badge.style.color = 'var(--positive)';
       } else {
         badge.textContent = 'Off / Disconnected';
         badge.style.color = 'var(--muted)';
@@ -3462,13 +3528,13 @@ onmessage = (e) => {
     el.style.display = 'block';
     el.textContent = msg;
     if (type === 'err') {
-      el.style.background = 'rgba(255, 99, 132, 0.15)';
-      el.style.borderColor = 'rgba(255, 99, 132, 0.4)';
-      el.style.color = '#ff6b81';
+      el.style.background = 'rgba(248,113,113,0.15)';
+      el.style.borderColor = 'var(--danger-outline)';
+      el.style.color = 'var(--danger)';
     } else {
-      el.style.background = 'rgba(196, 231, 122, 0.15)';
-      el.style.borderColor = 'rgba(196, 231, 122, 0.4)';
-      el.style.color = '#c4e77a';
+      el.style.background = 'rgba(52,211,153,0.15)';
+      el.style.borderColor = 'rgba(52,211,153,0.4)';
+      el.style.color = 'var(--positive)';
     }
   }
 
@@ -3704,16 +3770,16 @@ onmessage = (e) => {
           if (isMounted) anyMounted = true;
 
           var mountActionBtn = isMounted ?
-            '<button class="btn btn-secondary" style="padding:2px 8px; font-size:11px; color:var(--alert); border-color:var(--alert); margin-right:6px;" onclick="unmountDrive()">Disconnect</button>' :
+            '<button class="btn btn-secondary" style="padding:2px 8px; font-size:11px; color:var(--warning); border-color:var(--warning); margin-right:6px;" onclick="unmountDrive()">Disconnect</button>' :
             '<button class="btn btn-primary" style="padding:2px 8px; font-size:11px; margin-right:6px;" onclick="mountDrive(\'' + escapeHtml(d.source_path || fname) + '\', \'' + format + '\')">Mount</button>';
 
           var deleteBtn = (format !== 'MTP' && d.source_type !== 'mtp') ?
-            '<button class="btn btn-secondary" style="padding:2px 8px; font-size:11px; color:var(--err);" title="Delete file" onclick="deleteISO(\'' + escapeHtml(fname) + '\')">&times;</button>' : '';
+            '<button class="btn btn-secondary" style="padding:2px 8px; font-size:11px; color:var(--danger);" title="Delete file" onclick="deleteISO(\'' + escapeHtml(fname) + '\')">&times;</button>' : '';
 
           tr.innerHTML = '<td><b>' + escapeHtml(fname) + '</b></td>' +
-            '<td style="color:var(--muted); font-family:monospace;">' + size + '</td>' +
+            '<td style="color:var(--muted); font-family:var(--mono);">' + size + '</td>' +
             '<td><span class="badge">' + format + '</span></td>' +
-            '<td>' + (isMounted ? '<span class="badge active" style="color:var(--teal);">Mounted</span>' : '<span class="badge">Unmounted</span>') + '</td>' +
+            '<td>' + (isMounted ? '<span class="badge active" style="color:var(--positive);">Mounted</span>' : '<span class="badge">Unmounted</span>') + '</td>' +
             '<td>' + mountActionBtn + deleteBtn + '</td>';
           tb.appendChild(tr);
         });
@@ -3731,7 +3797,7 @@ onmessage = (e) => {
         }
       }
     } catch(e) {
-      tb.innerHTML = '<tr><td colspan="5" style="color:var(--err); text-align:center;">Failed to list devices: ' + escapeHtml(e.message) + '</td></tr>';
+      tb.innerHTML = '<tr><td colspan="5" style="color:var(--danger); text-align:center;">Failed to list devices: ' + escapeHtml(e.message) + '</td></tr>';
     }
   }
 
@@ -3865,15 +3931,15 @@ onmessage = (e) => {
         var isMounted = !!s.connected;
 
         tr.innerHTML = '<td><b>' + escapeHtml(name) + '</b><div style="font-size:11px; color:var(--muted);">' + escapeHtml(date) + '</div></td>' +
-          '<td style="color:var(--muted); font-family:monospace;">' + size + '</td>' +
-          '<td>' + (isMounted ? '<span class="badge active" style="color:var(--teal);">Mounted</span>' : '<span class="badge">Saved</span>') + '</td>' +
+          '<td style="color:var(--muted); font-family:var(--mono);">' + size + '</td>' +
+          '<td>' + (isMounted ? '<span class="badge active" style="color:var(--positive);">Mounted</span>' : '<span class="badge">Saved</span>') + '</td>' +
           '<td>' +
             '<button class="btn btn-secondary" style="padding:2px 10px; font-size:11px;" onclick="toggleMountSnapshot(\'' + escapeHtml(name) + '\', ' + isMounted + ')">' + (isMounted ? 'Unmount' : 'Mount') + '</button>' +
           '</td>';
         tb.appendChild(tr);
       });
     } catch(e) {
-      tb.innerHTML = '<tr><td colspan="4" style="color:var(--err); text-align:center;">Snapshots service: ' + escapeHtml(e.message) + '</td></tr>';
+      tb.innerHTML = '<tr><td colspan="4" style="color:var(--danger); text-align:center;">Snapshots service: ' + escapeHtml(e.message) + '</td></tr>';
     }
   }
 
@@ -3935,13 +4001,13 @@ onmessage = (e) => {
         var isRunning = !!runningMap[path];
 
         var row = document.createElement('div');
-        row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; background:var(--input); border:1px solid ' + (isRunning ? 'rgba(196,231,122,0.4)' : 'var(--line)') + '; border-radius:6px; padding:10px 14px; gap:12px;';
+        row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; background:var(--sidebar); border:1px solid ' + (isRunning ? 'rgba(52,211,153,0.4)' : 'var(--divider)') + '; border-radius:6px; padding:10px 14px; gap:12px;';
         
         var statusBadge = isRunning ? 
-          '<span class="badge active" style="color:var(--lime); margin-left:8px;"><span class="spinner-small" style="display:inline-block; margin-right:4px;"></span>RUNNING</span>' : '';
+          '<span class="badge active" style="color:var(--positive); margin-left:8px;"><span class="spinner-small" style="display:inline-block; margin-right:4px;"></span>RUNNING</span>' : '';
 
         var actionBtn = isRunning ?
-          '<button class="btn btn-secondary" style="padding:4px 14px; font-size:12px; color:#ff6b6b; border-color:rgba(255,107,107,0.4);" onclick="stopScript(\'' + encodeURIComponent(path) + '\')">⏹ Stop</button>' :
+          '<button class="btn btn-secondary" style="padding:4px 14px; font-size:12px; color:var(--danger); border-color:var(--danger-outline);" onclick="stopScript(\'' + encodeURIComponent(path) + '\')">Stop</button>' :
           '<button class="btn btn-primary" style="padding:4px 14px; font-size:12px;" onclick="runScript(\'' + encodeURIComponent(path) + '\')">▶ Run</button>';
 
         row.innerHTML = '<div style="flex:1;">' +
@@ -3950,7 +4016,7 @@ onmessage = (e) => {
             statusBadge +
           '</div>' +
           (desc ? '<div style="font-size:12px; color:var(--muted); margin-top:2px;">' + escapeHtml(desc) + '</div>' : '') +
-          '<div style="font-size:11px; font-family:monospace; color:var(--dim); margin-top:2px;">' + escapeHtml(path) + '</div>' +
+          '<div style="font-size:11px; font-family:var(--mono); color:var(--dim); margin-top:2px;">' + escapeHtml(path) + '</div>' +
         '</div>' +
         '<div style="display:flex; gap:6px; flex-shrink:0;">' +
           '<button class="btn btn-secondary" style="padding:4px 10px; font-size:11px;" onclick="viewScriptLog(\'' + encodeURIComponent(path) + '\')">Log</button>' +
@@ -3959,7 +4025,7 @@ onmessage = (e) => {
         box.appendChild(row);
       });
     } catch(e) {
-      box.innerHTML = '<div style="color:var(--err); font-size:13px;">Failed: ' + escapeHtml(e.message) + '</div>';
+      box.innerHTML = '<div style="color:var(--danger); font-size:13px;">Failed: ' + escapeHtml(e.message) + '</div>';
     }
   }
 
@@ -3969,7 +4035,7 @@ onmessage = (e) => {
     var logBox = document.getElementById('scriptLogBox');
     var badge = document.getElementById('scriptStatusBadge');
     badge.textContent = 'Running';
-    badge.style.color = 'var(--lime)';
+    badge.style.color = 'var(--positive)';
     logBox.textContent = 'Starting ' + path + '…\\n';
     try {
       await api('POST', '/api/scripts/run', { path: path });
@@ -3978,7 +4044,7 @@ onmessage = (e) => {
       loadScriptsTab();
     } catch(e) {
       badge.textContent = 'Error';
-      badge.style.color = 'var(--err)';
+      badge.style.color = 'var(--danger)';
       logBox.textContent += 'Error starting script: ' + e.message + '\\n';
       updateFooterScriptStatus('error', 'error script');
     }
@@ -4039,7 +4105,7 @@ onmessage = (e) => {
       }
       if (!running && badge.textContent === 'Running') {
         badge.textContent = 'Completed';
-        badge.style.color = 'var(--teal)';
+        badge.style.color = 'var(--positive)';
         updateFooterScriptStatus('idle');
         loadScriptsTab();
       }
@@ -4103,7 +4169,7 @@ onmessage = (e) => {
       state.mcpWs.close();
       state.mcpWs = null;
       state.mcpConnected = false;
-      document.getElementById('mcpDot').style.background = '#555';
+      document.getElementById('mcpDot').style.background = 'var(--dim)';
       document.getElementById('mcpBadge').textContent = 'STANDBY';
       document.getElementById('mcpBadge').className = 'badge';
       document.getElementById('btnToggleMCP').textContent = 'Connect Bridge';
@@ -4115,7 +4181,7 @@ onmessage = (e) => {
       ws.onopen = function() {
         state.mcpConnected = true;
         state.mcpWs = ws;
-        document.getElementById('mcpDot').style.background = 'var(--lime)';
+        document.getElementById('mcpDot').style.background = 'var(--positive)';
         document.getElementById('mcpBadge').textContent = 'CONNECTED';
         document.getElementById('mcpBadge').className = 'badge active';
         document.getElementById('btnToggleMCP').textContent = 'Disconnect';
@@ -4123,7 +4189,7 @@ onmessage = (e) => {
       ws.onclose = function() {
         state.mcpConnected = false;
         state.mcpWs = null;
-        document.getElementById('mcpDot').style.background = '#555';
+        document.getElementById('mcpDot').style.background = 'var(--dim)';
         document.getElementById('mcpBadge').textContent = 'STANDBY';
         document.getElementById('mcpBadge').className = 'badge';
         document.getElementById('btnToggleMCP').textContent = 'Connect Bridge';
@@ -4177,13 +4243,13 @@ onmessage = (e) => {
       }
       clients.forEach(function(c) {
         var row = document.createElement('div');
-        row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; padding:4px 8px; background:var(--input); border:1px solid var(--line); border-radius:4px; font-size:12px;';
+        row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; padding:4px 8px; background:var(--sidebar); border:1px solid var(--divider); border-radius:4px; font-size:12px;';
         row.innerHTML = '<span>' + (c.name || c.uuid || 'Client') + '</span>' +
-          '<button class="btn btn-secondary" style="padding:1px 6px; font-size:10px; color:var(--err);" onclick="unpairOneMoonlight(\'' + (c.uuid || c.name) + '\')">&times;</button>';
+          '<button class="btn btn-secondary" style="padding:1px 6px; font-size:10px; color:var(--danger);" onclick="unpairOneMoonlight(\'' + (c.uuid || c.name) + '\')">&times;</button>';
         list.appendChild(row);
       });
     } catch(e) {
-      list.innerHTML = '<div style="color:var(--err); font-size:11px;">Unavailable</div>';
+      list.innerHTML = '<div style="color:var(--danger); font-size:11px;">Unavailable</div>';
     }
   }
 
@@ -4192,11 +4258,11 @@ onmessage = (e) => {
     var msg = document.getElementById('cfgPinMsg');
     if (!/^\d{4}$/.test(pin)) {
       msg.textContent = 'Please enter 4 digits.';
-      msg.style.color = 'var(--err)';
+      msg.style.color = 'var(--danger)';
       return;
     }
     msg.textContent = 'Sending PIN…';
-    msg.style.color = 'var(--lime)';
+    msg.style.color = 'var(--positive)';
     try {
       await api('POST', '/api/moonlight/pin', typeof client === 'string' ? { pin: pin, client: client } : { pin: pin });
       msg.textContent = 'PIN accepted! Finishing pairing…';
@@ -4208,7 +4274,7 @@ onmessage = (e) => {
         if (mine) return submitMoonlightPIN(mine.trim());
       }
       msg.textContent = 'PIN rejected: ' + e.message;
-      msg.style.color = 'var(--err)';
+      msg.style.color = 'var(--danger)';
     }
   };
 
