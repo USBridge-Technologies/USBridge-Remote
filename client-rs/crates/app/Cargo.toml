@@ -41,7 +41,7 @@ slint = { workspace = true, features = ["backend-winit", "renderer-femtovg", "un
 tokio = { version = "1", default-features = false, features = ["macros", "sync"] }
 wasm-bindgen.workspace = true
 wasm-bindgen-futures.workspace = true
-web-sys = { workspace = true, features = ["Blob", "Clipboard", "Document", "Element", "HtmlAnchorElement", "HtmlElement", "Location", "Navigator", "Url", "Window"] }
+web-sys = { workspace = true, features = ["Blob", "Clipboard", "Document", "Element", "History", "HtmlAnchorElement", "HtmlElement", "Location", "Navigator", "Url", "Window"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))'.dependencies]
 arboard.workspace = true

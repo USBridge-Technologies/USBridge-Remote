@@ -19,6 +19,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let link = web_sys::window().and_then(|w| w.location().hash().ok()).unwrap_or_default();
     if let Some(link) = link.strip_prefix('#').filter(|l| l.starts_with("usbridge://")) {
         app.open_link(&window, link);
+        // It has the key in it, which is not for the address bar or the history.
+        if let Some(window) = web_sys::window() {
+            let page = window.location().pathname().unwrap_or_default();
+            let _ = window.history().and_then(|h| h.replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(&page)));
+        }
     }
     window.show()?;
     slint::run_event_loop()?;

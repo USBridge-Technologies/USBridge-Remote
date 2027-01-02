@@ -49,6 +49,12 @@ if [ "$profile" = web ]; then
     mv "$page.small" "$page"
 fi
 cp web/index.html web/icon.svg "$out/"
+# Each build's files have names of their own for the browser, which else may put
+# the program of this one and the script of the last one together.
+version=$(cat "$page" "$out/usbridge-client.js" | cksum | cut -d' ' -f1)
+sed -i.old "s/usbridge-client_bg\.wasm/&?v=$version/" "$out/usbridge-client.js"
+sed -i.old -e "s/usbridge-client_bg\.wasm/&?v=$version/" -e "s/usbridge-client\.js/&?v=$version/" "$out/index.html"
+rm "$out"/*.old
 if [ "$profile" = web ]; then
     gzip -k -9 "$page" "$out/usbridge-client.js"
     if command -v brotli >/dev/null 2>&1; then brotli -k -q 11 "$page" "$out/usbridge-client.js"; fi
