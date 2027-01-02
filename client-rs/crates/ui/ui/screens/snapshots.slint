@@ -1,6 +1,6 @@
 // What a KVM keeps of the backup folder, as it was at one time.
 
-import { Button, ButtonKind, Divider, EmptyState, Icons, Label, Modal, Mono, Palette, Small, Space, Tag, Viewport } from "../kit.slint";
+import { ControlSize, Button, ButtonKind, Divider, EmptyState, Icons, Label, Modal, Mono, Palette, Small, Space, Tag, Viewport } from "../kit.slint";
 import { SnapshotRow, Snapshots } from "../state.slint";
 import { StateCell, TableHead, Widths } from "table.slint";
 
@@ -49,6 +49,7 @@ component SnapshotLine inherits Rectangle {
             HorizontalLayout {
                 alignment: end;
                 Button {
+                    size: ControlSize.small;
                     text: Snapshots.busy == root.snapshot.name ? @tr("Working…") : root.snapshot.mounted ? @tr("Unmount") : @tr("Mount");
                     kind: root.snapshot.mounted ? ButtonKind.danger : ButtonKind.primary;
                     enabled: Snapshots.busy == "" && !root.snapshot.locked;

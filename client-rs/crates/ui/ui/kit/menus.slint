@@ -1,6 +1,6 @@
 // Menus, and what opens them.
 
-import { ButtonLooks, Fade, Palette, Size, Space, Type, Viewport } from "../tokens.slint";
+import { ControlSize, ButtonLooks, Fade, Palette, Size, Space, Type, Viewport } from "../tokens.slint";
 import { Icons } from "../icons.slint";
 import { Badge, Divider, Icon, Mono, Small } from "basics.slint";
 import { Button } from "buttons.slint";
@@ -154,14 +154,16 @@ export component Select inherits Rectangle {
     // Stands at the bottom, so its menu opens upwards.
     in property <bool> low;
     in property <bool> mono;
+    in property <ControlSize> size: ControlSize.large;
     callback selected(int);
     // As wide as a form, and no wider than usual in a row.
     min-width: 80px;
     preferred-width: 224px;
     horizontal-stretch: 0;
-    height: Size.control;
+    height: Viewport.height-of(root.size);
     Button {
         width: 100%;
+        size: root.size;
         align: left;
         opens: true;
         mono: root.mono;

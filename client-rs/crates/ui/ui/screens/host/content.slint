@@ -1,6 +1,6 @@
 // A page about a machine: its sections of rows.
 
-import { Button, ButtonKind, Divider, EmptyState, Fade, Headline, Icon, Icons, Meter, Mono, Overline, PageBody, Palette, Select, Size, Small, Space, Type, Viewport } from "../../kit.slint";
+import { ControlSize, Button, ButtonKind, Divider, EmptyState, Fade, Headline, Icon, Icons, Meter, Mono, Overline, PageBody, Palette, Select, Size, Small, Space, Type, Viewport } from "../../kit.slint";
 import { Asked, Host, HostPage, HostSection, Look } from "../../state.slint";
 import { Facts } from "facts.slint";
 import { Pages, RebootButton } from "pages.slint";
@@ -20,7 +20,7 @@ export component Block inherits VerticalLayout {
     if !root.first: Rectangle { height: 20px; }
     if root.headed: Rectangle {
         // As high as a control only when it has one.
-        height: root.section.options.length > 0 || root.section.actions.length > 0 ? Size.control : 20px;
+        height: root.section.options.length > 0 || root.section.actions.length > 0 ? Viewport.control-small : 20px;
         HorizontalLayout {
             spacing: Space.md;
             if root.section.title != "": Overline { name: root.section.title; min-width: 96px; }
@@ -30,6 +30,7 @@ export component Block inherits VerticalLayout {
             if root.section.usage != "" && root.section.share >= 0 && !(Viewport.compact && root.section.actions.length > 0): VerticalLayout { alignment: center; Meter { width: 96px; value: root.section.share; } }
             if root.section.usage != "": Mono { text: root.section.usage; color: Palette.text-muted; }
             if root.section.options.length > 0: Select {
+                size: ControlSize.small;
                 width: Viewport.compact ? 196px : 224px;
                 menu-width: 260px;
                 options: root.section.options;

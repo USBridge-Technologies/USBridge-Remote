@@ -1,4 +1,4 @@
-import { Badge, Button, ButtonKind, ColumnTitle, Divider, Dot, EmptyState, Icon, IconButton, Icons, Label, ListRow, MenuItem, MenuPanel, PageBody, PageHeader, Palette, Radio, Size, Small, Space, Type, Viewport } from "../kit.slint";
+import { ControlSize, Badge, Button, ButtonKind, ColumnTitle, Divider, Dot, EmptyState, Icon, IconButton, Icons, Label, ListRow, MenuItem, MenuPanel, PageBody, PageHeader, Palette, Radio, Size, Small, Space, Type, Viewport } from "../kit.slint";
 import { Dialog, MachineRow, Machines, Os, Presence, Sharing, Shell } from "../state.slint";
 
 component StatusLine inherits HorizontalLayout {
@@ -73,7 +73,7 @@ component MachineItem inherits ListRow {
         HorizontalLayout {
             spacing: Space.md;
             Routes { machine: root.machine; index: root.index; horizontal-stretch: 1; }
-            VerticalLayout { alignment: center; Button { text: @tr("Connect"); clicked => { Machines.connect(root.index); } } }
+            VerticalLayout { alignment: center; Button { size: ControlSize.small; text: @tr("Connect"); clicked => { Machines.connect(root.index); } } }
         }
     }
     if !Viewport.compact: HorizontalLayout {
@@ -97,7 +97,7 @@ component MachineItem inherits ListRow {
             horizontal-stretch: 1;
             preferred-width: 280px;
         }
-        VerticalLayout { alignment: center; Button { text: @tr("Connect"); clicked => { Machines.connect(root.index); } } }
+        VerticalLayout { alignment: center; Button { size: ControlSize.small; text: @tr("Connect"); clicked => { Machines.connect(root.index); } } }
         VerticalLayout { alignment: center; IconButton { icon: Icons.ellipsis; label: @tr("More"); clicked => { menu.show(); } } }
     }
     menu := PopupWindow {
@@ -117,6 +117,7 @@ component MachineItem inherits ListRow {
 }
 
 component TailscaleButton inherits Button {
+    size: ControlSize.medium;
     text: "Tailscale";
     opens: true;
     switchable: true;
@@ -154,6 +155,7 @@ component TailscaleButton inherits Button {
 }
 
 component FilterButton inherits Button {
+    size: ControlSize.medium;
     icon: Icons.funnel;
     text: Machines.filter == 1 ? @tr("Agent") : Machines.filter == 2 ? @tr("KVM") : Machines.online-only ? @tr("Online") : @tr("Filters");
     opens: true;
@@ -174,6 +176,7 @@ component FilterButton inherits Button {
 }
 
 component AddButton inherits Button {
+    size: ControlSize.medium;
     kind: primary;
     icon: Icons.plus;
     text: @tr("Add");

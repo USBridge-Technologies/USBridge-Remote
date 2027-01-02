@@ -1,6 +1,6 @@
 // How the machines are doing.
 
-import { AreaChart, Button, Card, ColumnTitle, Divider, Dot, EmptyState, Icon, Icons, Label, ListRow, Meter, Mono, PageBody, PageHeader, Palette, Select, Small, Space, TextField, Type, Viewport } from "../kit.slint";
+import { ControlSize, AreaChart, Button, Card, ColumnTitle, Divider, Dot, EmptyState, Icon, Icons, Label, ListRow, Meter, Mono, PageBody, PageHeader, Palette, Select, Small, Space, TextField, Type, Viewport } from "../kit.slint";
 import { Fleet, FleetRow, Gauge, Presence } from "../state.slint";
 import { FilterBar } from "filter.slint";
 
@@ -177,7 +177,7 @@ export component FleetScreen inherits VerticalLayout {
         title: @tr("Fleet Status");
         subtitle: @tr("Live agent telemetry, host resource utilization, and client ping latency.");
         badge: Fleet.summary;
-        Button { icon: Icons.refresh-cw; text: @tr("Refresh"); clicked => { Fleet.refresh(); } }
+        Button { size: ControlSize.medium; icon: Icons.refresh-cw; text: @tr("Refresh"); clicked => { Fleet.refresh(); } }
     }
     if Viewport.compact: HorizontalLayout { padding-left: Viewport.margin; padding-right: Viewport.margin; padding-top: Space.md; FleetSummary { } }
     FilterBar {

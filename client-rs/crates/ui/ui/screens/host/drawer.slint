@@ -111,7 +111,7 @@ export component HostDrawer inherits Rectangle {
                 padding: Space.sm;
                 padding-top: Space.md;
                 padding-bottom: Space.md;
-                Button { height: 40px; icon: Icons.log-out; text: @tr("Disconnect"); clicked => { Session.disconnect(); } }
+                Button { icon: Icons.log-out; text: @tr("Disconnect"); clicked => { Session.disconnect(); } }
             }
         }
     }

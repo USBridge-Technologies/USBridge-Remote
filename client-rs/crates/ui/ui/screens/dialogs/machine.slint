@@ -1,6 +1,6 @@
 // A machine to add or change.
 
-import { Badge, Button, Card, Field, Icon, Icons, Label, Palette, Small, Space, TextField, Toggle } from "../../kit.slint";
+import { ControlSize, Badge, Button, Card, Field, Icon, Icons, Label, Palette, Small, Space, TextField, Toggle } from "../../kit.slint";
 import { Machines, UsbSearch } from "../../state.slint";
 
 export component NameField inherits Field {
@@ -34,7 +34,7 @@ export component UsbCard inherits Card {
             Label { text: Machines.usb == UsbSearch.found ? @tr("Board found over USB") : Machines.usb == UsbSearch.failed ? @tr("No board set up over USB") : @tr("Searching for board over USB…"); wrap: word-wrap; }
             Small { text: Machines.usb == UsbSearch.found ? @tr("Saved. The connection details were filled in automatically.") : Machines.usb == UsbSearch.failed ? Machines.usb-note : @tr("Connect the device with a USB cable."); wrap: word-wrap; }
         }
-        if Machines.usb == UsbSearch.failed: VerticalLayout { alignment: center; Button { kind: ghost; text: @tr("Rescan"); clicked => { Machines.search-usb(); } } }
+        if Machines.usb == UsbSearch.failed: VerticalLayout { alignment: center; Button { size: ControlSize.small; kind: ghost; text: @tr("Rescan"); clicked => { Machines.search-usb(); } } }
     }
 }
 

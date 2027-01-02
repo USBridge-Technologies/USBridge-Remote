@@ -1,6 +1,6 @@
 // The scripts a KVM runs by itself: their list, an editor, and what one prints.
 
-import { Button, ButtonKind, CodeField, Divider, EmptyState, IconButton, Icons, Label, MenuDivider, MenuItem, MenuPanel, Modal, Mono, Palette, Size, Small, Space, TextField, Viewport } from "../kit.slint";
+import { ControlSize, Button, ButtonKind, CodeField, Divider, EmptyState, IconButton, Icons, Label, MenuDivider, MenuItem, MenuPanel, Modal, Mono, Palette, Size, Small, Space, TextField, Viewport } from "../kit.slint";
 import { ScriptRow, ScriptState, ScriptView, Scripts } from "../state.slint";
 import { StateCell, TableHead, Widths } from "table.slint";
 
@@ -18,6 +18,7 @@ component RunButton inherits Button {
     callback run;
     text: root.running ? @tr("Stop") : @tr("Run");
     icon: root.running ? Icons.stop : Icons.play;
+    size: root.prominent ? ControlSize.small : ControlSize.large;
     kind: root.running ? ButtonKind.danger : root.prominent ? ButtonKind.primary : ButtonKind.secondary;
     clicked => { if root.running { Scripts.stop(root.script.path); } else { root.run(); } }
 }
@@ -53,8 +54,8 @@ component ScriptLine inherits Rectangle {
             if Scripts.asked == root.script.path: HorizontalLayout {
                 alignment: end;
                 spacing: Space.xs;
-                Button { text: @tr("Keep"); clicked => { Scripts.asked = ""; } }
-                Button { kind: danger; text: @tr("Delete"); enabled: Scripts.busy == ""; clicked => { Scripts.delete(root.script.path); } }
+                Button { size: ControlSize.small; text: @tr("Keep"); clicked => { Scripts.asked = ""; } }
+                Button { size: ControlSize.small; kind: danger; text: @tr("Delete"); enabled: Scripts.busy == ""; clicked => { Scripts.delete(root.script.path); } }
             }
         }
     }
@@ -104,7 +105,7 @@ component ScriptEditor inherits VerticalLayout {
         indented(text, at) => { Scripts.indented(text, at) }
     }
     if !Scripts.leaving: HorizontalLayout {
-        height: Size.control;
+        height: Viewport.control;
         alignment: end;
         spacing: Space.sm;
         VerticalLayout { alignment: center; IconButton { icon: Icons.copy; label: @tr("Copy code"); clicked => { Scripts.copy(Scripts.code); } } }
@@ -113,7 +114,7 @@ component ScriptEditor inherits VerticalLayout {
         Button { kind: primary; text: @tr("Save"); enabled: Scripts.busy == "" && Scripts.ready && Scripts.chosen.path != ""; clicked => { Scripts.save(false); } }
     }
     if Scripts.leaving: HorizontalLayout {
-        height: Size.control;
+        height: Viewport.control;
         spacing: Space.sm;
         Small { text: @tr("The changes are not saved."); vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
         Button { text: @tr("Keep editing"); clicked => { Scripts.leaving = false; } }
@@ -133,7 +134,7 @@ component ScriptLog inherits VerticalLayout {
         placeholder: root.running ? @tr("Waiting for output…") : @tr("No output.");
     }
     HorizontalLayout {
-        height: Size.control;
+        height: Viewport.control;
         alignment: end;
         spacing: Space.sm;
         Button { text: @tr("Clear"); enabled: Scripts.log != ""; clicked => { Scripts.clear-log(); } }

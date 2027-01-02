@@ -1,12 +1,12 @@
 // The log of the app.
 
 import { ListView } from "std-widgets.slint";
-import { Button, ButtonKind, Divider, Icons, Mono, PageHeader, Palette, Segmented, Select, Size, Space, TextField, Viewport } from "../kit.slint";
+import { ControlSize, Button, ButtonKind, Divider, Icons, Mono, PageHeader, Palette, Segmented, Select, Size, Space, TextField, Viewport } from "../kit.slint";
 import { AppLog, Level, LogRow } from "../state.slint";
 import { FilterBar } from "filter.slint";
 
 export component LevelChoice inherits Segmented {
-    height: Viewport.compact ? 42px : Size.control;
+    height: Viewport.control;
     strong: true;
     options: [@tr("All"), @tr("Info"), @tr("Warn"), @tr("Error")];
     dots: [transparent, Palette.positive, Palette.warning, Palette.danger];
@@ -46,8 +46,8 @@ export component ApplicationScreen inherits VerticalLayout {
     PageHeader {
         title: @tr("Application");
         subtitle: @tr("Live technical stream from local client subsystems and transport.");
-        Button { icon: Icons.copy; text: Viewport.compact ? @tr("Copy") : @tr("Copy all"); clicked => { AppLog.copy(); } }
-        Button { icon: Icons.download; text: Viewport.compact ? ".log" : @tr("Download .log"); clicked => { AppLog.save(); } }
+        Button { size: ControlSize.medium; icon: Icons.copy; text: Viewport.compact ? @tr("Copy") : @tr("Copy all"); clicked => { AppLog.copy(); } }
+        Button { size: ControlSize.medium; icon: Icons.download; text: Viewport.compact ? ".log" : @tr("Download .log"); clicked => { AppLog.save(); } }
     }
     FilterBar {
         VerticalLayout {

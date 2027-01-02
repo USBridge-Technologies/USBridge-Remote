@@ -1,6 +1,6 @@
 // The controls for games, as they lie over the picture and in their editor.
 
-import { Button, ButtonKind, CloseButton, Divider, Fade, GameLooks, Icon, IconButton, Icons, Label, MenuItem, MenuPanel, Mono, Motion, Palette, Segmented, Select, Size, Slider, SliderLine, Small, Space, SwitchLine, TextField, Title, Type, Viewport } from "../kit.slint";
+import { ControlSize, Button, ButtonKind, CloseButton, Divider, Fade, GameLooks, Icon, IconButton, Icons, Label, MenuItem, MenuPanel, Mono, Motion, Palette, Segmented, Select, Size, Slider, SliderLine, Small, Space, SwitchLine, TextField, Title, Type, Viewport } from "../kit.slint";
 import { Game, GameAdd, GameControl, GameKind, GameSetting, GameShape, Session, TouchPhase } from "../state.slint";
 
 component ControlFace inherits Rectangle {
@@ -118,7 +118,7 @@ component Choice inherits HorizontalLayout {
     callback selected(int);
     spacing: Space.md;
     Small { text: root.name; color: Palette.text; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
-    Select { width: 176px; options: root.options; index: root.index; selected(i) => { root.selected(i); } }
+    Select { size: ControlSize.small; width: 176px; options: root.options; index: root.index; selected(i) => { root.selected(i); } }
 }
 
 component LabelField inherits VerticalLayout {
@@ -165,12 +165,12 @@ component KeysPanel inherits Panel {
     widest: 640px;
     Small { text: @tr("Up to three are pressed together."); wrap: word-wrap; }
     Rectangle {
-        height: ceil(Game.keys.length / root.columns) * (Size.control + root.gap) - root.gap;
+        height: ceil(Game.keys.length / root.columns) * (Viewport.control-small + root.gap) - root.gap;
         for key[i] in Game.keys: Rectangle {
             x: mod(i, root.columns) * (root.cell + root.gap);
-            y: floor(i / root.columns) * (Size.control + root.gap);
+            y: floor(i / root.columns) * (Viewport.control-small + root.gap);
             width: root.cell;
-            height: Size.control;
+            height: Viewport.control-small;
             accessible-role: checkbox;
             accessible-label: key.name;
             accessible-checked: key.on;
@@ -216,13 +216,13 @@ export component GameEditor inherits Rectangle {
                 padding-left: Space.sm;
                 padding-right: Space.sm;
                 spacing: Space.sm;
-                if root.wide: VerticalLayout { alignment: center; Button { kind: ButtonKind.ghost; text: @tr("Cancel"); clicked => { Game.finish(false); } } }
+                if root.wide: VerticalLayout { alignment: center; Button { size: ControlSize.small; kind: ButtonKind.ghost; text: @tr("Cancel"); clicked => { Game.finish(false); } } }
                 if !root.wide: VerticalLayout { alignment: center; IconButton { icon: Icons.x; label: @tr("Cancel"); clicked => { Game.finish(false); } } }
                 if root.wide: Rectangle { horizontal-stretch: 1; }
                 VerticalLayout {
                     alignment: center;
                     horizontal-stretch: root.wide ? 0 : 1;
-                    Select { horizontal-stretch: 1; options: Game.layouts; index: Game.layout; selected(i) => { root.open = Open.none; Game.edit-other(i); } }
+                    Select { size: ControlSize.small; horizontal-stretch: 1; options: Game.layouts; index: Game.layout; selected(i) => { root.open = Open.none; Game.edit-other(i); } }
                 }
                 if root.wide: Rectangle { horizontal-stretch: 1; }
                 VerticalLayout {
@@ -245,7 +245,7 @@ export component GameEditor inherits Rectangle {
                 }
                 VerticalLayout { alignment: center; IconButton { icon: Icons.settings; label: @tr("Layout settings"); clicked => { root.open = Open.layout; } } }
                 VerticalLayout { alignment: center; IconButton { icon: Icons.rotate-ccw; label: @tr("Undo all changes"); clicked => { Game.reset(); } } }
-                VerticalLayout { alignment: center; Button { kind: ButtonKind.primary; text: @tr("Save"); clicked => { Game.finish(true); } } }
+                VerticalLayout { alignment: center; Button { size: ControlSize.small; kind: ButtonKind.primary; text: @tr("Save"); clicked => { Game.finish(true); } } }
             }
         }
         Divider { }
@@ -295,12 +295,12 @@ export component GameEditor inherits Rectangle {
                 if root.kind == GameKind.button: VerticalLayout {
                     alignment: center;
                     horizontal-stretch: root.wide ? 0 : 1;
-                    Button { icon: Icons.keyboard; text: Game.item.keys; clicked => { root.open = Open.keys; } }
+                    Button { size: ControlSize.small; icon: Icons.keyboard; text: Game.item.keys; clicked => { root.open = Open.keys; } }
                 }
                 if Game.mappings.length > 0: VerticalLayout {
                     alignment: center;
                     horizontal-stretch: root.wide ? 0 : 1;
-                    Select { horizontal-stretch: 1; menu-width: 200px; low: true; options: Game.mappings; index: Game.item.mapping; selected(i) => { Game.change(GameSetting.mapping, i); } }
+                    Select { size: ControlSize.small; horizontal-stretch: 1; menu-width: 200px; low: true; options: Game.mappings; index: Game.item.mapping; selected(i) => { Game.change(GameSetting.mapping, i); } }
                 }
                 if root.wide && (root.kind == GameKind.stick || root.kind == GameKind.pad-stick): VerticalLayout {
                     alignment: center;
@@ -311,7 +311,7 @@ export component GameEditor inherits Rectangle {
                 VerticalLayout { alignment: center; IconButton { icon: Icons.sliders-vertical; label: @tr("Control settings"); clicked => { root.open = Open.control; } } }
                 if root.kind != GameKind.menu: VerticalLayout {
                     alignment: center;
-                    Button { kind: ButtonKind.danger; text: @tr("Remove"); clicked => { root.open = Open.none; Game.remove(); } }
+                    Button { size: ControlSize.small; kind: ButtonKind.danger; text: @tr("Remove"); clicked => { root.open = Open.none; Game.remove(); } }
                 }
             }
         }

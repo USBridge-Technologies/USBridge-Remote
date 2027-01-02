@@ -1,6 +1,6 @@
 // AI assistants that use the machine.
 
-import { Button, ButtonKind, Code, Divider, IconButton, Icons, Small } from "../../kit.slint";
+import { ControlSize, Button, ButtonKind, Code, Divider, IconButton, Icons, Small } from "../../kit.slint";
 import { Host, Mcp } from "../../state.slint";
 import { AppModal, LeadingSwitch } from "parts.slint";
 
@@ -25,6 +25,7 @@ export component McpDialog inherits AppModal {
         checked: Mcp.models;
         toggled(on) => { Mcp.set-models(on); }
         Button {
+            size: ControlSize.small;
             kind: Mcp.running ? ButtonKind.danger : ButtonKind.primary;
             icon: Mcp.running ? Icons.stop : Icons.play;
             text: Mcp.running ? @tr("Stop") : @tr("Start");

@@ -1,7 +1,7 @@
 // Where something is typed.
 
 import { ScrollView } from "std-widgets.slint";
-import { Palette, Size, Space, Type } from "../tokens.slint";
+import { Palette, Size, Space, Type, Viewport } from "../tokens.slint";
 import { Icons } from "../icons.slint";
 import { Icon, Mono, Small } from "basics.slint";
 import { IconButton } from "buttons.slint";
@@ -25,7 +25,7 @@ export component TextField inherits Rectangle {
     private property <bool> revealed;
     public function take-focus() { input.focus(); }
 
-    height: root.tall ? 112px : Size.control;
+    height: root.tall ? 112px : Viewport.control;
     horizontal-stretch: 1;
     vertical-stretch: 0;
     border-radius: Size.radius;
@@ -47,7 +47,7 @@ export component TextField inherits Rectangle {
                 x: 0;
                 width: parent.width;
                 y: 0;
-                height: root.tall ? Size.control : parent.height;
+                height: root.tall ? Viewport.control : parent.height;
                 text: root.placeholder;
                 color: Palette.text-muted;
                 overflow: elide;
@@ -85,7 +85,7 @@ export component TextField inherits Rectangle {
         }
         if root.pastes: VerticalLayout {
             alignment: end;
-            padding-bottom: (Size.control - 26px) / 2;
+            padding-bottom: (Viewport.control - 26px) / 2;
             IconButton {
                 width: 26px;
                 height: 26px;

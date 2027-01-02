@@ -1,4 +1,4 @@
-import { Badge, Button, ButtonKind, Icon, Icons, Label, Link, Mono, PageBody, PageHeader, Palette, Section, Select, SettingRow, Size, Small, Space, TextField, Toggle, Type, Viewport } from "../kit.slint";
+import { ControlSize, Badge, Button, ButtonKind, Icon, Icons, Label, Link, Mono, PageBody, PageHeader, Palette, Section, Select, SettingRow, Size, Small, Space, TextField, Toggle, Type, Viewport } from "../kit.slint";
 import { Dialog, License, Preferences, Shell, User } from "../state.slint";
 
 export component GeneralScreen inherits VerticalLayout {
@@ -59,7 +59,7 @@ export component UserScreen inherits VerticalLayout {
                 first: true;
                 title: User.signing-in ? @tr("Finish signing in with your browser") : @tr("Not signed in");
                 note: Shell.sells ? @tr("An account syncs your connections and holds your licenses. Everything else works without one.") : @tr("An account syncs your connections. Everything else works without one.");
-                Button { kind: primary; text: User.signing-in ? @tr("Open again") : @tr("Sign in"); clicked => { User.sign-in(); } }
+                Button { size: ControlSize.small; kind: primary; text: User.signing-in ? @tr("Open again") : @tr("Sign in"); clicked => { User.sign-in(); } }
             }
             if User.email != "": SettingRow {
                 first: true;
@@ -68,8 +68,8 @@ export component UserScreen inherits VerticalLayout {
                 note: User.expired ? @tr("The sign-in has expired. Sign in again to keep syncing.") : @tr("Signed in as");
                 HorizontalLayout {
                     spacing: Space.sm;
-                    if User.expired: Button { kind: primary; text: @tr("Sign in"); clicked => { User.sign-in(); } }
-                    Button { icon: Icons.log-out; text: @tr("Log out"); clicked => { User.sign-out(); } }
+                    if User.expired: Button { size: ControlSize.small; kind: primary; text: @tr("Sign in"); clicked => { User.sign-in(); } }
+                    Button { size: ControlSize.small; icon: Icons.log-out; text: @tr("Log out"); clicked => { User.sign-out(); } }
                 }
             }
             if User.email != "" && Shell.sells: SettingRow { title: @tr("Licenses"); note: @tr("Rebind a license or check payment dates."); Link { icon: Icons.external-link; text: @tr("License Manager"); clicked => { Shell.open-url("https://billing.usbridge.io/"); } } }
@@ -96,7 +96,7 @@ export component UserScreen inherits VerticalLayout {
         if User.email != "": Section {
             title: @tr("Danger Zone");
             note: @tr("Permanent actions that affect your USBridge account.");
-            SettingRow { first: true; title: @tr("Delete account"); note: @tr("Deletes the account and its synced data for good."); Button { kind: danger; icon: Icons.trash-2; text: @tr("Delete account"); clicked => { Shell.dialog = Dialog.delete-account; } } }
+            SettingRow { first: true; title: @tr("Delete account"); note: @tr("Deletes the account and its synced data for good."); Button { size: ControlSize.small; kind: danger; icon: Icons.trash-2; text: @tr("Delete account"); clicked => { Shell.dialog = Dialog.delete-account; } } }
         }
     }
 }

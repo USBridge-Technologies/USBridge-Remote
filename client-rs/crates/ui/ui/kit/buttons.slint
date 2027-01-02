@@ -1,6 +1,6 @@
 // What is clicked to do something.
 
-import { ButtonLook, ButtonLooks, Fade, Motion, Palette, Size, Space, Type, Viewport } from "../tokens.slint";
+import { ControlSize, ButtonLook, ButtonLooks, Fade, Motion, Palette, Size, Space, Type, Viewport } from "../tokens.slint";
 import { Icons } from "../icons.slint";
 import { Icon, Label } from "basics.slint";
 import { Toggle } from "choices.slint";
@@ -22,6 +22,7 @@ export component Button inherits Rectangle {
     in property <TextHorizontalAlignment> align: center;
     // For figures.
     in property <bool> mono;
+    in property <ControlSize> size: ControlSize.large;
     callback clicked;
     callback toggled(bool);
 
@@ -36,7 +37,7 @@ export component Button inherits Rectangle {
     accessible-enabled: root.enabled;
     accessible-action-default => { if root.enabled { root.clicked(); } }
 
-    height: Size.control;
+    height: Viewport.height-of(root.size);
     min-width: layout.min-width;
     horizontal-stretch: 0;
     vertical-stretch: 0;
@@ -106,7 +107,7 @@ export component Link inherits Rectangle {
     accessible-label: root.text;
     accessible-action-default => { root.clicked(); }
 
-    height: Size.control;
+    height: Viewport.control-small;
     private property <length> beside: root.icon.width > 0 ? Size.icon-small + 6px : 0px;
     min-width: label.min-width + root.beside;
     horizontal-stretch: 0;
@@ -198,7 +199,7 @@ export component HoldButton inherits Rectangle {
     accessible-role: button;
     accessible-label: root.text;
     accessible-action-default => { if root.enabled { root.held(); } }
-    height: Size.control;
+    height: Viewport.control;
     min-width: label.min-width + 2 * Space.lg;
     horizontal-stretch: 0;
     vertical-stretch: 0;

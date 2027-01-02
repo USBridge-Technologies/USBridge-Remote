@@ -113,7 +113,7 @@ export component Segmented inherits Rectangle {
     // A setting's value, not a view.
     in property <bool> strong;
     callback selected(int);
-    height: Size.control + (root.strong || Viewport.compact ? 8px : 0px);
+    height: Viewport.compact ? Viewport.control : Size.control + (root.strong ? 8px : 0px);
     horizontal-stretch: 0;
     vertical-stretch: 0;
     border-radius: Size.radius;
@@ -161,13 +161,13 @@ export component ChoiceGrid inherits Rectangle {
     in property <bool> words;
     callback selected(int);
     private property <length> cell: (self.width - (self.columns - 1) * Space.sm) / self.columns;
-    private property <length> step: Size.control + Space.sm;
+    private property <length> step: Viewport.control-medium + Space.sm;
     height: ceil(root.options.length / root.columns) * root.step - Space.sm;
     for option[i] in root.options: Rectangle {
         x: mod(i, root.columns) * (root.cell + Space.sm);
         y: floor(i / root.columns) * root.step;
         width: root.cell;
-        height: Size.control;
+        height: Viewport.control-medium;
         accessible-role: radio-button;
         accessible-label: option;
         accessible-checked: i == root.index;

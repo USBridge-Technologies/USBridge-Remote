@@ -1,4 +1,4 @@
-import { Body, Button, ButtonKind, Card, Divider, EmptyState, Headline, Icons, ListRow, Meter, Mono, NavRow, PageBody, Palette, Select, Size, Small, Space, Title, Type, Viewport } from "../kit.slint";
+import { ControlSize, Body, Button, ButtonKind, Card, Divider, EmptyState, Headline, Icons, ListRow, Meter, Mono, NavRow, PageBody, Palette, Select, Size, Small, Space, Title, Type, Viewport } from "../kit.slint";
 import { Bench, BenchFigure, BenchTopic, Host, HostPage } from "../state.slint";
 
 component TopicRow inherits NavRow {
@@ -104,7 +104,7 @@ export component BenchmarkPage inherits HorizontalLayout {
                 }
                 if Bench.when != "": Mono { text: (Viewport.compact ? Bench.when + "\n" : "") + Bench.setup; wrap: word-wrap; }
             }
-            VerticalLayout { alignment: center; Button { kind: ButtonKind.primary; icon: Icons.play; text: Bench.running ? @tr("Running") : @tr("Start"); clicked => { Bench.ask(); } } }
+            VerticalLayout { alignment: center; Button { size: ControlSize.medium; kind: ButtonKind.primary; icon: Icons.play; text: Bench.running ? @tr("Running") : @tr("Start"); clicked => { Bench.ask(); } } }
         }
         Divider { }
         if Viewport.compact: VerticalLayout {

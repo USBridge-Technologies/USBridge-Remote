@@ -1,5 +1,5 @@
 import { ScrollView } from "std-widgets.slint";
-import { Motion, Palette, Size, Space, Type, Viewport } from "../tokens.slint";
+import { ControlSize, Motion, Palette, Size, Space, Type, Viewport } from "../tokens.slint";
 import { Icons } from "../icons.slint";
 import { Badge, Body, Divider, Headline, Icon, Label, Mono, Small, StateBadge, Title } from "basics.slint";
 import { Button, ButtonKind, CloseButton, HoldButton, IconButton, Link } from "buttons.slint";
@@ -279,7 +279,7 @@ export component Modal inherits Rectangle {
                             max-height: heading.preferred-height;
                             HorizontalLayout {
                                 spacing: Space.sm;
-                                if root.back: VerticalLayout { alignment: center; Button { kind: ghost; icon: Icons.chevron-left; text: @tr("Back"); clicked => { root.returned(); } } }
+                                if root.back: VerticalLayout { alignment: center; Button { size: ControlSize.small; kind: ghost; icon: Icons.chevron-left; text: @tr("Back"); clicked => { root.returned(); } } }
                                 Title { text: root.title; wrap: root.filled ? no-wrap : word-wrap; overflow: root.filled ? elide : clip; vertical-alignment: center; horizontal-stretch: (root.detail == "" && root.count == "") || Viewport.compact ? 1 : 0; }
                                 if root.count != "": VerticalLayout { alignment: center; Badge { height: 22px; text: root.count; } }
                                 if root.count != "": Rectangle { horizontal-stretch: 1; }
@@ -287,7 +287,7 @@ export component Modal inherits Rectangle {
                                 if root.state != "": VerticalLayout { alignment: center; StateBadge { text: root.state; on: root.state-on; } }
                                 if root.aside != "" && !Viewport.compact: Small { text: root.aside; vertical-alignment: center; }
                                 if root.offer != "" && !Viewport.compact: VerticalLayout { alignment: center; Button { text: root.offer; clicked => { root.offer-chosen(); } } }
-                                if root.new-ones.length > 0: VerticalLayout { alignment: center; MenuButton { icon: Icons.plus; text: @tr("New"); options: root.new-ones; chosen(i) => { root.add(i); } } }
+                                if root.new-ones.length > 0: VerticalLayout { alignment: center; MenuButton { size: ControlSize.small; icon: Icons.plus; text: @tr("New"); options: root.new-ones; chosen(i) => { root.add(i); } } }
                                 VerticalLayout { alignment: start; CloseButton { clicked => { root.dismissed(); } } }
                             }
                             if root.note != "": Small { text: root.note; font-family: root.note-mono ? Type.mono : Type.sans; wrap: root.note-mono ? char-wrap : word-wrap; }

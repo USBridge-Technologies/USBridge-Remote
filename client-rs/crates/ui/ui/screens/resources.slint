@@ -7,6 +7,9 @@ component Offer inherits Rectangle {
     in property <string> title;
     in property <string> note;
     in property <string> badge;
+    // Leads out of the app, from the corner of a phone's page.
+    in property <string> link;
+    callback followed;
     // Narrower windows have the actions below the text.
     in property <length> beside-from: 1000px;
     private property <bool> stacked: Viewport.width < root.beside-from;
@@ -26,10 +29,11 @@ component Offer inherits Rectangle {
             horizontal-stretch: 1;
             spacing: 6px;
             HorizontalLayout {
-                alignment: start;
                 spacing: Space.md;
                 Title { text: root.title; vertical-alignment: center; }
                 if root.badge != "": Badge { text: root.badge; }
+                Rectangle { horizontal-stretch: 1; }
+                if root.link != "" && Viewport.compact: Link { icon: Icons.external-link; text: root.link; clicked => { root.followed(); } }
             }
             Small { text: root.note; wrap: word-wrap; }
         }
@@ -166,12 +170,14 @@ export component SoftwareAgentScreen inherits VerticalLayout {
         Offer {
             beside-from: 1200px;
             title: @tr("Download USBridge Agent");
+            link: "GitHub";
+            followed => { Shell.open-url("https://github.com/USBridge-Technologies/USBridge-Remote"); }
             note: @tr("Install this host service on the remote machine you want to control (not on this client).");
             GridLayout {
                 spacing: Space.md;
                 Segmented { row: 0; col: 0; options: root.systems; index: root.os; selected(i) => { root.os = i; } }
                 Button { row: Viewport.compact ? 1 : 0; col: Viewport.compact ? 0 : 1; kind: primary; icon: Icons.download; text: @tr("Download for {}", root.systems[root.os]); clicked => { Shell.open-url("https://github.com/USBridge-Technologies/USBridge-Remote/releases/latest"); } }
-                HorizontalLayout { row: Viewport.compact ? 2 : 0; col: Viewport.compact ? 0 : 2; alignment: center; Link { icon: Icons.external-link; text: "GitHub"; clicked => { Shell.open-url("https://github.com/USBridge-Technologies/USBridge-Remote"); } } }
+                if !Viewport.compact: Link { row: 0; col: 2; icon: Icons.external-link; text: "GitHub"; clicked => { Shell.open-url("https://github.com/USBridge-Technologies/USBridge-Remote"); } }
             }
         }
         Steps {

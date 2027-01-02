@@ -1,7 +1,7 @@
 // What was done, by whom.
 
 import { ListView } from "std-widgets.slint";
-import { Button, Card, ColumnTitle, Divider, EmptyState, Icon, Icons, Label, ListRow, MenuItem, MenuPanel, Mono, PageHeader, Palette, Select, Small, Space, TextField, Type, Viewport } from "../kit.slint";
+import { ControlSize, Button, Card, ColumnTitle, Divider, EmptyState, Icon, Icons, Label, ListRow, MenuItem, MenuPanel, Mono, PageHeader, Palette, Select, Small, Space, TextField, Type, Viewport } from "../kit.slint";
 import { Activity, ActivityRow } from "../state.slint";
 import { FilterBar } from "filter.slint";
 import { Columns } from "fleet.slint";
@@ -35,6 +35,7 @@ export component TargetChoice inherits Select {
 }
 
 export component ExportButton inherits Button {
+    size: ControlSize.medium;
     icon: Icons.download;
     text: @tr("Export");
     opens: true;

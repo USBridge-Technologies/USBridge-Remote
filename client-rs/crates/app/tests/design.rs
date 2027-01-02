@@ -43,6 +43,13 @@ fn screens_use_the_kit_not_raw_text_or_inputs() {
 }
 
 #[test]
+fn heights_of_controls_suit_a_finger() {
+    // Size.control is a mouse's; Viewport.control is the one for both.
+    let found = offenders(r"\bSize\.control\s*[;+:*)]|\b(Button|Select|HoldButton|TextField) \{[^{}]*\bheight:", |f| f == "tokens.slint" || f.starts_with("kit/"));
+    assert!(found.is_empty(), "{found:#?}");
+}
+
+#[test]
 fn shades_of_danger_and_the_disabled_look_have_names() {
     let found = offenders(r"danger(-hover)?\.with-alpha|enabled \? 1 : [\d.]", |f| f == "tokens.slint");
     assert!(found.is_empty(), "{found:#?}");

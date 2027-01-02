@@ -121,7 +121,12 @@ export global Size {
     out property <length> radius: 8px;
     out property <length> radius-lg: 12px;
     out property <length> border: 1px;
+    // What is pressed or typed in, with a mouse.
     out property <length> control: 34px;
+    // With a finger; see ControlSize. iOS asks for 44.
+    out property <length> finger: 44px;
+    out property <length> finger-medium: 40px;
+    out property <length> finger-small: 36px;
     // Beside the text of a button or a menu's row.
     out property <length> control-padding: 14px;
     out property <length> top-bar: 48px;
@@ -162,6 +167,16 @@ export global Motion {
     out property <duration> hold: 1s;
 }
 
+// How high a control is on a phone; for a mouse all are the same.
+export enum ControlSize {
+    // As wide as the page or the card, and what stands in line with that.
+    large,
+    // Alone on a page, or in its top bar.
+    medium,
+    // Beside the text of a row or of a heading.
+    small,
+}
+
 // How much room there is. The window tells its width.
 export global Viewport {
     // The side menu of a phone is open.
@@ -172,9 +187,15 @@ export global Viewport {
     out property <bool> compact: self.width < Size.compact-below;
     out property <bool> roomy: self.width >= Size.roomy-from;
     out property <length> margin: self.compact ? Space.lg : 40px;
-    // Fingers need taller rows than a mouse.
-    out property <length> menu-row: self.compact ? 44px : 32px;
-    out property <length> main-menu-row: self.compact ? 44px : 36px;
+    // The height of every button, list and field; fingers need more than a mouse.
+    out property <length> control: self.compact ? Size.finger : Size.control;
+    out property <length> control-medium: self.compact ? Size.finger-medium : Size.control;
+    out property <length> control-small: self.compact ? Size.finger-small : Size.control;
+    pure public function height-of(size: ControlSize) -> length {
+        size == ControlSize.large ? self.control : size == ControlSize.medium ? self.control-medium : self.control-small
+    }
+    out property <length> menu-row: self.compact ? Size.finger : 32px;
+    out property <length> main-menu-row: self.compact ? Size.finger : 36px;
     out property <length> touch: self.compact ? 36px : 32px;
     out property <length> icon: self.compact ? 20px : Size.icon;
     // In a menu of things to do, rather than of settings.
