@@ -8,6 +8,8 @@ mod apple;
 mod vulkan;
 #[cfg(any(test, target_os = "android"))]
 mod arrow;
+#[cfg(any(test, target_os = "android", target_os = "linux"))]
+mod rows;
 
 #[cfg(target_os = "android")]
 pub mod android;

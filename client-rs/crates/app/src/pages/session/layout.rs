@@ -7,7 +7,8 @@ use usbridge_stream::video::{Hole, Rect};
 
 use crate::{app::App, pages::{game, on, touch_layer}, ui::{AppWindow, Session}};
 
-const MENU_RADIUS: f32 = 8.0;
+/// `Size.radius-lg`, which menus, the keyboard and notes have.
+const MENU_RADIUS: f32 = 12.0;
 /// Which of the covers is a note.
 const NOTE: usize = 3;
 
