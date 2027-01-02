@@ -1,7 +1,10 @@
 use std::{ffi::{c_int, c_void}, sync::atomic::{AtomicU32, Ordering}};
 
-use super::{Api, Hole, Input, Look, Rect, Stats, VideoBackend, arrow::arrow, shared::{Claim, gpu_name, picture}, vulkan};
+use super::{Api, Hole, Input, Look, Rect, Stats, VideoBackend, arrow::arrow, rows::rows, shared::{Claim, gpu_name, picture}, vulkan};
 use crate::ffi;
+
+/// What it takes, in rectangles.
+const MOST_HOLES: usize = 512;
 
 /// Tells the C code where Java is. Its classes are the Go client's
 /// VulkanOverlayBridge and VideoSurfaceBridge.
@@ -102,7 +105,7 @@ impl VideoBackend for Overlay {
     fn set_cursor_visible(&self, _visible: bool) {}
 
     fn set_holes(&self, holes: &[Hole]) {
-        let flat: Vec<[c_int; 4]> = holes.iter().map(|h| [h.area.x, h.area.y, h.area.width, h.area.height]).collect();
+        let flat = rows(holes, MOST_HOLES);
         unsafe { ffi::android_vk_set_holes(flat.as_ptr().cast(), flat.len() as c_int) };
     }
 
