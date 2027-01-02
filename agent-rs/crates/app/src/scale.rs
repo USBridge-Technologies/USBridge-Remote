@@ -69,6 +69,18 @@ fn follow(window: &Window) {
     }
 }
 
+/// Windows may bring a window back with nothing but its frame, such as after a
+/// monitor was taken away. Slint still knows the last size.
+fn mend(window: &Window) {
+    window.with_winit_window(|real| {
+        let now = real.inner_size();
+        if (now.width == 0 || now.height == 0) && real.is_visible() == Some(true) && real.is_minimized() == Some(false) {
+            let size = window.size();
+            let _ = real.request_inner_size(slint::winit_030::winit::dpi::PhysicalSize::new(size.width, size.height));
+        }
+    });
+}
+
 /// For every event of the window. Tells if Slint must not hear of it.
 pub fn hear(window: &Window, event: &WindowEvent) -> bool {
     match event {
@@ -80,6 +92,7 @@ pub fn hear(window: &Window, event: &WindowEvent) -> bool {
         // A new window starts with that size, too.
         _ => {
             follow(window);
+            mend(window);
             false
         }
     }
