@@ -24,8 +24,8 @@ export component BenchmarkDialog inherits AppModal {
     if !Bench.running && root.ready: Divider { }
     if !Bench.running && root.ready: HorizontalLayout {
         spacing: Space.md;
-        Named { name: @tr("Resolution"); horizontal-stretch: 1; Select { options: Session.sizes; index: Bench.size; selected(i) => { Bench.size = i; } } }
-        Named { name: @tr("Frame rate"); horizontal-stretch: 1; Select { options: Session.rates; index: Bench.rate; selected(i) => { Bench.rate = i; } } }
+        Named { name: @tr("Resolution"); horizontal-stretch: 1; Select { options: Bench.sizes; index: Bench.size; selected(i) => { Bench.set-size(i); } } }
+        Named { name: @tr("Frame rate"); horizontal-stretch: 1; Select { options: Bench.rates; index: Bench.rate; selected(i) => { Bench.rate = i; } } }
     }
     if !Bench.running && root.ready: HorizontalLayout {
         spacing: Space.md;

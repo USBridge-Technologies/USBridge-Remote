@@ -10,9 +10,12 @@ export global Bench {
     in property <bool> loading;
     in property <string> problem;
     in property <[BenchStreamer]> streamers;
-    // Of the lists the session has.
-    in-out property <int> size;
+    // A machine that draws the test picture itself may do more than it captures.
+    in property <[string]> sizes;
+    in property <int> size;
+    in property <[string]> rates;
     in-out property <int> rate;
+    // Of the list the session has.
     in-out property <int> codec;
     in property <[string]> windows;
     in-out property <int> seconds: 1;
@@ -30,6 +33,7 @@ export global Bench {
 
     callback ask;
     callback choose(int, bool);
+    callback set-size(int);
     callback start;
     callback stop;
     callback look(BenchTopic);

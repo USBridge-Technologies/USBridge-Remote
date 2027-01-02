@@ -45,6 +45,16 @@ pub fn bitrates(codec: Codec) -> &'static [u32] {
     if codec == Codec::PyroWave { &PYROWAVE_BITRATES } else { &BITRATES }
 }
 
+/// What the benchmark may choose from: a machine that draws the test picture
+/// itself need not be sent one of that size.
+pub fn for_bench(info: &VideoInfo) -> VideoInfo {
+    let mut info = info.clone();
+    if !info.bench_modes.is_empty() {
+        info.capture_modes = info.bench_modes.clone();
+    }
+    info
+}
+
 /// A capture card has fixed sizes; a screen is scaled to any.
 pub fn sizes(info: Option<&VideoInfo>, wanted: (u32, u32)) -> Vec<(u32, u32)> {
     let captured = info.map(|i| &i.capture_modes[..]).unwrap_or_default().iter().map(|m| (m.width, m.height));
@@ -167,6 +177,17 @@ mod tests {
         assert_eq!((got.codec, got.width, got.height, got.fps, got.bitrate_kbps), (Codec::H264, 1920, 1080, 60, 150_000));
         let any = fitted(VideoPreferences { width: 1000, height: 700, fps: 61, ..Default::default() }, None);
         assert_eq!((any.width, any.height, any.fps), (1000, 700, 61), "an unusual choice is kept");
+    }
+
+    #[test]
+    fn a_benchmark_may_do_more_than_is_captured() {
+        let mode = |width, height, fps: &[u32]| CaptureMode { width, height, fps: fps.to_vec(), ..Default::default() };
+        let mut info = VideoInfo { capture_modes: vec![mode(1920, 1080, &[60])], bench_modes: vec![mode(1920, 1080, &[60, 120]), mode(3840, 2160, &[30])], ..Default::default() };
+        let bench = for_bench(&info);
+        assert_eq!(sizes(Some(&bench), (0, 0)), [(3840, 2160), (1920, 1080)]);
+        assert_eq!(rates(Some(&bench), (1920, 1080), 0), [120, 60]);
+        info.bench_modes.clear();
+        assert_eq!(sizes(Some(&for_bench(&info)), (0, 0)), [(1920, 1080)]);
     }
 
     #[test]

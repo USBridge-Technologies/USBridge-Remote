@@ -117,6 +117,8 @@ model! {
         streamer: String,
         #[serde(deserialize_with = "list")] supported_modes: Vec<VideoMode>,
         #[serde(deserialize_with = "list")] capture_modes: Vec<CaptureMode>,
+        /// Of the test picture that the machine draws itself; empty: as captured.
+        #[serde(deserialize_with = "list")] bench_modes: Vec<CaptureMode>,
         color_444_available: bool,
         hdr_available: bool,
         virtual_display_supported: bool,

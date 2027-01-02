@@ -7,7 +7,7 @@ use tokio::{sync::{Notify, mpsc::{UnboundedReceiver, unbounded_channel}}, time::
 use usbridge_core::{api::{AgentClient, ApiError}, benchmark::{Clock, Figures, Frame, Recording, Tick, streamer_name}, settings::VideoPreferences};
 use usbridge_stream::{Recorder, Window, wall_clock};
 
-use super::{ConnectError, News, Screen, Target};
+use super::{ConnectError, News, Screen, Target, choices};
 use crate::app::{App, lock};
 
 /// Some streamers take this long to show their first frame.
@@ -119,7 +119,9 @@ async fn one(app: &Arc<App>, target: &Target, agent: &AgentClient, kind: &str, p
     let switched = agent.bench_streamer(kind).await?;
     step("connecting");
     // It may listen elsewhere, and offer other formats.
-    let target = Arc::new(target.again(Some(plan.video)).await?);
+    let mut target = target.again(Some(plan.video)).await?;
+    target.info = target.info.as_ref().map(choices::for_bench);
+    let target = Arc::new(target);
     let (tell, mut news) = unbounded_channel();
     let began = Instant::now();
     let to = audience.clone();

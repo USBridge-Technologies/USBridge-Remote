@@ -3,7 +3,7 @@
 use std::{sync::Arc, time::Duration};
 
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
-use usbridge_core::{activity::{Category, Entry}, benchmark::{History, Report, Topic, streamer_name}};
+use usbridge_core::{activity::{Category, Entry}, api::types::VideoInfo, benchmark::{History, Report, Topic, streamer_name}};
 use usbridge_stream::Window;
 
 use super::{on, open_dialog};
@@ -107,6 +107,37 @@ fn show(app: &App, window: &AppWindow) {
     fill(window, bench.history.reports.get(bench.shown));
 }
 
+fn offered(app: &App) -> Option<VideoInfo> {
+    app.remote.target().and_then(|t| t.info.as_ref().map(choices::for_bench))
+}
+
+/// The sizes, and the rates of the one that is chosen.
+fn show_modes(app: &App, window: &AppWindow, size: (u32, u32), fps: u32) {
+    let (global, info) = (window.global::<Global>(), offered(app));
+    let (sizes, rates) = (choices::sizes(info.as_ref(), size), choices::rates(info.as_ref(), size, fps));
+    global.set_sizes(texts(sizes.iter().map(|(w, h)| format!("{w}×{h}"))));
+    global.set_size(sizes.iter().position(|s| *s == size).unwrap_or(0) as i32);
+    global.set_rates(texts(rates.iter().map(|r| format!("{r} FPS"))));
+    global.set_rate(choices::nearest(&rates, fps) as i32);
+}
+
+/// Size and rate as they are chosen in the dialog.
+fn chosen(app: &App, window: &AppWindow) -> ((u32, u32), u32) {
+    let (global, info) = (window.global::<Global>(), offered(app));
+    let video = choices::fitted(app.settings().video, info.as_ref());
+    let at = |index: i32| index.max(0) as usize;
+    let size = choices::sizes(info.as_ref(), (video.width, video.height)).get(at(global.get_size())).copied().unwrap_or((video.width, video.height));
+    let rate = choices::rates(info.as_ref(), size, video.fps).get(at(global.get_rate())).copied().unwrap_or(video.fps);
+    (size, rate)
+}
+
+fn set_size(app: &App, window: &AppWindow, index: i32) {
+    let (_, fps) = chosen(app, window);
+    window.global::<Global>().set_size(index);
+    let (size, _) = chosen(app, window);
+    show_modes(app, window, size, fps);
+}
+
 /// Asks which streamers there are, and how to compare them.
 fn ask(app: &Arc<App>, window: &AppWindow) {
     open_dialog(window, Dialog::Benchmark);
@@ -114,8 +145,8 @@ fn ask(app: &Arc<App>, window: &AppWindow) {
         return;
     }
     let (global, session) = (window.global::<Global>(), window.global::<Session>());
-    global.set_size(session.get_size());
-    global.set_rate(session.get_rate());
+    let video = choices::fitted(app.settings().video, offered(app).as_ref());
+    show_modes(app, window, (video.width, video.height), video.fps);
     global.set_codec(session.get_codec());
     global.set_streamers(ModelRc::default());
     global.set_problem(SharedString::default());
@@ -143,17 +174,11 @@ fn ask(app: &Arc<App>, window: &AppWindow) {
 /// How it was asked for, in words and for the stream.
 fn plan(app: &App, window: &AppWindow) -> (Plan, String) {
     let global = window.global::<Global>();
-    let target = app.remote.target();
-    let info = target.as_ref().and_then(|t| t.info.as_ref());
+    let info = offered(app);
+    let info = info.as_ref();
     let mut video = choices::fitted(app.settings().video, info);
     let at = |index: i32| index.max(0) as usize;
-    let sizes = choices::sizes(info, (video.width, video.height));
-    // As they were listed for the size the session has.
-    let rates = choices::rates(info, (video.width, video.height), video.fps);
-    if let Some(size) = sizes.get(at(global.get_size())) {
-        (video.width, video.height) = *size;
-    }
-    video.fps = rates.get(at(global.get_rate())).copied().unwrap_or(video.fps);
+    ((video.width, video.height), video.fps) = chosen(app, window);
     video.codec = choices::codecs(info).get(at(global.get_codec())).copied().unwrap_or(video.codec);
     let video = choices::fitted(video, info);
     let seconds = WINDOWS[at(global.get_seconds()).min(WINDOWS.len() - 1)];
@@ -268,6 +293,7 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
         w.global::<Global>().set_progress("Stopping…".into());
         stop(app, false);
     });
+    on!(app, window, Global, on_set_size, |app, w, index| set_size(app, w, index));
     on!(app, window, Global, on_choose, |_app, w, index, on| {
         let streamers = w.global::<Global>().get_streamers();
         if let Some(streamer) = streamers.row_data(index as usize) {
