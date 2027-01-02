@@ -117,7 +117,7 @@ Session:
       the mouse knows of them, but they are seen.
 - [ ] Game Mode: try it on a phone against a real streamer, with several
       fingers. Also on a Windows tablet.
-- [ ] Android holds no Wi-Fi lock while streaming; the tips on Wi-Fi settings.
+- [ ] Android: the tips on Wi-Fi settings.
 - [ ] Error correction (FEC): `set_fec` is there, the setting is not.
 - [ ] Phase sync, part of the screen as the source, scroll speed.
 - [ ] macOS: a choice of upscaling, and AWDL off while streaming.

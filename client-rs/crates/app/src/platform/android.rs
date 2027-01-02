@@ -4,9 +4,13 @@ use std::{io, sync::OnceLock};
 
 use jni::{Env, EnvUnowned, JavaVM, errors::LogErrorAndDefault, jni_sig, jni_str, objects::{JClass, JFloatArray, JObject, JString, JValue}, refs::Global};
 
+use slint::ComponentHandle;
+
 use super::WindowEvent;
 use crate::ui::AppWindow;
 
+/// Where Back goes when nothing in it has the focus.
+static WINDOW: OnceLock<slint::Weak<AppWindow>> = OnceLock::new();
 static ACTIVITY: OnceLock<Global<JObject<'static>>> = OnceLock::new();
 
 /// Once, before anything else here.
@@ -132,6 +136,27 @@ pub fn fullscreen_changed(on: bool) {
 pub fn buzz() {
     if let Err(error) = ask(|env, activity| env.call_method(activity, jni_str!("buzz"), jni_sig!("()V"), &[]).map(drop)) {
         tracing::debug!(target: "input", error, "nothing was felt");
+    }
+}
+
+/// From here on `window` answers the phone's Back.
+pub fn answer_back(window: &AppWindow) {
+    let _ = WINDOW.set(window.as_weak());
+}
+
+/// `MainActivity.back`: no key handler took it.
+#[unsafe(no_mangle)]
+extern "system" fn Java_io_usbridge_client_MainActivity_back(_env: EnvUnowned, _activity: JObject) {
+    let Some(window) = WINDOW.get() else { return };
+    let asked = window.upgrade_in_event_loop(|window| {
+        if !window.invoke_go_back()
+            && let Err(error) = ask(|env, activity| env.call_method(activity, jni_str!("leave"), jni_sig!("()V"), &[]).map(drop))
+        {
+            tracing::warn!(target: "app", error, "could not leave");
+        }
+    });
+    if let Err(error) = asked {
+        tracing::warn!(target: "app", %error, "Back was not heard");
     }
 }
 

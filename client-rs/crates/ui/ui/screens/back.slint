@@ -1,0 +1,41 @@
+// What the phone's Back does. Keys only arrive where the focus is; without one
+// the system asks the app itself, see `back` in `platform/android.rs`.
+import { Viewport } from "../kit.slint";
+import { Shell, Page, Dialog, Session, SessionPhase, SessionMenu, Game, Host, HostPage } from "../state.slint";
+
+export global Back {
+    // Closes what is on top first.
+    public function in-session() {
+        if Game.editing {
+            Game.finish(false);
+        } else if Session.menu != SessionMenu.none {
+            Session.menu = SessionMenu.none;
+        } else if Host.drawer {
+            Host.drawer = false;
+        } else if Host.page != HostPage.control {
+            Host.open(HostPage.control);
+        } else if Session.fullscreen {
+            Session.toggle-fullscreen();
+        } else {
+            Session.disconnect();
+        }
+    }
+    // Closes the menu, then goes to the first page. False if there is nothing left but to leave.
+    public function in-lists() -> bool {
+        if Viewport.drawer {
+            Viewport.drawer = false;
+        } else if Shell.page != Page.connections {
+            Shell.page = Page.connections;
+        } else {
+            return false;
+        }
+        true
+    }
+    // Dialogs have the focus and buttons of their own.
+    public function anywhere() -> bool {
+        if Shell.dialog != Dialog.none { return true; }
+        if Session.phase == SessionPhase.closed { return self.in-lists(); }
+        self.in-session();
+        true
+    }
+}

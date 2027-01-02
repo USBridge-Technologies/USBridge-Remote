@@ -1,3 +1,4 @@
+import { Back } from "back.slint";
 import { Body, Button, ButtonKind, Divider, Headline, Icon, IconButton, Icons, KeyCatcher, MenuItem, MenuPanel, Mono, Palette, Size, Small, Space, Title, Viewport } from "../kit.slint";
 import { Dialog, Game, Host, HostPage, Session, SessionMenu, SessionPhase, Shell, TouchPhase } from "../state.slint";
 import { BenchmarkPage } from "benchmark.slint";
@@ -174,10 +175,9 @@ component Choices inherits VerticalLayout {
 }
 
 export component SessionScreen inherits FocusScope {
-    // The phone's Back closes what is on top first.
     key-pressed(event) => {
         if event.text != Key.Back { return reject; }
-        if Game.editing { Game.finish(false); } else if Session.menu != SessionMenu.none { Session.menu = SessionMenu.none; } else if Host.drawer { Host.drawer = false; } else if Host.page != HostPage.control { Host.open(HostPage.control); } else if Session.fullscreen { Session.toggle-fullscreen(); } else { Session.disconnect(); }
+        Back.in-session();
         accept
     }
     // What the system has at the edges of a picture in fullscreen, such as the camera.
