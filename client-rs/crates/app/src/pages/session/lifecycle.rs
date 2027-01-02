@@ -5,10 +5,10 @@ use std::sync::Arc;
 use slint::{ComponentHandle, SharedString};
 use usbridge_core::{activity::{Category, Entry}, gamestream::Step};
 
-use super::{cursors::show_cursors, fullscreen::set_fullscreen, keep_awake::keep_awake, keyboard::{apply_keyboard_mode, show_held}, layout, mouse::release_mouse, show, statistics::measure, wifi::hold_wifi};
+use super::{cursors::show_cursors, fullscreen::{is_fullscreen, set_fullscreen}, keep_awake::keep_awake, keyboard::{apply_keyboard_mode, show_held}, layout, mouse::release_mouse, show, statistics::measure, wifi::hold_wifi};
 use crate::{
     app::App,
-    pages::{benchmark, close_dialog, game, host, on},
+    pages::{benchmark, close_dialog, game, host, on, touch_layer},
     platform,
     session::{self, News, clipboard, pads, uplink, usb},
     ui::{AppWindow, Session, SessionMenu, SessionPhase},
@@ -39,7 +39,7 @@ fn tell(app: &Arc<App>, window: &AppWindow, generation: u64, news: News) {
             if !benchmark::is_running(app) {
                 app.record(Entry::user(Category::Connection, "Connected", window.global::<Session>().get_machine().as_str()));
             }
-            set_fullscreen(app, window, window.window().is_fullscreen());
+            set_fullscreen(app, window, is_fullscreen(window));
             if let Some(media) = app.remote.media() {
                 window.global::<Session>().set_pointer_here(!media.takes_pointer());
                 // A streamer without an agent keeps its own until asked.
@@ -70,6 +70,7 @@ fn stopped(app: &Arc<App>, window: &AppWindow, reason: impl Into<SharedString>) 
     hold_wifi(app, false);
     platform::keep_streaming(false);
     session::halt(app);
+    touch_layer::lay(app, window);
     window.global::<Session>().set_stats(SharedString::default());
     show(window, SessionPhase::Failed, reason);
 }

@@ -13,7 +13,7 @@ pub use files::pick;
 
 pub use super::{game_layer::*, keys::{on_window_event, window_handle}};
 
-pub fn fullscreen_changed(_on: bool) {}
+pub fn fullscreen_changed(_window: &crate::ui::AppWindow, _on: bool) {}
 
 pub const SCANS_QR: bool = true;
 pub const SCANS_IN_DIALOG: bool = true;

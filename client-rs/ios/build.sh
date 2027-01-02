@@ -28,6 +28,15 @@ DEPS="$ROOT/client/moonlight-common-c/build/ios"; [ "$WHERE" = simulator ] && DE
 [ -f "$DEPS/openssl/lib/libssl.a" ] || "$ROOT/client-rs/ios/build_deps.sh" "$WHERE"
 
 export IPHONEOS_DEPLOYMENT_TARGET=16.0
+# Code for a newer system may use instructions that older devices do not have:
+# the app would start, and end at the first one.
+for lib in "$ROOT"/client/moonlight-common-c/build/ios/*/lib/*.a; do
+    [ "$WHERE" = device ] || break
+    if otool -l "$lib" | awk '$1 == "minos" && $2 + 0 > ENVIRON["IPHONEOS_DEPLOYMENT_TARGET"] + 0 { found = 1 } END { exit !found }'; then
+        echo "$lib is for a newer iOS than $IPHONEOS_DEPLOYMENT_TARGET: delete its folder and run ios/build_deps.sh device" >&2
+        exit 1
+    fi
+done
 (cd "$ROOT/client-rs" && cargo build -p usbridge-client --bin usbridge-client --target "$TARGET" --target-dir target/cross --profile "$PROFILE")
 
 # The App Store takes three numbers and no more.
@@ -61,6 +70,8 @@ cat > "$APP/Info.plist" <<PLIST
     <!-- The whole screen, at its own size, with no storyboard. -->
     <key>UILaunchScreen</key><dict/>
     <key>UIRequiresFullScreen</key><true/>
+    <!-- The app is always dark, so the clock above it has to be light. -->
+    <key>UIUserInterfaceStyle</key><string>Dark</string>
     <key>UIStatusBarHidden</key><false/>
     <key>UISupportedInterfaceOrientations</key><array>
         <string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string>

@@ -125,7 +125,7 @@ pub fn scan_qr(_show: impl Fn(&super::Picture) -> bool) -> Result<Option<String>
 }
 
 /// Turns the phone with the picture.
-pub fn fullscreen_changed(on: bool) {
+pub fn fullscreen_changed(_window: &AppWindow, on: bool) {
     let result = ask(|env, activity| env.call_method(activity, jni_str!("setLandscape"), jni_sig!("(Z)V"), &[JValue::Bool(on)]).map(drop));
     if let Err(error) = result {
         tracing::warn!(target: "app", error, "could not turn the screen");

@@ -34,6 +34,11 @@ class MainActivity : NativeActivity() {
         private const val TABLET = 600
         @Volatile private var current: MainActivity? = null
 
+        init {
+            // The system loads it for the activity, but not for `back` to be found in it.
+            System.loadLibrary("usbridge")
+        }
+
         /** For the video bridges. */
         @JvmStatic
         fun getInstance(): MainActivity? = current

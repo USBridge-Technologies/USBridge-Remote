@@ -104,6 +104,7 @@ impl kameo::Actor for DirectActor {
             .await?;
 
         let sock4 = UdpSocket::bind("0.0.0.0:0").await.unwrap();
+        make_room(&sock4);
         let sock4 = Arc::new(sock4);
         tracing::debug!(transport_id = ?id, local_addr = %sock4.local_addr().unwrap(), "direct udp4 socket bound");
 
@@ -111,6 +112,7 @@ impl kameo::Actor for DirectActor {
 
         let sock6 = UdpSocket::bind("[::]:0").await.ok().map(Arc::new);
         if let Some(sock6) = sock6.as_ref() {
+            make_room(sock6);
             tracing::debug!(transport_id = ?id, local_addr = %sock6.local_addr().unwrap(), "direct udp6 socket bound");
             slf.attach_stream(udp_rx(sock6.clone()).boxed(), (), ());
         } else {
@@ -152,6 +154,19 @@ impl DirectActor {
         };
 
         sock.send_to(&buf, ep).await.map(|_| ())
+    }
+}
+
+/// USBridge: a video frame arrives as one burst, which the system's own buffer
+/// does not hold on phones (upstream: as it is). The system may give less.
+fn make_room(sock: &UdpSocket) {
+    const ROOM: usize = 4 << 20;
+
+    let sock = socket2::SockRef::from(sock);
+    for result in [sock.set_recv_buffer_size(ROOM), sock.set_send_buffer_size(ROOM)] {
+        if let Err(error) = result {
+            tracing::debug!(%error, "the udp socket keeps its buffer");
+        }
     }
 }
 

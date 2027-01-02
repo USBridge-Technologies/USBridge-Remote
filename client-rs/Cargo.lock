@@ -7637,6 +7637,7 @@ dependencies = [
  "serde_json",
  "smallvec",
  "smol_str 0.3.7",
+ "socket2",
  "thiserror 2.0.21",
  "tokio",
  "tokio-stream",
