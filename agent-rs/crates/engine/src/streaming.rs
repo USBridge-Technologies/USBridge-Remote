@@ -59,6 +59,7 @@ impl Engine {
         if let Some(monitor) = &chosen {
             self.choose_monitor(kind, monitor).await?;
         }
+        self.keep_virtual(kind)?;
         self.take_streamer(kind).await?;
         // Some tell their names for the monitors only once they run.
         if let Some(monitor) = &chosen && self.choose_monitor(kind, monitor).await? {
@@ -75,6 +76,21 @@ impl Engine {
         }
         let known = self.monitors_for(self.streamer.kind(), Duration::ZERO).await;
         known.into_iter().find(|d| d.pin.as_ref() == Some(&pin)).map(|d| d.key().to_owned())
+    }
+
+    /// The virtual monitor is the agent's: another streamer captures the same
+    /// one, or none if this one does not.
+    fn keep_virtual(&self, kind: Kind) -> Result<()> {
+        let now = self.streamer.pin();
+        if self.bench.is_aimed() {
+            return Ok(());
+        }
+        if now.starts_with(VIRTUAL) {
+            self.streamer.set_pin_of(kind, &now)?;
+        } else if self.streamer.pin_of(kind).starts_with(VIRTUAL) {
+            self.streamer.set_pin_of(kind, "")?;
+        }
+        Ok(())
     }
 
     /// Tells if the streamer has to start anew to notice.
@@ -287,6 +303,23 @@ mod tests {
         assert_eq!(limits(&Policy::viewer()), 0x0700_0000);
         assert_eq!(limits(&Policy::operator()), 0x0700_0000 | 0x1a00 | 0x3_0000);
         assert_eq!(limits(&Policy::default()), 0);
+    }
+
+    #[tokio::test]
+    async fn another_streamer_captures_the_same_virtual_monitor() {
+        let folder = tempfile::tempdir().unwrap();
+        let engine = crate::engine::tests::engine(folder.path());
+        *crate::engine::lock(&engine.streamer.kind) = Kind::Rubylight;
+        engine.streamer.set_pin("virtual:2560x1440@120").unwrap();
+        for kind in Kind::ALL {
+            engine.keep_virtual(kind).unwrap();
+            assert_eq!(engine.streamer.pin_of(kind), "virtual:2560x1440@120");
+        }
+        engine.streamer.set_pin("").unwrap();
+        for kind in Kind::ALL {
+            engine.keep_virtual(kind).unwrap();
+            assert_eq!(engine.streamer.pin_of(kind), "");
+        }
     }
 
     /// Elsewhere only the streamers themselves can tell their names.

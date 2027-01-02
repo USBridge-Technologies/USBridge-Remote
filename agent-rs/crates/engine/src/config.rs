@@ -65,6 +65,9 @@ pub struct Config {
     pub rustshine_webtransport_disabled: bool,
     #[serde(skip_serializing_if = "is_false")]
     pub virtual_display_exclusive: bool,
+    /// Not set means yes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub virtual_display_primary: Option<bool>,
     #[serde(skip_serializing_if = "is_false")]
     pub disable_awdl_during_streaming: bool,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -129,6 +132,7 @@ impl Default for Config {
             rustshine_webrtc_disabled: false,
             rustshine_webtransport_disabled: false,
             virtual_display_exclusive: false,
+            virtual_display_primary: None,
             disable_awdl_during_streaming: false,
             streamer_channels: BTreeMap::new(),
             webrtc_signal_relay_enabled: None,

@@ -167,6 +167,9 @@ pub(super) async fn make(State(api): State<Arc<Api>>, Extension(caller): Extensi
     let Made { width, height, fps, primary, exclusive } = parse(&body)?;
     let shape: Shape = Shape { width, height, hz: fps }.to_string().parse().map_err(|_| refuse("invalid_resolution"))?;
     let may = |caps| caller.0.as_ref().is_none_or(|guest| guest.policy.caps.contains(caps));
+    if virtual_monitor::has_to_be_primary(api.engine.streamer.kind()) && !may(Caps::DISPLAY_MAIN) {
+        return Err(fail(StatusCode::FORBIDDEN, "access_denied", "here the virtual monitor is always the main one"));
+    }
     let primary = primary.unwrap_or(true) && may(Caps::DISPLAY_MAIN);
     let set = async || {
         api.engine.set_virtual_primary(primary).await?;

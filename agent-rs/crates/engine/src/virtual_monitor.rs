@@ -7,7 +7,7 @@ use serde_json::{Map, Value};
 use usbridge_agent_host::screens::{ScreenError, Screens, made::{Changes, Shape}};
 use tokio::process::{Child, Command};
 
-use crate::{Engine, config::apart, display::{Device, Mode}, engine::{EngineError, lock}, files, streamer::{kind::{Family, Kind}, outputs::{VIRTUAL, Virtual}}};
+use crate::{Engine, config::apart, display::{Device, Mode}, engine::{EngineError, lock}, files, streamer::{kind::{Family, Kind}, outputs::VIRTUAL}};
 
 type Result<T, E = EngineError> = std::result::Result<T, E>;
 
@@ -93,6 +93,13 @@ fn has_its_own(kind: Kind) -> bool {
     cfg!(windows) && kind == Kind::Punktfunk
 }
 
+/// On a Mac, Sunshine knows monitors by a number that is new each time one is
+/// made. Told of none it captures the primary one, so the virtual one is that.
+/// On Windows, Punktfunk makes it so itself.
+pub(crate) fn has_to_be_primary(kind: Kind) -> bool {
+    (cfg!(target_os = "macos") && kind == Kind::Sunshine) || has_its_own(kind)
+}
+
 /// Waits until the engine that started this program is gone. If it left the
 /// monitors changed, they become as they were.
 pub fn bring_back_after(changes: &Path) -> Result<()> {
@@ -119,7 +126,6 @@ impl Engine {
     pub async fn can_make_monitors(&self) -> bool {
         match self.streamer.kind().family() {
             Family::Punktfunk => true,
-            Family::Sunshine if cfg!(target_os = "macos") => false,
             _ => self.display.ask(|screens| screens.can_make()).await,
         }
     }
@@ -170,19 +176,18 @@ impl Engine {
     }
 
     pub fn virtual_is_primary(&self) -> bool {
-        match self.streamer.kind().family() {
-            Family::Usbridge => !matches!(self.streamer.setting("virtual_display_primary").to_lowercase().as_str(), "false" | "0" | "no" | "off"),
-            Family::Sunshine => Virtual::load(&self.streamer.places).primary.unwrap_or(true),
-            Family::Punktfunk => cfg!(windows),
-        }
+        let kind = self.streamer.kind();
+        has_to_be_primary(kind) || (kind != Kind::Punktfunk && self.config().virtual_display_primary.or_else(|| self.streamer.old_virtual_primary()).unwrap_or(true))
     }
 
-    /// Tells if one that is there has changed.
+    /// Kept for every streamer. Tells if one that is there has changed.
     pub async fn set_virtual_primary(&self, primary: bool) -> Result<bool> {
-        match self.streamer.kind().family() {
-            Family::Usbridge => drop(self.streamer.set(&[("virtual_display_primary", &primary.to_string())])?),
-            Family::Sunshine => Virtual { primary: Some(primary), ..Virtual::load(&self.streamer.places) }.save(&self.streamer.places)?,
-            Family::Punktfunk => return Ok(false),
+        if self.config().virtual_display_primary != Some(primary) {
+            self.change(|c| c.virtual_display_primary = Some(primary))?;
+        }
+        let kind = self.streamer.kind();
+        if has_to_be_primary(kind) || kind == Kind::Punktfunk {
+            return Ok(false);
         }
         let _session = self.session.lock().await;
         let Some(changes) = self.changes().filter(|c| c.mode.hz > 0) else { return Ok(false) };

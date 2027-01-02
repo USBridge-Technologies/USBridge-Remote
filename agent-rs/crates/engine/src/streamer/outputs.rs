@@ -39,11 +39,9 @@ pub enum Outputs {
 pub struct Virtual {
     #[serde(skip_serializing_if = "String::is_empty")]
     pub spec: String,
-    /// Not set means yes.
+    /// An older agent kept it here.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub primary: Option<bool>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub exclusive: bool,
+    primary: Option<bool>,
     /// The card it was told to use for it.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub linux_adapter: String,
@@ -173,6 +171,9 @@ pub(super) fn tell_of_virtual(places: &Places, kind: Kind, made: Option<Named>) 
             Virtual { linux_adapter: made.card.clone(), ..Virtual::load(places) }.save(places)?;
             conf::set(&config, &[("output_name", &made.output), ("adapter_name", &made.card)])
         }
+        // It knows them by numbers, and this one has none yet. Without one it
+        // captures the primary monitor, which the virtual one is there.
+        (_, Some(_)) if cfg!(target_os = "macos") && kind == Kind::Sunshine => conf::set(&config, &[("output_name", "")]),
         // Rubylight does not know them by the name people see.
         (_, Some(made)) => conf::set(&config, &[("output_name", if kind == Kind::Rubylight { &made.output } else { &made.name })]),
         (_, None) => {
@@ -259,6 +260,15 @@ fn set_pin(places: &Places, kind: Kind, pin: &str) -> io::Result<bool> {
 }
 
 impl Streamer {
+    /// What an older agent, which asked for each streamer, was told.
+    pub fn old_virtual_primary(&self) -> Option<bool> {
+        match self.kind().family() {
+            Family::Usbridge => Some(self.setting("virtual_display_primary").to_lowercase()).filter(|v| !v.is_empty()).map(|v| !matches!(v.as_str(), "false" | "0" | "no" | "off")),
+            Family::Sunshine => Virtual::load(&self.places).primary,
+            Family::Punktfunk => None,
+        }
+    }
+
     /// What it is told to capture. Empty is the main monitor.
     pub fn pin(&self) -> String {
         self.pin_of(self.kind())
@@ -355,7 +365,7 @@ mod tests {
         assert_eq!(pin(&places, Kind::Usbridge), "virtual:1920x1080@60");
         set_pin(&places, Kind::Sunshine, "virtual:1920x1080@60").unwrap();
         tell_of_virtual(&places, Kind::Sunshine, made()).unwrap();
-        assert_eq!(told(Kind::Sunshine, "output_name"), if cfg!(target_os = "linux") { "Virtual-1" } else { "VDD by MTT" });
+        assert_eq!(told(Kind::Sunshine, "output_name"), if cfg!(target_os = "linux") { "Virtual-1" } else if cfg!(target_os = "macos") { "" } else { "VDD by MTT" });
         set_pin(&places, Kind::Sunshine, "").unwrap();
         tell_of_virtual(&places, Kind::Sunshine, None).unwrap();
         assert_eq!((told(Kind::Sunshine, "output_name"), told(Kind::Sunshine, "adapter_name")), (String::new(), String::new()));
