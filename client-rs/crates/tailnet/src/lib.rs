@@ -14,7 +14,7 @@ use std::{future::Future, io, net::SocketAddr};
 use tokio::io::{AsyncRead, AsyncWrite};
 
 pub use forward::Forward;
-pub use inbound::{Door, Host, Inbound, Letters};
+pub use inbound::{Door, Host, Inbound, KNOWN, Letters};
 #[cfg(any(windows, target_os = "linux", target_os = "macos", target_os = "android", target_os = "ios"))]
 pub use node::{Me, Node, NodeConfig, NodeError, NodeState, Peer, adopt};
 pub use system::{system_is_on_tailnet, system_login};

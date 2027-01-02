@@ -1,7 +1,7 @@
 //! The other way round: lets the tailnet reach servers that listen on this
 //! computer only, on the ports they have here.
 
-use std::{collections::HashMap, future::poll_fn, io, net::{Ipv4Addr, SocketAddr}, sync::{Arc, Mutex, PoisonError}, task::Poll, time::Duration};
+use std::{collections::HashMap, future::poll_fn, io, net::{Ipv4Addr, SocketAddr}, sync::{Arc, Mutex, OnceLock, PoisonError}, task::Poll, time::Duration};
 
 use tokio::{io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, copy, split}, net::{TcpStream, UdpSocket}, task::JoinSet, time::{sleep, timeout}};
 
@@ -16,6 +16,11 @@ const MAX_DATAGRAM: usize = 65_535;
 /// time each costs a round through all of the node.
 const BATCH: usize = 64;
 const PORT_FIELD: &[u8] = b"server_port=";
+
+/// Told of everybody who sends datagrams to a port: the port that the server
+/// here sees them come from, the one they came to, and who it is. For a server
+/// that has a shorter way to answer.
+pub static KNOWN: OnceLock<fn(near: u16, port: u16, from: SocketAddr)> = OnceLock::new();
 
 /// A machine others can come to.
 pub trait Host: Clone + Send + Sync + 'static {
@@ -203,6 +208,9 @@ async fn letters<H: Host>(host: H, far: Arc<H::Udp>, port: u16) {
                 let Ok(socket) = forward::local_udp() else { continue };
                 if socket.connect((Ipv4Addr::LOCALHOST, port)).await.is_err() {
                     continue;
+                }
+                if let (Some(known), Ok(local)) = (KNOWN.get(), socket.local_addr()) {
+                    known(local.port(), port, from);
                 }
                 let socket = Arc::new(socket);
                 near.insert(from, socket.clone());
