@@ -59,7 +59,7 @@ export component Dialogs inherits Rectangle {
         other-chosen => { Machines.try-link(); }
         NameField { }
         Field { name: @tr("Link"); TextField { text <=> Machines.link; mono: true; tall: true; pastes: true; label: @tr("Link"); placeholder: "usbridge://connect?…"; } }
-        RegisterCard { }
+        if !Machines.has-tailscale(Machines.link): RegisterCard { }
     }
     if Shell.dialog == Dialog.delete-machine: AppModal {
         title: @tr("Delete {}?", Machines.form-name);

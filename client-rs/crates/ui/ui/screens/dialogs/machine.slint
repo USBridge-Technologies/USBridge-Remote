@@ -39,21 +39,24 @@ export component UsbCard inherits Card {
 }
 
 export component RegisterCard inherits Card {
-    HorizontalLayout {
-        padding: Space.lg;
-        spacing: Space.lg;
-        VerticalLayout {
-            alignment: center;
-            spacing: 6px;
-            horizontal-stretch: 1;
-            HorizontalLayout {
-                alignment: start;
-                spacing: Space.sm;
-                Label { text: "Tailscale"; vertical-alignment: center; }
-                Badge { text: @tr("Auto-registration"); }
+    Rectangle {
+        TouchArea { mouse-cursor: pointer; clicked => { Machines.form-register = !Machines.form-register; } }
+        HorizontalLayout {
+            padding: Space.lg;
+            spacing: Space.lg;
+            VerticalLayout {
+                alignment: center;
+                spacing: 6px;
+                horizontal-stretch: 1;
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: Space.sm;
+                    Label { text: "Tailscale"; vertical-alignment: center; }
+                    Badge { text: @tr("Auto-registration"); }
+                }
+                Small { text: @tr("Adds the machine to your tailnet after you connect."); wrap: word-wrap; }
             }
-            Small { text: @tr("Adds the machine to your tailnet after you connect."); wrap: word-wrap; }
+            VerticalLayout { alignment: center; Toggle { label: @tr("Auto-registration"); checked: Machines.form-register; toggled(on) => { Machines.form-register = on; } } }
         }
-        VerticalLayout { alignment: center; Toggle { label: @tr("Auto-registration"); checked: Machines.form-register; toggled(on) => { Machines.form-register = on; } } }
     }
 }

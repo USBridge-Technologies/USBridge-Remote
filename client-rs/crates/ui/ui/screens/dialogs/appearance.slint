@@ -84,18 +84,26 @@ export component ToolList inherits Rectangle {
             }
         }
     }
-    // Beside the switches, and still while a row moves.
+    // Beside the switches, and still while a row moves. A tap switches it off.
     TouchArea {
+        private property <bool> dragged;
         x: 0;
         y: 0;
         width: root.width - 48px;
         height: Session.input-tools-on * root.line;
         mouse-cursor: self.pressed ? grabbing : grab;
         moved => {
+            // A finger is never quite still.
+            if !self.dragged && abs(self.mouse-y - self.pressed-y) < 6px { return; }
+            self.dragged = true;
             if root.from < 0 { root.from = floor(self.pressed-y / root.line); }
             root.way = clamp(self.mouse-y - self.pressed-y, -root.from * root.line, (Session.input-tools-on - 1 - root.from) * root.line);
         }
+        clicked => {
+            if !self.dragged { Session.switch-tool(Session.input-tools[floor(self.pressed-y / root.line)].tool, false); }
+        }
         pointer-event(event) => {
+            if event.kind == PointerEventKind.down { self.dragged = false; }
             if root.from >= 0 && event.kind != PointerEventKind.move && event.kind != PointerEventKind.down {
                 root.drop(event.kind == PointerEventKind.up);
             }

@@ -53,6 +53,8 @@ export global Machines {
     in-out property <bool> form-sync;
     in-out property <bool> form-register;
     in-out property <string> link;
+    // Whether a link says where the machine is in the tailnet.
+    pure callback has-tailscale(string) -> bool;
 
     callback set-filter(int);
     callback set-online-only(bool);

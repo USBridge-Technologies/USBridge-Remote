@@ -161,6 +161,17 @@ fn adding_editing_and_deleting_a_machine() {
     window.window().dispatch_event(slint::platform::WindowEvent::KeyPressed { text: slint::platform::Key::Escape.into() });
     wait(50);
     assert!(!menu());
+    // Only what is not in the tailnet yet can be registered there.
+    for (address, registers) in [("", true), ("100.64.0.7", false)] {
+        let row = MachineRow { tailscale: address.into(), ..machines.get_rows().row_data(0).unwrap() };
+        machines.set_rows(slint::ModelRc::new(slint::VecModel::from(vec![row])));
+        press(&window, "More");
+        wait(50);
+        assert!(menu() && named("TS Auto-registration") == registers, "{address:?}");
+        window.window().dispatch_event(slint::platform::WindowEvent::KeyPressed { text: slint::platform::Key::Escape.into() });
+        wait(50);
+    }
+    machines.invoke_set_filter(0);
 
     machines.invoke_add_link();
     assert_eq!(machines.get_form_name(), "", "nothing is left of the last form");
@@ -168,6 +179,8 @@ fn adding_editing_and_deleting_a_machine() {
     machines.set_link("https://example.com".into());
     press(&window, "Save");
     assert!(!shell.get_dialog_error().is_empty());
+    machines.set_link("usbridge://connect?internal_host=10.0.0.8&tailscale_host=100.64.0.8&token=t".into());
+    assert!(!offered(), "the link says where it is in the tailnet");
     machines.set_form_name("Linked".into());
     machines.set_link("usbridge://connect?host=10.0.0.8&token=t".into());
     press(&window, "Save");
@@ -218,4 +231,81 @@ fn an_app_from_a_store_names_no_price() {
         assert!(shown(Page::SoftwareAgent, "USBridge Streamer"));
         assert!(shown(Page::UserManager, "Delete account"));
     }
+}
+
+/// A note is as wide as its text, or as high, and can be read to its end.
+#[test]
+fn a_note_has_room_for_its_text() {
+    i_slint_backend_testing::init_no_event_loop();
+    let window = AppWindow::new().unwrap();
+    window.show().unwrap();
+    let shell = window.global::<Shell>();
+    let wait = || (0..10).for_each(|_| i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(100)));
+    for width in [360.0, 1280.0] {
+        window.window().set_size(LogicalSize::new(width, 800.0));
+        for text in ["Link copied", "Sign in and set a sync passphrase in User Manager first.", "Link copied"] {
+            shell.set_notice("".into());
+            wait();
+            shell.set_notice(text.into());
+            wait();
+            let note = ElementHandle::find_by_accessible_label(&window, text).next().expect("the note is there").size();
+            // The long one takes one line on a desktop, and two on a phone.
+            let long = text.len() > 20;
+            assert_eq!(note.width > 250.0, long && width > 400.0, "{text} at {width}: {note:?}");
+            assert_eq!(note.height > 29.0, long && width < 400.0, "{text} at {width}: {note:?}");
+        }
+    }
+}
+
+/// A finger need not hit the switch: what stands beside it does the same.
+#[test]
+fn a_tap_on_the_text_switches() {
+    i_slint_backend_testing::init_no_event_loop();
+    let window = AppWindow::new().unwrap();
+    window.show().unwrap();
+    window.window().set_size(LogicalSize::new(390.0, 1600.0));
+    let wait = || (0..5).for_each(|_| i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(100)));
+    let tap = |text: &str| {
+        wait();
+        let label = ElementHandle::find_by_accessible_label(&window, text).find(|e| e.accessible_role() == Some(AccessibleRole::Text));
+        label.unwrap_or_else(|| panic!("no text {text:?}")).mock_single_click(slint::platform::PointerEventButton::Left);
+        wait();
+    };
+    let (shell, preferences, machines, user, session) =
+        (window.global::<Shell>(), window.global::<Preferences>(), window.global::<Machines>(), window.global::<User>(), window.global::<Session>());
+
+    let swapped = std::rc::Rc::new(std::cell::Cell::new(0));
+    let heard = swapped.clone();
+    preferences.on_set_swap_win_alt(move |on| heard.set(heard.get() + if on { 1 } else { 100 }));
+    shell.set_page(Page::General);
+    tap("Swap Win and Alt");
+    assert_eq!(swapped.get(), 1, "once, and on");
+
+    user.set_sync_ready(true);
+    shell.set_dialog(Dialog::Machine);
+    tap("Sync to my account");
+    assert!(machines.get_form_sync());
+    tap("Adds the machine to your tailnet after you connect.");
+    assert!(machines.get_form_register());
+
+    // Tools that are on can be dragged by their names too. A phone has no list of them.
+    window.window().set_size(LogicalSize::new(1280.0, 800.0));
+    let switched = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let heard = switched.clone();
+    session.on_switch_tool(move |tool, on| heard.borrow_mut().push((tool, on)));
+    let tools = [(InputTool::Mouse, true), (InputTool::Scripts, true), (InputTool::Mcp, false)];
+    session.set_input_tools(slint::ModelRc::new(slint::VecModel::from(tools.map(|(tool, on)| ToolChoice { tool, on }).to_vec())));
+    session.set_input_tools_on(2);
+    shell.set_dialog(Dialog::Appearance);
+    tap("Scripts");
+    tap("MCP Proxy");
+    assert_eq!(*switched.borrow(), [(InputTool::Scripts, false), (InputTool::Mcp, true)]);
+    let moved = std::rc::Rc::new(std::cell::Cell::new(None));
+    let heard = moved.clone();
+    session.on_move_tool(move |from, to| heard.set(Some((from, to))));
+    let mouse = ElementHandle::find_by_accessible_label(&window, "Mouse Mode").find(|e| e.accessible_role() == Some(AccessibleRole::Text)).unwrap();
+    let to = mouse.absolute_position();
+    mouse.mock_drag(slint::LogicalPosition::new(to.x + 10.0, to.y + 42.0), slint::platform::PointerEventButton::Left);
+    wait();
+    assert_eq!((moved.get(), switched.borrow().len()), (Some((0, 1)), 2), "dragging does not switch");
 }

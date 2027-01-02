@@ -40,24 +40,27 @@ export component Beside inherits GridLayout {
 }
 
 // A switch before its name, with what it does below.
-export component LeadingSwitch inherits VerticalLayout {
+export component LeadingSwitch inherits Rectangle {
     in property <string> text;
     in property <string> tag;
     in property <string> note;
     in property <bool> alarming;
     in property <bool> checked;
     callback toggled(bool);
-    spacing: Space.sm;
-    line := HorizontalLayout {
-        spacing: Space.md;
-        VerticalLayout { alignment: center; toggle := Toggle { label: root.text; checked: root.checked; toggled(on) => { root.toggled(on); } } }
-        Label { text: root.text; }
-        if root.tag != "": Mono { text: root.tag; color: Palette.text-muted; }
-        Rectangle { }
-        @children
-    }
-    if root.note != "": HorizontalLayout {
-        padding-left: toggle.width + Space.md;
-        Small { text: root.note; color: root.alarming ? Palette.danger : Palette.text-muted; wrap: word-wrap; }
+    TouchArea { mouse-cursor: pointer; clicked => { root.toggled(!root.checked); } }
+    VerticalLayout {
+        spacing: Space.sm;
+        HorizontalLayout {
+            spacing: Space.md;
+            VerticalLayout { alignment: center; toggle := Toggle { label: root.text; checked: root.checked; toggled(on) => { root.toggled(on); } } }
+            Label { text: root.text; }
+            if root.tag != "": Mono { text: root.tag; color: Palette.text-muted; }
+            Rectangle { }
+            @children
+        }
+        if root.note != "": HorizontalLayout {
+            padding-left: toggle.width + Space.md;
+            Small { text: root.note; color: root.alarming ? Palette.danger : Palette.text-muted; wrap: word-wrap; }
+        }
     }
 }

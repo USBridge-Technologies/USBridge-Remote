@@ -4,27 +4,30 @@ import { Icons, MenuDivider, MenuItem, Meter, Mono, Palette, Small, Space, Toggl
 import { Host, HostPage, Session, SessionMenu } from "../../state.slint";
 import { MenuSizes } from "menus.slint";
 
-export component Told inherits HorizontalLayout {
+export component Told inherits Rectangle {
     in property <string> text;
     in property <string> note;
     in property <bool> checked;
     in property <bool> enabled: true;
     callback clicked;
     height: MenuSizes.told;
-    padding: 10px;
-    padding-left: Space.lg;
-    padding-right: Space.lg;
-    spacing: Space.lg;
-    VerticalLayout {
-        alignment: start;
-        horizontal-stretch: 1;
-        spacing: 2px;
-        Small { text: root.text; color: Palette.text; font-weight: 600; font-size: Type.label; }
-        Small { text: root.note; wrap: word-wrap; }
-    }
-    VerticalLayout {
-        alignment: start;
-        Toggle { label: root.text; checked: root.checked; enabled: root.enabled; toggled => { root.clicked(); } }
+    TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+    HorizontalLayout {
+        padding: 10px;
+        padding-left: Space.lg;
+        padding-right: Space.lg;
+        spacing: Space.lg;
+        VerticalLayout {
+            alignment: start;
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Small { text: root.text; color: Palette.text; font-weight: 600; font-size: Type.label; }
+            Small { text: root.note; wrap: word-wrap; }
+        }
+        VerticalLayout {
+            alignment: start;
+            Toggle { label: root.text; checked: root.checked; enabled: root.enabled; toggled => { root.clicked(); } }
+        }
     }
 }
 

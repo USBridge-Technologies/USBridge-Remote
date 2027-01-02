@@ -368,7 +368,7 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
     });
     on!(app, window, Machines, on_toggle_sync, |app, w, row| {
         if !app.sync.enabled() {
-            app.notify("Sign in and set a sync passphrase in User Manager first.");
+            app.notify(if app.sync.account.token().is_none() { "Log in first to sync your connections." } else { "Set a sync passphrase in User Manager first." });
         } else if let Some((index, connection)) = find(app, row) {
             let sync = !app.sync.book.is_synced(index);
             app.sync.book.set_synced(index, sync);
@@ -387,6 +387,7 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
         clear_form(app, w);
         open_dialog(w, Dialog::Machine);
     });
+    window.global::<Machines>().on_has_tailscale(|link| matches!(deeplink::parse(link.trim()), Ok(DeepLink::Connect(link)) if !link.connection.tailscale_host.is_empty()));
     on!(app, window, Machines, on_add_link, |app, w| open_link(app, w, ""));
     on!(app, window, Machines, on_edit, |app, w, row| {
         if let Some((index, connection)) = find(app, row) {

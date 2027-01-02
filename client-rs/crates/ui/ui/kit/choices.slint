@@ -183,22 +183,30 @@ export component ChoiceGrid inherits Rectangle {
 }
 
 // A line with its switch.
-export component SwitchLine inherits HorizontalLayout {
+export component SwitchLine inherits Rectangle {
     in property <string> text;
     in property <string> note;
     in property <bool> checked;
     in property <bool> enabled: true;
+    in property <length> spacing: Space.lg;
     callback toggled(bool);
-    spacing: Space.lg;
-    VerticalLayout {
-        horizontal-stretch: 1;
-        alignment: center;
-        spacing: 2px;
-        Small { text: root.text; color: Palette.text; wrap: word-wrap; }
-        if root.note != "": Small { text: root.note; color: Palette.text-muted; wrap: word-wrap; }
+    TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.toggled(!root.checked); }
     }
-    VerticalLayout {
-        alignment: center;
-        Toggle { label: root.text; checked: root.checked; enabled: root.enabled; toggled(on) => { root.toggled(on); } }
+    HorizontalLayout {
+        spacing: root.spacing;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Small { text: root.text; color: Palette.text; wrap: word-wrap; height: self.preferred-height; }
+            if root.note != "": Small { text: root.note; color: Palette.text-muted; wrap: word-wrap; height: self.preferred-height; }
+        }
+        VerticalLayout {
+            alignment: center;
+            Toggle { label: root.text; checked: root.checked; enabled: root.enabled; toggled(on) => { root.toggled(on); } }
+        }
     }
 }

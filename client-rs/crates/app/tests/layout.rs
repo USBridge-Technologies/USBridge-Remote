@@ -37,6 +37,19 @@ fn check(window: &AppWindow, name: &str, width: f32, found: &mut Vec<String>) {
     }
 }
 
+/// The explanation of a setting keeps its distance to the lines of the card.
+fn check_room(window: &AppWindow, name: &str, width: f32, found: &mut Vec<String>) {
+    for row in ElementHandle::find_by_element_type_name(window, "SettingRow") {
+        let (top, bottom) = (row.absolute_position().y, row.absolute_position().y + row.size().height);
+        for text in row.query_descendants().match_inherits("Text").find_all() {
+            let (from, to) = (text.absolute_position().y, text.absolute_position().y + text.size().height);
+            if from < top + 20.0 - ROUNDING || to > bottom - 20.0 + ROUNDING {
+                found.push(format!("{name} at {width}: {:?} takes {from}..{to} of {top}..{bottom}", text.accessible_label().unwrap_or_default()));
+            }
+        }
+    }
+}
+
 #[test]
 fn nothing_sticks_out() {
     i_slint_backend_testing::init_no_event_loop();
@@ -52,6 +65,10 @@ fn nothing_sticks_out() {
     for width in WIDTHS {
         window.window().set_size(LogicalSize::new(width, 800.0));
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(50));
+        for page in [Page::General, Page::UserManager] {
+            shell.set_page(page);
+            check_room(&window, "settings", width, &mut found);
+        }
         let mut check = |name: &str| check(&window, name, width, &mut found);
         for (page, name) in sample::PAGES {
             shell.set_page(page);

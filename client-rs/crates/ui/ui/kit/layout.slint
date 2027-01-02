@@ -3,6 +3,7 @@ import { ControlSize, Motion, Palette, Size, Space, Type, Viewport } from "../to
 import { Icons } from "../icons.slint";
 import { Badge, Body, Divider, Headline, Icon, Label, Mono, Small, StateBadge, Title } from "basics.slint";
 import { Button, ButtonKind, CloseButton, HoldButton, IconButton, Link } from "buttons.slint";
+import { Toggle } from "choices.slint";
 import { MenuButton } from "menus.slint";
 
 // Title, subtitle and actions, the same on every page. On a phone this is
@@ -97,8 +98,13 @@ export component SettingRow inherits Rectangle {
     in property <string> initial;
     // The first row of a card has no line above it.
     in property <bool> first;
+    // Something to turn on or off, by the text as well as by the switch.
+    in property <bool> switchable;
+    in property <bool> checked;
+    callback toggled(bool);
     private property <bool> stacked: root.wide && Viewport.compact;
     if !root.first: Divider { y: 0; }
+    if root.switchable: TouchArea { mouse-cursor: pointer; clicked => { root.toggled(!root.checked); } }
     GridLayout {
         padding: 20px;
         spacing-horizontal: Space.xl;
@@ -131,8 +137,10 @@ export component SettingRow inherits Rectangle {
                 Link { icon: Icons.external-link; text: root.link; clicked => { root.followed(); } }
                 Mono { text: root.note; color: Palette.text-muted; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
             }
-            if root.initial == "" && root.link == "": Label { text: root.title; wrap: word-wrap; }
-            if root.initial == "" && root.link == "" && root.note != "": Small { text: root.note; wrap: word-wrap; }
+            // As high as they are at this width. The grid would measure them
+            // as if the control beside them took none of it.
+            if root.initial == "" && root.link == "": Label { text: root.title; wrap: word-wrap; height: self.preferred-height; }
+            if root.initial == "" && root.link == "" && root.note != "": Small { text: root.note; wrap: word-wrap; height: self.preferred-height; }
         }
         HorizontalLayout {
             row: root.stacked ? 1 : 0;
@@ -140,6 +148,7 @@ export component SettingRow inherits Rectangle {
             alignment: root.stacked ? stretch : end;
             VerticalLayout {
                 alignment: center;
+                if root.switchable: Toggle { label: root.title; checked: root.checked; toggled(on) => { root.toggled(on); } }
                 @children
             }
         }
@@ -380,7 +389,8 @@ export component Toast inherits Rectangle {
         opacity: root.shown;
         visible: root.shown > 0;
         width: min(root.width - 2 * Space.lg, row.preferred-width);
-        height: 44px;
+        // Grows with a text of several lines.
+        height: max(44px, row.preferred-height);
         border-radius: Size.radius;
         border-width: Size.border;
         border-color: Palette.outline;
@@ -392,7 +402,11 @@ export component Toast inherits Rectangle {
             padding-left: Space.lg;
             padding-right: Space.lg;
             spacing: Space.md;
-            Small { text: root.said; color: Palette.text; overflow: elide; }
+            VerticalLayout {
+                padding-top: Space.sm;
+                padding-bottom: Space.sm;
+                Small { text: root.said; color: Palette.text; wrap: word-wrap; overflow: elide; }
+            }
             VerticalLayout { alignment: center; close := CloseButton { clicked => { root.dismissed(); } } }
         }
     }
