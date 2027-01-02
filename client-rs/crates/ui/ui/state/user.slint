@@ -1,0 +1,23 @@
+// The account and its licenses.
+
+export struct License { name: string, status: string, key: string }
+
+export global User {
+    in property <string> email;
+    in property <string> initial;
+    in property <bool> signing-in;
+    in property <bool> expired;
+    in property <bool> sync-ready;
+    in property <string> sync-status;
+    in property <bool> auto-sync;
+    in property <[License]> licenses;
+    in-out property <string> passphrase;
+    callback sign-in;
+    callback sign-out;
+    callback sync-now;
+    callback set-auto-sync(bool);
+    callback save-passphrase;
+    callback reset-passphrase;
+    callback delete-account;
+    callback load-licenses;
+}

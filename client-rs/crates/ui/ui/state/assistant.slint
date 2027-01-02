@@ -1,0 +1,17 @@
+// AI assistants.
+
+// Lets AI assistants on this computer use the machine.
+export global Mcp {
+    in property <bool> running;
+    in property <string> config;
+    // Finds things on the screen here rather than on the machine.
+    in property <bool> models;
+    // What they wait for, or why they do not work.
+    in property <string> models-note;
+    in property <bool> models-failed;
+    in property <bool> vision;
+    callback toggle;
+    callback set-models(bool);
+    callback set-vision(bool);
+    callback copy;
+}

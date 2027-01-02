@@ -1,40 +1,7 @@
-use std::{ffi::{c_int, c_ulong}, marker::PhantomData, sync::{Arc, Mutex, MutexGuard, PoisonError}};
+use std::{ffi::{c_int, c_ulong}, marker::PhantomData};
 
-use super::MouseEvent;
+use super::{MouseEvent, mouse};
 use crate::{Window, ffi};
-
-type MouseListener = Arc<dyn Fn(MouseEvent) + Send + Sync>;
-
-static MOUSE: Mutex<Option<MouseListener>> = Mutex::new(None);
-
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-fn mouse(event: MouseEvent) {
-    let listener = lock(&MOUSE).clone();
-    if let Some(listener) = listener {
-        listener(event);
-    }
-}
-
-// Named as mouse_capture_linux.c and mouse_capture_wl_linux.c call them.
-#[unsafe(no_mangle)]
-extern "C" fn goMouseCaptureMove(dx: c_int, dy: c_int) {
-    mouse(MouseEvent::Moved { dx, dy });
-}
-#[unsafe(no_mangle)]
-extern "C" fn goMouseCaptureButton(button: c_int, pressed: c_int) {
-    mouse(MouseEvent::Button { button, pressed: pressed != 0 });
-}
-#[unsafe(no_mangle)]
-extern "C" fn goMouseCaptureScroll(vertical: c_int) {
-    mouse(MouseEvent::Scrolled { vertical, horizontal: 0 });
-}
-#[unsafe(no_mangle)]
-extern "C" fn goMouseCaptureHScroll(horizontal: c_int) {
-    mouse(MouseEvent::Scrolled { vertical: 0, horizontal });
-}
 
 /// Hides the pointer, keeps it in the window and reports how the mouse moves:
 /// raw events of XInput 2, or a locked pointer on Wayland. Events come on a
@@ -46,22 +13,15 @@ pub struct MouseCapture {
 
 impl MouseCapture {
     pub fn start(window: Window, listener: impl Fn(MouseEvent) + Send + Sync + 'static) -> Option<Self> {
-        let mut slot = lock(&MOUSE);
-        if slot.is_some() {
-            return None;
-        }
         // SAFETY: a bad handle makes them fail.
-        let started = unsafe {
-            match window {
+        let begin = || unsafe {
+            let started = match window {
                 Window::X11 { window, .. } => ffi::usbridge_mouse_capture_start(window),
                 Window::Wayland { display, surface } => ffi::usbridge_mouse_capture_wl_start(display, surface),
-            }
+            };
+            started != 0
         };
-        if started == 0 {
-            return None;
-        }
-        *slot = Some(Arc::new(listener));
-        Some(Self { wayland: matches!(window, Window::Wayland { .. }), _here: PhantomData })
+        mouse::listen(listener, begin).then(|| Self { wayland: matches!(window, Window::Wayland { .. }), _here: PhantomData })
     }
 }
 
@@ -70,7 +30,7 @@ impl Drop for MouseCapture {
         // Not under the lock: it waits for the thread that calls the listener.
         // SAFETY: started, on this thread.
         unsafe { if self.wayland { ffi::usbridge_mouse_capture_wl_stop() } else { ffi::usbridge_mouse_capture_stop() } };
-        *lock(&MOUSE) = None;
+        mouse::forget();
     }
 }
 

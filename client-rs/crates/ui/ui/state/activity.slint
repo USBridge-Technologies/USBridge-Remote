@@ -1,0 +1,19 @@
+// What was done, by whom.
+
+export struct Detail { name: string, value: string }
+export struct ActivityRow { time: string, action: string, category: string, actor: string, target: string, details: [Detail] }
+
+export global Activity {
+    in property <[ActivityRow]> rows;
+    in property <[string]> targets;
+    in property <int> expanded: -1;
+    in-out property <string> search;
+    in-out property <int> period;
+    in-out property <int> category;
+    in-out property <int> actor;
+    in-out property <int> target;
+    callback changed;
+    callback expand(int);
+    callback export-csv;
+    callback export-json;
+}

@@ -7917,6 +7917,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
+ "usbridge-awdl",
  "windows 0.62.2",
  "windows-core 0.62.2",
  "windows-service",
@@ -7935,6 +7936,10 @@ dependencies = [
  "usbridge-client",
  "usbridge-core",
 ]
+
+[[package]]
+name = "usbridge-awdl"
+version = "4.0.0-alpha.1"
 
 [[package]]
 name = "usbridge-bench"
@@ -7983,6 +7988,7 @@ dependencies = [
  "tokio",
  "tracing",
  "url",
+ "usbridge-awdl",
  "usbridge-clipboard",
  "usbridge-core",
  "usbridge-nbd",

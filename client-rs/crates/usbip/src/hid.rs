@@ -13,6 +13,35 @@ pub const FULL_SPEED: u32 = 2;
 const REPORTS: usize = 16;
 const LARGEST_PACKET: usize = 64;
 
+/// One of the items a report descriptor is made of.
+struct Item {
+    kind: u8,
+    value: usize,
+    /// How many bytes the value took.
+    length: usize,
+}
+
+/// Up to where the descriptor is cut off.
+fn items(mut descriptor: &[u8]) -> impl Iterator<Item = Item> {
+    std::iter::from_fn(move || {
+        loop {
+            let [head, rest @ ..] = descriptor else { return None };
+            if *head == 0xfe {
+                // A long item: nobody knows what is in it.
+                let length = rest.first().map_or(0, |l| usize::from(*l) + 2);
+                descriptor = rest.get(length..).unwrap_or_default();
+                continue;
+            }
+            let length = [0, 1, 2, 4][usize::from(head & 3)];
+            let (value, rest) = rest.split_at_checked(length)?;
+            descriptor = rest;
+            let value = value.iter().rev().fold(0, |value, byte| value << 8 | usize::from(*byte));
+            // The kind of the item is in the bits between.
+            return Some(Item { kind: head & 0xfc, value, length });
+        }
+    })
+}
+
 /// How long the reports are by number, without that number.
 #[derive(Debug, Default, PartialEq)]
 pub struct Sizes {
@@ -21,7 +50,7 @@ pub struct Sizes {
 }
 
 impl Sizes {
-    pub fn read(mut descriptor: &[u8]) -> Self {
+    pub fn read(descriptor: &[u8]) -> Self {
         #[derive(Clone, Copy, Default)]
         struct Now {
             id: u8,
@@ -30,19 +59,8 @@ impl Sizes {
         }
         let (mut now, mut kept) = (Now::default(), Vec::new());
         let mut sizes = Self::default();
-        while let [head, rest @ ..] = descriptor {
-            if *head == 0xfe {
-                // A long item: nobody knows what is in it.
-                let length = rest.first().map_or(0, |l| usize::from(*l) + 2);
-                descriptor = rest.get(length..).unwrap_or_default();
-                continue;
-            }
-            let length = [0, 1, 2, 4][usize::from(head & 3)];
-            let Some((value, rest)) = rest.split_at_checked(length) else { break };
-            descriptor = rest;
-            let value = value.iter().rev().fold(0, |value, byte| value << 8 | usize::from(*byte));
-            // The kind of the item is in the bits between.
-            match head & 0xfc {
+        for Item { kind, value, .. } in items(descriptor) {
+            match kind {
                 0x74 => now.size = value,
                 0x84 => now.id = value as u8,
                 0x94 => now.count = value,
@@ -63,20 +81,12 @@ impl Sizes {
 
 /// What a device is for, by its report descriptor: usage page and usage of
 /// the first of its collections, or of the one that is a gamepad.
-pub fn usage(mut descriptor: &[u8]) -> Option<[u16; 2]> {
+pub fn usage(descriptor: &[u8]) -> Option<[u16; 2]> {
     const APPLICATION: usize = 1;
     let (mut page, mut first, mut depth) = (0, None, 0);
     let mut found: Vec<[u16; 2]> = Vec::new();
-    while let [head, rest @ ..] = descriptor {
-        if *head == 0xfe {
-            descriptor = rest.get(rest.first().map_or(0, |l| usize::from(*l) + 2)..).unwrap_or_default();
-            continue;
-        }
-        let length = [0, 1, 2, 4][usize::from(head & 3)];
-        let Some((value, rest)) = rest.split_at_checked(length) else { break };
-        descriptor = rest;
-        let value = value.iter().rev().fold(0, |value, byte| value << 8 | usize::from(*byte));
-        match head & 0xfc {
+    for Item { kind, value, length } in items(descriptor) {
+        match kind {
             0x04 => page = value as u16,
             // A long one has its page with it.
             0x08 => first = first.or(Some(if length == 4 { [(value >> 16) as u16, value as u16] } else { [page, value as u16] })),

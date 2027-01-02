@@ -1,0 +1,63 @@
+// What the dialogs are made of.
+
+import { Label, Modal, Mono, Overline, Palette, Small, Space, Toggle, Viewport } from "../../kit.slint";
+import { Dialog, Shell } from "../../state.slint";
+
+export component AppModal inherits Modal {
+    width: 100%;
+    height: 100%;
+    error: Shell.dialog-error;
+    busy: Shell.dialog-busy;
+    dismissed => { Shell.dialog = Dialog.none; }
+}
+
+export component Named inherits VerticalLayout {
+    in property <string> name;
+    spacing: Space.sm;
+    Overline { name: root.name; font-weight: 500; }
+    @children
+}
+
+// A short name before its field, on a phone too.
+export component Inline inherits HorizontalLayout {
+    in property <string> name;
+    spacing: Space.lg;
+    Mono { min-width: 64px; text: root.name; vertical-alignment: center; }
+    @children
+}
+
+// The same with the name before it where there is room.
+export component Beside inherits GridLayout {
+    in property <string> name;
+    spacing: Viewport.compact ? Space.sm : Space.md;
+    Overline { row: 0; col: 0; min-width: Viewport.compact ? 0px : 68px; max-width: Viewport.compact ? 10000px : 68px; horizontal-stretch: 1; name: root.name; font-weight: 500; }
+    HorizontalLayout {
+        row: Viewport.compact ? 1 : 0;
+        col: Viewport.compact ? 0 : 1;
+        spacing: Space.sm;
+        @children
+    }
+}
+
+// A switch before its name, with what it does below.
+export component LeadingSwitch inherits VerticalLayout {
+    in property <string> text;
+    in property <string> tag;
+    in property <string> note;
+    in property <bool> alarming;
+    in property <bool> checked;
+    callback toggled(bool);
+    spacing: Space.sm;
+    line := HorizontalLayout {
+        spacing: Space.md;
+        VerticalLayout { alignment: center; toggle := Toggle { label: root.text; checked: root.checked; toggled(on) => { root.toggled(on); } } }
+        Label { text: root.text; }
+        if root.tag != "": Mono { text: root.tag; color: Palette.text-muted; }
+        Rectangle { }
+        @children
+    }
+    if root.note != "": HorizontalLayout {
+        padding-left: toggle.width + Space.md;
+        Small { text: root.note; color: root.alarming ? Palette.danger : Palette.text-muted; wrap: word-wrap; }
+    }
+}

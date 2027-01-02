@@ -15,6 +15,20 @@ const OWN_CAMERA: &str = "USBridge Camera";
 #[repr(C)]
 struct CCamera(c_void);
 
+/// Each system has the same functions under names of its own.
+macro_rules! camera_functions {
+    ($open:literal, $read_encode:literal, $close:literal) => {
+        unsafe extern "C" {
+            #[link_name = $open]
+            pub fn open(id: *const c_char, bitrate: c_int, error: *mut c_char, length: c_int) -> *mut CCamera;
+            #[link_name = $read_encode]
+            pub fn read_encode(camera: *mut CCamera, force_key: c_int, out: *mut *mut u8, key: *mut c_int) -> c_int;
+            #[link_name = $close]
+            pub fn close(camera: *mut CCamera);
+        }
+    };
+}
+
 #[cfg(windows)]
 mod system {
     use super::{super::{listed, parse, windows}, *};
@@ -22,13 +36,9 @@ mod system {
     unsafe extern "C" {
         fn wincam_list() -> *mut c_char;
         fn us_free(text: *mut c_void);
-        #[link_name = "wincam_open"]
-        pub fn open(id: *const c_char, bitrate: c_int, error: *mut c_char, length: c_int) -> *mut CCamera;
-        #[link_name = "wincam_read_encode"]
-        pub fn read_encode(camera: *mut CCamera, force_key: c_int, out: *mut *mut u8, key: *mut c_int) -> c_int;
-        #[link_name = "wincam_close"]
-        pub fn close(camera: *mut CCamera);
     }
+
+    camera_functions!("wincam_open", "wincam_read_encode", "wincam_close");
 
     pub fn cameras() -> Vec<Input> {
         parse(&listed(wincam_list, us_free), '\n', '\t')
@@ -61,13 +71,9 @@ mod system {
         fn avcam_permission_status() -> c_int;
         fn avcam_request_permission();
         fn free(text: *mut c_void);
-        #[link_name = "avcam_open"]
-        pub fn open(id: *const c_char, bitrate: c_int, error: *mut c_char, length: c_int) -> *mut CCamera;
-        #[link_name = "avcam_read_encode"]
-        pub fn read_encode(camera: *mut CCamera, force_key: c_int, out: *mut *mut u8, key: *mut c_int) -> c_int;
-        #[link_name = "avcam_close"]
-        pub fn close(camera: *mut CCamera);
     }
+
+    camera_functions!("avcam_open", "avcam_read_encode", "avcam_close");
 
     /// The C code tells the answer; `allowed` asks for it instead.
     #[unsafe(no_mangle)]
@@ -105,13 +111,9 @@ mod system {
 
     unsafe extern "C" {
         fn cam_is_capture_device(path: *const c_char) -> c_int;
-        #[link_name = "cam_open"]
-        pub fn open(id: *const c_char, bitrate: c_int, error: *mut c_char, length: c_int) -> *mut CCamera;
-        #[link_name = "cam_read_encode"]
-        pub fn read_encode(camera: *mut CCamera, force_key: c_int, out: *mut *mut u8, key: *mut c_int) -> c_int;
-        #[link_name = "cam_close"]
-        pub fn close(camera: *mut CCamera);
     }
+
+    camera_functions!("cam_open", "cam_read_encode", "cam_close");
 
     /// The numbers of the nodes in `/dev`, in order.
     fn nodes(folder: &Path) -> Vec<u32> {

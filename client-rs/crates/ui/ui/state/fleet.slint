@@ -1,0 +1,36 @@
+// How the machines are doing.
+
+import { Presence } from "machines.slint";
+
+export struct Gauge { known: bool, share: percent, text: string }
+
+export struct FleetRow {
+    id: string,
+    name: string,
+    presence: Presence,
+    status: string,
+    version: string,
+    cpu: Gauge,
+    memory: Gauge,
+    encoder: Gauge,
+    disk: Gauge,
+    uptime: string,
+    ping: string,
+    note: string,
+}
+
+export struct Chart { title: string, summary: string, values: [float] }
+
+export global Fleet {
+    in property <[FleetRow]> rows;
+    in property <string> summary;
+    in property <bool> trouble;
+    in property <string> expanded;
+    in property <[Chart]> charts;
+    in-out property <string> search;
+    in-out property <int> status-filter;
+    in-out property <int> window;
+    callback changed;
+    callback refresh;
+    callback expand(string);
+}

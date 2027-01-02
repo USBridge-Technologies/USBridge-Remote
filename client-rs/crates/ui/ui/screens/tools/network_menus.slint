@@ -1,0 +1,86 @@
+// The menus of Wi-Fi, and of a KVM's network and memory card.
+
+import { Icons, MenuDivider, MenuItem, Meter, Mono, Palette, Small, Space, Toggle, Type, Viewport } from "../../kit.slint";
+import { Host, HostPage, Session, SessionMenu } from "../../state.slint";
+import { MenuSizes } from "menus.slint";
+
+export component Told inherits HorizontalLayout {
+    in property <string> text;
+    in property <string> note;
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    callback clicked;
+    height: MenuSizes.told;
+    padding: 10px;
+    padding-left: Space.lg;
+    padding-right: Space.lg;
+    spacing: Space.lg;
+    VerticalLayout {
+        alignment: start;
+        horizontal-stretch: 1;
+        spacing: 2px;
+        Small { text: root.text; color: Palette.text; font-weight: 600; font-size: Type.label; }
+        Small { text: root.note; wrap: word-wrap; }
+    }
+    VerticalLayout {
+        alignment: start;
+        Toggle { label: root.text; checked: root.checked; enabled: root.enabled; toggled => { root.clicked(); } }
+    }
+}
+
+export component WifiEntries inherits VerticalLayout {
+    Told {
+        text: @tr("Wi-Fi Streaming Mode");
+        note: Session.wifi-needs-grant ? @tr("Switches AirDrop's network off during a stream. Click to allow it: asks for your password once")
+            : Session.wifi-held ? @tr("On: no background Wi-Fi scans or AirDrop network during this stream")
+            : @tr("No background Wi-Fi scans during a stream: removes periodic stutters");
+        checked: Session.wifi-streaming;
+        clicked => { Session.toggle-wifi-streaming(); }
+    }
+    if Session.wifi-driver: MenuDivider { }
+    if Session.wifi-driver: Told {
+        text: @tr("Turn Off Wi-Fi Driver Scans");
+        note: Session.wifi-busy ? @tr("Working… Wi-Fi reconnects for a few seconds")
+            : Session.wifi-driver-quiet ? @tr("Done: the Wi-Fi driver no longer scans in the background")
+            : @tr("The driver scans every 30–60 s. Needs an administrator; Wi-Fi reconnects");
+        checked: Session.wifi-driver-quiet;
+        enabled: !Session.wifi-busy;
+        clicked => { Session.toggle-wifi-driver(); }
+    }
+}
+
+export component NetworkEntries inherits VerticalLayout {
+    if Host.networks.length == 0: MenuItem { height: Viewport.main-menu-row; text: @tr("Asking the KVM…"); enabled: false; }
+    for name[i] in Host.networks: MenuItem { height: Viewport.main-menu-row; choice: true; text: name; selected: i == Host.network; enabled: !Host.network-busy; clicked => { Host.choose-network(i); } }
+    MenuDivider { }
+    MenuItem {
+        height: Viewport.main-menu-row;
+        text: Host.network-busy ? @tr("Working…") : @tr("Share Network");
+        switchable: true;
+        checked: Host.network-on;
+        enabled: !Host.network-busy && Host.networks.length > 0;
+        clicked => { Host.share-network(!Host.network-on); }
+    }
+}
+
+export component CardEntries inherits VerticalLayout {
+    VerticalLayout {
+        height: MenuSizes.card-state;
+        padding-left: Space.lg;
+        padding-right: Space.lg;
+        alignment: center;
+        spacing: Space.sm;
+        HorizontalLayout {
+            Small { text: @tr("SD Card"); font-weight: 500; horizontal-stretch: 1; }
+            Mono { text: Host.card.free; }
+        }
+        if Host.card.usable: HorizontalLayout {
+            Mono { text: Host.card.used; color: Palette.text; horizontal-stretch: 1; }
+            Mono { text: Host.card.percent; }
+        }
+        // In a frame: a width of its own would hold the menu at an earlier one.
+        if Host.card.usable: Rectangle { height: 6px; Meter { width: parent.width; track: Palette.outline; value: Host.card.share; } }
+    }
+    MenuDivider { }
+    MenuItem { height: Viewport.main-menu-row; icon: Icons.settings; text: @tr("Card settings"); clicked => { Session.menu = SessionMenu.none; Host.open(HostPage.sd-card); } }
+}

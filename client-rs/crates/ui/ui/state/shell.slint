@@ -1,0 +1,18 @@
+// The window: its pages, dialogs and notices.
+
+export enum Page { connections, general, user-manager, fleet, activity, application, software-agent, kvm, resource-hub }
+export enum Dialog { none, machine, scan-qr, paste-link, delete-machine, share, reset-passphrase, delete-account, start-stream, video-settings, host, power, hotkeys, mcp, benchmark, appearance, kvm-only, scripts, snapshots, usb-driver }
+
+export global Shell {
+    in-out property <Page> page: connections;
+    in-out property <Dialog> dialog;
+    in property <string> dialog-error;
+    in property <bool> dialog-busy;
+    in property <string> version;
+    // May say what is sold, and link to it: not in apps from a store.
+    in property <bool> sells;
+    // A short note at the bottom of the window; empty hides it.
+    in property <string> notice;
+    callback open-url(string);
+    callback dismiss-notice;
+}

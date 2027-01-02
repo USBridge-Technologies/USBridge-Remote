@@ -1,0 +1,61 @@
+// The menu of what is needed seldom.
+
+import { Icons, MenuDivider, MenuItem, SliderLine, Space, Viewport } from "../../kit.slint";
+import { Bench, Dialog, Host, HostPage, Mcp, Scripts, Session, SessionMenu, Shell, Snapshots } from "../../state.slint";
+import { KeepAlive, MenuSizes, Menus } from "menus.slint";
+
+export component KvmEntry inherits MenuItem {
+    prominent: true;
+    callback chosen;
+    tag: "KVM";
+    clicked => {
+        Session.menu = SessionMenu.none;
+        if Host.kvm {
+            root.chosen();
+        } else {
+            Host.missing = root.text;
+            Shell.dialog = Dialog.kvm-only;
+        }
+    }
+}
+
+export component SubmenuEntry inherits MenuItem {
+    prominent: true;
+    in property <SessionMenu> menu;
+    opens: true;
+    open: Session.submenu == root.menu;
+    clicked => { Session.submenu = Session.submenu == root.menu ? SessionMenu.none : root.menu; }
+}
+
+export component MoreEntries inherits VerticalLayout {
+    MenuItem { prominent: true; icon: Icons.bot; text: @tr("MCP"); status: Mcp.running ? @tr("Running") : @tr("Stopped"); active: Mcp.running; clicked => { Menus.dialog(Dialog.mcp); } }
+    SubmenuEntry { menu: SessionMenu.keep-alive; icon: Icons.coffee; text: @tr("Keep-alive"); status: KeepAlive.status; active: Session.keep-alive > 0; }
+    SubmenuEntry { menu: SessionMenu.note; icon: Icons.sliders-vertical; text: @tr("Stats Overlay Settings"); }
+    MenuItem { prominent: true; icon: Icons.keyboard; text: @tr("Hotkeys"); status: "Ctrl+Esc"; clicked => { Menus.dialog(Dialog.hotkeys); } }
+    MenuItem { prominent: true; icon: Icons.gauge; text: @tr("Benchmark"); status: Bench.running ? @tr("Running") : ""; active: true; clicked => { Menus.benchmark(); } }
+    MenuItem { prominent: true; icon: Icons.panels-top-left; text: @tr("Appearance"); clicked => { Menus.dialog(Dialog.appearance); } }
+    MenuDivider { }
+    KvmEntry { icon: Icons.terminal; text: @tr("Scripts"); chosen => { Scripts.open(); } }
+    KvmEntry { icon: Icons.square-dot; text: @tr("Snapshots"); chosen => { Snapshots.open(); } }
+    KvmEntry { icon: Icons.settings; text: @tr("Hardware Settings"); chosen => { Host.open(HostPage.network); } }
+    KvmEntry { icon: Icons.power; text: @tr("Power Reset"); chosen => { Host.open-power(); } }
+}
+
+export component KeepAliveEntries inherits VerticalLayout {
+    MenuItem { choice: true; text: @tr("Keep awake: move the mouse"); selected: !Session.keep-alive-shift; clicked => { Session.choose-nudge(false); } }
+    MenuItem { choice: true; text: @tr("Keep awake: press Shift"); selected: Session.keep-alive-shift; clicked => { Session.choose-nudge(true); } }
+    MenuDivider { }
+    MenuItem { choice: true; text: @tr("Off"); selected: Session.keep-alive == 0; clicked => { Session.choose-keep-alive(0); } }
+    for time[i] in KeepAlive.times: MenuItem { choice: true; text: time; selected: Session.keep-alive == i + 1; clicked => { Session.choose-keep-alive(i + 1); } }
+}
+
+export component NoteEntries inherits VerticalLayout {
+    // A phone has no button for it in a bar.
+    if Viewport.compact: MenuItem { text: @tr("Statistics over the picture"); switchable: true; checked: Session.note; clicked => { Session.toggle-note(); } }
+    VerticalLayout {
+        padding-top: Space.xs;
+        padding-bottom: Space.xs;
+        SliderLine { height: MenuSizes.line; name: @tr("Size"); value: Session.note-size; last: 22; value-text: (40 + Session.note-size * 5) + "%"; changed-to(step) => { Session.size-note(step); } }
+        SliderLine { height: MenuSizes.line; name: @tr("Background"); value: Session.note-background; last: 20; value-text: (Session.note-background * 5) + "%"; changed-to(step) => { Session.shade-note(step); } }
+    }
+}

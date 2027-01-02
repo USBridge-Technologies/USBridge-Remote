@@ -1,0 +1,39 @@
+// What to measure.
+
+import { Divider, Icons, Link, Mono, Palette, Select, Small, Space, SwitchLine } from "../../kit.slint";
+import { Bench, Dialog, Host, HostPage, Session, Shell } from "../../state.slint";
+import { AppModal, Named } from "parts.slint";
+
+export component BenchmarkDialog inherits AppModal {
+    private property <bool> ready: Bench.streamers.length > 0 && !Bench.loading;
+    title: @tr("Streamer benchmark");
+    note: Bench.running ? "" : @tr("Each selected streamer is started on the machine and shows the same fast-moving picture. Your stream restarts a few times, and the machine gets its own streamer back at the end.");
+    confirm: Bench.running ? @tr("Stop") : @tr("Start");
+    confirm-icon: Bench.running ? Icons.stop : Icons.play;
+    confirm-enabled: Bench.running || root.ready;
+    dangerous: Bench.running;
+    card-width: 520px;
+    confirmed => { if Bench.running { Bench.stop(); } else { Bench.start(); } }
+    if Bench.running: Mono { text: Bench.progress; color: Palette.text; wrap: word-wrap; }
+    if !Bench.running && Bench.loading: Small { text: @tr("Asking the machine…"); }
+    if !Bench.running && Bench.problem != "": Small { text: Bench.problem; color: Palette.danger; wrap: word-wrap; }
+    if !Bench.running && root.ready: VerticalLayout {
+        spacing: Space.md;
+        for streamer[i] in Bench.streamers: SwitchLine { text: streamer.name; checked: streamer.on; toggled(on) => { Bench.choose(i, on); } }
+    }
+    if !Bench.running && root.ready: Divider { }
+    if !Bench.running && root.ready: HorizontalLayout {
+        spacing: Space.md;
+        Named { name: @tr("Resolution"); horizontal-stretch: 1; Select { options: Session.sizes; index: Bench.size; selected(i) => { Bench.size = i; } } }
+        Named { name: @tr("Frame rate"); horizontal-stretch: 1; Select { options: Session.rates; index: Bench.rate; selected(i) => { Bench.rate = i; } } }
+    }
+    if !Bench.running && root.ready: HorizontalLayout {
+        spacing: Space.md;
+        Named { name: @tr("Codec"); horizontal-stretch: 1; Select { options: Session.codecs; index: Bench.codec; selected(i) => { Bench.codec = i; } } }
+        Named { name: @tr("Measure each for"); horizontal-stretch: 1; Select { options: Bench.windows; index: Bench.seconds; selected(i) => { Bench.seconds = i; } } }
+    }
+    if Bench.when != "": HorizontalLayout {
+        alignment: start;
+        Link { text: @tr("View results"); clicked => { Shell.dialog = Dialog.none; Host.open(HostPage.benchmark); } }
+    }
+}

@@ -14,6 +14,12 @@ mod camera;
 mod desktop;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub use desktop::*;
+#[cfg(any(target_os = "android", target_os = "ios"))]
+mod phone;
+#[cfg(any(target_os = "android", target_os = "ios"))]
+pub use phone::*;
+#[cfg(not(target_os = "android"))]
+mod game_layer;
 #[cfg(not(target_os = "android"))]
 mod keys;
 #[cfg(not(target_os = "android"))]

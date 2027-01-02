@@ -1,0 +1,166 @@
+// A connection to one machine.
+
+import { BarTool, InputTool, ToolChoice, ToolbarTools } from "toolbar.slint";
+
+export enum SessionPhase { closed, ready, connecting, live, failed }
+export enum SessionMenu { none, size, rate, more, tools, keep-alive, note, display, layout, mouse, clipboard, wifi, game, game-quick, network, card }
+export enum KeyboardMode { keys, characters, clipboard }
+
+// Of this computer, of the machine, or of both.
+export enum Cursors { local, remote, both }
+
+// The modifiers held on the machine.
+export struct HeldKeys { shift: bool, control: bool, alt: bool, win: bool, caps: bool }
+
+// A screen of the machine; one without an id is made when it is chosen.
+export struct Display { id: string, name: string }
+
+export enum TouchPhase { down, moved, up, lost }
+
+export global Session {
+    in property <SessionPhase> phase;
+    // The machine being looked for, before there is a session; and why it
+    // could not be connected to.
+    in property <string> attempt;
+    in property <string> attempt-error;
+    callback cancel-attempt;
+    in property <string> machine;
+    in property <string> route;
+    // What is going on, or what went wrong.
+    in property <string> status;
+    // To be typed on the host; empty when nobody has to.
+    in property <string> pin;
+    in property <string> stats;
+    in property <bool> fullscreen;
+    in property <bool> muted;
+    in property <Cursors> cursors;
+    in property <bool> mouse-captured;
+    in property <bool> can-capture: true;
+    // The mouse over the picture comes here, not to a window of the video.
+    in property <bool> pointer-here;
+    in property <bool> pointer-hidden;
+
+    // Kept in the window, not in popups: the video leaves a gap for them.
+    in-out property <SessionMenu> menu;
+    // Where it begins, or its middle.
+    in-out property <length> menu-x;
+    in-out property <bool> menu-centered;
+    // The keyboard on the screen.
+    in-out property <bool> keyboard;
+    in property <HeldKeys> held;
+    in property <KeyboardMode> keyboard-mode;
+    in property <bool> clipboard-sync;
+    // Has a way to share its clipboard.
+    in property <bool> shares-clipboard;
+    // This computer has Wi-Fi. Its driver may look for networks by itself.
+    in property <bool> wifi;
+    in property <bool> wifi-streaming;
+    in property <bool> wifi-driver;
+    in property <bool> wifi-driver-quiet;
+    in property <bool> wifi-busy;
+    // Kept off its other networks right now.
+    in property <bool> wifi-held;
+    // macOS: an administrator has yet to allow it.
+    in property <bool> wifi-needs-grant;
+    // The menu that the menu "More" has opened beside it.
+    in-out property <SessionMenu> submenu;
+
+    // 0 is off, then one more for every time in the menu.
+    in property <int> keep-alive;
+    in property <bool> keep-alive-shift;
+    // The figures over the picture. The sliders count steps of 5%.
+    in property <bool> note;
+    in property <int> note-size;
+    in property <int> note-background;
+    in property <ToolbarTools> tools;
+    in property <int> tools-preset;
+    // The ones the bar has come first.
+    in property <[ToolChoice]> input-tools;
+    in property <int> input-tools-on;
+    in property <[BarTool]> bar;
+    // Without the seldom needed ones.
+    in property <[BarTool]> narrow-bar;
+
+    in property <[string]> sizes;
+    in property <int> size;
+    in property <[string]> rates;
+    in property <int> rate;
+    in property <[Display]> displays;
+    in property <string> display;
+
+    // What the machine can start.
+    in property <[string]> apps;
+    in-out property <int> app;
+    in property <bool> can-virtual;
+    in property <bool> can-be-main;
+    in property <bool> can-be-only;
+    in property <[string]> refresh-rates;
+    in-out property <int> refresh;
+    in-out property <bool> virtual-main: true;
+    in-out property <bool> virtual-only: true;
+
+    in property <[string]> codecs;
+    in property <int> codec;
+    in property <[string]> bitrates;
+    in property <int> bitrate;
+    in property <bool> hdr-available;
+    in property <bool> hdr;
+    in property <bool> full-color-available;
+    in property <bool> full-color;
+    in property <int> buffer;
+    in property <bool> smooth-gaps;
+
+    callback start(/* virtual */ bool);
+    callback retry;
+    callback disconnect;
+    callback ask-displays;
+    callback choose-display(string);
+    callback set-size(int);
+    callback set-rate(int);
+    callback set-codec(int);
+    callback set-bitrate(int);
+    callback set-hdr(bool);
+    callback set-full-color(bool);
+    callback set-buffer(int);
+    callback set-smooth-gaps(bool);
+    // Restarts the stream with what was chosen.
+    callback apply;
+    callback forget-choices;
+    callback toggle-sound;
+    callback choose-cursors(Cursors);
+    callback toggle-capture;
+    callback toggle-fullscreen;
+    callback type-clipboard;
+    callback send-clipboard;
+    callback get-clipboard;
+    callback toggle-clipboard-sync;
+    callback choose-keyboard-mode(KeyboardMode);
+    callback take-screenshot;
+    callback ask-wifi;
+    callback toggle-wifi-streaming;
+    callback toggle-wifi-driver;
+    // A key of the keyboard on the screen, by its Windows code.
+    callback press-key(/* key */ int, /* pressed */ bool);
+    // Lets go of what is still held.
+    callback release-keys;
+    callback choose-keep-alive(int);
+    callback choose-nudge(/* Shift */ bool);
+    callback toggle-note;
+    callback size-note(int);
+    callback shade-note(int);
+    callback choose-tools(ToolbarTools);
+    callback switch-tool(InputTool, bool);
+    callback move-tool(/* from */ int, /* to */ int);
+    callback choose-preset(int);
+    // From the phone's keyboard, see KeyCatcher.
+    callback typed(string);
+    // A finger on the picture, at a place in the window.
+    callback touch(TouchPhase, length, length);
+    // The same for the mouse, with the number of a button as X11 has them.
+    callback point(TouchPhase, /* button */ int, length, length);
+    callback wheel(/* right */ length, /* up */ length);
+    // Where video may be drawn, and what is in front of it: 0 is the menu,
+    // 1 the one beside it, 2 the keyboard.
+    callback arrange(/* visible */ bool, /* x */ length, /* y */ length, /* width */ length, /* height */ length);
+    callback cover(/* which */ int, /* open */ bool, /* x */ length, /* y */ length, /* width */ length, /* height */ length);
+}

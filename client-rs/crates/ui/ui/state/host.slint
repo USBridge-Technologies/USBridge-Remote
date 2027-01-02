@@ -1,0 +1,129 @@
+// The pages about the machine of a session.
+
+import { Level } from "log.slint";
+
+// The machine itself: what is connected to it, and how a KVM is set up.
+// Every page is a list of the same rows; Rust knows them by their ids.
+export enum HostPage { control, overview, usb, storage, profile, network, system, sd-card, events, benchmark }
+
+export enum Sign { none, keyboard, mouse, monitor, sound, network, stick, disc, folder, card, script, history, video, bin, mic, music, gamepad, pen }
+export enum Control { none, switch, radio }
+export enum Asked { none, text, password, choice, switch }
+
+// How a row is drawn. A `device` is something to connect or select, a
+// `status` says how things are, a `setting` has a value, a `card` is one of
+// a few choices that need an explanation, `more` unfolds the rest of a list, an
+// `offer` says what a KVM is needed for.
+export enum Look { device, status, setting, card, segments, pills, hint, event, more, offer }
+
+export struct HostTag { text: string, lit: bool, outgoing: bool }
+export struct HostAction { id: string, text: string, strong: bool, danger: bool, locked: bool, explains: bool }
+
+// Of a row's menu.
+export struct HostEntry { text: string, sign: Sign, switchable: bool, checked: bool, danger: bool, locked: bool }
+
+export struct HostRow {
+    id: string,
+    look: Look,
+    sign: Sign,
+    title: string,
+    note: string,
+    // A second note, or the state of a `status`.
+    detail: string,
+    // Shows what a KVM would have here; nothing to use.
+    example: bool,
+    // Why it cannot be used.
+    warning: string,
+    tags: [HostTag],
+    control: Control,
+    on: bool,
+    locked: bool,
+    asked: Asked,
+    value: string,
+    unit: string,
+    options: [string],
+    choice: int,
+    actions: [HostAction],
+    menu: [HostEntry],
+    metered: bool,
+    share: percent,
+    level: Level,
+}
+
+export struct HostSection {
+    title: string,
+    count: string,
+    // A choice for the whole section, beside its title.
+    picker: string,
+    options: [string],
+    choice: int,
+    locked: bool,
+    actions: [HostAction],
+    // How much of something is taken.
+    usage: string,
+    share: percent,
+    // Closed at first on a phone.
+    folds: bool,
+    rows: [HostRow],
+}
+
+export struct HostField { index: int, name: string, hint: string, value: string, asked: Asked, options: [string], choice: int }
+
+// What it takes for the way into the computer, and for the way out.
+export struct HostUse { name: string, share: string, share-out: string }
+
+// What the KVM's USB port carries.
+export struct HostPort { known: bool, in-used: int, in-all: int, out-used: int, out-all: int, users: [HostUse] }
+
+// The memory card of a KVM, in words.
+export struct HostCard { usable: bool, used: string, free: string, percent: string, share: percent }
+
+export global Host {
+    // An agent answers, so there is more than the picture.
+    in property <bool> available;
+    in property <bool> kvm;
+    in-out property <HostPage> page;
+    in-out property <bool> drawer;
+    in property <bool> loading;
+    in property <bool> busy;
+    in property <string> problem;
+    in property <[HostSection]> sections;
+    in property <HostPort> port;
+
+    // The network a KVM gives the machine. No ways until the KVM has told them.
+    in property <[string]> networks;
+    in property <int> network;
+    in property <bool> network-on;
+    in property <bool> network-busy;
+    in property <HostCard> card;
+    callback choose-network(int);
+    callback share-network(bool);
+    // Asks for both again.
+    callback look;
+
+    // The machine's power light, when it is known.
+    in property <string> power-light;
+    in-out property <bool> power-reset;
+    in-out property <int> power-seconds;
+
+    in property <string> form-title;
+    in property <string> form-note;
+    in property <string> form-confirm;
+    in property <bool> form-dangerous;
+    in property <[HostField]> fields;
+
+    callback open(HostPage);
+    // A row's switch or radio button, or one of the actions.
+    callback activate(string);
+    // Typed into a row.
+    callback type(string, string);
+    callback choose(string, int);
+    callback pick(string, int);
+    callback edit(int, string);
+    callback submit;
+    callback dismiss;
+    // Something only a KVM has, and this machine is none.
+    in-out property <string> missing;
+    callback open-power;
+    callback press-power;
+}

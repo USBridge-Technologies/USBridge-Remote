@@ -1,7 +1,7 @@
 // What is inside of "Share access".
 
-import { Palette, Space, Size, Icons, Button, ButtonKind, IconButton, Small, TextField, Select, ChoiceGrid, SwitchLine, Field, Viewport } from "../kit.slint";
-import { Shell, Sharing, GuestAct, GuestRow } from "../state.slint";
+import { Button, ButtonKind, ChoiceGrid, Field, IconButton, Icons, Palette, Select, Size, Small, Space, SwitchLine, TextField, Viewport } from "../kit.slint";
+import { GuestAct, GuestRow, Sharing, Shell } from "../state.slint";
 
 export global ShareTexts {
     out property <string> plan: !Sharing.known ? "" : Sharing.paid ? @tr("Pro: {}", Sharing.count) : @tr("Free Plan: {}", Sharing.count);

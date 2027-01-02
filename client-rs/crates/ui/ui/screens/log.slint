@@ -1,0 +1,86 @@
+// The log of the app.
+
+import { ListView } from "std-widgets.slint";
+import { Button, ButtonKind, Divider, Icons, Mono, PageHeader, Palette, Segmented, Select, Size, Space, TextField, Viewport } from "../kit.slint";
+import { AppLog, Level, LogRow } from "../state.slint";
+import { FilterBar } from "filter.slint";
+
+export component LevelChoice inherits Segmented {
+    height: Viewport.compact ? 42px : Size.control;
+    strong: true;
+    options: [@tr("All"), @tr("Info"), @tr("Warn"), @tr("Error")];
+    dots: [transparent, Palette.positive, Palette.warning, Palette.danger];
+    index: AppLog.level;
+    selected(i) => { AppLog.level = i; AppLog.changed(); }
+}
+
+export component LogControls inherits HorizontalLayout {
+    spacing: 10px;
+    Select { width: Viewport.compact ? Viewport.width - 2 * Viewport.margin - 190px : 132px; options: AppLog.modules; index: AppLog.module; selected(i) => { AppLog.module = i; AppLog.changed(); } }
+    Button { kind: AppLog.follow ? ButtonKind.primary : ButtonKind.secondary; text: @tr("Auto-scroll"); clicked => { AppLog.follow = !AppLog.follow; } }
+    Button { kind: ghost; text: @tr("Clear"); clicked => { AppLog.clear(); } }
+}
+
+export component LogLine inherits VerticalLayout {
+    in property <LogRow> line;
+    private property <color> tint: root.line.level == Level.error ? Palette.danger : root.line.level == Level.warn ? Palette.warning : Palette.positive;
+    padding-top: Viewport.compact ? 10px : 0px;
+    HorizontalLayout {
+        height: Viewport.compact ? 18px : 32px;
+        spacing: Space.sm;
+        Mono { text: root.line.time + " ·"; color: Palette.text-muted; }
+        Mono { text: root.line.tag; color: root.tint; font-weight: 600; }
+        Mono { text: "·"; color: Palette.text-muted; }
+        Mono { text: "[" + root.line.module + "]"; width: Viewport.compact ? self.preferred-width : max(self.preferred-width, 76px); }
+        if !Viewport.compact: Mono { text: root.line.text; color: Palette.text; horizontal-stretch: 1; overflow: elide; }
+        if Viewport.compact: Rectangle { horizontal-stretch: 1; }
+    }
+    if Viewport.compact: VerticalLayout {
+        padding-bottom: 10px;
+        Mono { text: root.line.text; color: Palette.text; wrap: word-wrap; }
+    }
+    Divider { }
+}
+
+export component ApplicationScreen inherits VerticalLayout {
+    PageHeader {
+        title: @tr("Application");
+        subtitle: @tr("Live technical stream from local client subsystems and transport.");
+        Button { icon: Icons.copy; text: Viewport.compact ? @tr("Copy") : @tr("Copy all"); clicked => { AppLog.copy(); } }
+        Button { icon: Icons.download; text: Viewport.compact ? ".log" : @tr("Download .log"); clicked => { AppLog.save(); } }
+    }
+    FilterBar {
+        VerticalLayout {
+            spacing: 10px;
+            HorizontalLayout {
+                spacing: 10px;
+                TextField { icon: Icons.search; mono: true; placeholder: @tr("Filter logs (text or regex)…"); text <=> AppLog.search; edited => { AppLog.changed(); } }
+                if Viewport.roomy: LevelChoice { }
+                if Viewport.roomy: LogControls { }
+            }
+            // One line has no room for all of it in a narrower window.
+            if Viewport.compact: LevelChoice { }
+            if Viewport.compact: LogControls { }
+            if !Viewport.compact && !Viewport.roomy: HorizontalLayout {
+                spacing: 10px;
+                LevelChoice { }
+                Rectangle { horizontal-stretch: 1; }
+                LogControls { }
+            }
+        }
+    }
+    HorizontalLayout {
+        padding-left: Viewport.margin;
+        padding-right: Viewport.margin;
+        padding-top: Viewport.compact ? 0px : Space.md;
+        padding-bottom: Space.sm;
+        vertical-stretch: 1;
+        ListView {
+            horizontal-scrollbar-policy: always-off;
+            // Follows new lines while asked to.
+            property <length> bottom: min(0px, self.visible-height - self.content-height);
+            changed bottom => { if AppLog.follow { self.content-y = self.bottom; } }
+            for line in AppLog.rows: LogLine { line: line; }
+        }
+    }
+}

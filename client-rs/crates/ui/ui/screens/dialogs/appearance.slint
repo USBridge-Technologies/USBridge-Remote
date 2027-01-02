@@ -1,0 +1,186 @@
+// What the bar of a session has.
+
+import { Card, Divider, Fade, Icon, Icons, Motion, Palette, Segmented, Size, Small, Space, SwitchLine, Tag, Viewport } from "../../kit.slint";
+import { Dialog, InputTool, Session, Shell, ToolbarTools } from "../../state.slint";
+import { InputTools, VideoTools } from "../tools/bars.slint";
+import { FullscreenTool, MoreTool } from "../tools/buttons.slint";
+import { AppModal } from "parts.slint";
+
+// A column of what the bar can have.
+export component Column inherits Card {
+    in property <string> name;
+    in property <string> tag;
+    horizontal-stretch: 1;
+    preferred-width: 0px;
+    VerticalLayout {
+        padding: Space.lg;
+        spacing: Space.md;
+        alignment: start;
+        HorizontalLayout {
+            // The same with a tag and without.
+            height: 20px;
+            Small { text: root.name; vertical-alignment: center; horizontal-stretch: 1; }
+            if root.tag != "": Tag { text: root.tag; }
+        }
+        Divider { }
+        @children
+    }
+}
+
+export global ToolNames {
+    pure public function of(tool: InputTool) -> string {
+        tool == InputTool.keyboard ? @tr("Virtual Keyboard")
+            : tool == InputTool.layout ? @tr("Keyboard Layout")
+            : tool == InputTool.mouse ? @tr("Mouse Mode")
+            : tool == InputTool.clipboard ? @tr("Clipboard Sync")
+            : tool == InputTool.screenshot ? @tr("Screenshot")
+            : tool == InputTool.hotkeys ? @tr("Hotkeys (Ctrl+Esc)")
+            : tool == InputTool.keep-alive ? @tr("Keep-alive")
+            : tool == InputTool.benchmark ? @tr("Run Benchmark")
+            : tool == InputTool.wifi ? @tr("Wi-Fi Mode")
+            : tool == InputTool.network ? @tr("Host Network")
+            : tool == InputTool.card ? @tr("KVM Storage")
+            : tool == InputTool.scripts ? @tr("Scripts") : @tr("MCP Proxy")
+    }
+}
+
+// The tools of the bar, which can be dragged into another order, then the rest.
+export component ToolList inherits Rectangle {
+    private property <length> line: 32px;
+    // The one being dragged, how far, and where it would go.
+    private property <int> from: -1;
+    private property <length> way;
+    private property <int> to: clamp(root.from + round(root.way / root.line), 0, Session.input-tools-on - 1);
+    height: Session.input-tools.length * root.line;
+    for item[i] in Session.input-tools: Rectangle {
+        private property <bool> carried: root.from == i;
+        private property <length> aside: root.from < 0 || self.carried ? 0px
+            : i > root.from && i <= root.to ? -root.line
+            : i < root.from && i >= root.to ? root.line : 0px;
+        x: 0;
+        y: i * root.line + (self.carried ? root.way : self.aside);
+        animate y { duration: root.from < 0 || self.carried ? 0ms : Motion.state; easing: ease-out; }
+        width: root.width;
+        height: root.line;
+        border-radius: Size.radius-sm;
+        background: self.carried ? Palette.hover : transparent;
+        HorizontalLayout {
+            spacing: Space.sm;
+            if item.on: VerticalLayout {
+                alignment: center;
+                accessible-role: spinbox;
+                accessible-label: @tr("Place of {}", ToolNames.of(item.tool));
+                accessible-value: i + 1;
+                accessible-action-increment => { Session.move-tool(i, i + 1); }
+                accessible-action-decrement => { Session.move-tool(i, i - 1); }
+                Icon { source: Icons.grip-vertical; size: 14px; tint: Palette.text-muted; }
+            }
+            SwitchLine {
+                horizontal-stretch: 1;
+                opacity: item.on ? 1 : Fade.disabled;
+                text: ToolNames.of(item.tool);
+                checked: item.on;
+                toggled(on) => { Session.switch-tool(item.tool, on); }
+            }
+        }
+    }
+    // Beside the switches, and still while a row moves.
+    TouchArea {
+        x: 0;
+        y: 0;
+        width: root.width - 48px;
+        height: Session.input-tools-on * root.line;
+        mouse-cursor: self.pressed ? grabbing : grab;
+        moved => {
+            if root.from < 0 { root.from = floor(self.pressed-y / root.line); }
+            root.way = clamp(self.mouse-y - self.pressed-y, -root.from * root.line, (Session.input-tools-on - 1 - root.from) * root.line);
+        }
+        pointer-event(event) => {
+            if root.from >= 0 && event.kind != PointerEventKind.move && event.kind != PointerEventKind.down {
+                root.drop(event.kind == PointerEventKind.up);
+            }
+        }
+    }
+    function drop(stays: bool) {
+        let from = root.from;
+        let to = root.to;
+        root.from = -1;
+        root.way = 0px;
+        if stays && from != to { Session.move-tool(from, to); }
+    }
+}
+
+export component AppearanceDialog inherits AppModal {
+    private property <ToolbarTools> chosen: Session.tools;
+    // What the bar with these tools takes.
+    private property <length> bar-width;
+    function save() { Session.choose-tools(root.chosen); root.chosen = Session.tools; }
+    title: @tr("Toolbar Appearance");
+    note: @tr("Choose which controls the bar of a session has. All of them stay in the menu.");
+    card-width: max(960px, root.bar-width + 2 * Space.xl);
+    steady: !Viewport.compact;
+    confirm: @tr("Done");
+    other: @tr("Reset to Universal");
+    other-chosen => { Session.choose-preset(1); root.chosen = Session.tools; }
+    confirmed => { Shell.dialog = Dialog.none; }
+    HorizontalLayout {
+        spacing: Space.md;
+        if !Viewport.compact: Small { text: @tr("Presets"); horizontal-stretch: 1; }
+        Segmented { horizontal-stretch: Viewport.compact ? 1 : 0; options: [@tr("Minimal"), @tr("Universal"), @tr("Show All")]; index: Session.tools-preset; selected(i) => { Session.choose-preset(i); root.chosen = Session.tools; } }
+    }
+    if !Viewport.compact: Rectangle {
+        height: Size.top-bar;
+        border-radius: Size.radius;
+        border-width: Size.border;
+        border-color: Palette.divider;
+        background: Palette.sidebar;
+        clip: true;
+        // In a window with no room for all of it, only the bar is cut off.
+        min-width: 0px;
+        preferred-width: 0px;
+        bar := HorizontalLayout {
+            init => { root.bar-width = self.min-width; }
+            changed min-width => { root.bar-width = self.min-width; }
+            padding-left: Space.md;
+            padding-right: Space.md;
+            spacing: Space.sm;
+            Rectangle { horizontal-stretch: 1; }
+            VerticalLayout { alignment: center; VideoTools { visible: self.any; } }
+            VerticalLayout { alignment: center; InputTools { visible: self.any; } }
+            HorizontalLayout {
+                horizontal-stretch: 1;
+                alignment: end;
+                spacing: Space.sm;
+                if Session.tools.fullscreen: VerticalLayout { alignment: center; FullscreenTool { } }
+                if Session.tools.more: VerticalLayout { alignment: center; MoreTool { } }
+                if Session.tools.route: Small { text: Session.route; color: Palette.text-muted; }
+            }
+        }
+        // Only to be looked at.
+        TouchArea { }
+    }
+    if !Viewport.compact: HorizontalLayout {
+        spacing: Space.md;
+        Column {
+            name: @tr("Stream & Telemetry");
+            SwitchLine { text: @tr("Video Settings"); checked: root.chosen.video; toggled(on) => { root.chosen.video = on; root.save(); } }
+            SwitchLine { text: @tr("Display Source"); checked: root.chosen.display; toggled(on) => { root.chosen.display = on; root.save(); } }
+            SwitchLine { text: @tr("Frame Rate (FPS)"); checked: root.chosen.rate; toggled(on) => { root.chosen.rate = on; root.save(); } }
+            SwitchLine { text: @tr("Resolution"); checked: root.chosen.size; toggled(on) => { root.chosen.size = on; root.save(); } }
+            SwitchLine { text: @tr("Audio Mute"); checked: root.chosen.sound; toggled(on) => { root.chosen.sound = on; root.save(); } }
+            SwitchLine { text: @tr("Telemetry Graph"); checked: root.chosen.stats; toggled(on) => { root.chosen.stats = on; root.save(); } }
+            SwitchLine { text: @tr("Stats Settings"); checked: root.chosen.stats-settings; toggled(on) => { root.chosen.stats-settings = on; root.save(); } }
+        }
+        Column {
+            name: @tr("Input & Tools");
+            tag: @tr("Reorderable");
+            ToolList { }
+        }
+        Column {
+            name: @tr("Network & Window");
+            SwitchLine { text: @tr("Fullscreen"); checked: root.chosen.fullscreen; toggled(on) => { root.chosen.fullscreen = on; root.save(); } }
+            SwitchLine { text: @tr("More Tools (···)"); checked: root.chosen.more; toggled(on) => { root.chosen.more = on; root.save(); } }
+            SwitchLine { text: @tr("Connection Method"); checked: root.chosen.route; toggled(on) => { root.chosen.route = on; root.save(); } }
+        }
+    }
+}

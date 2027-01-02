@@ -1,6 +1,8 @@
 //! Input the video window cannot get by itself: raw mouse movement for games,
 //! and the keys the system acts on.
 
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+mod mouse;
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
@@ -21,4 +23,9 @@ pub enum MouseEvent {
     Button { button: i32, pressed: bool },
     /// Whole clicks of the wheel; up and right are positive.
     Scrolled { vertical: i32, horizontal: i32 },
+}
+
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+fn lock<T>(mutex: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }

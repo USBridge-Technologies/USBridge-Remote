@@ -1,8 +1,8 @@
 // The scripts a KVM runs by itself: their list, an editor, and what one prints.
 
-import { Palette, Space, Size, Icons, Small, Mono, Label, Divider, Button, ButtonKind, IconButton, MenuItem, MenuPanel, MenuDivider, TextField, CodeField, EmptyState, Modal, Viewport } from "../kit.slint";
-import { Scripts, ScriptView, ScriptRow, ScriptState } from "../state.slint";
-import { Widths, TableHead, StateCell } from "table.slint";
+import { Button, ButtonKind, CodeField, Divider, EmptyState, IconButton, Icons, Label, MenuDivider, MenuItem, MenuPanel, Modal, Mono, Palette, Size, Small, Space, TextField, Viewport } from "../kit.slint";
+import { ScriptRow, ScriptState, ScriptView, Scripts } from "../state.slint";
+import { StateCell, TableHead, Widths } from "table.slint";
 
 component State inherits StateCell {
     in property <ScriptState> state;

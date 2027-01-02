@@ -1,0 +1,53 @@
+// The menus of the controls for games.
+
+import { CloseButton, Dot, Icons, MenuDivider, MenuItem, Palette, Size, Small, Space, Title, Viewport } from "../../kit.slint";
+import { Game, Session, SessionMenu } from "../../state.slint";
+import { MenuSizes } from "menus.slint";
+
+// The layouts there are, and what can be done with the one in use.
+export component GameEntries inherits VerticalLayout {
+    HorizontalLayout {
+        height: MenuSizes.game-title;
+        padding-left: Size.control-padding;
+        padding-right: Size.control-padding;
+        Title { text: @tr("Game Mode"); vertical-alignment: center; horizontal-stretch: 1; }
+        VerticalLayout { alignment: center; CloseButton { clicked => { Session.menu = SessionMenu.none; } } }
+    }
+    for row in Game.rows: HorizontalLayout {
+        padding-left: row.nested ? Space.xl : 0px;
+        MenuItem {
+            horizontal-stretch: 1;
+            prominent: true;
+            choice: true;
+            icon: row.pad ? Icons.gamepad : Icons.keyboard;
+            text: row.text;
+            selected: row.selected;
+            opens: row.opens;
+            open: row.open;
+            clicked => { Game.choose(row.id); }
+        }
+    }
+    MenuDivider { }
+    MenuItem { prominent: true; icon: Icons.pencil; text: @tr("Edit layout…"); clicked => { Session.menu = SessionMenu.none; Game.edit(); } }
+    MenuItem { prominent: true; icon: Icons.copy; text: @tr("Copy layout code"); clicked => { Session.menu = SessionMenu.none; Game.copy-code(); } }
+    MenuItem { prominent: true; icon: Icons.clipboard; text: @tr("Paste layout code"); clicked => { Game.paste-code(); } }
+    if Game.own: MenuItem { prominent: true; danger: true; icon: Icons.trash-2; text: @tr("Delete layout"); clicked => { Game.delete(); } }
+    MenuDivider { }
+    MenuItem { prominent: true; text: @tr("Show game controls"); switchable: true; checked: Game.on; clicked => { Session.menu = SessionMenu.none; Game.switch(!Game.on); } }
+}
+
+// What the button over the picture opens.
+export component GameQuickEntries inherits VerticalLayout {
+    HorizontalLayout {
+        height: Viewport.main-menu-row;
+        padding-left: Size.control-padding;
+        padding-right: Size.control-padding;
+        spacing: Space.sm;
+        Small { text: Game.name; color: Palette.text; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+        VerticalLayout { alignment: center; Dot { tint: Palette.positive; } }
+    }
+    MenuDivider { }
+    MenuItem { prominent: true; text: Game.folded ? @tr("Show controls") : @tr("Hide controls"); status: Game.folded ? @tr("Off") : @tr("On"); clicked => { Session.menu = SessionMenu.none; Game.fold(!Game.folded); } }
+    MenuItem { prominent: true; text: @tr("Switch preset…"); opens: true; clicked => { Session.menu = SessionMenu.game; } }
+    MenuItem { prominent: true; danger: true; text: @tr("Exit Game Mode"); clicked => { Session.menu = SessionMenu.none; Game.switch(false); } }
+}

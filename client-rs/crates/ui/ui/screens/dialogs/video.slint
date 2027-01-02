@@ -1,0 +1,80 @@
+// The choices of the picture.
+
+import { ChoiceGrid, Divider, Segmented, Select, Slider, Small, Space, SwitchLine, Viewport } from "../../kit.slint";
+import { Session } from "../../state.slint";
+import { Beside, Named } from "parts.slint";
+
+export component PictureFields inherits HorizontalLayout {
+    spacing: Space.md;
+    Named { name: @tr("Resolution"); horizontal-stretch: 1; Select { options: Session.sizes; index: Session.size; selected(i) => { Session.set-size(i); } } }
+    Named { name: @tr("Frame rate"); horizontal-stretch: 1; Select { options: Session.rates; index: Session.rate; selected(i) => { Session.set-rate(i); } } }
+}
+
+export component PhysicalFields inherits VerticalLayout {
+    spacing: Space.lg;
+    Beside { name: @tr("App"); Select { horizontal-stretch: 1; options: Session.apps; index: Session.app; selected(i) => { Session.app = i; } } }
+    if Session.can-virtual: Small { text: @tr("A virtual display mostly matters for the Sunshine-based forks (Sunshine, Vibepollo), where a physical monitor caps the refresh rate. USBridge Streamer captures the real monitors at full speed, so most likely you don't need one there."); wrap: word-wrap; }
+}
+
+export component VirtualFields inherits VerticalLayout {
+    spacing: Space.lg;
+    Beside {
+        name: @tr("Mode");
+        Select { horizontal-stretch: 1; preferred-width: 0px; options: Session.sizes; index: Session.size; selected(i) => { Session.set-size(i); } }
+        Select { horizontal-stretch: 1; preferred-width: 0px; options: Session.rates; index: Session.rate; selected(i) => { Session.set-rate(i); } }
+    }
+    Beside { name: @tr("Refresh"); Select { horizontal-stretch: 1; options: Session.refresh-rates; index: Session.refresh; selected(i) => { Session.refresh = i; } } }
+    if Session.can-be-main: SwitchLine {
+        text: @tr("Make it the main display");
+        note: @tr("The taskbar and new windows open on it. Turn it off any time with the display's Main switch.");
+        checked: Session.virtual-main;
+        toggled(on) => { Session.virtual-main = on; }
+    }
+    if Session.can-be-only: SwitchLine {
+        text: @tr("Turn the other monitors off");
+        note: @tr("While a 60 Hz monitor stays on, Windows keeps the whole desktop at 60 Hz. They come back on when the virtual display goes away.");
+        checked: Session.virtual-only;
+        toggled(on) => { Session.virtual-only = on; }
+    }
+}
+
+export component BasicVideo inherits VerticalLayout {
+    spacing: Space.lg;
+    Named { name: @tr("Codec"); Segmented { strong: true; options: Session.codecs; index: Session.codec; selected(i) => { Session.set-codec(i); } } }
+    // A phone shows them all; a wide window has them in its bar, too.
+    if Viewport.compact: Named { name: @tr("Frame rate"); ChoiceGrid { columns: 3; options: Session.rates; index: Session.rate; selected(i) => { Session.set-rate(i); } } }
+    if Viewport.compact: Named { name: @tr("Resolution"); ChoiceGrid { options: Session.sizes; index: Session.size; selected(i) => { Session.set-size(i); } } }
+    if !Viewport.compact: PictureFields { }
+}
+
+export component QualityVideo inherits VerticalLayout {
+    private property <[string]> buffers: [@tr("Off"), @tr("Low"), @tr("Medium"), @tr("High"), @tr("Highest")];
+    spacing: Space.lg;
+    Slider {
+        name: @tr("Bitrate");
+        value: Session.bitrate;
+        last: Session.bitrates.length - 1;
+        value-text: Session.bitrate < Session.bitrates.length ? Session.bitrates[Session.bitrate] : "";
+        low: Session.bitrates.length > 0 ? Session.bitrates[0] : "";
+        high: Session.bitrates.length > 0 ? Session.bitrates[Session.bitrates.length - 1] : "";
+        changed-to(i) => { Session.set-bitrate(i); }
+    }
+    Slider {
+        name: @tr("Jitter buffer");
+        value: Session.buffer;
+        last: root.buffers.length - 1;
+        value-text: root.buffers[Session.buffer];
+        low: @tr("Least delay");
+        high: @tr("Unsteady network");
+        changed-to(i) => { Session.set-buffer(i); }
+    }
+}
+
+export component OtherVideo inherits VerticalLayout {
+    spacing: Space.md;
+    SwitchLine { text: @tr("4:4:4 color"); note: Session.full-color-available ? @tr("Full chroma resolution for sharper text.") : @tr("Not available with this machine and codec."); enabled: Session.full-color-available; checked: Session.full-color && Session.full-color-available; toggled(on) => { Session.set-full-color(on); } }
+    Divider { }
+    SwitchLine { text: @tr("HDR color"); note: Session.hdr-available ? "" : @tr("Not available with this machine and codec."); enabled: Session.hdr-available; checked: Session.hdr && Session.hdr-available; toggled(on) => { Session.set-hdr(on); } }
+    Divider { }
+    SwitchLine { text: @tr("Smooth over late frames"); note: @tr("Fills gaps an unsteady network leaves."); checked: Session.smooth-gaps; toggled(on) => { Session.set-smooth-gaps(on); } }
+}

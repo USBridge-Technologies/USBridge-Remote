@@ -1,0 +1,23 @@
+// What the user has set.
+
+export global Preferences {
+    in property <[string]> languages;
+    in property <int> language;
+    in property <int> renderer;
+    in property <bool> sync-frames;
+    in property <bool> swap-win-alt;
+    in property <int> channel;
+    in property <bool> checking-updates;
+    // What came of the check, and the page of a newer version if there is one.
+    in property <string> update-status;
+    in property <string> update-page;
+    in property <string> control-url;
+    in property <string> control-error;
+    callback save-control-url(string);
+    callback set-language(int);
+    callback set-renderer(int);
+    callback set-sync-frames(bool);
+    callback set-swap-win-alt(bool);
+    callback set-channel(int);
+    callback check-updates;
+}

@@ -1,0 +1,56 @@
+// The pages about a machine, and the ways to them.
+
+import { Button, ButtonKind, Icons, NavRow, Space } from "../../kit.slint";
+import { Host, HostPage } from "../../state.slint";
+
+export global Pages {
+    out property <bool> about-kvm: Host.page == HostPage.network || Host.page == HostPage.system || Host.page == HostPage.sd-card || Host.page == HostPage.events;
+    out property <bool> about-devices: Host.page == HostPage.overview || Host.page == HostPage.usb || Host.page == HostPage.storage || Host.page == HostPage.profile;
+    pure public function title(page: HostPage) -> string {
+        page == HostPage.overview ? @tr("Overview")
+            : page == HostPage.usb ? @tr("USB-Passthrough")
+            : page == HostPage.storage ? @tr("Storage & Backups")
+            : page == HostPage.profile ? @tr("Device Profile")
+            : page == HostPage.network ? @tr("Network")
+            : page == HostPage.system ? @tr("System")
+            : page == HostPage.sd-card ? @tr("Storage (SD Card)")
+            : page == HostPage.events ? @tr("Event Log")
+            : page == HostPage.benchmark ? @tr("Benchmark") : @tr("Control")
+    }
+}
+
+export component PageRow inherits NavRow {
+    in property <HostPage> page;
+    text: Pages.title(root.page);
+    current: Host.page == root.page;
+    clicked => {
+        Host.drawer = false;
+        Host.open(root.page);
+    }
+}
+
+export component DeviceRows inherits VerticalLayout {
+    in property <bool> nested;
+    spacing: Space.xs;
+    PageRow { nested: root.nested; page: HostPage.overview; icon: Icons.layout-grid; }
+    PageRow { nested: root.nested; page: HostPage.usb; icon: Icons.usb; }
+    PageRow { nested: root.nested; page: HostPage.storage; icon: Icons.hard-drive; }
+    PageRow { nested: root.nested; page: HostPage.profile; icon: Icons.cpu; }
+}
+
+export component KvmRows inherits VerticalLayout {
+    in property <bool> nested;
+    spacing: Space.xs;
+    PageRow { nested: root.nested; page: HostPage.network; icon: Icons.globe; }
+    PageRow { nested: root.nested; page: HostPage.system; icon: Icons.cpu; }
+    PageRow { nested: root.nested; page: HostPage.sd-card; icon: Icons.file-text; }
+    PageRow { nested: root.nested; page: HostPage.events; icon: Icons.list; }
+}
+
+export component RebootButton inherits Button {
+    kind: ButtonKind.danger;
+    icon: Icons.power;
+    text: @tr("Reboot KVM");
+    enabled: !Host.busy;
+    clicked => { Host.activate("reboot"); }
+}

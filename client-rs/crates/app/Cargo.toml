@@ -65,5 +65,8 @@ winresource.workspace = true
 [lib]
 name = "usbridge_client"
 
+[target.'cfg(target_os = "macos")'.dependencies]
+usbridge-awdl.workspace = true
+
 [lints]
 workspace = true

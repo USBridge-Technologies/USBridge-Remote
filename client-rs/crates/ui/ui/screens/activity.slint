@@ -1,0 +1,167 @@
+// What was done, by whom.
+
+import { ListView } from "std-widgets.slint";
+import { Button, Card, ColumnTitle, Divider, EmptyState, Icon, Icons, Label, ListRow, MenuItem, MenuPanel, Mono, PageHeader, Palette, Select, Small, Space, TextField, Type, Viewport } from "../kit.slint";
+import { Activity, ActivityRow } from "../state.slint";
+import { FilterBar } from "filter.slint";
+import { Columns } from "fleet.slint";
+
+export component PeriodChoice inherits Select {
+    width: Viewport.compact ? (Viewport.width - 2 * Viewport.margin - 10px) / 2 : 142px;
+    options: [@tr("Last 24 hours"), @tr("Last 7 days"), @tr("Last 30 days"), @tr("Any time")];
+    index: Activity.period;
+    selected(i) => { Activity.period = i; Activity.changed(); }
+}
+
+export component ActionChoice inherits Select {
+    width: Viewport.compact ? (Viewport.width - 2 * Viewport.margin - 10px) / 2 : 124px;
+    options: [@tr("All actions"), @tr("Connection"), @tr("Video"), @tr("Storage"), @tr("Device"), @tr("Settings"), @tr("Account")];
+    index: Activity.category;
+    selected(i) => { Activity.category = i; Activity.changed(); }
+}
+
+export component ActorChoice inherits Select {
+    width: Viewport.compact ? (Viewport.width - 2 * Viewport.margin - 10px) / 2 : 112px;
+    options: [@tr("All actors"), @tr("User"), @tr("Agent")];
+    index: Activity.actor;
+    selected(i) => { Activity.actor = i; Activity.changed(); }
+}
+
+export component TargetChoice inherits Select {
+    width: Viewport.compact ? (Viewport.width - 2 * Viewport.margin - 10px) / 2 : 128px;
+    options: Activity.targets;
+    index: Activity.target;
+    selected(i) => { Activity.target = i; Activity.changed(); }
+}
+
+export component ExportButton inherits Button {
+    icon: Icons.download;
+    text: @tr("Export");
+    opens: true;
+    enabled: Activity.rows.length > 0;
+    clicked => { menu.show(); }
+    menu := PopupWindow {
+        x: root.width - self.width;
+        y: root.height + 6px;
+        width: 176px;
+        height: 2 * Viewport.menu-row + 10px;
+        MenuPanel {
+            MenuItem { text: @tr("Export CSV"); clicked => { Activity.export-csv(); } }
+            MenuItem { text: @tr("Export JSON"); clicked => { Activity.export-json(); } }
+        }
+    }
+}
+
+export component ActivityItem inherits ListRow {
+    in property <ActivityRow> entry;
+    in property <int> index;
+    private property <bool> open: Activity.expanded == root.index;
+    clickable: true;
+    clicked => { Activity.expand(root.index); }
+    HorizontalLayout {
+        height: 48px;
+        spacing: Space.md;
+        VerticalLayout { alignment: center; Icon { source: root.open ? Icons.chevron-down : Icons.chevron-right; size: 14px; } }
+        Mono { text: root.entry.time; color: Palette.text-muted; width: Columns.time; }
+        Label { text: root.entry.action; horizontal-stretch: 1; overflow: elide; }
+        Small { text: root.entry.actor; width: 90px; }
+        Mono { text: root.entry.target; width: Columns.target; overflow: elide; }
+    }
+    if root.open: FlexboxLayout {
+        padding-left: 26px;
+        padding-bottom: Space.lg;
+        spacing-horizontal: Space.xl;
+        spacing-vertical: Space.sm;
+        for detail in root.entry.details: HorizontalLayout {
+            spacing: 6px;
+            Small { text: detail.name + ":"; color: Palette.text-muted; }
+            Mono { text: detail.value; color: Palette.text; overflow: elide; }
+        }
+        if root.entry.details.length == 0: Small { text: @tr("No further details."); color: Palette.text-muted; }
+    }
+}
+
+export component ActivityCard inherits VerticalLayout {
+    in property <ActivityRow> entry;
+    in property <int> index;
+    private property <bool> open: Activity.expanded == root.index;
+    padding-bottom: 10px;
+    Card {
+        Rectangle {
+            TouchArea { mouse-cursor: pointer; clicked => { Activity.expand(root.index); } }
+            HorizontalLayout {
+                padding: Space.lg;
+                spacing: Space.md;
+                VerticalLayout { alignment: start; padding-top: 3px; Icon { source: root.open ? Icons.chevron-down : Icons.chevron-right; size: 14px; } }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 6px;
+                    Label { text: root.entry.action; font-size: Type.row-title; wrap: word-wrap; }
+                    HorizontalLayout {
+                        Mono { text: root.entry.time + " · "; color: Palette.text-muted; }
+                        Mono { text: root.entry.actor + " · " + root.entry.target; overflow: elide; horizontal-stretch: 1; }
+                    }
+                }
+            }
+        }
+        if root.open: Divider { }
+        if root.open: VerticalLayout {
+            padding: Space.lg;
+            spacing: Space.md;
+            for detail in root.entry.details: HorizontalLayout {
+                spacing: Space.md;
+                Small { text: detail.name; color: Palette.text-muted; }
+                Mono { text: detail.value; color: Palette.text; wrap: word-wrap; horizontal-stretch: 1; horizontal-alignment: right; }
+            }
+            if root.entry.details.length == 0: Small { text: @tr("No further details."); color: Palette.text-muted; }
+        }
+    }
+}
+
+export component ActivityScreen inherits VerticalLayout {
+    PageHeader {
+        title: @tr("Activity");
+        subtitle: @tr("Audit trail of user actions, connection sessions, and configuration changes.");
+        ExportButton { }
+    }
+    FilterBar {
+        VerticalLayout {
+            spacing: 10px;
+            TextField { icon: Icons.search; placeholder: @tr("Search actions, targets, or details…"); text <=> Activity.search; edited => { Activity.changed(); } }
+            if Viewport.compact: HorizontalLayout { spacing: 10px; PeriodChoice { } ActionChoice { } }
+            if Viewport.compact: HorizontalLayout { spacing: 10px; ActorChoice { } TargetChoice { } }
+        }
+        if !Viewport.compact: PeriodChoice { }
+        if !Viewport.compact: ActionChoice { }
+        if !Viewport.compact: ActorChoice { }
+        if !Viewport.compact: TargetChoice { }
+    }
+    if Activity.rows.length == 0: EmptyState { icon: Icons.clock; title: @tr("Nothing to show"); note: @tr("Connections, setting changes and device actions appear here."); vertical-stretch: 1; }
+    if !Viewport.compact && Activity.rows.length > 0: VerticalLayout {
+        padding-left: Viewport.margin;
+        padding-right: Viewport.margin;
+        ListRow {
+            HorizontalLayout {
+                height: 48px;
+                spacing: Space.md;
+                Rectangle { width: 14px; }
+                ColumnTitle { text: @tr("TIMESTAMP"); width: Columns.time; }
+                ColumnTitle { text: @tr("ACTION"); horizontal-stretch: 1; }
+                ColumnTitle { text: @tr("ACTOR"); width: 90px; }
+                ColumnTitle { text: @tr("TARGET"); width: Columns.target; }
+            }
+        }
+    }
+    if Activity.rows.length > 0: HorizontalLayout {
+        padding-left: Viewport.margin;
+        padding-right: Viewport.margin;
+        vertical-stretch: 1;
+        ListView {
+            horizontal-scrollbar-policy: always-off;
+            for entry[i] in Activity.rows: VerticalLayout {
+                if Viewport.compact: ActivityCard { entry: entry; index: i; }
+                if !Viewport.compact: ActivityItem { entry: entry; index: i; }
+            }
+        }
+    }
+}

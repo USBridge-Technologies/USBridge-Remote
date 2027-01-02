@@ -1,0 +1,34 @@
+// The side menu of the pages about a machine.
+
+import { Divider, Palette, Size, Space, Title } from "../../kit.slint";
+import { Host } from "../../state.slint";
+import { DeviceRows, KvmRows, Pages, RebootButton } from "pages.slint";
+import { PortMeter } from "port.slint";
+
+export component HostSide inherits Rectangle {
+    width: Size.sidebar;
+    background: Palette.sidebar;
+    Rectangle { x: parent.width - 1px; width: 1px; background: Palette.divider; }
+    VerticalLayout {
+        VerticalLayout {
+            height: 57px;
+            padding-left: 20px;
+            Title { text: Pages.about-kvm ? @tr("KVM Settings") : @tr("Devices"); vertical-alignment: center; }
+        }
+        Divider { }
+        VerticalLayout {
+            padding: Space.lg;
+            vertical-stretch: 1;
+            alignment: start;
+            if Pages.about-devices: DeviceRows { }
+            if Pages.about-kvm: KvmRows { }
+        }
+        VerticalLayout {
+            padding: Space.lg;
+            spacing: Space.md;
+            if Pages.about-kvm || Host.port.known: Divider { }
+            if Pages.about-devices && Host.port.known: PortMeter { }
+            if Pages.about-kvm: RebootButton { }
+        }
+    }
+}

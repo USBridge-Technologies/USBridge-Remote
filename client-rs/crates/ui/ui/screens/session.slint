@@ -1,10 +1,20 @@
-import { Palette, Space, Size, Icons, Icon, Title, Body, Small, Mono, Headline, Button, ButtonKind, IconButton, MenuItem, MenuPanel, Divider, KeyCatcher, Viewport } from "../kit.slint";
-import { Shell, Dialog, Session, SessionPhase, SessionMenu, TouchPhase, Game, Host, HostPage } from "../state.slint";
-import { Pages, HostSide, HostDrawer, HostContent } from "host.slint";
-import { Tool, LayoutTool, MouseTool, ClipboardTool, FullscreenTool, MoreTool, VideoTools, InputTools, Tools, MoreEntries, KeepAliveEntries, GameEntries, GameQuickEntries, NoteEntries, DisplayEntries, LayoutEntries, MouseEntries, ClipboardEntries, WifiEntries, NetworkEntries, CardEntries, MenuSizes } from "tools.slint";
-import { VirtualKeyboard, PhoneKeys } from "keyboard.slint";
+import { Body, Button, ButtonKind, Divider, Headline, Icon, IconButton, Icons, KeyCatcher, MenuItem, MenuPanel, Mono, Palette, Size, Small, Space, Title, Viewport } from "../kit.slint";
+import { Dialog, Game, Host, HostPage, Session, SessionMenu, SessionPhase, Shell, TouchPhase } from "../state.slint";
 import { BenchmarkPage } from "benchmark.slint";
 import { GameControls, GameEditor } from "game.slint";
+import { HostContent } from "host/content.slint";
+import { HostDrawer } from "host/drawer.slint";
+import { Pages } from "host/pages.slint";
+import { HostSide } from "host/side.slint";
+import { PhoneKeys, VirtualKeyboard } from "keyboard.slint";
+import { InputTools, VideoTools } from "tools/bars.slint";
+import { ClipboardTool, FullscreenTool, LayoutTool, MoreTool, MouseTool, Tool } from "tools/buttons.slint";
+import { GameEntries, GameQuickEntries } from "tools/game_menus.slint";
+import { ClipboardEntries, DisplayEntries, LayoutEntries, MouseEntries } from "tools/input_menus.slint";
+import { MenuSizes } from "tools/menus.slint";
+import { KeepAliveEntries, MoreEntries, NoteEntries } from "tools/more_menu.slint";
+import { CardEntries, NetworkEntries, WifiEntries } from "tools/network_menus.slint";
+import { Tools } from "tools/tiles.slint";
 
 // The session's own sections and what else there is.
 component Tab inherits Rectangle {

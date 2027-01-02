@@ -1,7 +1,7 @@
 // The controls for games, as they lie over the picture and in their editor.
 
-import { Palette, GameLooks, Fade, Type, Space, Size, Motion, Icons, Icon, Title, Label, Small, Mono, Divider, Button, ButtonKind, IconButton, CloseButton, TextField, Select, Segmented, Slider, SliderLine, SwitchLine, MenuItem, MenuPanel, Viewport } from "../kit.slint";
-import { Session, TouchPhase, Game, GameShape, GameControl, GameKind, GameAdd, GameSetting } from "../state.slint";
+import { Button, ButtonKind, CloseButton, Divider, Fade, GameLooks, Icon, IconButton, Icons, Label, MenuItem, MenuPanel, Mono, Motion, Palette, Segmented, Select, Size, Slider, SliderLine, Small, Space, SwitchLine, TextField, Title, Type, Viewport } from "../kit.slint";
+import { Game, GameAdd, GameControl, GameKind, GameSetting, GameShape, Session, TouchPhase } from "../state.slint";
 
 component ControlFace inherits Rectangle {
     in property <GameControl> control;

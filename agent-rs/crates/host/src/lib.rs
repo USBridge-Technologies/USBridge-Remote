@@ -30,3 +30,9 @@ pub mod x11;
 fn in_path(program: &str) -> bool {
     std::env::var_os("PATH").is_some_and(|path| std::env::split_paths(&path).any(|folder| folder.join(program).is_file()))
 }
+
+/// What a program prints, or nothing if it cannot be run.
+#[cfg(target_os = "macos")]
+fn printed(program: &str, args: &[&str]) -> String {
+    std::process::Command::new(program).args(args).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default()
+}

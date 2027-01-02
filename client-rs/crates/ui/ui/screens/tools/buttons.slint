@@ -1,0 +1,187 @@
+// The tools of a session, as buttons of its bar.
+
+import { IconButton, Icons, Motion, Palette, ToolValue, Viewport } from "../../kit.slint";
+import { Bench, Dialog, Host, HostPage, Mcp, Scripts, Session, SessionMenu, SessionPhase, Shell } from "../../state.slint";
+import { MenuSizes, Menus } from "menus.slint";
+
+// Opens one of the session's menus under the control that was clicked.
+export component MenuButton inherits ToolValue {
+    in property <SessionMenu> menu;
+    active: Session.menu == root.menu;
+    clicked => {
+        Menus.toggle(root.menu, root.absolute-position.x + root.width / 2);
+    }
+}
+
+export component BarButton inherits IconButton {
+    small: !Viewport.compact;
+    tint: Palette.text;
+}
+
+export component Tool inherits BarButton {
+    enabled: Session.phase == SessionPhase.live;
+}
+
+export component MenuTool inherits BarButton {
+    in property <SessionMenu> menu;
+    active: Session.menu == root.menu;
+    clicked => {
+        Menus.toggle(root.menu, root.absolute-position.x + root.width / 2);
+    }
+}
+
+export component SettingsTool inherits BarButton {
+    icon: Icons.video;
+    label: @tr("Video settings");
+    clicked => {
+        Session.menu = SessionMenu.none;
+        Shell.dialog = Dialog.video-settings;
+    }
+}
+
+export component SoundTool inherits Tool {
+    icon: Session.muted ? Icons.volume-off : Icons.volume-2;
+    label: Session.muted ? @tr("Unmute") : @tr("Mute");
+    on: Session.muted;
+    clicked => { Session.toggle-sound(); }
+}
+
+export component KeyboardTool inherits Tool {
+    icon: Icons.keyboard;
+    label: @tr("Virtual keyboard");
+    on: Session.keyboard && Host.page == HostPage.control;
+    clicked => { Menus.keyboard(); }
+}
+
+export component LayoutTool inherits MenuTool {
+    menu: SessionMenu.layout;
+    icon: Icons.square-a;
+    label: @tr("Keyboard layout");
+}
+
+export component MouseTool inherits MenuTool {
+    menu: SessionMenu.mouse;
+    icon: Icons.mouse;
+    label: @tr("Mouse mode");
+    on: Session.mouse-captured;
+    enabled: Session.phase == SessionPhase.live;
+}
+
+export component ClipboardTool inherits MenuTool {
+    menu: SessionMenu.clipboard;
+    icon: Icons.clipboard-sync;
+    label: @tr("Clipboard sync");
+    enabled: Session.phase == SessionPhase.live;
+}
+
+export component ScreenshotTool inherits Tool {
+    icon: Icons.camera;
+    label: @tr("Take screenshot");
+    clicked => {
+        Session.take-screenshot();
+        root.glows = true;
+        // The first only starts it, the second only begins it anew.
+        lit.start();
+        lit.restart();
+    }
+    lit := Timer {
+        interval: Motion.glow;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.glows = false;
+        }
+    }
+}
+
+export component WifiTool inherits MenuTool {
+    menu: SessionMenu.wifi;
+    icon: Icons.wifi;
+    label: @tr("Wi-Fi Streaming Mode");
+    on: Session.wifi-held;
+}
+
+export component MoreTool inherits BarButton {
+    icon: Icons.ellipsis;
+    label: @tr("All tools");
+    small: false;
+    on: Session.menu == SessionMenu.tools;
+    // Its menu ends where it does.
+    clicked => { Menus.toggle(SessionMenu.tools, root.absolute-position.x + root.width - MenuSizes.tools-width / 2); }
+}
+
+export component FullscreenTool inherits Tool {
+    icon: Icons.maximize;
+    label: @tr("Fullscreen");
+    // It stands alone.
+    small: false;
+    clicked => { Menus.fullscreen(); }
+}
+
+export component StatsTool inherits Tool {
+    icon: Icons.trending;
+    label: @tr("Statistics over the picture");
+    on: Session.note;
+    clicked => { Session.toggle-note(); }
+}
+
+export component HotkeysTool inherits BarButton {
+    icon: Icons.command;
+    label: @tr("Hotkeys");
+    clicked => { Menus.dialog(Dialog.hotkeys); }
+}
+
+export component BenchmarkTool inherits BarButton {
+    icon: Icons.gauge;
+    label: @tr("Benchmark");
+    on: Bench.running;
+    clicked => { Menus.benchmark(); }
+}
+
+export component McpTool inherits BarButton {
+    icon: Icons.bot;
+    label: @tr("MCP");
+    on: Mcp.running;
+    clicked => { Menus.dialog(Dialog.mcp); }
+}
+
+export component NetworkTool inherits MenuTool {
+    menu: SessionMenu.network;
+    icon: Icons.network;
+    label: @tr("Host network");
+    on: Host.network-on;
+}
+
+export component CardTool inherits MenuTool {
+    menu: SessionMenu.card;
+    icon: Icons.sd-card;
+    label: @tr("KVM storage");
+}
+
+export component ScriptsTool inherits BarButton {
+    icon: Icons.terminal;
+    label: @tr("Scripts");
+    on: Scripts.running;
+    clicked => { Session.menu = SessionMenu.none; Scripts.open(); }
+}
+
+// Opens a menu that is otherwise reached through another one.
+export component KeepAliveTool inherits MenuTool {
+    menu: SessionMenu.keep-alive;
+    icon: Icons.coffee;
+    label: @tr("Keep-alive");
+    on: Session.keep-alive > 0;
+}
+
+export component NoteTool inherits MenuTool {
+    menu: SessionMenu.note;
+    icon: Icons.sliders-vertical;
+    label: @tr("Stats Overlay Settings");
+}
+
+export component DisplayTool inherits MenuTool {
+    menu: SessionMenu.display;
+    icon: Icons.monitor;
+    label: @tr("Display");
+    enabled: Session.phase == SessionPhase.live;
+}

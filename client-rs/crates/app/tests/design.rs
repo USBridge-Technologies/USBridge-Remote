@@ -1,19 +1,25 @@
 //! Keeps the design in one place.
 
-use std::{fs, path::PathBuf};
+use std::{fs, path::Path};
 
-fn sources() -> Vec<(String, String)> {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../ui/ui");
-    let mut files = Vec::new();
-    for folder in ["", "kit", "screens"] {
-        for entry in fs::read_dir(root.join(folder)).unwrap() {
-            let path = entry.unwrap().path();
-            if path.extension().is_some_and(|e| e == "slint") {
-                files.push((path.file_name().unwrap().to_string_lossy().into_owned(), fs::read_to_string(&path).unwrap()));
-            }
+fn read(root: &Path, folder: &Path, files: &mut Vec<(String, String)>) {
+    for entry in fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            read(root, &path, files);
+        } else if path.extension().is_some_and(|e| e == "slint") {
+            let name = path.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/");
+            files.push((name, fs::read_to_string(&path).unwrap()));
         }
     }
-    assert!(files.len() > 8);
+}
+
+/// Every file of the window, by its place in the folder.
+fn sources() -> Vec<(String, String)> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/ui");
+    let mut files = Vec::new();
+    read(&root, &root, &mut files);
+    assert!(files.len() > 40);
     files
 }
 
@@ -31,7 +37,7 @@ fn colours_come_from_the_tokens() {
 
 #[test]
 fn screens_use_the_kit_not_raw_text_or_inputs() {
-    let kit = |f: &str| ["tokens.slint", "basics.slint", "controls.slint", "layout.slint"].contains(&f);
+    let kit = |f: &str| f == "tokens.slint" || f.starts_with("kit/");
     let found = offenders(r"\b(Text|TextInput|LineEdit|ComboBox|CheckBox|Switch)\s*\{|\bfont-family\b|\bfont-size:\s*\d+(\.\d+)?px", |f| kit(f) || f == "app.slint");
     assert!(found.is_empty(), "{found:#?}");
 }

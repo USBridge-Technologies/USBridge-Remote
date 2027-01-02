@@ -1,10 +1,7 @@
-use std::{ffi::{CStr, c_int, c_void}, sync::atomic::{AtomicBool, Ordering}};
+use std::ffi::{c_int, c_void};
 
-use super::{Api, Hole, Input, NOTE_SIZE, Rect, Stats, VideoBackend, whole};
+use super::{Api, Hole, Input, Rect, Stats, VideoBackend, shared::{Claim, gpu_name, picture}, vulkan};
 use crate::ffi;
-
-/// The renderer keeps its surface in globals.
-static IN_USE: AtomicBool = AtomicBool::new(false);
 
 /// Tells the C code where Java is. Its classes are the Go client's
 /// VulkanOverlayBridge and VideoSurfaceBridge.
@@ -30,21 +27,20 @@ unsafe extern "C" fn Java_io_usbridge_client_PhaseBridge_onVsync(env: *mut c_voi
 }
 
 /// A `SurfaceView` over the app, drawn with Vulkan or by the decoder itself.
-pub struct Overlay(());
+pub struct Overlay {
+    _claim: Claim,
+}
 
 impl Overlay {
     /// The activity is the only parent there is. Waits for the UI thread of
     /// Java, which is another one than the app's.
     pub fn new(_parent: usize, area: Rect, _vsync: bool) -> Option<Self> {
-        if IN_USE.swap(true, Ordering::AcqRel) {
-            return None;
-        }
-        // SAFETY: IN_USE keeps others out.
+        let claim = Claim::new()?;
+        // SAFETY: the claim keeps others out.
         if unsafe { ffi::android_vk_create(area.x, area.y, area.width, area.height) } == 0 {
-            IN_USE.store(false, Ordering::Release);
             return None;
         }
-        Some(Self(()))
+        Some(Self { _claim: claim })
     }
 }
 
@@ -58,7 +54,6 @@ impl Drop for Overlay {
     fn drop(&mut self) {
         // SAFETY: created, and only once.
         unsafe { ffi::android_vk_destroy() };
-        IN_USE.store(false, Ordering::Release);
     }
 }
 
@@ -70,11 +65,7 @@ impl VideoBackend for Overlay {
     }
 
     fn gpu(&self) -> String {
-        let mut name = [0; 256];
-        unsafe {
-            ffi::android_vk_get_gpu_name(name.as_mut_ptr(), name.len() as c_int);
-            CStr::from_ptr(name.as_ptr()).to_string_lossy().into_owned()
-        }
+        unsafe { gpu_name(ffi::android_vk_get_gpu_name) }
     }
 
     fn place(&self, area: Rect) {
@@ -111,31 +102,15 @@ impl VideoBackend for Overlay {
     }
 
     fn set_note(&self, note: Option<&[u8]>, scale: f32) {
-        let whole = (NOTE_SIZE.0 * NOTE_SIZE.1 * 4) as usize;
-        match note.filter(|n| n.len() == whole) {
-            Some(note) => unsafe {
-                ffi::vk_hud_set_scale(scale);
-                ffi::vk_hud_set_pixels(note.as_ptr(), NOTE_SIZE.0 as c_int, NOTE_SIZE.1 as c_int);
-            },
-            None => unsafe { ffi::vk_hud_clear() },
-        }
+        vulkan::set_note(note, scale);
     }
 
     fn set_marks(&self, marks: Option<(&[u8], u32, u32)>) {
-        match whole(marks) {
-            Some((pixels, width, height)) => {
-                unsafe { ffi::vk_aivision_set_pixels(pixels.as_ptr(), width, height) };
-            }
-            None => unsafe { ffi::vk_aivision_clear() },
-        }
+        vulkan::set_marks(marks);
     }
 
     fn show(&self, rgba: &mut [u8], width: u32, height: u32) -> bool {
-        let stride = width as usize * 4;
-        if width == 0 || height == 0 || rgba.len() < stride * height as usize {
-            return false;
-        }
-        let (Ok(width), Ok(height), Ok(stride)) = (width.try_into(), height.try_into(), stride.try_into()) else { return false };
+        let Some((width, height, stride)) = picture(rgba, width, height) else { return false };
         unsafe { ffi::android_vk_try_submit(rgba.as_mut_ptr(), width, height, stride) != 0 }
     }
 }

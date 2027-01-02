@@ -1,0 +1,254 @@
+// The dialog that is open.
+
+import { Button, ButtonKind, Divider, Field, Icons, Mono, Overline, Palette, Segmented, Select, Size, Slider, Small, Space, SwitchLine, TextField, Viewport } from "../../kit.slint";
+import { Asked, Dialog, Host, Machines, Session, Sharing, Shell, User } from "../../state.slint";
+import { ScriptsDialog } from "../scripts.slint";
+import { ShareInvitation, ShareRights, ShareTexts } from "../sharing.slint";
+import { SnapshotsDialog } from "../snapshots.slint";
+import { AppearanceDialog } from "appearance.slint";
+import { McpDialog } from "assistant.slint";
+import { BenchmarkDialog } from "benchmark.slint";
+import { KvmDialog, UsbDriverDialog } from "kvm.slint";
+import { NameField, RegisterCard, UsbCard } from "machine.slint";
+import { AppModal, Inline, Named } from "parts.slint";
+import { BasicVideo, OtherVideo, PhysicalFields, QualityVideo, VirtualFields } from "video.slint";
+
+export component Dialogs inherits Rectangle {
+    if Shell.dialog == Dialog.machine: AppModal {
+        private property <bool> new: Machines.current < 0;
+        title: Machines.over-usb ? @tr("Over USB") : self.new ? @tr("Manual Setup") : @tr("Edit Connection");
+        confirm-icon: Icons.save;
+        confirm-enabled: (Machines.form-lan != "" || Machines.form-tailscale != "") && Machines.form-token != "";
+        confirmed => { Machines.save(); }
+        other: self.new || Machines.over-usb ? @tr("Connect") : @tr("Copy link");
+        other-chosen => {
+            if self.new || Machines.over-usb {
+                Machines.try-out();
+            } else {
+                Machines.copy-link();
+            }
+        }
+        if Machines.over-usb: UsbCard { }
+        NameField { }
+        Field { name: "LAN"; TextField { text <=> Machines.form-lan; mono: true; pastes: true; label: "LAN"; placeholder: "192.168.1.100"; } }
+        Field { name: "TS"; TextField { text <=> Machines.form-tailscale; mono: true; pastes: true; label: "TS"; placeholder: "100.64.0.1"; } }
+        Field { name: @tr("Token"); hint: @tr("Shown in the agent, or on the KVM's screen."); TextField { text <=> Machines.form-token; mono: true; password: true; pastes: true; placeholder: @tr("Paste token…"); } }
+        if User.sync-ready: SwitchLine { text: @tr("Sync to my account"); checked: Machines.form-sync; toggled(on) => { Machines.form-sync = on; } }
+        // With an address there it is in the tailnet already.
+        if Machines.form-tailscale == "": RegisterCard { }
+    }
+    if Shell.dialog == Dialog.scan-qr: AppModal {
+        title: @tr("Scan QR Code");
+        note: @tr("Hold the QR code of the agent or the KVM in front of the camera.");
+        confirm: "";
+        if Shell.dialog-error == "": Rectangle {
+            height: 280px;
+            border-radius: Size.radius;
+            clip: true;
+            background: Palette.letterbox;
+            if Machines.viewfinder.width == 0: Small { text: @tr("Starting the camera…"); horizontal-alignment: center; vertical-alignment: center; }
+            Image { width: 100%; height: 100%; source: Machines.viewfinder; image-fit: contain; }
+        }
+    }
+    if Shell.dialog == Dialog.paste-link: AppModal {
+        title: @tr("Paste Link");
+        confirm-icon: Icons.save;
+        confirm-enabled: Machines.link != "";
+        confirmed => { Machines.import-link(); }
+        other: @tr("Connect");
+        other-chosen => { Machines.try-link(); }
+        NameField { }
+        Field { name: @tr("Link"); TextField { text <=> Machines.link; mono: true; tall: true; pastes: true; label: @tr("Link"); placeholder: "usbridge://connect?…"; } }
+        RegisterCard { }
+    }
+    if Shell.dialog == Dialog.delete-machine: AppModal {
+        title: @tr("Delete {}?", Machines.form-name);
+        note: @tr("Removes the saved connection. Nothing changes on the machine itself.");
+        confirm: @tr("Delete");
+        dangerous: true;
+        confirmed => { Machines.delete(); }
+    }
+    if Shell.dialog == Dialog.share: AppModal {
+        card-width: 824px;
+        title: @tr("Share access: {}", Sharing.name);
+        note: @tr("Guests sign in with their e-mail and get an invitation by mail. Your master key is never shared.");
+        aside: ShareTexts.plan;
+        offer: ShareTexts.offer;
+        offer-chosen => { ShareTexts.buy(); }
+        // Below everything on a phone, else below the guests.
+        confirm: Viewport.compact ? ShareTexts.send : "";
+        confirm-icon: Icons.send;
+        confirm-enabled: ShareTexts.ready;
+        confirmed => { Sharing.invite(); }
+        if Viewport.compact && ShareTexts.plan != "": Small { text: ShareTexts.plan; }
+        if Viewport.compact: VerticalLayout { spacing: Space.xl; ShareInvitation { } ShareRights { } }
+        if !Viewport.compact: HorizontalLayout {
+            spacing: 22px;
+            ShareInvitation { preferred-width: 311px; horizontal-stretch: 0; }
+            ShareRights { preferred-width: 0px; horizontal-stretch: 1; }
+        }
+    }
+    if Shell.dialog == Dialog.reset-passphrase: AppModal {
+        title: @tr("Reset passphrase");
+        note: @tr("Connections that exist only in the synced data are lost. Those on this device are uploaded with the new passphrase.");
+        confirm: @tr("Reset");
+        dangerous: true;
+        confirm-enabled: User.passphrase != "";
+        confirmed => { User.reset-passphrase(); }
+        TextField { text <=> User.passphrase; password: true; placeholder: @tr("New passphrase"); }
+    }
+    if Shell.dialog == Dialog.delete-account: AppModal {
+        title: @tr("Delete account?");
+        note: @tr("Your account, licenses and synced connections are deleted for good. Connections saved on this device stay.");
+        confirm: @tr("Delete account");
+        dangerous: true;
+        confirmed => { User.delete-account(); }
+    }
+    if Shell.dialog == Dialog.start-stream: AppModal {
+        private property <bool> two: Session.can-virtual && !Viewport.compact;
+        private property <bool> virtual: Session.can-virtual && Viewport.compact && part == 1;
+        private property <int> part;
+        private property <string> size: Session.size < Session.sizes.length ? Session.sizes[Session.size] : "";
+        private property <string> refresh: Session.refresh < Session.refresh-rates.length ? Session.refresh-rates[Session.refresh] : "";
+        title: @tr("Start streaming");
+        note: Session.can-virtual ? @tr("Streams the machine's screen as is. A virtual display at {}@{} can be made for the session instead.", self.size, self.refresh) : @tr("Streams the machine's screen as is.");
+        card-width: self.two ? 768px : 460px;
+        confirm: self.two ? "" : self.virtual ? @tr("Virtual") : @tr("Stream as is");
+        confirmed => { Session.start(self.virtual); }
+        dismissed => { Session.disconnect(); }
+        if Session.can-virtual && Viewport.compact: Segmented { options: [@tr("Physical screen"), @tr("Virtual display")]; index: part; selected(i) => { part = i; } }
+        if !self.two && !self.virtual: PhysicalFields { }
+        if self.virtual: VirtualFields { }
+        if self.two: HorizontalLayout {
+            spacing: Space.xl;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                preferred-width: 0px;
+                spacing: Space.lg;
+                Overline { name: @tr("Physical screen"); color: Palette.text-muted; }
+                PhysicalFields { }
+                Rectangle { vertical-stretch: 1; }
+                Divider { }
+                HorizontalLayout { alignment: end; Button { kind: ButtonKind.primary; text: @tr("Stream as is"); clicked => { Session.start(false); } } }
+            }
+            Rectangle { width: 1px; background: Palette.divider; }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                preferred-width: 0px;
+                spacing: Space.lg;
+                Overline { name: @tr("Virtual display"); color: Palette.text-muted; }
+                VirtualFields { }
+                Rectangle { vertical-stretch: 1; }
+                Divider { }
+                HorizontalLayout { alignment: end; Button { text: @tr("Virtual"); clicked => { Session.start(true); } } }
+            }
+        }
+    }
+    if Shell.dialog == Dialog.video-settings: AppModal {
+        private property <int> part;
+        sheet: true;
+        title: @tr("Stream settings");
+        card-width: 768px;
+        confirm: @tr("Apply");
+        confirmed => { Session.apply(); }
+        dismissed => { Session.forget-choices(); }
+        if Viewport.compact: Segmented { options: [@tr("Basic"), @tr("Advanced")]; index: part; selected(i) => { part = i; } }
+        if Viewport.compact && part == 0: BasicVideo { }
+        if Viewport.compact && part == 1: QualityVideo { }
+        if Viewport.compact && part == 1: Divider { }
+        if Viewport.compact && part == 1: OtherVideo { }
+        if !Viewport.compact: HorizontalLayout {
+            spacing: Space.xl;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                preferred-width: 0px;
+                spacing: Space.lg;
+                BasicVideo { }
+                Divider { }
+                QualityVideo { }
+            }
+            Rectangle { width: 1px; background: Palette.divider; }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                preferred-width: 0px;
+                alignment: start;
+                spacing: Space.lg;
+                Overline { name: @tr("Other settings"); color: Palette.text-muted; }
+                OtherVideo { }
+            }
+        }
+    }
+    if Shell.dialog == Dialog.power: AppModal {
+        title: @tr("Power controls");
+        note: Host.power-light;
+        confirm: @tr("Hold to confirm");
+        hold: true;
+        confirmed => { Host.press-power(); }
+        Named {
+            name: @tr("Action");
+            Segmented { strong: true; options: [@tr("Power"), @tr("Reset")]; index: Host.power-reset ? 1 : 0; selected(i) => { Host.power-reset = i == 1; } }
+        }
+        Slider {
+            name: @tr("Duration");
+            value: Host.power-seconds;
+            last: 10;
+            value-text: Host.power-seconds == 0 ? @tr("Short") : Host.power-seconds + " s";
+            low: @tr("Short");
+            high: @tr("Long (10 s)");
+            changed-to(seconds) => { Host.power-seconds = seconds; }
+        }
+        Small {
+            text: Host.power-reset ? @tr("Restarts the machine at once. Unsaved work is lost.")
+                : Host.power-seconds < 4 ? @tr("Turns the machine on, or asks its system to shut down.")
+                : @tr("Cuts the power. Unsaved work is lost.");
+            wrap: word-wrap;
+        }
+    }
+    if Shell.dialog == Dialog.hotkeys: AppModal {
+        title: @tr("Hotkeys");
+        note: @tr("They work while the picture has the keyboard.");
+        confirm: "";
+        VerticalLayout {
+            for entry in [
+                { keys: "Ctrl+Alt+Shift+Q", does: @tr("Disconnect") },
+                { keys: "Ctrl+Alt+Shift+X", does: @tr("Fullscreen") },
+                { keys: "F11, Ctrl+Esc", does: @tr("Leave fullscreen") },
+                { keys: "Ctrl+Alt+Shift+M", does: @tr("Capture the mouse") },
+                { keys: "Ctrl+Alt+Shift+Z", does: @tr("Release the mouse") },
+                { keys: "Ctrl+Alt+Shift+N", does: @tr("Local, remote or both cursors") },
+                { keys: "Ctrl+Alt+Shift+V", does: @tr("Type the clipboard's text") },
+                { keys: "Ctrl+Alt+Shift+S", does: @tr("Statistics over the picture") },
+                { keys: "Ctrl+Alt+Shift+I", does: @tr("Microphone for the machine") },
+            ]: HorizontalLayout {
+                height: 34px;
+                spacing: Space.md;
+                Small { text: entry.does; horizontal-stretch: 1; overflow: elide; }
+                Mono { text: entry.keys; color: Palette.text; }
+            }
+        }
+    }
+    if Shell.dialog == Dialog.mcp: McpDialog { }
+    if Shell.dialog == Dialog.benchmark: BenchmarkDialog { }
+    if Shell.dialog == Dialog.appearance: AppearanceDialog { }
+    if Shell.dialog == Dialog.kvm-only: KvmDialog { }
+    if Shell.dialog == Dialog.usb-driver: UsbDriverDialog { }
+    if Shell.dialog == Dialog.scripts: ScriptsDialog { }
+    if Shell.dialog == Dialog.snapshots: SnapshotsDialog { }
+    if Shell.dialog == Dialog.host: AppModal {
+        title: Host.form-title;
+        note: Host.form-note;
+        confirm: Host.form-confirm;
+        dangerous: Host.form-dangerous;
+        card-width: Host.fields.length > 0 ? 500px : 460px;
+        confirmed => { Host.submit(); }
+        dismissed => { Host.dismiss(); }
+        for field in Host.fields: VerticalLayout {
+            if field.asked == Asked.switch: SwitchLine { text: field.name; note: field.hint; checked: field.value == "1"; toggled(on) => { Host.edit(field.index, on ? "1" : "0"); } }
+            if field.asked == Asked.choice: Inline { name: field.name; Select { horizontal-stretch: 1; mono: true; options: field.options; index: field.choice; selected(i) => { Host.edit(field.index, i); } } }
+            if field.asked == Asked.text || field.asked == Asked.password: Inline {
+                name: field.name;
+                TextField { label: field.name; text: field.value; placeholder: field.hint; mono: true; password: field.asked == Asked.password; edited(text) => { Host.edit(field.index, text); } }
+            }
+        }
+    }
+}

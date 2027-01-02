@@ -203,47 +203,27 @@ mod system {
 
 #[cfg(target_os = "macos")]
 mod system {
-    //! AirDrop and Handoff have a Wi-Fi network of their own, `awdl0`. The
-    //! adapter visits its channel many times a second, and a stream stutters.
-    //! The rule is the agent's and the Go client's: one password, for both.
+    use std::{sync::mpsc, thread, time::Duration};
 
-    use std::{io, process::Command, sync::mpsc, thread, time::Duration};
+    use usbridge_awdl as awdl;
 
     use super::Wifi;
 
-    const RULE_FILE: &str = "/etc/sudoers.d/usbridge-awdl";
-    const IFCONFIG: &str = "/sbin/ifconfig";
-    /// `$1` is the rule. A mistake in such a file would lock everybody out.
-    const ALLOW: &str = r#"set -e; f=$(mktemp); printf '%s\n' "$1" >"$f"; visudo -cf "$f"; install -m 0440 -o root -g wheel "$f" "$2"; rm -f "$f""#;
-    const ASK: &str = "on run {what, rule, target}\ndo shell script \"/bin/sh -c \" & quoted form of what & \" sh \" & quoted form of rule & \" \" & quoted form of target with administrator privileges with prompt \"USBridge wants to switch the network of AirDrop off during a stream. It asks only this once.\"\nend run";
     /// macOS switches it on again by itself after a while.
     const AGAIN: Duration = Duration::from_secs(1);
 
-    fn sudo(args: &[&str]) -> io::Result<()> {
-        let done = Command::new("sudo").arg("-n").args(args).output()?;
-        if done.status.success() { Ok(()) } else { Err(io::Error::other(String::from_utf8_lossy(&done.stderr).trim().to_owned())) }
-    }
-
-    fn allowed() -> bool {
-        ["down", "up"].iter().all(|to| sudo(&["-l", IFCONFIG, "awdl0", to]).is_ok())
-    }
-
     fn switch(off: bool) {
-        if let Err(error) = sudo(&[IFCONFIG, "awdl0", if off { "down" } else { "up" }]) {
+        if let Err(error) = awdl::switch(off) {
             tracing::info!(target: "wifi", %error, off, "AirDrop's network not switched");
         }
     }
 
     /// Asks for the administrator's password, once.
     pub fn allow() -> Result<(), String> {
-        if allowed() {
-            return Ok(());
-        }
-        let user = Command::new("id").arg("-un").output().map_err(|e| e.to_string())?;
-        let user = String::from_utf8_lossy(&user.stdout).trim().to_owned();
-        let rule = format!("{user} ALL=(root) NOPASSWD: {IFCONFIG} awdl0 down, {IFCONFIG} awdl0 up");
-        let done = Command::new("osascript").args(["-e", ASK, ALLOW, &rule, RULE_FILE]).output().map_err(|e| e.to_string())?;
-        if done.status.success() && allowed() { Ok(()) } else { Err("AirDrop's network stays on: no administrator allowed it.".into()) }
+        awdl::allow().map_err(|error| {
+            tracing::info!(target: "wifi", %error, "not allowed to switch AirDrop's network");
+            "AirDrop's network stays on: no administrator allowed it.".into()
+        })
     }
 
     /// Keeps `awdl0` down until dropped, then brings it up.
@@ -254,7 +234,7 @@ mod system {
 
     impl Quiet {
         pub fn start() -> Option<Self> {
-            if !allowed() {
+            if !awdl::is_allowed() {
                 tracing::info!(target: "wifi", "AirDrop's network is on: not allowed to switch it off");
                 return None;
             }
@@ -281,8 +261,8 @@ mod system {
     }
 
     pub fn look() -> Wifi {
-        let present = Command::new(IFCONFIG).arg("awdl0").output().is_ok_and(|o| o.status.success());
-        Wifi { present, driver_quiet: None, needs_grant: present && !allowed() }
+        let present = awdl::is_there();
+        Wifi { present, driver_quiet: None, needs_grant: present && !awdl::is_allowed() }
     }
 
     pub fn quiet_driver(_quiet: bool) -> Result<(), String> {

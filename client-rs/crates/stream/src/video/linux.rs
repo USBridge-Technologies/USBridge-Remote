@@ -1,10 +1,8 @@
-use std::{ffi::{CStr, c_int}, sync::{Mutex, PoisonError, atomic::{AtomicBool, Ordering}}};
+use std::{ffi::c_int, sync::{Mutex, PoisonError}};
 
-use super::{Api, Hole, Input, NOTE_SIZE, Rect, Stats, VideoBackend, whole};
+use super::{Api, Hole, Input, Rect, Stats, VideoBackend, shared::{Claim, gpu_name, picture, pointer, whole, whole_note}, vulkan};
 use crate::{Window, ffi};
 
-/// The renderers keep their window in globals.
-static IN_USE: AtomicBool = AtomicBool::new(false);
 /// What they take, in rectangles.
 const MOST_HOLES: usize = 1024;
 
@@ -18,16 +16,15 @@ pub struct Overlay {
     wayland: bool,
     /// Where it is, and the pixels per unit of the desktop there.
     placed: Mutex<(Rect, f32)>,
+    _claim: Claim,
 }
 
 impl Overlay {
     /// Over `area` of `parent`, a window of this process.
     pub fn new(parent: Window, area: Rect, vsync: bool) -> Option<Self> {
-        if IN_USE.swap(true, Ordering::AcqRel) {
-            return None;
-        }
+        let claim = Claim::new()?;
         let Rect { x, y, width, height } = area;
-        // SAFETY: a bad handle makes them fail; IN_USE keeps others out.
+        // SAFETY: a bad handle makes them fail; the claim keeps others out.
         let made = |api| unsafe {
             match (parent, api) {
                 (Window::X11 { window, .. }, Api::Vulkan) => ffi::vk_video_create(window, x, y, width, height),
@@ -36,11 +33,8 @@ impl Overlay {
                 (Window::Wayland { display, surface }, _) => ffi::gl_video_create_wayland(display, surface, x, y, width, height, 1.0, vsync.into()),
             }
         } != 0;
-        let Some(api) = [Api::Vulkan, Api::OpenGl].into_iter().find(|api| made(*api)) else {
-            IN_USE.store(false, Ordering::Release);
-            return None;
-        };
-        Some(Self { api, wayland: matches!(parent, Window::Wayland { .. }), placed: Mutex::new((area, 1.0)) })
+        let api = [Api::Vulkan, Api::OpenGl].into_iter().find(|api| made(*api))?;
+        Some(Self { api, wayland: matches!(parent, Window::Wayland { .. }), placed: Mutex::new((area, 1.0)), _claim: claim })
     }
 
     fn vulkan(&self) -> bool {
@@ -83,7 +77,6 @@ impl Drop for Overlay {
     fn drop(&mut self) {
         // SAFETY: created, and only once.
         unsafe { if self.vulkan() { ffi::vk_video_destroy() } else { ffi::gl_video_destroy() } };
-        IN_USE.store(false, Ordering::Release);
     }
 }
 
@@ -98,11 +91,7 @@ impl VideoBackend for Overlay {
         if !self.vulkan() {
             return String::new();
         }
-        let mut name = [0; 256];
-        unsafe {
-            ffi::vk_video_get_gpu_name(name.as_mut_ptr(), name.len() as c_int);
-            CStr::from_ptr(name.as_ptr()).to_string_lossy().into_owned()
-        }
+        unsafe { gpu_name(ffi::vk_video_get_gpu_name) }
     }
 
     fn place(&self, area: Rect) {
@@ -184,47 +173,33 @@ impl VideoBackend for Overlay {
             7 => 6,
             other => other,
         };
-        match kind {
-            1 => Some(Input::Moved { x, y }),
-            2 => Some(Input::Pressed { x, y, button }),
-            3 => Some(Input::Released { x, y, button }),
-            _ => None,
-        }
+        pointer(kind, x, y, button)
     }
 
     fn set_note(&self, note: Option<&[u8]>, scale: f32) {
-        let whole = (NOTE_SIZE.0 * NOTE_SIZE.1 * 4) as usize;
-        let (width, height) = (NOTE_SIZE.0 as c_int, NOTE_SIZE.1 as c_int);
-        unsafe {
-            match (note.filter(|n| n.len() == whole), self.vulkan()) {
-                (Some(note), true) => {
-                    ffi::vk_hud_set_scale(scale);
-                    ffi::vk_hud_set_pixels(note.as_ptr(), width, height);
-                }
-                (Some(note), false) => ffi::gl_video_hud_set_pixels(note.as_ptr(), width, height, scale),
-                (None, true) => ffi::vk_hud_clear(),
-                (None, false) => ffi::gl_video_hud_clear(),
-            }
+        if self.vulkan() {
+            return vulkan::set_note(note, scale);
+        }
+        match whole_note(note) {
+            Some((note, width, height)) => unsafe { ffi::gl_video_hud_set_pixels(note.as_ptr(), width, height, scale) },
+            None => unsafe { ffi::gl_video_hud_clear() },
         }
     }
 
     fn set_marks(&self, marks: Option<(&[u8], u32, u32)>) {
-        let (draw, clear): (unsafe extern "C" fn(_, _, _) -> _, unsafe extern "C" fn()) =
-            if self.vulkan() { (ffi::vk_aivision_set_pixels, ffi::vk_aivision_clear) } else { (ffi::gl_video_marks_set_pixels, ffi::gl_video_marks_clear) };
+        if self.vulkan() {
+            return vulkan::set_marks(marks);
+        }
         match whole(marks) {
             Some((pixels, width, height)) => {
-                unsafe { draw(pixels.as_ptr(), width, height) };
+                unsafe { ffi::gl_video_marks_set_pixels(pixels.as_ptr(), width, height) };
             }
-            None => unsafe { clear() },
+            None => unsafe { ffi::gl_video_marks_clear() },
         }
     }
 
     fn show(&self, rgba: &mut [u8], width: u32, height: u32) -> bool {
-        let stride = width as usize * 4;
-        if width == 0 || height == 0 || rgba.len() < stride * height as usize {
-            return false;
-        }
-        let (Ok(width), Ok(height), Ok(stride)) = (width.try_into(), height.try_into(), stride.try_into()) else { return false };
+        let Some((width, height, stride)) = picture(rgba, width, height) else { return false };
         let submit = if self.vulkan() { ffi::vk_video_try_submit } else { ffi::gl_video_try_submit };
         unsafe { submit(rgba.as_mut_ptr(), width, height, stride) != 0 }
     }

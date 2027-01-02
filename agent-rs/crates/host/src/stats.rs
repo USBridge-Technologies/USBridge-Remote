@@ -137,25 +137,22 @@ fn net_dev(text: &str, is_real: impl Fn(&str) -> bool) -> u64 {
 
 #[cfg(target_os = "macos")]
 mod system {
-    use std::{process::Command, time::{Duration, SystemTime, UNIX_EPOCH}};
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
     use super::{Stats, netstat, root, vm_stat};
-
-    fn run(program: &str, args: &[&str]) -> String {
-        Command::new(program).args(args).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default()
-    }
+    use crate::printed;
 
     pub fn read() -> Stats {
         // `{ sec = 1700000000, usec = 0 } …`
-        let boot = run("sysctl", &["-n", "kern.boottime"]).split("sec = ").nth(1).and_then(|t| t.split(',').next()?.trim().parse().ok()).unwrap_or(0);
-        let memory = run("sysctl", &["-n", "hw.memsize"]).trim().parse().unwrap_or(0);
+        let boot = printed("sysctl", &["-n", "kern.boottime"]).split("sec = ").nth(1).and_then(|t| t.split(',').next()?.trim().parse().ok()).unwrap_or(0);
+        let memory = printed("sysctl", &["-n", "hw.memsize"]).trim().parse().unwrap_or(0);
         let (disk_used, disk) = root();
         let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
-        Stats { uptime: now.saturating_sub(Duration::from_secs(boot)), memory_used: vm_stat(&run("vm_stat", &[])).min(memory), memory, disk_used, disk }
+        Stats { uptime: now.saturating_sub(Duration::from_secs(boot)), memory_used: vm_stat(&printed("vm_stat", &[])).min(memory), memory, disk_used, disk }
     }
 
     pub fn bytes() -> u64 {
-        netstat(&run("netstat", &["-ibn"]))
+        netstat(&printed("netstat", &["-ibn"]))
     }
 }
 

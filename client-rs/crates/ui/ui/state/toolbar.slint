@@ -1,0 +1,15 @@
+// The bar of a session.
+
+// The tools of the bar that the user puts in order.
+export enum InputTool { keyboard, layout, mouse, clipboard, screenshot, hotkeys, keep-alive, benchmark, wifi, mcp, scripts, network, card }
+
+export struct ToolChoice { tool: InputTool, on: bool }
+
+// One of them in the bar, with a line before it or not.
+export struct BarTool { tool: InputTool, line: bool }
+
+// What else the bar of a session has.
+export struct ToolbarTools {
+    video: bool, display: bool, rate: bool, size: bool, sound: bool, stats: bool, stats-settings: bool,
+    fullscreen: bool, more: bool, route: bool,
+}

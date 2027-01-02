@@ -1,0 +1,118 @@
+// The menu of a session on a phone.
+
+import { Button, CloseButton, Divider, Icons, Mono, NavRow, Overline, Palette, Small, Space, Title } from "../../kit.slint";
+import { Bench, BenchTopic, Dialog, Host, HostPage, Mcp, Scripts, Session, Shell, Snapshots } from "../../state.slint";
+import { DeviceRows, KvmRows, PageRow, Pages } from "pages.slint";
+
+// Rows of an open group, with the line that ties them together.
+export component Nested inherits Rectangle {
+    Rectangle { x: 24px; width: 1px; background: Palette.divider; }
+    VerticalLayout { @children }
+}
+
+export component DrawerLine inherits VerticalLayout {
+    padding-top: Space.sm;
+    padding-bottom: Space.sm;
+    Divider { }
+}
+
+// Only a KVM has it; the others are told so.
+export component KvmRow inherits NavRow {
+    callback opened;
+    tag: "KVM";
+    clicked => {
+        if Host.kvm { root.opened(); return; }
+        Host.drawer = false;
+        Host.missing = root.text;
+        Shell.dialog = Dialog.kvm-only;
+    }
+}
+
+export component TopicRow inherits NavRow {
+    in property <BenchTopic> topic;
+    nested: true;
+    current: Host.page == HostPage.benchmark && Bench.topic == root.topic;
+    clicked => {
+        Host.drawer = false;
+        Bench.look(root.topic);
+        Host.open(HostPage.benchmark);
+    }
+}
+
+// The session's menu on a phone.
+export component HostDrawer inherits Rectangle {
+    private property <bool> devices-open: Pages.about-devices;
+    private property <bool> bench-open: Host.page == HostPage.benchmark;
+    private property <bool> kvm-open: Pages.about-kvm;
+    function dialog(dialog: Dialog) {
+        Host.drawer = false;
+        Shell.dialog-error = "";
+        Shell.dialog = dialog;
+    }
+    background: Palette.dimming;
+    TouchArea { clicked => { Host.drawer = false; } }
+    Rectangle {
+        x: 0;
+        width: min(parent.width, 420px);
+        background: Palette.sidebar;
+        TouchArea { }
+        VerticalLayout {
+            HorizontalLayout {
+                height: 68px;
+                padding-left: Space.lg;
+                padding-right: Space.lg;
+                spacing: Space.md;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 2px;
+                    horizontal-stretch: 1;
+                    Title { text: Session.machine; overflow: elide; }
+                    Mono { text: Session.route; color: Palette.text-muted; }
+                }
+                VerticalLayout { alignment: center; CloseButton { clicked => { Host.drawer = false; } } }
+            }
+            Divider { }
+            Flickable {
+                vertical-stretch: 1;
+                content-width: self.width;
+                content-height: rows.preferred-height;
+                rows := VerticalLayout {
+                    width: parent.width;
+                    padding: Space.sm;
+                    padding-top: Space.lg;
+                    alignment: start;
+                    PageRow { page: HostPage.control; }
+                    if Host.available: NavRow { text: @tr("Devices"); group: true; quiet: true; open: root.devices-open; clicked => { root.devices-open = !root.devices-open; } }
+                    if Host.available && root.devices-open: Nested { DeviceRows { nested: true; } }
+                    if !Host.available: VerticalLayout { padding: Space.lg; padding-top: Space.sm; Small { text: @tr("Devices and settings need the USBridge agent on the machine."); color: Palette.text-muted; wrap: word-wrap; } }
+                    DrawerLine { }
+                    HorizontalLayout { padding-left: Space.lg; padding-top: Space.xs; padding-bottom: Space.xs; Overline { name: @tr("More"); font-weight: 500; color: Palette.text-muted; } }
+                    NavRow { text: @tr("MCP"); icon: Icons.bot; tag: Mcp.running ? @tr("Running") : @tr("Stopped"); clicked => { root.dialog(Dialog.mcp); } }
+                    NavRow { text: @tr("Benchmark"); icon: Icons.gauge; group: true; quiet: true; open: root.bench-open; clicked => { root.bench-open = !root.bench-open; } }
+                    if root.bench-open: Nested {
+                        TopicRow { topic: BenchTopic.overview; text: @tr("Overview"); }
+                        TopicRow { topic: BenchTopic.smoothness; text: @tr("Smoothness"); }
+                        TopicRow { topic: BenchTopic.latency; text: @tr("Latency & Network"); }
+                        TopicRow { topic: BenchTopic.load; text: @tr("System Load"); }
+                        TopicRow { topic: BenchTopic.startup; text: @tr("Startup"); }
+                        TopicRow { topic: BenchTopic.history; text: @tr("History"); }
+                    }
+                    NavRow { text: @tr("Appearance"); icon: Icons.panels-top-left; clicked => { root.dialog(Dialog.appearance); } }
+                    DrawerLine { }
+                    KvmRow { text: @tr("Scripts"); icon: Icons.terminal; opened => { Host.drawer = false; Scripts.open(); } }
+                    KvmRow { text: @tr("Snapshots"); icon: Icons.square-dot; opened => { Host.drawer = false; Snapshots.open(); } }
+                    KvmRow { text: @tr("Hardware Settings"); icon: Icons.settings; group: Host.kvm; quiet: true; open: Host.kvm && root.kvm-open; opened => { root.kvm-open = !root.kvm-open; } }
+                    if Host.kvm && root.kvm-open: Nested { KvmRows { nested: true; } }
+                    KvmRow { text: @tr("Power Reset"); icon: Icons.power; opened => { Host.drawer = false; Host.open-power(); } }
+                }
+            }
+            Divider { }
+            VerticalLayout {
+                padding: Space.sm;
+                padding-top: Space.md;
+                padding-bottom: Space.md;
+                Button { height: 40px; icon: Icons.log-out; text: @tr("Disconnect"); clicked => { Session.disconnect(); } }
+            }
+        }
+    }
+}

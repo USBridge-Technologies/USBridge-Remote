@@ -76,22 +76,18 @@ pub mod system {
 
 #[cfg(target_os = "macos")]
 mod system {
-    use std::process::Command;
-
-    fn run(program: &str, args: &[&str]) -> String {
-        Command::new(program).args(args).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default()
-    }
+    use crate::printed;
 
     pub fn cpu() -> String {
-        run("sysctl", &["-n", "machdep.cpu.brand_string"])
+        printed("sysctl", &["-n", "machdep.cpu.brand_string"])
     }
 
     pub fn gpus() -> Vec<String> {
-        run("system_profiler", &["SPDisplaysDataType"]).lines().filter_map(|l| Some(l.trim().strip_prefix("Chipset Model:")?.to_owned())).collect()
+        printed("system_profiler", &["SPDisplaysDataType"]).lines().filter_map(|l| Some(l.trim().strip_prefix("Chipset Model:")?.to_owned())).collect()
     }
 
     pub fn memory() -> u64 {
-        run("sysctl", &["-n", "hw.memsize"]).trim().parse().unwrap_or(0)
+        printed("sysctl", &["-n", "hw.memsize"]).trim().parse().unwrap_or(0)
     }
 }
 

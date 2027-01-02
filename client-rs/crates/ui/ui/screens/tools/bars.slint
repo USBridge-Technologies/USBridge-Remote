@@ -1,0 +1,54 @@
+// The two bars of a session.
+
+import { Space, ToolDivider, Toolbar, Viewport } from "../../kit.slint";
+import { BarTool, Host, InputTool, Session, SessionMenu } from "../../state.slint";
+import { BenchmarkTool, CardTool, ClipboardTool, DisplayTool, HotkeysTool, KeepAliveTool, KeyboardTool, LayoutTool, McpTool, MenuButton, MouseTool, NetworkTool, NoteTool, ScreenshotTool, ScriptsTool, SettingsTool, SoundTool, StatsTool, WifiTool } from "buttons.slint";
+
+export component VideoTools inherits Toolbar {
+    private property <bool> display: Session.tools.display && Host.available;
+    private property <bool> picture: Session.tools.video || self.display || Session.tools.rate || Session.tools.size;
+    private property <bool> note: Session.tools.stats || (Session.tools.stats-settings && Viewport.roomy);
+    out property <bool> any: self.picture || Session.tools.sound || self.note;
+    if Session.tools.video: SettingsTool { }
+    if root.display: DisplayTool { }
+    // What arrives; its menu has the limit.
+    if Session.tools.rate: MenuButton {
+        // The other tools stay where they are while the digits change.
+        min-width: 84px;
+        menu: SessionMenu.rate;
+        label: @tr("Frame rate");
+        text: Session.stats != "" ? Session.stats.to-uppercase() : Session.rate < Session.rates.length ? Session.rates[Session.rate] : "";
+    }
+    if Session.tools.size: MenuButton { menu: SessionMenu.size; label: @tr("Resolution"); text: Session.size < Session.sizes.length ? Session.sizes[Session.size] : ""; }
+    if root.picture && (Session.tools.sound || root.note): ToolDivider { }
+    if Session.tools.sound: SoundTool { }
+    if Session.tools.sound && root.note: ToolDivider { }
+    if Session.tools.stats: StatsTool { }
+    if Session.tools.stats-settings && Viewport.roomy: NoteTool { }
+}
+
+export component BarEntry inherits HorizontalLayout {
+    in property <BarTool> entry;
+    spacing: Space.xs;
+    if root.entry.line: ToolDivider { }
+    if root.entry.tool == InputTool.keyboard: KeyboardTool { }
+    if root.entry.tool == InputTool.layout: LayoutTool { }
+    if root.entry.tool == InputTool.mouse: MouseTool { }
+    if root.entry.tool == InputTool.clipboard: ClipboardTool { }
+    if root.entry.tool == InputTool.screenshot: ScreenshotTool { }
+    if root.entry.tool == InputTool.hotkeys: HotkeysTool { }
+    if root.entry.tool == InputTool.keep-alive: KeepAliveTool { }
+    if root.entry.tool == InputTool.benchmark: BenchmarkTool { }
+    if root.entry.tool == InputTool.wifi: WifiTool { }
+    if root.entry.tool == InputTool.mcp: McpTool { }
+    if root.entry.tool == InputTool.network: NetworkTool { }
+    if root.entry.tool == InputTool.card: CardTool { }
+    if root.entry.tool == InputTool.scripts: ScriptsTool { }
+}
+
+// A narrower window has the seldom needed ones in its menu only.
+export component InputTools inherits Toolbar {
+    private property <[BarTool]> entries: Viewport.roomy ? Session.bar : Session.narrow-bar;
+    out property <bool> any: self.entries.length > 0;
+    for entry in root.entries: BarEntry { entry: entry; }
+}

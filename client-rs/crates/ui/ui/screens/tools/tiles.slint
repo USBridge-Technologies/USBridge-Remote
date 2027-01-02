@@ -1,0 +1,118 @@
+// All the tools of a session, as tiles of a menu.
+
+import { Fade, Icon, Icons, Meter, Mono, Palette, Size, Small, Space, Type, Viewport } from "../../kit.slint";
+import { Bench, Dialog, Game, Host, HostPage, Mcp, Scripts, Session, SessionMenu, SessionPhase } from "../../state.slint";
+import { KeepAlive, MenuSizes, Menus } from "menus.slint";
+
+export component Tile inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <bool> active;
+    in property <bool> enabled: true;
+    callback clicked;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    height: MenuSizes.tile;
+    border-radius: Size.radius;
+    border-width: 1px;
+    border-color: root.active ? Palette.accent-hover : Palette.divider;
+    background: root.active ? Palette.accent : touch.has-hover ? Palette.hover : Palette.control;
+    opacity: root.enabled ? 1 : Fade.disabled;
+    VerticalLayout {
+        alignment: center;
+        spacing: 5px;
+        HorizontalLayout { alignment: center; Icon { source: root.icon; tint: Palette.text; } }
+        Small { text: root.text; color: Palette.text; font-weight: 500; horizontal-alignment: center; overflow: elide; }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// On every system: tablets are as wide as desktops, and may run Windows.
+export component GameTile inherits Tile {
+    icon: Icons.gamepad;
+    text: @tr("Game Mode");
+    active: Game.on;
+    enabled: Session.phase == SessionPhase.live;
+    clicked => { Menus.open(SessionMenu.game); }
+}
+
+// As wide as two of the others.
+export component CardTile inherits Tile {
+    text: "";
+    accessible-label: @tr("SD Card");
+    VerticalLayout {
+        padding: 10px;
+        padding-top: Space.sm;
+        padding-bottom: Space.sm;
+        alignment: space-between;
+        HorizontalLayout {
+            spacing: 6px;
+            Icon { source: Icons.sd-card; size: Size.icon-small; }
+            Small { text: @tr("SD Card"); color: Palette.text; font-weight: 500; horizontal-stretch: 1; }
+            Mono { text: Host.card.free; font-size: Type.tiny; }
+        }
+        if Host.card.usable: HorizontalLayout {
+            spacing: 6px;
+            // Without room for both, how full it is matters more.
+            Mono { text: Host.card.used; color: Palette.text-muted; font-size: Type.tiny; horizontal-stretch: 1; overflow: elide; }
+            Mono { text: Host.card.percent; color: Palette.text-muted; font-size: Type.tiny; }
+        }
+        if Host.card.usable: Rectangle { height: 4px; Meter { width: parent.width; height: 4px; track: Palette.outline; value: Host.card.share; } }
+    }
+}
+
+export component TileRow inherits HorizontalLayout {
+    alignment: start;
+    spacing: MenuSizes.tile-gap;
+}
+
+// Every tool there is, whatever the bar has.
+export component Tools inherits VerticalLayout {
+    // Opens the phone's own keyboard.
+    callback type;
+    private property <bool> live: Session.phase == SessionPhase.live;
+    private property <length> tile: (root.width - 2 * MenuSizes.tiles-padding - 3 * MenuSizes.tile-gap) / 4;
+    padding: MenuSizes.tiles-padding;
+    // The panel has a little of its own.
+    padding-top: MenuSizes.tiles-padding - Space.xs;
+    padding-bottom: MenuSizes.tiles-padding - Space.xs;
+    spacing: MenuSizes.tile-gap;
+    TileRow {
+        Tile { width: root.tile; icon: Icons.video; text: @tr("Video"); clicked => { Menus.dialog(Dialog.video-settings); } }
+        Tile { width: root.tile; icon: Icons.monitor; text: @tr("Display"); enabled: root.live && Host.available; clicked => { Menus.open(SessionMenu.display); } }
+        Tile { width: root.tile; icon: Session.muted ? Icons.volume-off : Icons.volume-2; text: Session.muted ? @tr("Muted") : @tr("Sound"); active: Session.muted; enabled: root.live; clicked => { Session.toggle-sound(); } }
+        Tile { width: root.tile; icon: Icons.trending; text: @tr("Stats HUD"); active: Session.note; clicked => { Session.toggle-note(); } }
+    }
+    TileRow {
+        Tile { width: root.tile; icon: Icons.sliders-vertical; text: @tr("Stats Opts"); clicked => { Menus.open(SessionMenu.note); } }
+        Tile { width: root.tile; icon: Icons.keyboard; text: @tr("Keyboard"); active: Session.keyboard && Host.page == HostPage.control; enabled: root.live; clicked => { if Viewport.compact { Session.menu = SessionMenu.none; root.type(); } else { Menus.keyboard(); } } }
+        Tile { width: root.tile; icon: Icons.square-a; text: @tr("Layout"); clicked => { Menus.open(SessionMenu.layout); } }
+        Tile { width: root.tile; icon: Icons.mouse; text: @tr("Mouse"); active: Session.mouse-captured; enabled: root.live; clicked => { Menus.open(SessionMenu.mouse); } }
+    }
+    TileRow {
+        Tile { width: root.tile; icon: Icons.clipboard-sync; text: @tr("Clipboard"); enabled: root.live; clicked => { Menus.open(SessionMenu.clipboard); } }
+        Tile { width: root.tile; icon: Icons.camera; text: @tr("Capture"); enabled: root.live; clicked => { Session.menu = SessionMenu.none; Session.take-screenshot(); } }
+        if MenuSizes.hotkeys: Tile { width: root.tile; icon: Icons.command; text: @tr("Hotkeys"); clicked => { Menus.dialog(Dialog.hotkeys); } }
+        if !MenuSizes.hotkeys: GameTile { width: root.tile; }
+        Tile { width: root.tile; icon: Icons.coffee; text: Session.keep-alive > 0 ? KeepAlive.status : @tr("Keep-alive"); active: Session.keep-alive > 0; clicked => { Menus.open(SessionMenu.keep-alive); } }
+    }
+    TileRow {
+        Tile { width: root.tile; icon: Icons.gauge; text: @tr("Benchmark"); active: Bench.running; clicked => { Menus.benchmark(); } }
+        Tile { width: root.tile; icon: Icons.wifi; text: @tr("Wi-Fi"); enabled: Session.wifi; clicked => { Menus.open(SessionMenu.wifi); } }
+        Tile { width: root.tile; icon: Icons.bot; text: @tr("MCP"); active: Mcp.running; clicked => { Menus.dialog(Dialog.mcp); } }
+        Tile { width: root.tile; icon: Icons.maximize; text: @tr("Fullscreen"); active: Session.fullscreen; enabled: root.live; clicked => { Menus.fullscreen(); } }
+    }
+    if MenuSizes.kvm: TileRow {
+        Tile { width: root.tile; icon: Icons.network; text: @tr("Host Net"); active: Host.network-on; clicked => { Menus.open(SessionMenu.network); } }
+        CardTile { width: 2 * root.tile + MenuSizes.tile-gap; clicked => { Menus.open(SessionMenu.card); } }
+        Tile { width: root.tile; icon: Icons.terminal; text: @tr("Scripts"); active: Scripts.running; clicked => { Session.menu = SessionMenu.none; Scripts.open(); } }
+    }
+    if MenuSizes.hotkeys: TileRow { GameTile { width: root.tile; } }
+    // A phone has no menu "More" for it.
+    if Viewport.compact && Host.kvm: TileRow { Tile { width: root.tile; icon: Icons.power; text: @tr("Power"); clicked => { Session.menu = SessionMenu.none; Host.open-power(); } } }
+}

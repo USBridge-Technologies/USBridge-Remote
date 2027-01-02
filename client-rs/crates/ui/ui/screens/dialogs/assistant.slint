@@ -1,0 +1,41 @@
+// AI assistants that use the machine.
+
+import { Button, ButtonKind, Code, Divider, IconButton, Icons, Small } from "../../kit.slint";
+import { Host, Mcp } from "../../state.slint";
+import { AppModal, LeadingSwitch } from "parts.slint";
+
+export component McpDialog inherits AppModal {
+    title: @tr("MCP Proxy");
+    detail: @tr("Local endpoint");
+    state: Mcp.running ? @tr("Running") : @tr("Stopped");
+    state-on: Mcp.running;
+    confirm: "";
+    card-width: 520px;
+    Code {
+        name: @tr("MCP Config");
+        text: Mcp.config;
+        IconButton { icon: Icons.copy; label: @tr("Copy the configuration"); clicked => { Mcp.copy(); } }
+    }
+    if !Host.available: Small { text: @tr("This needs the USBridge agent on the machine."); wrap: word-wrap; }
+    Divider { }
+    LeadingSwitch {
+        text: @tr("Local models");
+        note: Mcp.models-note;
+        alarming: Mcp.models-failed;
+        checked: Mcp.models;
+        toggled(on) => { Mcp.set-models(on); }
+        Button {
+            kind: Mcp.running ? ButtonKind.danger : ButtonKind.primary;
+            icon: Mcp.running ? Icons.stop : Icons.play;
+            text: Mcp.running ? @tr("Stop") : @tr("Start");
+            clicked => { Mcp.toggle(); }
+        }
+    }
+    LeadingSwitch {
+        text: @tr("AI Vision overlay");
+        tag: "DEBUG";
+        note: @tr("Draws what ui.parse() detects (boxes + hex IDs) over the video. A debugging view: scripts and AI agents work without it.");
+        checked: Mcp.vision;
+        toggled(on) => { Mcp.set-vision(on); }
+    }
+}

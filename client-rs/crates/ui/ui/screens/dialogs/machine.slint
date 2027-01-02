@@ -1,0 +1,59 @@
+// A machine to add or change.
+
+import { Badge, Button, Card, Field, Icon, Icons, Label, Palette, Small, Space, TextField, Toggle } from "../../kit.slint";
+import { Machines, UsbSearch } from "../../state.slint";
+
+export component NameField inherits Field {
+    name: @tr("Name");
+    optional: true;
+    TextField { text <=> Machines.form-name; label: @tr("Name"); placeholder: @tr("e.g. Studio Mac"); }
+}
+
+export component UsbCard inherits Card {
+    HorizontalLayout {
+        padding: Space.lg;
+        spacing: Space.md;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 32px;
+                height: 32px;
+                border-radius: 16px;
+                background: Machines.usb == UsbSearch.found ? Palette.accent : Palette.control;
+                Icon {
+                    source: Machines.usb == UsbSearch.found ? Icons.check : Machines.usb == UsbSearch.searching ? Icons.loader-circle : Icons.usb;
+                    tint: Machines.usb == UsbSearch.found ? Palette.text : Palette.text-secondary;
+                    transform-rotation: Machines.usb == UsbSearch.searching ? mod(animation-tick() / 1s, 1) * 360deg : 0deg;
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Label { text: Machines.usb == UsbSearch.found ? @tr("Board found over USB") : Machines.usb == UsbSearch.failed ? @tr("No board set up over USB") : @tr("Searching for board over USB…"); wrap: word-wrap; }
+            Small { text: Machines.usb == UsbSearch.found ? @tr("Saved. The connection details were filled in automatically.") : Machines.usb == UsbSearch.failed ? Machines.usb-note : @tr("Connect the device with a USB cable."); wrap: word-wrap; }
+        }
+        if Machines.usb == UsbSearch.failed: VerticalLayout { alignment: center; Button { kind: ghost; text: @tr("Rescan"); clicked => { Machines.search-usb(); } } }
+    }
+}
+
+export component RegisterCard inherits Card {
+    HorizontalLayout {
+        padding: Space.lg;
+        spacing: Space.lg;
+        VerticalLayout {
+            alignment: center;
+            spacing: 6px;
+            horizontal-stretch: 1;
+            HorizontalLayout {
+                alignment: start;
+                spacing: Space.sm;
+                Label { text: "Tailscale"; vertical-alignment: center; }
+                Badge { text: @tr("Auto-registration"); }
+            }
+            Small { text: @tr("Adds the machine to your tailnet after you connect."); wrap: word-wrap; }
+        }
+        VerticalLayout { alignment: center; Toggle { label: @tr("Auto-registration"); checked: Machines.form-register; toggled(on) => { Machines.form-register = on; } } }
+    }
+}

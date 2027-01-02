@@ -1,0 +1,17 @@
+// What narrows a long list down.
+
+import { Divider, Viewport } from "../kit.slint";
+
+// Search and filters. A wide window has them in one line between two rules.
+export component FilterBar inherits VerticalLayout {
+    if !Viewport.compact: Divider { }
+    HorizontalLayout {
+        padding-left: Viewport.margin;
+        padding-right: Viewport.margin;
+        padding-top: 14px;
+        padding-bottom: 14px;
+        spacing: 10px;
+        @children
+    }
+    if !Viewport.compact: Divider { }
+}

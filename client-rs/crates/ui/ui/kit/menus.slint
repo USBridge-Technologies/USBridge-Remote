@@ -1,0 +1,195 @@
+// Menus, and what opens them.
+
+import { ButtonLooks, Fade, Palette, Size, Space, Type, Viewport } from "../tokens.slint";
+import { Icons } from "../icons.slint";
+import { Badge, Divider, Icon, Mono, Small } from "basics.slint";
+import { Button } from "buttons.slint";
+import { RadioDot, Toggle } from "choices.slint";
+
+export component MenuItem inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <string> tag;
+    // What is set there now, green while it does something.
+    in property <string> status;
+    in property <bool> active;
+    // Has a menu of its own, which may be the one that is open.
+    in property <bool> opens;
+    in property <bool> open;
+    in property <bool> selected;
+    in property <bool> danger;
+    // The entry of a main menu, rather than of a list.
+    in property <bool> prominent;
+    // One of a few that exclude each other: the chosen one stands out.
+    in property <bool> choice;
+    // The same with a button to each, for names of devices.
+    in property <bool> radio;
+    in property <bool> mono;
+    // Something to do, in a menu with room.
+    in property <bool> action;
+    in property <bool> enabled: true;
+    in property <bool> switchable;
+    in property <bool> checked;
+    callback clicked;
+    private property <bool> lit: root.enabled && touch.has-hover;
+    private property <color> ink: !root.danger ? (root.choice && !root.selected ? Palette.text-secondary : Palette.text) : root.lit ? ButtonLooks.danger.ink-lit : ButtonLooks.danger.ink;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    height: root.action ? Viewport.action-row : root.prominent || root.radio ? Viewport.main-menu-row : Viewport.menu-row;
+    opacity: root.enabled ? 1 : Fade.disabled;
+    background: root.lit || root.open || (root.choice && root.selected) ? Palette.hover : transparent;
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    HorizontalLayout {
+        padding-left: root.action ? Space.lg : Size.control-padding;
+        padding-right: root.action ? Space.lg : Size.control-padding;
+        spacing: root.action ? Size.control-padding : 10px;
+        if root.icon.width > 0: VerticalLayout {
+            alignment: center;
+            Icon { source: root.icon; tint: root.danger ? root.ink : root.prominent ? Palette.text : Palette.text-secondary; }
+        }
+        if root.radio: Mono { text: root.text; color: root.ink; horizontal-stretch: 1; overflow: elide; }
+        if root.radio: VerticalLayout { alignment: center; RadioDot { checked: root.selected; } }
+        if !root.radio: Small {
+            text: root.text;
+            color: root.ink;
+            font-family: root.mono ? Type.mono : Type.sans;
+            font-size: root.action || root.prominent ? Type.label : Type.small;
+            font-weight: root.prominent ? 600 : 500;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        if root.tag != "": Mono { text: root.tag; color: Palette.text-muted; }
+        if root.status != "" && !root.active: Mono { text: root.status; color: Palette.text-muted; }
+        if root.status != "" && root.active: VerticalLayout { alignment: center; Badge { height: 20px; text: root.status; strong: true; } }
+        if root.selected && !root.radio: VerticalLayout {
+            alignment: center;
+            Icon { source: Icons.check; size: Size.icon-small; tint: Palette.accent-hover; }
+        }
+        if root.opens: VerticalLayout { alignment: center; Icon { source: Icons.chevron-right; size: Size.icon-small; } }
+        if root.switchable: VerticalLayout {
+            alignment: center;
+            Toggle {
+                label: root.text;
+                checked: root.checked;
+                enabled: root.enabled;
+                toggled => { root.clicked(); }
+            }
+        }
+    }
+}
+
+// The panel every menu is drawn on.
+export component MenuPanel inherits Rectangle {
+    // Part of a screen, which closes it itself.
+    in property <bool> embedded;
+    // Escape closes a popup by itself; the phone's Back does not.
+    // It cannot have the keys before it is open.
+    Timer {
+        interval: 1ms;
+        running: !root.embedded;
+        triggered => {
+            self.running = false;
+            keys.focus();
+        }
+    }
+    keys := FocusScope {
+        enabled: !root.embedded;
+        width: 0px;
+        height: 0px;
+        key-pressed(event) => {
+            if event.text != Key.Back { return reject; }
+            Viewport.close-menu();
+            accept
+        }
+    }
+    border-radius: Size.radius-lg;
+    // The first and the last entry stay inside the corners.
+    clip: true;
+    border-width: 1px;
+    border-color: Palette.outline;
+    background: Palette.control;
+    drop-shadow-blur: 24px;
+    drop-shadow-offset-y: 8px;
+    drop-shadow-color: Palette.shadow;
+    VerticalLayout {
+        padding-top: Space.xs;
+        padding-bottom: Space.xs;
+        @children
+    }
+}
+
+export component MenuDivider inherits VerticalLayout {
+    padding-top: Space.xs;
+    padding-bottom: Space.xs;
+    Divider { background: Palette.outline; }
+}
+
+// Opens a short list of things to do.
+export component MenuButton inherits Button {
+    in property <[string]> options;
+    callback chosen(int);
+    opens: true;
+    clicked => { menu.show(); }
+    menu := PopupWindow {
+        x: root.width - self.width;
+        y: root.height + 6px;
+        width: 176px;
+        height: root.options.length * Viewport.menu-row + 10px;
+        MenuPanel {
+            for option[i] in root.options: MenuItem { text: option; clicked => { root.chosen(i); } }
+        }
+    }
+}
+
+export component Select inherits Rectangle {
+    in property <[string]> options;
+    in property <int> index;
+    in property <bool> enabled: true;
+    in property <length> menu-width: max(self.width, 160px);
+    // Stands at the bottom, so its menu opens upwards.
+    in property <bool> low;
+    in property <bool> mono;
+    callback selected(int);
+    // As wide as a form, and no wider than usual in a row.
+    min-width: 80px;
+    preferred-width: 224px;
+    horizontal-stretch: 0;
+    height: Size.control;
+    Button {
+        width: 100%;
+        align: left;
+        opens: true;
+        mono: root.mono;
+        enabled: root.enabled;
+        text: root.index >= 0 && root.index < root.options.length ? root.options[root.index] : "";
+        clicked => { menu.show(); }
+    }
+    menu := PopupWindow {
+        x: root.low ? 0px : root.width - root.menu-width;
+        y: root.low ? -self.height - 6px : root.height + 6px;
+        width: root.menu-width;
+        height: min(min(root.options.length, 9) * Viewport.menu-row + 10px, root.low ? root.absolute-position.y - 6px - Space.sm : 1000px);
+        MenuPanel {
+            Flickable {
+                content-height: root.options.length * Viewport.menu-row;
+                VerticalLayout {
+                    for option[i] in root.options: MenuItem {
+                        text: option;
+                        mono: root.mono;
+                        selected: i == root.index;
+                        clicked => {
+                            // A closed menu is gone, and with it the way to the rest.
+                            root.selected(i);
+                            menu.close();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

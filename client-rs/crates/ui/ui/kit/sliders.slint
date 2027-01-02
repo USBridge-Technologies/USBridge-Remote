@@ -1,0 +1,76 @@
+// Values on a line.
+
+import { Palette, Size, Space } from "../tokens.slint";
+import { Mono, Small } from "basics.slint";
+
+// The line and the knob of a slider. It counts from 0 to `last`.
+export component SliderTrack inherits Rectangle {
+    in property <string> name;
+    in property <string> value-text;
+    in property <int> value;
+    in property <int> last: 1;
+    callback changed-to(int);
+    height: 24px;
+    accessible-role: slider;
+    accessible-label: root.name;
+    accessible-value: root.value-text;
+    private property <float> share: root.last > 0 ? clamp(root.value / root.last, 0, 1) : 0;
+    Rectangle { height: 4px; border-radius: 2px; background: Palette.outline; }
+    knob := Rectangle {
+        x: (parent.width - self.width) * parent.share;
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        border-width: 2px;
+        border-color: Palette.text;
+        background: Palette.accent;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        function follow() {
+            root.changed-to(round(clamp((self.mouse-x - 8px) / (self.width - 16px), 0, 1) * root.last));
+        }
+        pointer-event(event) => { if event.kind == PointerEventKind.down { self.follow(); } }
+        moved => { self.follow(); }
+    }
+}
+
+// Steps from 0 to `last`, with the value's name above and what the ends mean below.
+export component Slider inherits VerticalLayout {
+    in property <string> name;
+    in property <string> value-text;
+    in property <int> value;
+    in property <int> last: 1;
+    in property <string> low;
+    in property <string> high;
+    callback changed-to(int);
+    spacing: Space.xs;
+    HorizontalLayout {
+        Small { text: root.name.to-uppercase(); font-weight: 500; letter-spacing: 0.6px; horizontal-stretch: 1; }
+        Mono { text: root.value-text; color: Palette.text; }
+    }
+    SliderTrack { name: root.name; value-text: root.value-text; value: root.value; last: root.last; changed-to(value) => { root.changed-to(value); } }
+    if root.low != "" || root.high != "": HorizontalLayout {
+        Small { text: root.low; color: Palette.text-muted; horizontal-stretch: 1; }
+        Small { text: root.high; color: Palette.text-muted; }
+    }
+}
+
+// The same in one line, for a menu.
+export component SliderLine inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> value-text;
+    in property <int> value;
+    in property <int> last: 1;
+    callback changed-to(int);
+    padding-left: Size.control-padding;
+    padding-right: Size.control-padding;
+    spacing: Space.md;
+    Small { width: 84px; text: root.name; }
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 1;
+        SliderTrack { name: root.name; value-text: root.value-text; value: root.value; last: root.last; changed-to(value) => { root.changed-to(value); } }
+    }
+    Mono { width: 36px; text: root.value-text; horizontal-alignment: right; }
+}

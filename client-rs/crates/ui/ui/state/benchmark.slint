@@ -1,0 +1,38 @@
+// The benchmark and its results.
+
+export enum BenchTopic { overview, smoothness, latency, load, startup, history }
+export struct BenchStreamer { id: string, name: string, on: bool }
+export struct BenchBar { name: string, value: string, share: percent, best: bool }
+export struct BenchFigure { title: string, target: string, differ: bool, bars: [BenchBar] }
+export struct BenchRun { when: string, setup: string, streamers: string }
+
+export global Bench {
+    in property <bool> loading;
+    in property <string> problem;
+    in property <[BenchStreamer]> streamers;
+    // Of the lists the session has.
+    in-out property <int> size;
+    in-out property <int> rate;
+    in-out property <int> codec;
+    in property <[string]> windows;
+    in-out property <int> seconds: 1;
+    in property <bool> running;
+    in property <string> progress;
+
+    // Of the comparison on screen; empty when there is none.
+    in property <string> when;
+    in property <string> setup;
+    in property <[string]> failures;
+    in property <[BenchFigure]> figures;
+    in property <BenchTopic> topic;
+    in property <[BenchRun]> runs;
+    in property <int> shown;
+
+    callback ask;
+    callback choose(int, bool);
+    callback start;
+    callback stop;
+    callback look(BenchTopic);
+    callback show(int);
+    callback download;
+}

@@ -1,0 +1,17 @@
+// The log of the app.
+
+export enum Level { info, warn, error }
+export struct LogRow { time: string, level: Level, tag: string, module: string, text: string }
+
+export global AppLog {
+    in property <[LogRow]> rows;
+    in property <[string]> modules;
+    in-out property <string> search;
+    in-out property <int> level;
+    in-out property <int> module;
+    in-out property <bool> follow: true;
+    callback changed;
+    callback copy;
+    callback save;
+    callback clear;
+}

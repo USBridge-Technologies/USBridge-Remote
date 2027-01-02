@@ -1,5 +1,14 @@
-import { Palette, Type, Space, Size, Icons, Label, Body, Mono, Divider, MenuItem, MenuPanel, NavRow, Button, Viewport } from "../kit.slint";
-import { Shell, Page, User } from "../state.slint";
+import { Body, Button, Divider, Icons, Label, MenuItem, MenuPanel, Mono, NavRow, Palette, Size, Space, Type, Viewport } from "../kit.slint";
+import { Page, Shell, User } from "../state.slint";
+
+// The rows of an open group, with the line that ties them together.
+component Group inherits Rectangle {
+    Rectangle { x: 24px; width: 1px; background: Palette.divider; }
+    VerticalLayout {
+        spacing: Space.xs;
+        @children
+    }
+}
 
 export component Sidebar inherits Rectangle {
     // A page was picked; a drawer closes on it.
@@ -55,23 +64,15 @@ export component Sidebar inherits Rectangle {
                 alignment: start;
                 NavRow { text: @tr("Connections"); icon: Icons.monitor; current: Shell.page == Page.connections; clicked => { root.go(Page.connections); } }
                 NavRow { text: @tr("Settings"); icon: Icons.settings; group: true; open: root.settings-open; clicked => { root.settings-open = !root.settings-open; } }
-                if root.settings-open: Rectangle {
-                    Rectangle { x: 24px; width: 1px; background: Palette.divider; }
-                    VerticalLayout {
-                        spacing: Space.xs;
-                        NavRow { nested: true; text: @tr("General"); current: Shell.page == Page.general; clicked => { root.go(Page.general); } }
-                        NavRow { nested: true; text: @tr("User Manager"); current: Shell.page == Page.user-manager; clicked => { root.go(Page.user-manager); } }
-                    }
+                if root.settings-open: Group {
+                    NavRow { nested: true; text: @tr("General"); current: Shell.page == Page.general; clicked => { root.go(Page.general); } }
+                    NavRow { nested: true; text: @tr("User Manager"); current: Shell.page == Page.user-manager; clicked => { root.go(Page.user-manager); } }
                 }
                 NavRow { text: @tr("Logs"); icon: Icons.file-text; group: true; open: root.logs-open; clicked => { root.logs-open = !root.logs-open; } }
-                if root.logs-open: Rectangle {
-                    Rectangle { x: 24px; width: 1px; background: Palette.divider; }
-                    VerticalLayout {
-                        spacing: Space.xs;
-                        NavRow { nested: true; text: @tr("Fleet Status"); current: Shell.page == Page.fleet; clicked => { root.go(Page.fleet); } }
-                        NavRow { nested: true; text: @tr("Activity"); current: Shell.page == Page.activity; clicked => { root.go(Page.activity); } }
-                        NavRow { nested: true; text: @tr("Application"); current: Shell.page == Page.application; clicked => { root.go(Page.application); } }
-                    }
+                if root.logs-open: Group {
+                    NavRow { nested: true; text: @tr("Fleet Status"); current: Shell.page == Page.fleet; clicked => { root.go(Page.fleet); } }
+                    NavRow { nested: true; text: @tr("Activity"); current: Shell.page == Page.activity; clicked => { root.go(Page.activity); } }
+                    NavRow { nested: true; text: @tr("Application"); current: Shell.page == Page.application; clicked => { root.go(Page.application); } }
                 }
                 VerticalLayout { padding-top: Space.sm; padding-bottom: Space.sm; Divider { } }
                 NavRow { text: @tr("Software Agent"); icon: Icons.download; current: Shell.page == Page.software-agent; clicked => { root.go(Page.software-agent); } }

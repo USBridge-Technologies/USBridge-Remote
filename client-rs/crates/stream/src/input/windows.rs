@@ -1,14 +1,13 @@
-use std::{ffi::c_int, ptr::null_mut, sync::{Arc, Mutex, MutexGuard, PoisonError}};
+use std::{ptr::null_mut, sync::{Arc, Mutex}};
 
 use windows_sys::Win32::{
     Foundation::{LPARAM, LRESULT, WPARAM},
     UI::WindowsAndMessaging::{CallNextHookEx, GetForegroundWindow, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT, LLKHF_INJECTED, SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL, WM_KEYUP, WM_SYSKEYUP},
 };
 
-use super::MouseEvent;
+use super::{MouseEvent, lock, mouse};
 use crate::ffi;
 
-type MouseListener = Arc<dyn Fn(MouseEvent) + Send + Sync>;
 type KeyListener = Arc<dyn Fn(u8, bool) -> bool + Send + Sync>;
 
 struct Grab {
@@ -19,37 +18,7 @@ struct Grab {
     down: [bool; 256],
 }
 
-static MOUSE: Mutex<Option<MouseListener>> = Mutex::new(None);
 static GRAB: Mutex<Option<Grab>> = Mutex::new(None);
-
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-fn mouse(event: MouseEvent) {
-    let listener = lock(&MOUSE).clone();
-    if let Some(listener) = listener {
-        listener(event);
-    }
-}
-
-// Named as mouse_capture_windows.c calls them.
-#[unsafe(no_mangle)]
-extern "C" fn goMouseCaptureMove(dx: c_int, dy: c_int) {
-    mouse(MouseEvent::Moved { dx, dy });
-}
-#[unsafe(no_mangle)]
-extern "C" fn goMouseCaptureButton(button: c_int, pressed: c_int) {
-    mouse(MouseEvent::Button { button, pressed: pressed != 0 });
-}
-#[unsafe(no_mangle)]
-extern "C" fn goMouseCaptureScroll(vertical: c_int) {
-    mouse(MouseEvent::Scrolled { vertical, horizontal: 0 });
-}
-#[unsafe(no_mangle)]
-extern "C" fn goMouseCaptureHScroll(horizontal: c_int) {
-    mouse(MouseEvent::Scrolled { vertical: 0, horizontal });
-}
 
 /// Hides the pointer, keeps it inside a window and reports how the mouse
 /// moves. For the window's thread, which also has to drop it.
@@ -57,16 +26,9 @@ pub struct MouseCapture(std::marker::PhantomData<*const ()>);
 
 impl MouseCapture {
     pub fn start(window: usize, listener: impl Fn(MouseEvent) + Send + Sync + 'static) -> Option<Self> {
-        let mut slot = lock(&MOUSE);
-        if slot.is_some() {
-            return None;
-        }
         // SAFETY: a bad handle makes it fail. Events come later, on this thread.
-        if unsafe { ffi::usbridge_mouse_capture_start(window) } == 0 {
-            return None;
-        }
-        *slot = Some(Arc::new(listener));
-        Some(Self(std::marker::PhantomData))
+        let begin = || unsafe { ffi::usbridge_mouse_capture_start(window) != 0 };
+        mouse::listen(listener, begin).then_some(Self(std::marker::PhantomData))
     }
 }
 
@@ -77,7 +39,7 @@ impl Drop for MouseCapture {
             ffi::usbridge_mouse_capture_stop();
             ffi::vk_video_reregister_raw_input();
         }
-        *lock(&MOUSE) = None;
+        mouse::forget();
     }
 }
 

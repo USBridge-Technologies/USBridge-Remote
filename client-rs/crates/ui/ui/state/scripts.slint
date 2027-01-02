@@ -1,0 +1,52 @@
+// Scripts of a KVM.
+
+export enum ScriptView { list, edit, log }
+export enum ScriptState { idle, running, failed }
+export struct ScriptRow { path: string, name: string, source: string, state: ScriptState }
+
+// The scripts that a KVM runs by itself.
+export global Scripts {
+    in property <[ScriptRow]> rows;
+    // Not known yet.
+    in property <bool> loading;
+    // Any of them.
+    in property <bool> running;
+    in property <ScriptView> view;
+    // The one that is edited, or whose output is shown. A new one with a name
+    // that is no file name has no path.
+    in property <ScriptRow> chosen;
+    // Why it stopped.
+    in property <string> reason;
+    // The one that is being started, stopped, saved or deleted.
+    in property <string> busy;
+    in property <string> problem;
+    // The one to be deleted, once that is confirmed.
+    in-out property <string> asked;
+
+    // It is not on the KVM yet.
+    in property <bool> fresh;
+    in property <string> name;
+    in-out property <string> code;
+    // The code is known, so it may be changed.
+    in property <bool> ready;
+    // Asks what to do with changes that are not saved.
+    in-out property <bool> leaving;
+    in property <string> log;
+
+    callback open;
+    callback close;
+    callback back;
+    callback discard;
+    callback create(/* where */ int);
+    callback edit(string);
+    callback show-log(string);
+    callback run(string);
+    callback stop(string);
+    callback delete(string);
+    callback save(/* and run it */ bool);
+    callback rename(string);
+    callback copy(string);
+    callback clear-log;
+    // The text with an indent at a byte of it.
+    pure callback indented(string, int) -> string;
+}

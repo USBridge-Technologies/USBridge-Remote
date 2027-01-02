@@ -1,0 +1,100 @@
+// A page about a machine: its sections of rows.
+
+import { Button, ButtonKind, Divider, EmptyState, Fade, Headline, Icon, Icons, Meter, Mono, Overline, PageBody, Palette, Select, Size, Small, Space, Type, Viewport } from "../../kit.slint";
+import { Asked, Host, HostPage, HostSection, Look } from "../../state.slint";
+import { Facts } from "facts.slint";
+import { Pages, RebootButton } from "pages.slint";
+import { PortMeter } from "port.slint";
+import { Actions, AnyRow } from "rows.slint";
+
+// Rows under a heading, set apart from the ones above by a line.
+export component Block inherits VerticalLayout {
+    in property <HostSection> section;
+    in property <bool> first;
+    private property <bool> open: !root.section.folds || !Viewport.compact;
+    // Only things to read, nothing to set.
+    private property <bool> facts: root.section.rows.length > 0 && root.section.rows[0].look == Look.setting && root.section.rows[0].asked == Asked.none && root.section.rows[0].actions.length == 0;
+    private property <bool> headed: root.section.title != "" || root.section.count != "" || root.section.actions.length > 0;
+    max-width: Size.readable;
+    if !root.first: Divider { }
+    if !root.first: Rectangle { height: 20px; }
+    if root.headed: Rectangle {
+        // As high as a control only when it has one.
+        height: root.section.options.length > 0 || root.section.actions.length > 0 ? Size.control : 20px;
+        HorizontalLayout {
+            spacing: Space.md;
+            if root.section.title != "": Overline { name: root.section.title; min-width: 96px; }
+            if root.section.count != "": Mono { text: root.section.count; color: Palette.text-muted; }
+            Rectangle { horizontal-stretch: 1; }
+            // On a phone a button leaves no room for it; the numbers say the same.
+            if root.section.usage != "" && root.section.share >= 0 && !(Viewport.compact && root.section.actions.length > 0): VerticalLayout { alignment: center; Meter { width: 96px; value: root.section.share; } }
+            if root.section.usage != "": Mono { text: root.section.usage; color: Palette.text-muted; }
+            if root.section.options.length > 0: Select {
+                width: Viewport.compact ? 196px : 224px;
+                menu-width: 260px;
+                options: root.section.options;
+                index: root.section.choice;
+                enabled: !root.section.locked && !Host.busy;
+                selected(i) => { Host.choose(root.section.picker, i); }
+            }
+            if root.section.actions.length > 0: Actions { heading: true; actions: root.section.actions; }
+            if root.section.folds && Viewport.compact: VerticalLayout { alignment: center; Icon { source: root.open ? Icons.chevron-up : Icons.chevron-down; } }
+        }
+        if root.section.folds && Viewport.compact: TouchArea {
+            accessible-role: button;
+            accessible-label: root.section.title;
+            accessible-expanded: root.open;
+            accessible-action-default => { root.open = !root.open; }
+            clicked => { root.open = !root.open; }
+        }
+    }
+    if root.open && root.headed: Rectangle { height: Space.sm; }
+    if root.open && root.facts: Facts { rows: root.section.rows; }
+    if root.open && !root.facts: VerticalLayout { for row[i] in root.section.rows: Rectangle {
+        height: any.preferred-height;
+        any := AnyRow { item: row; first: i == 0; opacity: row.example ? Fade.disabled : 1; }
+        // Not for use.
+        if row.example: TouchArea { }
+    } }
+    Rectangle { height: 20px; }
+}
+
+export component HostContent inherits VerticalLayout {
+    if Host.problem != "": HorizontalLayout {
+        padding: Viewport.margin;
+        padding-bottom: 0px;
+        Small { text: Host.problem; color: Palette.danger; wrap: word-wrap; }
+    }
+    // A new page starts at its top.
+    for page in [Host.page]: PageBody {
+        top: Viewport.compact ? 20px : 28px;
+        spacing: 0px;
+        VerticalLayout {
+            max-width: Size.readable;
+            spacing: Space.lg;
+            HorizontalLayout {
+                spacing: Space.md;
+                Headline { text: Pages.title(page); font-size: Type.headline-compact; font-weight: 600; }
+                if Host.busy || Host.loading: Mono { text: Host.busy ? @tr("Working…") : @tr("Loading…"); color: Palette.text-muted; }
+                Rectangle { horizontal-stretch: 1; }
+            }
+            Divider { }
+            Rectangle { height: Space.xs; }
+        }
+        if Host.sections.length == 0 && !Host.loading && Host.problem == "": EmptyState {
+            icon: Icons.info;
+            title: @tr("Nothing here");
+            note: @tr("This machine has nothing to show or set on this page.");
+        }
+        for section[i] in Host.sections: Block { section: section; first: i == 0; }
+    }
+    if Viewport.compact: VerticalLayout {
+        padding-left: Space.lg;
+        padding-right: Space.lg;
+        padding-bottom: Space.md;
+        spacing: Space.xs;
+        Button { kind: ButtonKind.ghost; icon: Icons.arrow-left; text: @tr("To Control"); clicked => { Host.open(HostPage.control); } }
+        if Pages.about-devices && Host.port.known: PortMeter { }
+        if Host.page == HostPage.system: RebootButton { }
+    }
+}

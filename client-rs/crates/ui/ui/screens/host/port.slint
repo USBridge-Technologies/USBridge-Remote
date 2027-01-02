@@ -1,0 +1,81 @@
+// What is taken of a KVM's USB port.
+
+import { Card, Icon, Icons, MenuPanel, Mono, Overline, Palette, Small, Space, Viewport } from "../../kit.slint";
+import { Host } from "../../state.slint";
+
+// How much of the KVM's USB port is taken: a square for every endpoint.
+export component PortCount inherits HorizontalLayout {
+    in property <string> name;
+    in property <int> used;
+    in property <int> all;
+    in property <color> tint: Palette.positive;
+    private property <bool> full: root.all > 0 && root.used >= root.all;
+    spacing: 6px;
+    Mono { text: root.name; }
+    if !Viewport.compact: Rectangle { horizontal-stretch: 1; }
+    Mono { text: root.used + "/" + root.all; color: root.full ? Palette.warning : root.used > 0 ? Palette.text : Palette.text-secondary; }
+    for i in root.all: VerticalLayout {
+        alignment: center;
+        Rectangle {
+            width: 10px;
+            height: 10px;
+            border-radius: 2px;
+            background: i >= root.used ? Palette.hover : root.full ? Palette.warning : root.tint;
+            border-width: i < root.used ? 0px : 1px;
+            border-color: Palette.outline;
+        }
+    }
+}
+
+export component PortMeter inherits Rectangle {
+    height: layout.preferred-height;
+    layout := VerticalLayout {
+        spacing: Space.sm;
+        if !Viewport.compact: HorizontalLayout {
+            Overline { name: @tr("USB Endpoints"); horizontal-stretch: 1; }
+            VerticalLayout { alignment: center; Icon { source: Icons.circle-question-mark; size: 14px; tint: Palette.text-muted; } }
+        }
+        Card {
+            HorizontalLayout {
+                padding: Space.md;
+                spacing: Viewport.compact ? 10px : Space.md;
+                if Viewport.compact: Mono { text: "USB"; color: Palette.text-muted; horizontal-stretch: 1; }
+                if Viewport.compact: PortCount { name: "IN"; used: Host.port.in-used; all: Host.port.in-all; }
+                if Viewport.compact: PortCount { name: "OUT"; tint: Palette.endpoint; used: Host.port.out-used; all: Host.port.out-all; }
+                if Viewport.compact: VerticalLayout { alignment: center; Icon { source: Icons.circle-question-mark; tint: Palette.text-muted; } }
+                if !Viewport.compact: VerticalLayout {
+                    spacing: Space.sm;
+                    PortCount { name: "IN"; used: Host.port.in-used; all: Host.port.in-all; }
+                    PortCount { name: "OUT"; tint: Palette.endpoint; used: Host.port.out-used; all: Host.port.out-all; }
+                }
+            }
+        }
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        accessible-role: button;
+        accessible-label: @tr("USB Endpoints");
+        accessible-action-default => { users.show(); }
+        clicked => { users.show(); }
+    }
+    users := PopupWindow {
+        x: 0;
+        y: -self.height - Space.sm;
+        width: max(root.width, 260px);
+        height: list.preferred-height;
+        MenuPanel {
+            list := VerticalLayout {
+                padding: Space.lg;
+                spacing: Space.md;
+                Small { text: @tr("A KVM's USB port has a fixed number of hardware endpoints. Every active device takes one to three. When none are left, turn another device off first."); wrap: word-wrap; }
+                if Host.port.users.length > 0: Overline { name: @tr("Active endpoints"); }
+                for user in Host.port.users: HorizontalLayout {
+                    spacing: Space.md;
+                    Mono { text: user.name; color: Palette.text; horizontal-stretch: 1; overflow: elide; }
+                    if user.share != "": Mono { text: user.share; color: Palette.positive; }
+                    if user.share-out != "": Mono { text: user.share-out; color: Palette.endpoint; }
+                }
+            }
+        }
+    }
+}

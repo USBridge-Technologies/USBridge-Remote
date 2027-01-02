@@ -1,27 +1,23 @@
-use std::{ffi::{CStr, c_int}, sync::atomic::{AtomicBool, Ordering}};
+use std::ffi::c_int;
 
-use super::{Api, Hole, Input, NOTE_SIZE, Rect, Stats, VideoBackend};
+use super::{Api, Hole, Input, Rect, Stats, VideoBackend, apple, shared::{Claim, flat, gpu_name, picture}};
 use crate::ffi;
-
-/// The renderer keeps its view in globals.
-static IN_USE: AtomicBool = AtomicBool::new(false);
 
 /// A view over the app's window, as the Go client draws: VideoToolbox decodes
 /// into IOSurfaces that Core Animation shows without a copy.
-pub struct Overlay(());
+pub struct Overlay {
+    _claim: Claim,
+}
 
 impl Overlay {
     /// Over `area` of the app's window; the renderer finds the window itself.
     pub fn new(_parent: usize, area: Rect, _vsync: bool) -> Option<Self> {
-        if IN_USE.swap(true, Ordering::AcqRel) {
-            return None;
-        }
-        // SAFETY: IN_USE keeps others out; it goes to the main thread itself.
+        let claim = Claim::new()?;
+        // SAFETY: the claim keeps others out; it goes to the main thread itself.
         if unsafe { ffi::us_ios_video_create(area.x, area.y, area.width, area.height) } == 0 {
-            IN_USE.store(false, Ordering::Release);
             return None;
         }
-        Some(Self(()))
+        Some(Self { _claim: claim })
     }
 }
 
@@ -40,7 +36,6 @@ impl Drop for Overlay {
     fn drop(&mut self) {
         // SAFETY: created, and only once.
         unsafe { ffi::us_ios_video_destroy() };
-        IN_USE.store(false, Ordering::Release);
     }
 }
 
@@ -52,11 +47,7 @@ impl VideoBackend for Overlay {
     }
 
     fn gpu(&self) -> String {
-        let mut name = [0; 256];
-        unsafe {
-            ffi::metal_video_get_gpu_name(name.as_mut_ptr(), name.len() as c_int);
-            CStr::from_ptr(name.as_ptr()).to_string_lossy().into_owned()
-        }
+        unsafe { gpu_name(ffi::metal_video_get_gpu_name) }
     }
 
     fn place(&self, area: Rect) {
@@ -64,15 +55,15 @@ impl VideoBackend for Overlay {
     }
 
     fn set_visible(&self, visible: bool) {
-        unsafe { ffi::metal_video_set_hidden((!visible).into()) };
+        apple::set_visible(visible);
     }
 
     /// A phone has no cursor of its own to hide.
     fn set_cursor_visible(&self, _visible: bool) {}
 
     fn set_holes(&self, holes: &[Hole]) {
-        let flat: Vec<[c_int; 5]> = holes.iter().map(|h| [h.area.x, h.area.y, h.area.width, h.area.height, h.radius]).collect();
-        unsafe { ffi::us_ios_video_set_holes(flat.as_ptr().cast(), flat.len() as c_int) };
+        let holes = flat(holes);
+        unsafe { ffi::us_ios_video_set_holes(holes.as_ptr().cast(), holes.len() as c_int) };
     }
 
     /// It stays above the app's view by itself.
@@ -94,27 +85,14 @@ impl VideoBackend for Overlay {
     }
 
     fn set_note(&self, note: Option<&[u8]>, scale: f32) {
-        let whole = (NOTE_SIZE.0 * NOTE_SIZE.1 * 4) as usize;
-        let Some(note) = note.filter(|n| n.len() == whole) else { return unsafe { ffi::metal_video_clear_hud_overlay() } };
-        // Core Graphics wants the colours multiplied by the opacity.
-        let through = |c: u8, a: u8| (u16::from(c) * u16::from(a) / 255) as u8;
-        let note: Vec<u8> = note.as_chunks().0.iter().flat_map(|[r, g, b, a]| [through(*r, *a), through(*g, *a), through(*b, *a), *a]).collect();
-        let (width, height) = (NOTE_SIZE.0 as c_int, NOTE_SIZE.1 as c_int);
-        unsafe {
-            ffi::metal_video_set_hud_overlay(note.as_ptr(), width, height, width * 4);
-            ffi::metal_video_set_hud_scale(scale);
-        }
+        apple::set_note(note, scale);
     }
 
     /// The renderer of phones draws no marks over the picture yet.
     fn set_marks(&self, _marks: Option<(&[u8], u32, u32)>) {}
 
     fn show(&self, rgba: &mut [u8], width: u32, height: u32) -> bool {
-        let stride = width as usize * 4;
-        if width == 0 || height == 0 || rgba.len() < stride * height as usize {
-            return false;
-        }
-        let (Ok(width), Ok(height), Ok(stride)) = (width.try_into(), height.try_into(), stride.try_into()) else { return false };
+        let Some((width, height, stride)) = picture(rgba, width, height) else { return false };
         unsafe { ffi::us_ios_video_show(rgba.as_ptr(), width, height, stride) != 0 }
     }
 }

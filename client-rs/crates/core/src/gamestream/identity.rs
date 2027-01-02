@@ -12,6 +12,7 @@ use sha2::{Digest, Sha256};
 use x509_parser::prelude::FromDer;
 
 use super::GameStreamError;
+use crate::storage::create_private;
 
 /// The certificate streamers pair with. Kept in the same place and format as
 /// the Go client's, so machines paired with it stay paired.
@@ -47,11 +48,7 @@ impl Identity {
         let identity = Self::generate()?;
         fs::create_dir_all(dir).map_err(bad)?;
         for (path, text) in [(key_path, &identity.key_pem), (cert_path, &identity.cert_pem)] {
-            let mut options = fs::OpenOptions::new();
-            options.write(true).create(true).truncate(true);
-            #[cfg(unix)]
-            std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-            options.open(path).and_then(|mut f| f.write_all(text.as_bytes())).map_err(bad)?;
+            create_private(&path).and_then(|mut f| f.write_all(text.as_bytes())).map_err(bad)?;
         }
         Ok(identity)
     }

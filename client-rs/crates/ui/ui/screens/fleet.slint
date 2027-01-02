@@ -1,0 +1,220 @@
+// How the machines are doing.
+
+import { AreaChart, Button, Card, ColumnTitle, Divider, Dot, EmptyState, Icon, Icons, Label, ListRow, Meter, Mono, PageBody, PageHeader, Palette, Select, Small, Space, TextField, Type, Viewport } from "../kit.slint";
+import { Fleet, FleetRow, Gauge, Presence } from "../state.slint";
+import { FilterBar } from "filter.slint";
+
+export component StatusChoice inherits Select {
+    width: Viewport.compact ? (Viewport.width - 2 * Viewport.margin - 10px) / 2 : 132px;
+    options: [@tr("All statuses"), @tr("Online"), @tr("High load"), @tr("Offline")];
+    index: Fleet.status-filter;
+    selected(i) => { Fleet.status-filter = i; Fleet.changed(); }
+}
+
+export component WindowChoice inherits Select {
+    width: Viewport.compact ? (Viewport.width - 2 * Viewport.margin - 10px) / 2 : 132px;
+    options: [@tr("Last 30 min"), @tr("Last 6 hours"), @tr("Last 24 hours")];
+    index: Fleet.window;
+    selected(i) => { Fleet.window = i; Fleet.changed(); }
+}
+
+export component FleetSummary inherits HorizontalLayout {
+    spacing: Space.sm;
+    VerticalLayout { alignment: center; Dot { tint: Fleet.trouble ? Palette.warning : Palette.positive; } }
+    Mono { text: Fleet.summary; overflow: elide; vertical-alignment: center; }
+}
+
+// Wide enough for the longest number, and for the meter when there is one.
+export global Columns {
+    out property <length> meter: Viewport.roomy ? 62px : 0px;
+    out property <length> share: 48px + self.meter;
+    out property <length> amount: 114px + self.meter;
+    out property <length> title-share: max(64px, self.share);
+    out property <length> time: Viewport.roomy ? 220px : 160px;
+    out property <length> target: Viewport.roomy ? 220px : 160px;
+}
+
+export component GaugeCell inherits HorizontalLayout {
+    in property <Gauge> gauge;
+    spacing: 10px;
+    alignment: start;
+    if Viewport.roomy: VerticalLayout { alignment: center; Meter { value: root.gauge.known ? root.gauge.share : 0%; } }
+    Mono { text: root.gauge.known ? root.gauge.text : "–"; }
+}
+
+// The same with its name, on a phone's card.
+export component GaugeBlock inherits VerticalLayout {
+    in property <string> name;
+    in property <Gauge> gauge;
+    // Half of a card.
+    width: (Viewport.width - 2 * Viewport.margin - 3 * Space.lg) / 2;
+    spacing: 6px;
+    HorizontalLayout {
+        Small { text: root.name; color: Palette.text-muted; horizontal-stretch: 1; }
+        Mono { text: root.gauge.known ? root.gauge.text : "–"; color: Palette.text; }
+    }
+    Rectangle { height: 5px; Meter { width: parent.width; value: root.gauge.known ? root.gauge.share : 0%; } }
+}
+
+export component MachineStatus inherits HorizontalLayout {
+    horizontal-stretch: 0;
+    alignment: end;
+    in property <FleetRow> machine;
+    private property <color> tint: root.machine.presence == Presence.online ? Palette.positive : root.machine.presence == Presence.high-load ? Palette.warning : Palette.text-muted;
+    spacing: 6px;
+    VerticalLayout { alignment: center; Dot { tint: root.tint; } }
+    Small { text: root.machine.status; color: root.tint; font-weight: 500; }
+}
+
+export component MachineCharts inherits GridLayout {
+    padding-bottom: Space.lg;
+    spacing: Space.xl;
+    for chart[i] in Fleet.charts: VerticalLayout {
+        row: Viewport.compact ? i : 0;
+        col: Viewport.compact ? 0 : i;
+        spacing: Space.sm;
+        horizontal-stretch: 1;
+        preferred-width: 100px;
+        HorizontalLayout {
+            spacing: Space.sm;
+            Small { text: chart.title; color: Palette.text; font-weight: 500; horizontal-stretch: 1; overflow: elide; }
+            Mono { text: chart.summary; color: Palette.text-muted; }
+        }
+        AreaChart { values: chart.values; tint: i == 2 ? Palette.chart-alternate : Palette.positive; }
+        HorizontalLayout {
+            Mono { text: Fleet.window == 0 ? "−30m" : Fleet.window == 1 ? "−6h" : "−24h"; color: Palette.text-muted; horizontal-stretch: 1; }
+            Mono { text: @tr("now"); color: Palette.text-muted; }
+        }
+    }
+}
+
+export component FleetItem inherits ListRow {
+    in property <FleetRow> machine;
+    private property <bool> open: Fleet.expanded == root.machine.id;
+    private property <bool> up: root.machine.presence == Presence.online || root.machine.presence == Presence.high-load;
+    clickable: true;
+    dimmed: root.machine.presence == Presence.offline;
+    clicked => { Fleet.expand(root.machine.id); }
+    HorizontalLayout {
+        height: 53px;
+        spacing: Space.md;
+        VerticalLayout { alignment: center; Icon { source: root.open ? Icons.chevron-down : Icons.chevron-right; size: 14px; } }
+        HorizontalLayout {
+            horizontal-stretch: 3;
+            preferred-width: 280px;
+            spacing: Space.sm;
+            Label { text: root.machine.name; overflow: elide; }
+            MachineStatus { machine: root.machine; }
+            Mono { text: root.machine.version; color: Palette.text-muted; overflow: elide; horizontal-stretch: 1; }
+        }
+        GaugeCell { gauge: root.machine.cpu; width: Columns.title-share; }
+        GaugeCell { gauge: root.machine.memory; width: Columns.amount; }
+        GaugeCell { gauge: root.machine.encoder; width: Columns.title-share; }
+        GaugeCell { gauge: root.machine.disk; width: Columns.title-share; }
+        HorizontalLayout {
+            width: 130px;
+            alignment: end;
+            spacing: 6px;
+            if root.machine.uptime != "": Mono { text: root.machine.uptime + " ·"; }
+            Mono { text: root.up ? root.machine.ping : "–"; color: root.up ? Palette.text : Palette.text-muted; }
+        }
+    }
+    if root.open: HorizontalLayout {
+        padding-left: 26px;
+        if root.machine.note != "": VerticalLayout { padding-bottom: Space.lg; Small { text: root.machine.note; wrap: word-wrap; } }
+        if root.machine.note == "": MachineCharts { }
+    }
+}
+
+export component FleetCard inherits Card {
+    in property <FleetRow> machine;
+    private property <bool> open: Fleet.expanded == root.machine.id;
+    private property <bool> up: root.machine.presence == Presence.online || root.machine.presence == Presence.high-load;
+    Rectangle {
+        opacity: root.machine.presence == Presence.offline ? 0.55 : 1;
+        TouchArea { mouse-cursor: pointer; clicked => { Fleet.expand(root.machine.id); } }
+        VerticalLayout {
+            padding: Space.lg;
+            spacing: Space.md;
+            HorizontalLayout {
+                spacing: Space.sm;
+                VerticalLayout { alignment: center; Icon { source: root.open ? Icons.chevron-down : Icons.chevron-right; size: 14px; } }
+                Label { text: root.machine.name; font-size: Type.row-title; overflow: elide; }
+                Mono { text: root.machine.version; color: Palette.text-muted; vertical-alignment: center; }
+                Rectangle { horizontal-stretch: 1; }
+                MachineStatus { machine: root.machine; }
+            }
+            HorizontalLayout {
+                spacing: Space.lg;
+                GaugeBlock { name: "CPU"; gauge: root.machine.cpu; }
+                GaugeBlock { name: "RAM"; gauge: root.machine.memory; }
+            }
+            HorizontalLayout {
+                spacing: Space.lg;
+                GaugeBlock { name: "GPU Enc"; gauge: root.machine.encoder; }
+                GaugeBlock { name: @tr("Disk"); gauge: root.machine.disk; }
+            }
+            if root.up: Divider { }
+            if root.up: HorizontalLayout {
+                spacing: 6px;
+                Mono { text: @tr("Uptime: {}", root.machine.uptime); horizontal-stretch: 1; }
+                Mono { text: @tr("Ping:"); }
+                Mono { text: root.machine.ping; color: Palette.text; }
+            }
+        }
+    }
+    if root.open: Divider { }
+    if root.open: VerticalLayout {
+        padding: Space.lg;
+        padding-bottom: root.machine.note != "" ? Space.lg : 0px;
+        if root.machine.note != "": Small { text: root.machine.note; wrap: word-wrap; }
+        if root.machine.note == "": MachineCharts { }
+    }
+}
+
+export component FleetScreen inherits VerticalLayout {
+    PageHeader {
+        title: @tr("Fleet Status");
+        subtitle: @tr("Live agent telemetry, host resource utilization, and client ping latency.");
+        badge: Fleet.summary;
+        Button { icon: Icons.refresh-cw; text: @tr("Refresh"); clicked => { Fleet.refresh(); } }
+    }
+    if Viewport.compact: HorizontalLayout { padding-left: Viewport.margin; padding-right: Viewport.margin; padding-top: Space.md; FleetSummary { } }
+    FilterBar {
+        VerticalLayout {
+            spacing: 10px;
+            TextField { icon: Icons.search; placeholder: @tr("Search machines or agent version…"); text <=> Fleet.search; edited => { Fleet.changed(); } }
+            if Viewport.compact: HorizontalLayout {
+                spacing: 10px;
+                StatusChoice { }
+                WindowChoice { }
+            }
+        }
+        if !Viewport.compact: StatusChoice { }
+        if !Viewport.compact: WindowChoice { }
+    }
+    PageBody {
+        top: 0px;
+        VerticalLayout {
+            spacing: Viewport.compact ? Space.md : 0px;
+            if !Viewport.compact && Fleet.rows.length > 0: ListRow {
+                HorizontalLayout {
+                    height: 48px;
+                    spacing: Space.md;
+                    Rectangle { width: 14px; }
+                    ColumnTitle { text: @tr("MACHINE · STATUS"); horizontal-stretch: 3; preferred-width: 280px; }
+                    ColumnTitle { text: "CPU"; width: Columns.title-share; }
+                    ColumnTitle { text: "RAM"; width: Columns.amount; }
+                    ColumnTitle { text: "GPU ENC"; width: Columns.title-share; }
+                    ColumnTitle { text: @tr("DISK"); width: Columns.title-share; }
+                    ColumnTitle { text: @tr("UPTIME / PING"); width: 130px; horizontal-alignment: right; }
+                }
+            }
+            for machine in Fleet.rows: VerticalLayout {
+                if Viewport.compact: FleetCard { machine: machine; }
+                if !Viewport.compact: FleetItem { machine: machine; }
+            }
+            if Fleet.rows.length == 0: EmptyState { icon: Icons.monitor; title: @tr("Nothing to show"); note: @tr("No machine matches, or none has been added yet."); }
+        }
+    }
+}

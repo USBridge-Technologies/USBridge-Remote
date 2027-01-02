@@ -1,18 +1,17 @@
-use std::{ffi::{CStr, c_int}, sync::atomic::{AtomicBool, Ordering}};
+use std::ffi::c_int;
 
-use super::{Api, Hole, Input, NOTE_SIZE, Rect, Stats, VideoBackend, whole};
+use super::{Api, Hole, Input, Rect, Stats, VideoBackend, shared::{Claim, flat, gpu_name, picture, pointer}, vulkan};
 use crate::ffi;
 
-/// The renderer keeps its window in globals.
-static IN_USE: AtomicBool = AtomicBool::new(false);
-
 /// Vulkan, or Direct3D 11 or GDI where that does not work.
-pub struct Overlay(());
+pub struct Overlay {
+    _claim: Claim,
+}
 
 impl Overlay {
     /// A window over `area` of `parent`, an `HWND` of this process.
     pub fn new(parent: usize, area: Rect, vsync: bool) -> Option<Self> {
-        // SAFETY: a bad handle makes it fail; IN_USE keeps others out.
+        // SAFETY: a bad handle makes it fail; the claim keeps others out.
         Self::create(|| unsafe { ffi::vk_video_create(parent, area.x, area.y, area.width, area.height, vsync.into()) })
     }
 
@@ -23,14 +22,8 @@ impl Overlay {
     }
 
     fn create(create: impl FnOnce() -> c_int) -> Option<Self> {
-        if IN_USE.swap(true, Ordering::AcqRel) {
-            return None;
-        }
-        if create() == 0 {
-            IN_USE.store(false, Ordering::Release);
-            return None;
-        }
-        Some(Self(()))
+        let claim = Claim::new()?;
+        (create() != 0).then(|| Self { _claim: claim })
     }
 }
 
@@ -44,7 +37,6 @@ impl Drop for Overlay {
     fn drop(&mut self) {
         // SAFETY: created, and only once.
         unsafe { ffi::vk_video_destroy() };
-        IN_USE.store(false, Ordering::Release);
     }
 }
 
@@ -61,11 +53,7 @@ impl VideoBackend for Overlay {
     }
 
     fn gpu(&self) -> String {
-        let mut name = [0; 256];
-        unsafe {
-            ffi::vk_video_get_gpu_name(name.as_mut_ptr(), name.len() as c_int);
-            CStr::from_ptr(name.as_ptr()).to_string_lossy().into_owned()
-        }
+        unsafe { gpu_name(ffi::vk_video_get_gpu_name) }
     }
 
     fn place(&self, area: Rect) {
@@ -81,8 +69,8 @@ impl VideoBackend for Overlay {
     }
 
     fn set_holes(&self, holes: &[Hole]) {
-        let flat: Vec<[c_int; 5]> = holes.iter().map(|h| [h.area.x, h.area.y, h.area.width, h.area.height, h.radius]).collect();
-        unsafe { ffi::vk_video_set_holes(flat.as_ptr().cast(), flat.len() as c_int) };
+        let holes = flat(holes);
+        unsafe { ffi::vk_video_set_holes(holes.as_ptr().cast(), holes.len() as c_int) };
     }
 
     fn raise(&self) {
@@ -109,12 +97,7 @@ impl VideoBackend for Overlay {
     fn next_input(&self) -> Option<Input> {
         let (mut kind, mut x, mut y, mut button) = (0, 0, 0, 0);
         if unsafe { ffi::vk_video_next_event(&mut kind, &mut x, &mut y, &mut button) } != 0 {
-            return match kind {
-                1 => Some(Input::Moved { x, y }),
-                2 => Some(Input::Pressed { x, y, button }),
-                3 => Some(Input::Released { x, y, button }),
-                _ => None,
-            };
+            return pointer(kind, x, y, button);
         }
         if unsafe { ffi::vk_video_next_key_event(&mut kind, &mut x) } == 0 {
             return None;
@@ -128,31 +111,15 @@ impl VideoBackend for Overlay {
     }
 
     fn set_note(&self, note: Option<&[u8]>, scale: f32) {
-        let whole = (NOTE_SIZE.0 * NOTE_SIZE.1 * 4) as usize;
-        match note.filter(|n| n.len() == whole) {
-            Some(note) => unsafe {
-                ffi::vk_hud_set_scale(scale);
-                ffi::vk_hud_set_pixels(note.as_ptr(), NOTE_SIZE.0 as c_int, NOTE_SIZE.1 as c_int);
-            },
-            None => unsafe { ffi::vk_hud_clear() },
-        }
+        vulkan::set_note(note, scale);
     }
 
     fn set_marks(&self, marks: Option<(&[u8], u32, u32)>) {
-        match whole(marks) {
-            Some((pixels, width, height)) => {
-                unsafe { ffi::vk_aivision_set_pixels(pixels.as_ptr(), width, height) };
-            }
-            None => unsafe { ffi::vk_aivision_clear() },
-        }
+        vulkan::set_marks(marks);
     }
 
     fn show(&self, rgba: &mut [u8], width: u32, height: u32) -> bool {
-        let stride = width as usize * 4;
-        if width == 0 || height == 0 || rgba.len() < stride * height as usize {
-            return false;
-        }
-        let (Ok(width), Ok(height), Ok(stride)) = (width.try_into(), height.try_into(), stride.try_into()) else { return false };
+        let Some((width, height, stride)) = picture(rgba, width, height) else { return false };
         unsafe { ffi::vk_video_try_submit(rgba.as_mut_ptr(), width, height, stride) != 0 }
     }
 }

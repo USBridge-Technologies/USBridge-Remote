@@ -1,5 +1,12 @@
 //! The window video is drawn in, above the app's own.
 
+#[cfg(any(windows, target_os = "android", target_os = "macos", target_os = "ios", target_os = "linux"))]
+mod shared;
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+mod apple;
+#[cfg(any(windows, target_os = "android", target_os = "linux"))]
+mod vulkan;
+
 #[cfg(target_os = "android")]
 pub mod android;
 #[cfg(target_os = "android")]
@@ -73,14 +80,6 @@ pub enum Input {
 
 /// Of a note over the picture, in its own pixels.
 pub const NOTE_SIZE: (u32, u32) = (640, 400);
-
-/// Marks whose pixels are all there, as the renderers take them.
-#[cfg(any(windows, target_os = "android", target_os = "macos", target_os = "linux"))]
-fn whole(marks: Option<(&[u8], u32, u32)>) -> Option<(&[u8], i32, i32)> {
-    let (pixels, width, height) = marks?;
-    let size = width as usize * height as usize * 4;
-    (size > 0 && pixels.len() == size).then_some((pixels, width.try_into().ok()?, height.try_into().ok()?))
-}
 
 /// One renderer per platform draws with what the system does best and falls
 /// back by itself; the decoder hands it frames directly.

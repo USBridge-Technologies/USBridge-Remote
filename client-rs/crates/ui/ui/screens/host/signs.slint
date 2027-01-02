@@ -1,0 +1,31 @@
+// The pictures before the rows.
+
+import { Icon, Icons } from "../../kit.slint";
+import { Sign } from "../../state.slint";
+
+export global Signs {
+    pure public function icon(sign: Sign) -> image {
+        sign == Sign.keyboard ? Icons.keyboard
+            : sign == Sign.mouse ? Icons.mouse
+            : sign == Sign.monitor ? Icons.monitor
+            : sign == Sign.sound ? Icons.volume-2
+            : sign == Sign.network ? Icons.network
+            : sign == Sign.stick ? Icons.folder
+            : sign == Sign.disc ? Icons.disc
+            : sign == Sign.folder ? Icons.database
+            : sign == Sign.script ? Icons.square-terminal
+            : sign == Sign.history ? Icons.history
+            : sign == Sign.video ? Icons.video
+            : sign == Sign.mic ? Icons.mic
+            : sign == Sign.music ? Icons.music
+            : sign == Sign.gamepad ? Icons.gamepad
+            : sign == Sign.pen ? Icons.pencil
+            : sign == Sign.card ? Icons.sd-card
+            : sign == Sign.bin ? Icons.trash-2 : Icons.hard-drive
+    }
+}
+
+export component SignIcon inherits Icon {
+    in property <Sign> sign;
+    source: Signs.icon(root.sign);
+}

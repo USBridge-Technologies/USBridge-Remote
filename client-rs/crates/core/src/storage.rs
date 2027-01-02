@@ -10,6 +10,15 @@ use serde::{Serialize, de::DeserializeOwned};
 /// Files the Go client keeps; copied once on first start, never written back.
 const LEGACY_FILES: [&str; 3] = ["connections.json", "account.json", "connections_sync_state.json"];
 
+/// An empty file that only this user can read.
+pub(crate) fn create_private(path: &Path) -> io::Result<fs::File> {
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(path)
+}
+
 #[derive(Debug, Clone)]
 pub struct Storage {
     root: PathBuf,
@@ -81,11 +90,7 @@ impl Storage {
         let path = self.path(name);
         let temp = path.with_extension("tmp");
         {
-            let mut options = fs::OpenOptions::new();
-            options.write(true).create(true).truncate(true);
-            #[cfg(unix)]
-            std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-            let mut file = options.open(&temp)?;
+            let mut file = create_private(&temp)?;
             io::Write::write_all(&mut file, bytes)?;
             file.sync_all()?;
         }

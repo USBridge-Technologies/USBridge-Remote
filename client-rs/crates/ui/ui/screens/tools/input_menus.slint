@@ -1,0 +1,75 @@
+// The menus of keyboard, mouse, clipboard and screens.
+
+import { MenuDivider, MenuItem, Viewport } from "../../kit.slint";
+import { Cursors, Host, KeyboardMode, Session, SessionMenu } from "../../state.slint";
+import { MenuSizes } from "menus.slint";
+
+export component DisplayEntries inherits VerticalLayout {
+    if Session.displays.length == 0: MenuItem { height: Viewport.main-menu-row; text: @tr("Asking the machine…"); enabled: false; }
+    for display in Session.displays: MenuItem {
+        choice: true;
+        radio: true;
+        text: display.name;
+        selected: display.id != "" && display.id == Session.display;
+        clicked => {
+            Session.menu = SessionMenu.none;
+            if !self.selected { Session.choose-display(display.id); }
+        }
+    }
+}
+
+export component Mode inherits MenuItem {
+    in property <KeyboardMode> mode;
+    choice: true;
+    prominent: true;
+    selected: Session.keyboard-mode == root.mode;
+    clicked => {
+        Session.menu = SessionMenu.none;
+        Session.choose-keyboard-mode(root.mode);
+    }
+}
+
+export component LayoutEntries inherits VerticalLayout {
+    Mode { mode: KeyboardMode.keys; text: @tr("Keys (Host Layout)"); }
+    Mode { mode: KeyboardMode.characters; text: @tr("Characters (Local Layout)"); }
+    Mode { mode: KeyboardMode.clipboard; text: @tr("Clipboard (Paste Text)"); }
+}
+
+export component Seen inherits MenuItem {
+    in property <Cursors> cursors;
+    // A captured mouse has only the machine's, and a KVM's picture always has it.
+    private property <Cursors> now: Session.mouse-captured ? Cursors.remote
+        : Host.kvm && Session.cursors == Cursors.local ? Cursors.both : Session.cursors;
+    choice: true;
+    prominent: true;
+    enabled: !Session.mouse-captured;
+    selected: self.now == root.cursors;
+    clicked => {
+        Session.menu = SessionMenu.none;
+        Session.choose-cursors(root.cursors);
+    }
+}
+
+export component MouseEntries inherits VerticalLayout {
+    function capture(on: bool) {
+        Session.menu = SessionMenu.none;
+        if Session.mouse-captured != on { Session.toggle-capture(); }
+    }
+    MenuItem { choice: true; prominent: true; text: @tr("Absolute"); selected: !Session.mouse-captured; clicked => { root.capture(false); } }
+    if Session.can-capture: MenuItem { choice: true; prominent: true; text: @tr("Capture"); selected: Session.mouse-captured; clicked => { root.capture(true); } }
+    if Session.can-capture || !Host.kvm: MenuDivider { }
+    if Session.can-capture && !Host.kvm: Seen { cursors: Cursors.local; text: @tr("Local Cursor"); }
+    if Session.can-capture: Seen { cursors: Cursors.remote; text: @tr("Remote Cursor"); }
+    if Session.can-capture: Seen { cursors: Cursors.both; text: @tr("Both Cursors"); }
+    // A phone has none of its own.
+    if !Session.can-capture && !Host.kvm: MenuItem { prominent: true; text: @tr("Show Mouse"); switchable: true; checked: Session.cursors != Cursors.local; clicked => { Session.choose-cursors(Session.cursors == Cursors.local ? Cursors.both : Cursors.local); } }
+}
+
+export component ClipboardEntries inherits VerticalLayout {
+    if Session.shares-clipboard: MenuItem { choice: true; prominent: true; text: @tr("Send Clipboard"); clicked => { Session.menu = SessionMenu.none; Session.send-clipboard(); } }
+    if Session.shares-clipboard: MenuItem { choice: true; prominent: true; text: @tr("Get Clipboard"); clicked => { Session.menu = SessionMenu.none; Session.get-clipboard(); } }
+    // Elsewhere a hotkey does it.
+    if MenuSizes.types-clipboard: MenuItem { choice: true; prominent: true; text: @tr("Type Clipboard as Text"); clicked => { Session.menu = SessionMenu.none; Session.type-clipboard(); } }
+    if Session.shares-clipboard: MenuDivider { }
+    if Session.shares-clipboard: MenuItem { prominent: true; text: @tr("Auto Sync (Both Ways)"); switchable: true; checked: Session.clipboard-sync; clicked => { Session.toggle-clipboard-sync(); } }
+}

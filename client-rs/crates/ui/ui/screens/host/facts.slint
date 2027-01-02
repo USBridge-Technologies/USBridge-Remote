@@ -1,0 +1,49 @@
+// What a KVM says of itself, in columns.
+
+import { Divider, Meter, Palette, Small, Space, Viewport } from "../../kit.slint";
+import { HostRow, Level } from "../../state.slint";
+
+// Something the KVM says of itself, underlined. The line of a share fills up.
+export component FactLine inherits Rectangle {
+    in property <HostRow> item;
+    private property <color> warned: root.item.level == Level.error ? Palette.danger : Palette.warning;
+    HorizontalLayout {
+        padding-top: Space.md;
+        padding-bottom: Space.md;
+        spacing: Space.md;
+        Small { text: root.item.title; color: Palette.text-secondary; horizontal-stretch: 0; }
+        Small {
+            text: root.item.detail;
+            color: root.item.level == Level.info ? Palette.text : root.warned;
+            horizontal-alignment: right;
+            wrap: word-wrap;
+            horizontal-stretch: 1;
+            // A long number breaks anywhere, instead of making the column wide.
+            min-width: 0px;
+        }
+    }
+    Divider { y: parent.height - self.height; }
+    if root.item.metered: Meter { y: parent.height - self.height; width: parent.width; height: 2px; value: root.item.share; }
+}
+
+export component FactColumn inherits VerticalLayout {
+    in property <[HostRow]> rows;
+    // Which of them: from the first, and before the last.
+    in property <int> first;
+    in property <int> last;
+    horizontal-stretch: 1;
+    preferred-width: 0px;
+    alignment: start;
+    for row[i] in root.rows: VerticalLayout {
+        if i >= root.first && i < root.last: FactLine { item: row; }
+    }
+}
+
+// The first half on the left, the rest on the right; one column on a phone.
+export component Facts inherits HorizontalLayout {
+    in property <[HostRow]> rows;
+    private property <int> half: Viewport.compact ? self.rows.length : ceil(self.rows.length / 2);
+    spacing: Space.section;
+    FactColumn { rows: root.rows; first: 0; last: root.half; }
+    if !Viewport.compact: FactColumn { rows: root.rows; first: root.half; last: root.rows.length; }
+}

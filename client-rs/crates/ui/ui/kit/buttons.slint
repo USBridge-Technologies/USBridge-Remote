@@ -1,0 +1,224 @@
+// What is clicked to do something.
+
+import { ButtonLook, ButtonLooks, Fade, Motion, Palette, Size, Space, Type, Viewport } from "../tokens.slint";
+import { Icons } from "../icons.slint";
+import { Icon, Label } from "basics.slint";
+import { Toggle } from "choices.slint";
+
+export enum ButtonKind { primary, secondary, ghost, danger }
+
+export component Button inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <ButtonKind> kind: secondary;
+    in property <bool> enabled: true;
+    // Shows a chevron: the button opens a menu.
+    in property <bool> opens;
+    // Has a toggle, which is pressed apart from the button.
+    in property <bool> switchable;
+    in property <bool> checked;
+    // The toggle is dimmed, and a press on it is one on the button.
+    in property <bool> locked;
+    in property <TextHorizontalAlignment> align: center;
+    // For figures.
+    in property <bool> mono;
+    callback clicked;
+    callback toggled(bool);
+
+    private property <bool> lit: root.enabled && (touch.has-hover || focus.has-focus);
+    private property <ButtonLook> look: root.kind == ButtonKind.primary ? ButtonLooks.primary
+        : root.kind == ButtonKind.danger ? ButtonLooks.danger
+        : root.kind == ButtonKind.ghost ? ButtonLooks.ghost : ButtonLooks.secondary;
+    private property <color> ink: root.lit ? root.look.ink-lit : root.look.ink;
+
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+
+    height: Size.control;
+    min-width: layout.min-width;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: Size.radius;
+    border-width: Size.border;
+    border-color: focus.has-focus && root.kind != ButtonKind.danger ? ButtonLooks.focus : root.lit ? root.look.outline-lit : root.look.outline;
+    opacity: root.enabled ? 1 : Fade.disabled;
+    background: root.lit ? root.look.fill-lit : root.look.fill;
+    animate background { duration: Motion.state; easing: ease-out; }
+
+    // Under the toggle.
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    layout := HorizontalLayout {
+        padding-left: Size.control-padding;
+        padding-right: Size.control-padding;
+        spacing: Space.sm;
+        alignment: root.align == TextHorizontalAlignment.center ? center : stretch;
+        if root.icon.width > 0: VerticalLayout {
+            alignment: center;
+            Icon { source: root.icon; tint: root.ink; }
+        }
+        Label {
+            text: root.text;
+            color: root.ink;
+            font-size: Type.small;
+            font-family: root.mono ? Type.mono : Type.sans;
+            horizontal-stretch: 1;
+            // A list shows what fits, a button all of its text.
+            overflow: root.opens ? elide : clip;
+        }
+        if root.switchable: VerticalLayout {
+            alignment: center;
+            Toggle { label: root.text; checked: root.checked; enabled: root.enabled && !root.locked; toggled(on) => { root.toggled(on); } }
+        }
+        if root.opens: VerticalLayout {
+            alignment: center;
+            Icon { source: Icons.chevron-down; size: Size.icon-small; }
+        }
+    }
+    focus := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == " " {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+}
+
+// Leads out of the app.
+export component Link inherits Rectangle {
+    in property <string> text;
+    // After the text.
+    in property <image> icon;
+    callback clicked;
+
+    private property <color> ink: touch.has-hover || focus.has-focus ? Palette.text-muted : Palette.text;
+
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+
+    height: Size.control;
+    private property <length> beside: root.icon.width > 0 ? Size.icon-small + 6px : 0px;
+    min-width: label.min-width + root.beside;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+
+    label := Label {
+        x: 0;
+        width: root.width - root.beside;
+        height: root.height;
+        text: root.text;
+        color: root.ink;
+        font-size: Type.small;
+        overflow: clip;
+    }
+    if root.icon.width > 0: Icon { x: label.preferred-width + 6px; source: root.icon; size: Size.icon-small; tint: root.ink; }
+    Rectangle { x: 0; y: (root.height + label.preferred-height) / 2 + 1px; width: label.preferred-width; height: 1px; background: root.ink; }
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == " " {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+export component IconButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <color> tint: Palette.text-secondary;
+    in property <bool> enabled: true;
+    // Its menu is open.
+    in property <bool> active;
+    // What it stands for is switched on.
+    in property <bool> on;
+    // One of a toolbar.
+    in property <bool> small;
+    // Lights up at once, and fades when it is no longer set.
+    in property <bool> glows;
+    // Stands alone in a bar, and looks like a button.
+    in property <bool> framed;
+    callback clicked;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    width: root.small ? Size.tool-width : Viewport.touch;
+    height: root.small ? Size.tool-height : root.framed ? Size.toolbar : Viewport.touch;
+    border-radius: root.framed ? Size.radius : Size.radius-sm;
+    border-width: root.framed ? Size.border : 0px;
+    border-color: Palette.outline;
+    opacity: root.enabled ? 1 : Fade.disabled;
+    background: root.on ? Palette.accent : root.active || (touch.has-hover && root.enabled) ? Palette.hover : root.framed ? Palette.control : transparent;
+    glow := Rectangle {
+        border-radius: root.border-radius;
+        background: Palette.accent;
+        opacity: root.glows ? 1 : 0;
+        animate opacity { duration: root.glows ? 0ms : Motion.fade; easing: ease-out; }
+    }
+    Icon { source: root.icon; size: root.framed ? Size.icon : min(Viewport.icon, root.width - 10px); tint: touch.has-hover || root.active || root.on || root.glows ? Palette.text : root.tint; }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// The ✕ of every card, panel and note. It lines up with the text's right edge.
+export component CloseButton inherits Rectangle {
+    callback clicked;
+    out property <bool> has-hover: touch.has-hover;
+    accessible-role: button;
+    accessible-label: @tr("Close");
+    accessible-action-default => { root.clicked(); }
+    width: Viewport.touch;
+    height: Viewport.touch;
+    Icon { x: root.width - self.width; source: Icons.x; size: Viewport.icon; tint: touch.has-hover ? Palette.text : Palette.text-secondary; }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// Has to be held down for a second, for what cannot be taken back.
+export component HoldButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    callback held;
+    private property <bool> lit: root.enabled && touch.has-hover;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { if root.enabled { root.held(); } }
+    height: Size.control;
+    min-width: label.min-width + 2 * Space.lg;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: Size.radius;
+    border-width: Size.border;
+    border-color: root.lit ? ButtonLooks.danger.outline-lit : ButtonLooks.danger.outline;
+    background: root.lit ? ButtonLooks.danger.fill-lit : ButtonLooks.danger.fill;
+    opacity: root.enabled ? 1 : Fade.disabled;
+    clip: true;
+    Rectangle {
+        x: 0;
+        width: touch.pressed ? parent.width : 0px;
+        background: Palette.danger-fill;
+        animate width { duration: touch.pressed ? Motion.hold : Motion.state; }
+    }
+    label := Label { text: root.text; color: root.lit ? ButtonLooks.danger.ink-lit : ButtonLooks.danger.ink; font-size: Type.small; }
+    touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; }
+    Timer {
+        interval: Motion.hold;
+        running: touch.pressed && root.enabled;
+        triggered => { self.running = false; root.held(); }
+    }
+}

@@ -1,0 +1,44 @@
+// What only a KVM can do, and the USB driver of Windows.
+
+import { Card, Label, Palette, Small, Space } from "../../kit.slint";
+import { Host } from "../../state.slint";
+import { KvmOffer } from "../offer.slint";
+import { AppModal } from "parts.slint";
+
+export component KvmDialog inherits AppModal {
+    title: Host.missing;
+    confirm: "";
+    KvmOffer { }
+}
+
+// Which of this computer's devices Windows lets an app hand over.
+export component UsbDriverDialog inherits AppModal {
+    title: @tr("USB-Passthrough on Windows");
+    confirm: "";
+    card-width: 520px;
+    VerticalLayout {
+        spacing: Space.xs;
+        Label { text: @tr("Works out of the box"); }
+        Small { text: @tr("Wacom tablets and Xbox gamepads. They keep their drivers here."); wrap: word-wrap; }
+    }
+    VerticalLayout {
+        spacing: Space.xs;
+        Label { text: @tr("Everything else needs the WinUSB driver, set with Zadig"); wrap: word-wrap; }
+        for step[i] in [
+            @tr("Open Options → List All Devices. Zadig hides devices that already have a driver."),
+            @tr("Select the device, choose WinUSB as the target driver and click Replace Driver."),
+            @tr("Plug the device in again and switch it on in this list."),
+        ]: HorizontalLayout {
+            spacing: Space.sm;
+            Small { text: (i + 1) + "."; }
+            Small { text: step; wrap: word-wrap; horizontal-stretch: 1; min-width: 0px; }
+        }
+    }
+    Card {
+        background: Palette.sidebar;
+        VerticalLayout {
+            padding: Space.md;
+            Small { text: @tr("Important: with WinUSB, Windows itself cannot use the device any more until you restore its own driver in Device Manager. Do not do this with the keyboard or mouse you work with."); wrap: word-wrap; }
+        }
+    }
+}

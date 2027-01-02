@@ -1,0 +1,17 @@
+// Snapshots of the backup folder.
+
+// Of the backup folder of a KVM.
+export struct SnapshotRow { name: string, date: string, size: string, files: string, latest: bool, mounted: bool, locked: bool }
+
+export global Snapshots {
+    in property <[SnapshotRow]> rows;
+    in property <bool> loading;
+    // The one that is being mounted or unmounted.
+    in property <string> busy;
+    in property <string> problem;
+    // Why none can be mounted now.
+    in property <string> refusal;
+    callback open;
+    callback close;
+    callback mount(string, bool);
+}

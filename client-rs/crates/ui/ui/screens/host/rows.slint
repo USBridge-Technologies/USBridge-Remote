@@ -1,0 +1,308 @@
+// How each kind of row is drawn.
+
+import { Button, ButtonKind, Card, Divider, Fade, Icon, IconButton, Icons, Label, MenuItem, MenuPanel, Meter, Mono, Overline, Palette, Pill, RadioDot, Segmented, Select, Small, Space, Tag, TextField, Toggle, Type, Viewport } from "../../kit.slint";
+import { Asked, Control, Host, HostAction, HostRow, HostTag, Look, Sign } from "../../state.slint";
+import { KvmOffer } from "../offer.slint";
+import { SignIcon, Signs } from "signs.slint";
+
+export component Actions inherits HorizontalLayout {
+    in property <[HostAction]> actions;
+    // Share the whole width.
+    in property <bool> wide;
+    // Beside a heading: no larger than it needs, and the strong one adds to the list.
+    in property <bool> heading;
+    // Of a button's usual width, what something beside it has.
+    in property <length> taken: 0px;
+    horizontal-stretch: root.wide ? 1 : 0;
+    spacing: Space.sm;
+    for action in root.actions: VerticalLayout {
+        alignment: center;
+        Button {
+            horizontal-stretch: root.wide ? 1 : 0;
+            min-width: root.heading ? self.preferred-width : max(self.preferred-width, 96px - root.taken);
+            icon: action.explains ? Icons.info : root.heading && action.strong ? Icons.plus : @image-url("");
+            kind: action.explains ? ButtonKind.ghost : action.strong ? ButtonKind.primary : action.danger ? ButtonKind.danger : ButtonKind.secondary;
+            text: action.text;
+            enabled: !action.locked && (action.explains || !Host.busy);
+            clicked => { Host.activate(action.id); }
+        }
+    }
+}
+
+export component Tags inherits HorizontalLayout {
+    in property <[HostTag]> tags;
+    spacing: 6px;
+    alignment: start;
+    for tag in root.tags: VerticalLayout { alignment: center; Tag { text: tag.text; lit: tag.lit; outgoing: tag.outgoing; } }
+}
+
+// The ⋯ of a row. A phone has the row's choices in it, too.
+export component RowMenu inherits Rectangle {
+    in property <HostRow> item;
+    private property <int> choices: Viewport.compact && !root.item.locked ? root.item.options.length : 0;
+    private property <bool> parted: root.choices > 0 && root.item.menu.length > 0;
+    width: Viewport.touch;
+    height: Viewport.touch;
+    IconButton { icon: Icons.ellipsis; label: @tr("More"); enabled: !Host.busy; clicked => { popup.show(); } }
+    popup := PopupWindow {
+        x: root.width - self.width;
+        y: root.height + Space.xs;
+        width: 240px;
+        height: (root.choices + root.item.menu.length) * Viewport.main-menu-row + (root.parted ? 1px : 0px) + 10px;
+        // A switch leaves it open.
+        close-policy: close-on-click-outside;
+        MenuPanel {
+            for i in root.choices: MenuItem {
+                height: Viewport.main-menu-row;
+                text: root.item.options[i];
+                selected: i == root.item.choice;
+                clicked => {
+                    // A closed menu is gone, and with it the way to the row.
+                    let id = root.item.id;
+                    let at = i;
+                    popup.close();
+                    Host.choose(id, at);
+                }
+            }
+            if root.parted: Divider { }
+            for entry[i] in root.item.menu: MenuItem {
+                height: Viewport.main-menu-row;
+                text: entry.text;
+                icon: entry.sign == Sign.none ? @image-url("") : Signs.icon(entry.sign);
+                switchable: entry.switchable;
+                checked: entry.checked;
+                danger: entry.danger;
+                enabled: !entry.locked && !Host.busy;
+                clicked => {
+                    let id = root.item.id;
+                    let at = i;
+                    if !entry.switchable { popup.close(); }
+                    Host.pick(id, at);
+                }
+            }
+        }
+    }
+}
+
+export component DeviceRow inherits Rectangle {
+    in property <HostRow> item;
+    private property <bool> usable: !root.item.locked && !Host.busy;
+    // On a phone several do not fit beside the name.
+    private property <bool> tags-below: Viewport.compact && root.item.tags.length > 1;
+    TouchArea {
+        enabled: root.usable && (root.item.control == Control.switch || (root.item.control == Control.radio && !root.item.on));
+        mouse-cursor: self.enabled ? pointer : default;
+        clicked => { Host.activate(root.item.id); }
+    }
+    HorizontalLayout {
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: Space.md;
+        if root.item.sign != Sign.none: VerticalLayout { alignment: center; SignIcon { sign: root.item.sign; } }
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            horizontal-stretch: 1;
+            HorizontalLayout {
+                spacing: Space.sm;
+                Label {
+                    text: root.item.title;
+                    font-size: Viewport.compact ? Type.title : Type.row-title;
+                    font-weight: 500;
+                    color: root.item.control == Control.radio && !root.item.on ? Palette.text-secondary : Palette.text;
+                    overflow: elide;
+                }
+                if !root.tags-below: Tags { tags: root.item.tags; horizontal-stretch: 1; }
+            }
+            if root.tags-below: Tags { tags: root.item.tags; }
+            if root.item.note != "": Mono { text: root.item.note; color: Palette.text-muted; overflow: elide; }
+            if root.item.detail != "": Small { text: root.item.detail; color: Palette.text-muted; wrap: word-wrap; }
+            if root.item.warning != "": Small { text: root.item.warning; color: Palette.warning; wrap: word-wrap; }
+        }
+        if root.item.options.length > 0 && !Viewport.compact: VerticalLayout {
+            alignment: center;
+            Select { width: 168px; options: root.item.options; index: root.item.choice; enabled: root.usable; selected(i) => { Host.choose(root.item.id, i); } }
+        }
+        if root.item.actions.length > 0: Actions { actions: root.item.actions; }
+        if root.item.menu.length > 0 || (Viewport.compact && root.item.options.length > 0 && !root.item.locked): VerticalLayout { alignment: center; RowMenu { item: root.item; } }
+        if root.item.control == Control.switch: VerticalLayout {
+            alignment: center;
+            Toggle { label: root.item.title; checked: root.item.on; enabled: root.usable; toggled => { Host.activate(root.item.id); } }
+        }
+        if root.item.control == Control.radio: VerticalLayout {
+            alignment: center;
+            RadioDot {
+                checked: root.item.on;
+                opacity: root.usable || root.item.on ? 1 : Fade.disabled;
+                accessible-role: radio-button;
+                // Several may share a title.
+                accessible-label: root.item.note == "" ? root.item.title : root.item.title + ", " + root.item.note;
+                accessible-checked: root.item.on;
+                accessible-action-default => { if root.usable && !root.item.on { Host.activate(root.item.id); } }
+            }
+        }
+    }
+}
+
+export component StatusRow inherits VerticalLayout {
+    in property <HostRow> item;
+    padding-top: Space.sm;
+    padding-bottom: Space.sm;
+    Card {
+        background: Palette.sidebar;
+        VerticalLayout {
+            padding: Space.lg;
+            spacing: Space.md;
+            HorizontalLayout {
+                spacing: Space.md;
+                if root.item.sign != Sign.none: VerticalLayout { alignment: start; SignIcon { sign: root.item.sign; } }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: Space.xs;
+                    horizontal-stretch: 1;
+                    Label { text: root.item.title; wrap: word-wrap; }
+                    if root.item.note != "" && !root.item.metered: Mono { text: root.item.note; color: Palette.text-muted; wrap: word-wrap; }
+                    if root.item.warning != "": Small { text: root.item.warning; color: Palette.warning; wrap: word-wrap; }
+                }
+                if root.item.detail != "": VerticalLayout { alignment: root.item.actions.length > 0 && !Viewport.compact ? center : start; Mono { text: root.item.detail; color: root.item.on ? Palette.positive : Palette.text-muted; } }
+                if root.item.actions.length > 0 && !Viewport.compact: Actions { actions: root.item.actions; }
+            }
+            if root.item.metered: Rectangle { height: 6px; Meter { width: parent.width; value: root.item.share; } }
+            if root.item.metered: Mono { text: root.item.note; color: Palette.text-muted; }
+            if root.item.actions.length > 0 && Viewport.compact: Actions { wide: true; actions: root.item.actions; }
+        }
+    }
+}
+
+export component Entry inherits HorizontalLayout {
+    in property <HostRow> item;
+    spacing: Space.sm;
+    if root.item.asked == Asked.choice: Select {
+        horizontal-stretch: 1;
+        options: root.item.options;
+        index: root.item.choice;
+        enabled: !root.item.locked && !Host.busy;
+        selected(i) => { Host.choose(root.item.id, i); }
+    }
+    if root.item.asked == Asked.text || root.item.asked == Asked.password: TextField {
+        text: root.item.value;
+        placeholder: root.item.note;
+        label: root.item.title;
+        unit: root.item.unit;
+        mono: true;
+        password: root.item.asked == Asked.password;
+        edited(text) => { Host.type(root.item.id, text); }
+    }
+}
+
+// A name and its value. On a phone the value goes below, then the buttons.
+export component ValueRow inherits VerticalLayout {
+    in property <HostRow> item;
+    // A list's own button and menu stay beside the name.
+    private property <bool> beside: root.item.menu.length > 0;
+    // The button after figures is for all of them.
+    private property <bool> below: root.item.unit != "" && !Viewport.compact;
+    padding-top: 6px;
+    padding-bottom: 6px;
+    spacing: Space.sm;
+    HorizontalLayout {
+        spacing: Space.md;
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Overline { name: root.item.title; minor: true; }
+            if root.item.detail != "": Small { text: root.item.detail; color: Palette.text-muted; wrap: word-wrap; }
+        }
+        if !Viewport.compact && root.item.asked != Asked.none: Entry { width: root.item.unit != "" ? 176px : 236px; item: root.item; }
+        // A button and the menu are together as wide as the buttons of the other rows.
+        if root.beside || (root.item.actions.length > 0 && !root.below && !Viewport.compact): HorizontalLayout {
+            Actions { taken: root.beside ? Viewport.touch : 0px; actions: root.item.actions; }
+            if root.beside: VerticalLayout { alignment: center; RowMenu { item: root.item; } }
+        }
+    }
+    if Viewport.compact && root.item.asked != Asked.none: Entry { item: root.item; }
+    if Viewport.compact && !root.beside && root.item.actions.length > 0: Actions { wide: true; actions: root.item.actions; }
+    if root.below && root.item.actions.length > 0: HorizontalLayout {
+        padding-top: Space.sm;
+        alignment: end;
+        Actions { actions: root.item.actions; }
+    }
+}
+
+export component CardRow inherits VerticalLayout {
+    in property <HostRow> item;
+    padding-top: 5px;
+    padding-bottom: 5px;
+    Card {
+        border-color: root.item.on ? Palette.outline : Palette.divider;
+        background: root.item.on ? Palette.control.with-alpha(0.5) : Palette.sidebar;
+        TouchArea {
+            enabled: !root.item.on && !Host.busy;
+            mouse-cursor: self.enabled ? pointer : default;
+            accessible-role: radio-button;
+            accessible-label: root.item.title;
+            accessible-checked: root.item.on;
+            accessible-action-default => { if self.enabled { Host.activate(root.item.id); } }
+            clicked => { Host.activate(root.item.id); }
+            HorizontalLayout {
+                padding: Space.lg;
+                spacing: 14px;
+                VerticalLayout { alignment: start; RadioDot { checked: root.item.on; } }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 6px;
+                    Label { text: root.item.title; font-size: Type.row-title; font-weight: 500; wrap: word-wrap; }
+                    Small { text: root.item.note; wrap: word-wrap; }
+                    Mono { text: root.item.detail; color: Palette.text-muted; wrap: word-wrap; }
+                }
+            }
+        }
+    }
+}
+
+export component EventRow inherits VerticalLayout {
+    in property <HostRow> item;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    spacing: 3px;
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: start;
+        Mono { text: root.item.note; color: Palette.text-muted; }
+        Mono { text: root.item.detail; }
+    }
+    Small { text: root.item.title; color: Palette.text; font-size: Type.body; wrap: word-wrap; }
+}
+
+export component AnyRow inherits VerticalLayout {
+    in property <HostRow> item;
+    in property <bool> first;
+    if root.item.look == Look.offer: KvmOffer { }
+    if root.item.look == Look.device: DeviceRow { item: root.item; }
+    if root.item.look == Look.status: StatusRow { item: root.item; }
+    if root.item.look == Look.setting: ValueRow { item: root.item; }
+    if root.item.look == Look.card: CardRow { item: root.item; }
+    if root.item.look == Look.event && !root.first: Divider { }
+    if root.item.look == Look.event: EventRow { item: root.item; }
+    if root.item.look == Look.more: HorizontalLayout {
+        alignment: start;
+        Button { kind: ButtonKind.ghost; opens: true; text: root.item.title; clicked => { Host.activate(root.item.id); } }
+    }
+    if root.item.look == Look.segments: HorizontalLayout {
+        padding-bottom: Space.sm;
+        alignment: Viewport.compact ? stretch : start;
+        Segmented { horizontal-stretch: 1; options: root.item.options; index: root.item.choice; tag: root.item.detail; tagged: root.item.options.length - 1; selected(i) => { Host.choose(root.item.id, i); } }
+    }
+    if root.item.look == Look.pills: FlexboxLayout {
+        padding-top: Space.sm;
+        spacing: 6px;
+        for tag in root.item.tags: Pill { text: tag.text; on: tag.lit; }
+    }
+    if root.item.look == Look.hint: HorizontalLayout {
+        padding-top: Space.sm;
+        spacing: 10px;
+        if root.item.on: VerticalLayout { alignment: start; Icon { source: Icons.info; } }
+        Small { text: root.item.note; wrap: word-wrap; horizontal-stretch: 1; }
+    }
+}

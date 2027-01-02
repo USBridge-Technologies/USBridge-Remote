@@ -1,0 +1,90 @@
+// The menus of a session: which one is open, and how large each is.
+
+import { Space, Viewport } from "../../kit.slint";
+import { Bench, BenchTopic, Dialog, Game, Host, HostPage, Session, SessionMenu, Shell } from "../../state.slint";
+
+export global KeepAlive {
+    out property <[string]> times: [@tr("After 30 s idle"), @tr("After 1 min idle"), @tr("After 2 min idle"), @tr("After 5 min idle"), @tr("After 10 min idle")];
+    private property <[string]> short: [@tr("Off"), "30s", "1m", "2m", "5m", "10m"];
+    out property <string> status: self.short[Session.keep-alive];
+}
+
+export global MenuSizes {
+    out property <length> divider: 2 * Space.xs + 1px;
+    out property <length> display: max(1, Session.displays.length) * Viewport.main-menu-row + self.around;
+    out property <length> around: 2 * Space.xs + 2px;
+    out property <length> line: 36px;
+    out property <length> tile: 54px;
+    out property <length> tile-gap: 6px;
+    out property <length> tiles-padding: 10px;
+    out property <length> tools-width: 348px;
+    // For who has a keyboard, not for phones and tablets.
+    out property <bool> hotkeys: !Viewport.compact && !Game.handheld;
+    // The tools of a KVM, once it has told of them.
+    out property <bool> kvm: Host.kvm && Host.networks.length > 0;
+    private property <int> tile-rows: 4 + (self.kvm ? 1 : 0) + (self.hotkeys ? 1 : 0) + (Viewport.compact && Host.kvm ? 1 : 0);
+    out property <length> network: max(1, Host.networks.length) * Viewport.main-menu-row + self.divider + Viewport.main-menu-row + self.around;
+    out property <length> card-state: 74px;
+    out property <length> card: self.card-state + self.divider + Viewport.main-menu-row + self.around;
+    out property <length> tools: self.tile-rows * self.tile + (self.tile-rows - 1) * self.tile-gap + 2 * self.tiles-padding + 2px;
+    out property <length> layout: 3 * Viewport.main-menu-row + self.around;
+    private property <int> cursors: !Session.can-capture ? (Host.kvm ? 0 : 1) : Host.kvm ? 2 : 3;
+    out property <length> mouse: ((Session.can-capture ? 2 : 1) + self.cursors) * Viewport.main-menu-row + (self.cursors > 0 ? self.divider : 0px) + self.around;
+    // Entries that explain themselves.
+    out property <length> told: 70px;
+    out property <length> wifi: (Session.wifi-driver ? 2 * self.told + self.divider : self.told) + self.around;
+    out property <bool> types-clipboard: Viewport.compact || !Session.shares-clipboard;
+    out property <length> clipboard: ((Session.shares-clipboard ? 3 : 0) + (self.types-clipboard ? 1 : 0)) * Viewport.main-menu-row + (Session.shares-clipboard ? self.divider : 0px) + self.around;
+    out property <length> more: 10 * Viewport.main-menu-row + self.divider + self.around;
+    out property <length> keep-alive: 8 * Viewport.menu-row + self.divider + self.around;
+    out property <length> note: 2 * self.line + 2 * Space.xs + self.around + (Viewport.compact ? Viewport.menu-row : 0px);
+    out property <length> game-title: 48px;
+    out property <length> game: self.game-title + (Game.rows.length + (Game.own ? 5 : 4)) * Viewport.main-menu-row + 2 * self.divider + self.around;
+    out property <length> game-quick: 4 * Viewport.main-menu-row + self.divider + self.around;
+    // Where the entry with this number begins.
+    pure public function entry(number: int) -> length { number * Viewport.main-menu-row }
+}
+
+export global Menus {
+    public function open(menu: SessionMenu) {
+        // Screens and networks come and go.
+        if menu == SessionMenu.display { Session.ask-displays(); }
+        if menu == SessionMenu.wifi { Session.ask-wifi(); }
+        if menu == SessionMenu.network || menu == SessionMenu.card { Host.look(); }
+        Session.menu = menu;
+    }
+    public function toggle(menu: SessionMenu, middle: length) {
+        Session.menu-x = middle;
+        Session.menu-centered = true;
+        if Session.menu == menu { Session.menu = SessionMenu.none; } else { self.open(menu); }
+    }
+    public function dialog(dialog: Dialog) {
+        Session.menu = SessionMenu.none;
+        Shell.dialog-error = "";
+        Shell.dialog = dialog;
+    }
+    // Both are about the picture, so they lead back to it.
+    public function keyboard() {
+        Session.menu = SessionMenu.none;
+        if Host.page != HostPage.control {
+            Host.open(HostPage.control);
+            Session.keyboard = true;
+        } else {
+            Session.keyboard = !Session.keyboard;
+        }
+    }
+    public function fullscreen() {
+        Session.menu = SessionMenu.none;
+        if Host.page != HostPage.control { Host.open(HostPage.control); }
+        Session.toggle-fullscreen();
+    }
+    public function benchmark() {
+        Session.menu = SessionMenu.none;
+        if Bench.running {
+            Bench.ask();
+        } else {
+            Bench.look(BenchTopic.overview);
+            Host.open(HostPage.benchmark);
+        }
+    }
+}

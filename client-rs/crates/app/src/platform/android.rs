@@ -3,9 +3,7 @@
 use std::{io, sync::OnceLock};
 
 use jni::{Env, EnvUnowned, JavaVM, errors::LogErrorAndDefault, jni_sig, jni_str, objects::{JClass, JFloatArray, JObject, JString, JValue}, refs::Global};
-use usbridge_clipboard::Raw;
 use usbridge_core::game::{Mark, Phase};
-use usbridge_stream::input::MouseEvent;
 
 use super::WindowEvent;
 use crate::ui::AppWindow;
@@ -62,39 +60,10 @@ pub fn read_text() -> Option<String> {
     .ok()?
 }
 
-/// Text only.
-struct Clipboard;
-
-impl usbridge_clipboard::Clipboard for Clipboard {
-    /// When it was copied. Android shows the user every look at the text
-    /// itself, so there are none without a change.
-    fn stamp(&mut self) -> io::Result<u64> {
-        let stamp = ask(|env, activity| env.call_method(activity, jni_str!("clipboardStamp"), jni_sig!("()J"), &[])?.j());
-        stamp.map(i64::cast_unsigned).map_err(io::Error::other)
-    }
-
-    fn read(&mut self) -> io::Result<Option<Raw>> {
-        Ok(read_text().map(Raw::Text))
-    }
-
-    fn write(&mut self, what: &Raw) -> io::Result<()> {
-        match what {
-            Raw::Text(text) => copy_text(text.clone()).map_err(io::Error::other),
-            _ => Err(io::Error::new(io::ErrorKind::Unsupported, "the clipboard of a phone takes text only")),
-        }
-    }
-}
-
-pub fn clipboard() -> Box<dyn usbridge_clipboard::Clipboard> {
-    Box::new(Clipboard)
-}
-
-/// A KVM cannot be given files of a phone yet.
-pub const PICKS_FILES: bool = false;
-
-// Not `async`: that would hold on to the window, which stays on its thread.
-pub fn pick_files(_: &crate::ui::AppWindow, _: &str, _: &[&str]) -> std::future::Ready<Vec<std::path::PathBuf>> {
-    std::future::ready(Vec::new())
+/// When it was copied.
+pub(super) fn clipboard_stamp() -> io::Result<u64> {
+    let stamp = ask(|env, activity| env.call_method(activity, jni_str!("clipboardStamp"), jni_sig!("()J"), &[])?.j());
+    stamp.map(i64::cast_unsigned).map_err(io::Error::other)
 }
 
 pub fn open_url(url: &str) -> Result<(), String> {
@@ -117,10 +86,6 @@ pub fn save_download(name: &str, content: &[u8]) -> Result<String, String> {
 
 /// Can read QR codes with a camera.
 pub const SCANS_QR: bool = true;
-/// The scanner is a screen of its own.
-pub const SCANS_IN_DIALOG: bool = false;
-/// Has the USB cable of a KVM.
-pub const SETS_UP_OVER_USB: bool = false;
 
 /// Waits until a code is scanned; `None` if the user changed their mind.
 pub fn scan_qr(_show: impl Fn(&super::Picture) -> bool) -> Result<Option<String>, String> {
@@ -197,21 +162,3 @@ pub fn window_handle(_window: &AppWindow) -> Option<usize> {
 }
 
 pub fn on_window_event(_window: &AppWindow, _listener: impl Fn(WindowEvent) -> bool + 'static) {}
-
-/// Not here yet: Android gives it to a view, not to native code.
-pub struct MouseCapture;
-
-impl MouseCapture {
-    pub fn start(_window: usize, _listener: impl Fn(MouseEvent) + Send + Sync + 'static) -> Option<Self> {
-        None
-    }
-}
-
-/// The system keeps its keys for itself.
-pub struct KeyGrab;
-
-impl KeyGrab {
-    pub fn start(_window: usize, _listener: impl Fn(u8, bool) -> bool + Send + Sync + 'static) -> Option<Self> {
-        None
-    }
-}

@@ -1,0 +1,204 @@
+// Switches, and choices of which one applies.
+
+import { Fade, Motion, Palette, Size, Space, Viewport } from "../tokens.slint";
+import { Dot, Mono, Small, Tag } from "basics.slint";
+
+export component Toggle inherits Rectangle {
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    in property <string> label;
+    // The owner applies the change, so a refused one does not stick.
+    callback toggled(bool);
+    accessible-role: switch;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-action-default => { if root.enabled { root.toggled(!root.checked); } }
+    width: 36px;
+    height: 20px;
+    border-radius: 10px;
+    border-width: focus.has-focus ? 1px : 0;
+    border-color: Palette.text-muted;
+    opacity: root.enabled ? 1 : Fade.disabled;
+    background: root.checked ? Palette.accent : Palette.outline;
+    animate background { duration: Motion.state; easing: ease-out; }
+    Rectangle {
+        x: root.checked ? parent.width - self.width - 2px : 2px;
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        background: Palette.text;
+        animate x { duration: Motion.state; easing: ease-out; }
+    }
+    focus := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.toggled(!root.checked);
+                return accept;
+            }
+            reject
+        }
+    }
+    TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.toggled(!root.checked); }
+    }
+}
+
+// The mark of the one choice that applies.
+export component RadioDot inherits Rectangle {
+    in property <bool> checked;
+    width: 16px;
+    height: 16px;
+    border-radius: 8px;
+    border-width: 2px;
+    border-color: root.checked ? Palette.accent : Palette.text-muted;
+    if root.checked: Rectangle {
+        width: 8px;
+        height: 8px;
+        border-radius: 4px;
+        background: Palette.accent;
+    }
+}
+
+// One of several choices, with a label and an address or note beside it.
+export component Radio inherits Rectangle {
+    in property <string> text;
+    in property <string> note;
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    callback selected;
+    accessible-role: radio-button;
+    accessible-label: root.text;
+    accessible-checked: root.checked;
+    height: Viewport.compact ? 34px : 24px;
+    HorizontalLayout {
+        spacing: Space.sm;
+        VerticalLayout {
+            alignment: center;
+            RadioDot { checked: root.checked; }
+        }
+        Small {
+            width: 32px;
+            text: root.text;
+            font-weight: 500;
+            color: root.checked ? Palette.text : Palette.text-secondary;
+        }
+        Mono {
+            text: root.note;
+            color: root.checked ? Palette.text : Palette.text-secondary;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+    }
+    TouchArea {
+        enabled: root.enabled && !root.checked;
+        mouse-cursor: self.enabled ? pointer : default;
+        clicked => { root.selected(); }
+    }
+}
+
+// A row of exclusive choices.
+export component Segmented inherits Rectangle {
+    in property <[string]> options;
+    in property <int> index;
+    // Said beside the option with this number.
+    in property <string> tag;
+    in property <int> tagged: -1;
+    // Dots before the options, transparent for none.
+    in property <[color]> dots;
+    // A setting's value, not a view.
+    in property <bool> strong;
+    callback selected(int);
+    height: Size.control + (root.strong || Viewport.compact ? 8px : 0px);
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: Size.radius;
+    border-width: 1px;
+    border-color: Palette.divider;
+    background: Palette.sidebar;
+    HorizontalLayout {
+        padding: 4px;
+        spacing: 2px;
+        for option[i] in root.options: Rectangle {
+            horizontal-stretch: 1;
+            accessible-role: radio-button;
+            accessible-label: option;
+            accessible-checked: i == root.index;
+            accessible-action-default => { root.selected(i); }
+            border-radius: Size.radius-sm;
+            background: i == root.index ? (root.strong ? Palette.accent : Palette.control) : hover.has-hover ? Palette.hover : transparent;
+            HorizontalLayout {
+                padding-left: Space.md;
+                padding-right: Space.md;
+                spacing: Space.sm;
+                alignment: center;
+                if i < root.dots.length && root.dots[i].alpha > 0: VerticalLayout { alignment: center; Dot { tint: root.dots[i]; } }
+                Small {
+                    text: option;
+                    font-weight: 500;
+                    color: i == root.index ? Palette.text : Palette.text-secondary;
+                }
+                if i == root.tagged: VerticalLayout { alignment: center; Tag { text: root.tag; alarming: true; } }
+            }
+            hover := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.selected(i); }
+            }
+        }
+    }
+}
+
+// Exclusive choices, more than one row can hold.
+export component ChoiceGrid inherits Rectangle {
+    in property <[string]> options;
+    in property <int> index;
+    in property <int> columns: 2;
+    // Words, not figures.
+    in property <bool> words;
+    callback selected(int);
+    private property <length> cell: (self.width - (self.columns - 1) * Space.sm) / self.columns;
+    private property <length> step: Size.control + Space.sm;
+    height: ceil(root.options.length / root.columns) * root.step - Space.sm;
+    for option[i] in root.options: Rectangle {
+        x: mod(i, root.columns) * (root.cell + Space.sm);
+        y: floor(i / root.columns) * root.step;
+        width: root.cell;
+        height: Size.control;
+        accessible-role: radio-button;
+        accessible-label: option;
+        accessible-checked: i == root.index;
+        accessible-action-default => { root.selected(i); }
+        border-radius: Size.radius;
+        border-width: 1px;
+        border-color: i == root.index ? Palette.accent : Palette.outline;
+        background: i == root.index ? Palette.accent : touch.has-hover ? Palette.hover : Palette.control;
+        if !root.words: Mono { text: option; color: i == root.index ? Palette.text : Palette.text-secondary; }
+        if root.words: Small { text: option; font-weight: 500; horizontal-alignment: center; vertical-alignment: center; color: i == root.index ? Palette.text : Palette.text-secondary; }
+        touch := TouchArea { mouse-cursor: pointer; clicked => { root.selected(i); } }
+    }
+}
+
+// A line with its switch.
+export component SwitchLine inherits HorizontalLayout {
+    in property <string> text;
+    in property <string> note;
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+    spacing: Space.lg;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: 2px;
+        Small { text: root.text; color: Palette.text; wrap: word-wrap; }
+        if root.note != "": Small { text: root.note; color: Palette.text-muted; wrap: word-wrap; }
+    }
+    VerticalLayout {
+        alignment: center;
+        Toggle { label: root.text; checked: root.checked; enabled: root.enabled; toggled(on) => { root.toggled(on); } }
+    }
+}

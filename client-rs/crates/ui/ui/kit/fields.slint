@@ -1,0 +1,189 @@
+// Where something is typed.
+
+import { ScrollView } from "std-widgets.slint";
+import { Palette, Size, Space, Type } from "../tokens.slint";
+import { Icons } from "../icons.slint";
+import { Icon, Mono, Small } from "basics.slint";
+import { IconButton } from "buttons.slint";
+
+export component TextField inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> placeholder;
+    // Behind the text, such as "sec".
+    in property <string> unit;
+    in property <image> icon;
+    in property <bool> password;
+    in property <bool> mono;
+    in property <bool> read-only;
+    // Several lines of one long text.
+    in property <bool> tall;
+    // Has a button that puts the clipboard here.
+    in property <bool> pastes;
+    in property <string> label;
+    callback edited(string);
+    callback accepted;
+    private property <bool> revealed;
+    public function take-focus() { input.focus(); }
+
+    height: root.tall ? 112px : Size.control;
+    horizontal-stretch: 1;
+    vertical-stretch: 0;
+    border-radius: Size.radius;
+    border-width: 1px;
+    border-color: input.has-focus ? Palette.text-muted : Palette.divider;
+    background: Palette.sidebar;
+    HorizontalLayout {
+        padding-left: Space.md;
+        padding-right: root.password || root.pastes ? Space.xs : Space.md;
+        spacing: 10px;
+        if root.icon.width > 0: VerticalLayout {
+            alignment: center;
+            Icon { source: root.icon; tint: Palette.text-muted; }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            clip: true;
+            if input.text == "": Small {
+                x: 0;
+                width: parent.width;
+                y: 0;
+                height: root.tall ? Size.control : parent.height;
+                text: root.placeholder;
+                color: Palette.text-muted;
+                overflow: elide;
+            }
+            input := TextInput {
+                width: parent.width;
+                y: root.tall ? 10px : 0px;
+                height: parent.height - 2 * self.y;
+                single-line: !root.tall;
+                wrap: root.tall ? char-wrap : no-wrap;
+                read-only: root.read-only;
+                vertical-alignment: root.tall ? top : center;
+                font-family: root.mono ? Type.mono : Type.sans;
+                font-size: Type.small;
+                color: Palette.text;
+                selection-background-color: Palette.accent;
+                selection-foreground-color: Palette.text;
+                input-type: root.password && !root.revealed ? InputType.password : InputType.text;
+                accessible-role: text-input;
+                accessible-label: root.label != "" ? root.label : root.placeholder;
+                edited => { root.edited(self.text); }
+                accepted => { root.accepted(); }
+            }
+        }
+        if root.unit != "": Mono { text: root.unit; color: Palette.text-muted; horizontal-stretch: 0; }
+        if root.password: VerticalLayout {
+            alignment: center;
+            IconButton {
+                width: 26px;
+                height: 26px;
+                label: @tr("Show");
+                icon: root.revealed ? Icons.eye-off : Icons.eye;
+                clicked => { root.revealed = !root.revealed; }
+            }
+        }
+        if root.pastes: VerticalLayout {
+            alignment: end;
+            padding-bottom: (Size.control - 26px) / 2;
+            IconButton {
+                width: 26px;
+                height: 26px;
+                label: @tr("Paste");
+                icon: Icons.clipboard;
+                clicked => {
+                    input.focus();
+                    input.select-all();
+                    input.paste();
+                }
+            }
+        }
+    }
+}
+
+// Many lines of code, or of what a program prints.
+export component CodeField inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> label;
+    in property <string> placeholder;
+    in property <bool> read-only;
+    // Stays at the end as lines come.
+    in property <bool> follows;
+    // The text with an indent at a byte of it.
+    pure callback indented(string, int) -> string;
+    public function paste() {
+        input.focus();
+        input.paste();
+    }
+    min-height: 80px;
+    border-radius: Size.radius;
+    border-width: Size.border;
+    border-color: input.has-focus ? Palette.text-muted : Palette.divider;
+    background: Palette.code;
+    clip: true;
+    if input.text == "": Mono { x: Space.lg; y: Space.md; text: root.placeholder; color: Palette.text-muted; }
+    area := ScrollView {
+        x: Space.lg;
+        y: Space.md;
+        width: parent.width - self.x - Space.xs;
+        height: parent.height - self.y - Space.xs;
+        content-width: input.width;
+        content-height: input.height;
+        private property <length> bottom: min(0px, self.visible-height - self.content-height);
+        changed bottom => { if root.follows { self.content-y = self.bottom; } }
+        input := TextInput {
+            width: root.read-only ? area.visible-width : max(area.visible-width, self.preferred-width + 2px);
+            height: max(area.visible-height, self.preferred-height);
+            single-line: false;
+            // Output is only read, so its lines may go on below.
+            wrap: root.read-only ? char-wrap : no-wrap;
+            read-only: root.read-only;
+            font-family: Type.mono;
+            font-size: Type.small;
+            color: Palette.positive;
+            selection-background-color: Palette.accent;
+            selection-foreground-color: Palette.text;
+            accessible-role: text-input;
+            accessible-label: root.label;
+            key-pressed(event) => {
+                if event.text != Key.Tab || root.read-only || event.modifiers.control || event.modifiers.alt { return reject; }
+                let at = self.cursor-position-byte-offset;
+                self.text = root.indented(self.text, at);
+                self.set-selection-offsets(at + 4, at + 4);
+                accept
+            }
+            // What is being typed stays in sight.
+            cursor-position-changed(at) => {
+                if at.x + area.content-x < 0px { area.content-x = min(0px, -at.x); }
+                else if at.x + area.content-x > area.visible-width - 2px { area.content-x = area.visible-width - 2px - at.x; }
+                if at.y + area.content-y < 0px { area.content-y = min(0px, -at.y); }
+                else if at.y + 20px + area.content-y > area.visible-height { area.content-y = min(0px, area.visible-height - 20px - at.y); }
+            }
+        }
+    }
+}
+
+// Brings the phone's keyboard up and passes on what is typed. It holds one
+// space, so that erasing is noticed too: `typed` gets everything it holds.
+export component KeyCatcher inherits Rectangle {
+    callback typed(string);
+    out property <bool> active: input.has-focus;
+    public function open() { input.focus(); input.set-selection-offsets(1, 1); }
+    public function close() { input.clear-focus(); }
+    width: 1px;
+    height: 1px;
+    clip: true;
+    opacity: 0;
+    input := TextInput {
+        text: " ";
+        single-line: true;
+        // Keyboards do not hold words back in a password.
+        input-type: InputType.password;
+        edited => {
+            root.typed(self.text);
+            self.text = " ";
+            self.set-selection-offsets(1, 1);
+        }
+        accepted => { root.typed(" \n"); }
+    }
+}

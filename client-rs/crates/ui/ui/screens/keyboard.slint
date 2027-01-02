@@ -1,7 +1,7 @@
 // The keyboard on the screen, and the row of keys a phone's own one lacks.
 
-import { Palette, Space, Size, Icons, Icon, Title, Small, CloseButton, IconButton, Divider, Viewport } from "../kit.slint";
-import { Session, HeldKeys } from "../state.slint";
+import { CloseButton, Divider, Icon, IconButton, Icons, Palette, Size, Small, Space, Title, Viewport } from "../kit.slint";
+import { HeldKeys, Session } from "../state.slint";
 
 // By its Windows code. Modifiers stay down until they are pressed again.
 struct Cap { text: string, code: int, wide: float }
