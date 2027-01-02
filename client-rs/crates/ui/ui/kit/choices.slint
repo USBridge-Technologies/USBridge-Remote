@@ -14,7 +14,7 @@ export component Toggle inherits Rectangle {
     accessible-checkable: true;
     accessible-checked: root.checked;
     accessible-action-default => { if root.enabled { root.toggled(!root.checked); } }
-    width: 36px;
+    width: Size.switch;
     height: 20px;
     border-radius: 10px;
     border-width: focus.has-focus ? 1px : 0;
@@ -112,6 +112,8 @@ export component Segmented inherits Rectangle {
     in property <[color]> dots;
     // A setting's value, not a view.
     in property <bool> strong;
+    // Beside a button that is to stand out.
+    in property <bool> calm;
     callback selected(int);
     height: Viewport.compact ? Viewport.control : Size.control + (root.strong ? 8px : 0px);
     horizontal-stretch: 0;
@@ -130,7 +132,7 @@ export component Segmented inherits Rectangle {
             accessible-checked: i == root.index;
             accessible-action-default => { root.selected(i); }
             border-radius: Size.radius-sm;
-            background: i == root.index ? (root.strong ? Palette.accent : Palette.control) : hover.has-hover ? Palette.hover : transparent;
+            background: i == root.index ? (root.calm ? Palette.chosen : root.strong ? Palette.accent : Palette.control) : hover.has-hover ? Palette.hover : transparent;
             HorizontalLayout {
                 padding-left: Space.md;
                 padding-right: Space.md;
@@ -159,25 +161,32 @@ export component ChoiceGrid inherits Rectangle {
     in property <int> columns: 2;
     // Words, not figures.
     in property <bool> words;
+    // Beside a button that is to stand out.
+    in property <bool> calm;
+    // No more than so many of them.
+    in property <int> most: self.options.length;
+    private property <int> shown: min(self.most, self.options.length);
+    private property <color> lit: self.calm ? Palette.chosen : Palette.accent;
     callback selected(int);
     private property <length> cell: (self.width - (self.columns - 1) * Space.sm) / self.columns;
     private property <length> step: Viewport.control-medium + Space.sm;
-    height: ceil(root.options.length / root.columns) * root.step - Space.sm;
-    for option[i] in root.options: Rectangle {
+    height: ceil(root.shown / root.columns) * root.step - Space.sm;
+    for i in root.shown: Rectangle {
+        private property <string> option: root.options[i];
         x: mod(i, root.columns) * (root.cell + Space.sm);
         y: floor(i / root.columns) * root.step;
         width: root.cell;
         height: Viewport.control-medium;
         accessible-role: radio-button;
-        accessible-label: option;
+        accessible-label: self.option;
         accessible-checked: i == root.index;
         accessible-action-default => { root.selected(i); }
         border-radius: Size.radius;
         border-width: 1px;
-        border-color: i == root.index ? Palette.accent : Palette.outline;
-        background: i == root.index ? Palette.accent : touch.has-hover ? Palette.hover : Palette.control;
-        if !root.words: Mono { text: option; color: i == root.index ? Palette.text : Palette.text-secondary; }
-        if root.words: Small { text: option; font-weight: 500; horizontal-alignment: center; vertical-alignment: center; color: i == root.index ? Palette.text : Palette.text-secondary; }
+        border-color: i == root.index ? root.lit : Palette.outline;
+        background: i == root.index ? root.lit : touch.has-hover ? Palette.hover : Palette.control;
+        if !root.words: Mono { text: parent.option; color: i == root.index ? Palette.text : Palette.text-secondary; }
+        if root.words: Small { text: parent.option; font-weight: 500; horizontal-alignment: center; vertical-alignment: center; color: i == root.index ? Palette.text : Palette.text-secondary; }
         touch := TouchArea { mouse-cursor: pointer; clicked => { root.selected(i); } }
     }
 }
@@ -188,6 +197,8 @@ export component SwitchLine inherits Rectangle {
     in property <string> note;
     in property <bool> checked;
     in property <bool> enabled: true;
+    // Stands back, as it is off.
+    in property <bool> quiet;
     in property <length> spacing: Space.lg;
     callback toggled(bool);
     TouchArea {
@@ -201,7 +212,7 @@ export component SwitchLine inherits Rectangle {
             horizontal-stretch: 1;
             alignment: center;
             spacing: 2px;
-            Small { text: root.text; color: Palette.text; wrap: word-wrap; height: self.preferred-height; }
+            Small { text: root.text; color: !root.enabled ? Palette.text-muted : root.quiet ? Palette.text-secondary : Palette.text; wrap: word-wrap; height: self.preferred-height; }
             if root.note != "": Small { text: root.note; color: Palette.text-muted; wrap: word-wrap; height: self.preferred-height; }
         }
         VerticalLayout {

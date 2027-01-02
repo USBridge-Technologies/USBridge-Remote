@@ -1,6 +1,6 @@
 // AI assistants that use the machine.
 
-import { ControlSize, Button, ButtonKind, Code, Divider, IconButton, Icons, Small, Space } from "../../kit.slint";
+import { ControlSize, Button, ButtonKind, Code, Divider, IconButton, Icons, Small, Space, Viewport } from "../../kit.slint";
 import { Host, Mcp, Shell } from "../../state.slint";
 import { AppModal, LeadingSwitch } from "parts.slint";
 
@@ -17,7 +17,11 @@ export component McpDialog inherits AppModal {
     detail: Shell.in-browser ? @tr("Bridge to this page") : @tr("Local endpoint");
     state: Mcp.waiting ? @tr("Waiting") : Mcp.running ? @tr("Running") : @tr("Stopped");
     state-on: Mcp.running && !Mcp.waiting;
-    confirm: "";
+    // At the bottom of a phone, beside the switches elsewhere.
+    confirm: !Viewport.compact ? "" : Mcp.running ? @tr("Stop") : @tr("Start");
+    confirm-icon: Mcp.running ? Icons.stop : Icons.play;
+    dangerous: Mcp.running;
+    confirmed => { Mcp.toggle(); }
     card-width: 520px;
     Code {
         name: @tr("MCP Config");
@@ -26,11 +30,11 @@ export component McpDialog inherits AppModal {
     }
     if !Host.available: Small { text: @tr("This needs the USBridge agent on the machine."); wrap: word-wrap; }
     if Shell.in-browser: Small { text: @tr("No program can connect to a page. So the assistant starts a small bridge by itself, and this page connects to that. Paste the configuration into Claude Desktop or another assistant, then start. It needs Node.js 18 or newer on this computer."); wrap: word-wrap; }
-    Divider { }
-    if Shell.in-browser: HorizontalLayout {
+    if !Viewport.compact || !Shell.in-browser || Mcp.waiting: Divider { }
+    if Shell.in-browser && (!Viewport.compact || Mcp.waiting): HorizontalLayout {
         spacing: Space.md;
         Small { horizontal-stretch: 1; text: Mcp.waiting ? @tr("Connects as soon as the assistant runs.") : ""; wrap: word-wrap; }
-        StartButton { }
+        if !Viewport.compact: StartButton { }
     }
     if !Shell.in-browser: LeadingSwitch {
         text: @tr("Local models");
@@ -38,7 +42,7 @@ export component McpDialog inherits AppModal {
         alarming: Mcp.models-failed;
         checked: Mcp.models;
         toggled(on) => { Mcp.set-models(on); }
-        StartButton { }
+        if !Viewport.compact: StartButton { }
     }
     if !Shell.in-browser: LeadingSwitch {
         text: @tr("AI Vision overlay");

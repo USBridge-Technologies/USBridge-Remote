@@ -12,6 +12,8 @@ export global Palette {
     out property <color> hover: #2c2c2c;
     out property <color> divider: #2c2c2c;
     out property <color> outline: #383838;
+    // What is chosen where the accent is for something else.
+    out property <color> chosen: #474747;
     // Around a picture that does not fill its place.
     out property <color> letterbox: #000000;
     // Behind code and what a program prints.
@@ -55,6 +57,12 @@ export global ButtonLooks {
     };
     out property <ButtonLook> ghost: {
         ink: Palette.text, ink-lit: Palette.text,
+        fill: transparent, fill-lit: Palette.hover,
+        outline: transparent, outline-lit: transparent,
+    };
+    // A way back, which is not to draw the eye.
+    out property <ButtonLook> quiet: {
+        ink: Palette.text-muted, ink-lit: Palette.text-secondary,
         fill: transparent, fill-lit: Palette.hover,
         outline: transparent, outline-lit: transparent,
     };
@@ -135,6 +143,7 @@ export global Size {
     out property <length> tool-width: 28px;
     out property <length> tool-height: 24px;
     out property <length> tool-divider: 16px;
+    out property <length> switch: 36px;
     // A key of the keyboard on the screen.
     out property <length> key: 40px;
     out property <length> key-gap: 6px;
@@ -184,6 +193,11 @@ export global Viewport {
     // Closes the menu on top, as Escape does.
     callback close-menu;
     in-out property <length> width;
+    // What the system keeps for itself at the edges of a phone: its bars, the camera.
+    in-out property <length> edge-left;
+    in-out property <length> edge-top;
+    in-out property <length> edge-right;
+    in-out property <length> edge-bottom;
     out property <bool> compact: self.width < Size.compact-below;
     out property <bool> roomy: self.width >= Size.roomy-from;
     out property <length> margin: self.compact ? Space.lg : 40px;

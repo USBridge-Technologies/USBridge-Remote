@@ -204,7 +204,7 @@ fn every_entry_does_something() {
     control(&window, "Place of Virtual Keyboard").unwrap().invoke_accessible_increment_action();
     assert_eq!(order()[..2], [Tool::Layout, Tool::Keyboard]);
     press("Hotkeys (Ctrl+Esc)");
-    assert_eq!((order().len(), order()[10]), (11, Tool::Hotkeys));
+    assert_eq!((order().len(), order()[13]), (14, Tool::Hotkeys));
     assert!(control(&window, "Place of Keep-alive").is_none(), "only what the bar has");
     let grip = control(&window, "Place of MCP Proxy").unwrap();
     let (at, size) = (grip.absolute_position(), grip.size());

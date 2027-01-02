@@ -8,8 +8,8 @@ import { HostDrawer } from "host/drawer.slint";
 import { Pages } from "host/pages.slint";
 import { HostSide } from "host/side.slint";
 import { PhoneKeys, VirtualKeyboard } from "keyboard.slint";
-import { InputTools, VideoTools } from "tools/bars.slint";
-import { ClipboardTool, FullscreenTool, LayoutTool, MoreTool, MouseTool, Tool } from "tools/buttons.slint";
+import { InputTools, PhoneTools, VideoTools } from "tools/bars.slint";
+import { FullscreenTool, MoreTool } from "tools/buttons.slint";
 import { GameEntries, GameQuickEntries } from "tools/game_menus.slint";
 import { ClipboardEntries, DisplayEntries, LayoutEntries, MouseEntries } from "tools/input_menus.slint";
 import { MenuSizes } from "tools/menus.slint";
@@ -116,29 +116,32 @@ component PhoneBar inherits Rectangle {
 
 component TopBar inherits Rectangle {
     height: Size.top-bar;
-    background: Palette.sidebar;
+    // To the edges, behind the system's own bar too.
+    Rectangle {
+        x: -Viewport.edge-left;
+        y: -Viewport.edge-top;
+        width: parent.width + Viewport.edge-left + Viewport.edge-right;
+        height: parent.height + Viewport.edge-top;
+        background: Palette.sidebar;
+        Divider { y: parent.height - self.height; }
+    }
     if Viewport.compact: PhoneBar { width: 100%; height: 100%; }
     if !Viewport.compact: WideBar { width: 100%; height: 100%; }
-    Divider { y: parent.height - self.height; }
 }
 
 component BottomBar inherits Rectangle {
     callback type;
     height: 52px;
-    background: Palette.sidebar;
-    Divider { y: 0; }
-    HorizontalLayout {
-        padding-left: Space.md;
-        padding-right: Space.md;
-        spacing: 14px;
-        VerticalLayout { alignment: center; Tool { icon: Icons.keyboard; label: @tr("Keyboard"); clicked => { root.type(); } } }
-        VerticalLayout { alignment: center; LayoutTool { } }
-        VerticalLayout { alignment: center; MouseTool { } }
-        VerticalLayout { alignment: center; ClipboardTool { } }
-        Rectangle { horizontal-stretch: 1; }
-        VerticalLayout { alignment: center; FullscreenTool { } }
-        VerticalLayout { alignment: center; MoreTool { } }
+    // To the edges, below the system's own bar too.
+    Rectangle {
+        x: -Viewport.edge-left;
+        y: 0;
+        width: parent.width + Viewport.edge-left + Viewport.edge-right;
+        height: parent.height + Viewport.edge-bottom;
+        background: Palette.sidebar;
+        Divider { y: 0; }
     }
+    PhoneTools { width: 100%; height: 100%; type => { root.type(); } }
 }
 
 component Progress inherits VerticalLayout {

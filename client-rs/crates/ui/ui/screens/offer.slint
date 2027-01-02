@@ -1,10 +1,17 @@
-import { Icon, Icons, Link, Palette, Small, Space } from "../kit.slint";
+import { Card, Icon, Icons, Link, Palette, Small, Space } from "../kit.slint";
 import { Shell } from "../state.slint";
 
 // Says what it takes, and where to read about it.
-export component KvmOffer inherits HorizontalLayout {
-    spacing: Space.md;
-    VerticalLayout { alignment: center; Icon { source: Icons.cpu; } }
-    Small { text: @tr("Available with USBridge Hardware KVM"); color: Palette.text; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
-    Link { icon: Icons.external-link; text: @tr("Learn more"); clicked => { Shell.open-url("https://www.usbridge.io/"); } }
+export component KvmOffer inherits Card {
+    background: Palette.control;
+    border-color: Palette.outline;
+    HorizontalLayout {
+        padding: Space.md;
+        padding-left: Space.lg;
+        padding-right: Space.lg;
+        spacing: Space.md;
+        VerticalLayout { alignment: center; Icon { source: Icons.cpu; } }
+        Small { text: @tr("Available with USBridge Hardware KVM"); color: Palette.text; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; }
+        VerticalLayout { alignment: center; Link { quiet: true; icon: Icons.arrow-right; text: @tr("Learn more"); clicked => { Shell.open-url("https://www.usbridge.io/"); } } }
+    }
 }

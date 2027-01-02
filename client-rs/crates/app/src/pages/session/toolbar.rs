@@ -8,9 +8,15 @@ use usbridge_core::settings::{InputTool, Toolbar};
 use super::set;
 use crate::{app::App, pages::on, platform, ui::{self, AppWindow, BarTool, Host, Session, ToolChoice, ToolbarTools}};
 
-const PRESETS: [Toolbar; 3] = [Toolbar::MINIMAL, Toolbar::UNIVERSAL, Toolbar::EVERYTHING];
+const PRESETS: [Toolbar; 3] = if platform::HANDHELD { [Toolbar::MINIMAL, Toolbar::PHONE_UNIVERSAL, Toolbar::PHONE_EVERYTHING] } else { [Toolbar::MINIMAL, Toolbar::UNIVERSAL, Toolbar::EVERYTHING] };
+
+/// The settings begin with the bar of a wide window.
+fn own(toolbar: &Toolbar) -> &Toolbar {
+    if platform::HANDHELD && *toolbar == Toolbar::UNIVERSAL { &Toolbar::PHONE_UNIVERSAL } else { toolbar }
+}
 
 pub fn show(toolbar: &Toolbar, window: &AppWindow) {
+    let toolbar = own(toolbar);
     let global = window.global::<Session>();
     global.set_tools(tools(toolbar));
     global.set_tools_preset(PRESETS.iter().position(|p| p == toolbar).map_or(-1, |i| i as i32));
@@ -24,6 +30,7 @@ pub fn show(toolbar: &Toolbar, window: &AppWindow) {
 }
 
 pub fn show_bar(toolbar: &Toolbar, window: &AppWindow) {
+    let toolbar = own(toolbar);
     let global = window.global::<Session>();
     let (wifi, kvm) = (global.get_wifi(), window.global::<Host>().get_kvm());
     let shown = |roomy| bar(toolbar, wifi, kvm, roomy).into_iter().map(|(tool, line)| BarTool { tool: shown_tool(tool), line }).collect::<Vec<_>>().as_slice().into();
@@ -31,9 +38,19 @@ pub fn show_bar(toolbar: &Toolbar, window: &AppWindow) {
     global.set_narrow_bar(shown(false));
 }
 
-/// An assistant reaches no app of a phone.
+/// An assistant reaches no app of a phone, which has no keys to hold either. A
+/// wide window has the others beside the picture's tools, and games elsewhere.
 fn offered(tool: &InputTool) -> bool {
-    !platform::HANDHELD || *tool != InputTool::Mcp
+    use InputTool::{Game, Hotkeys, Mcp, Sound, Stats, StatsSettings};
+    if platform::HANDHELD { !matches!(tool, Mcp | Hotkeys) } else { !matches!(tool, Game | Sound | Stats | StatsSettings) }
+}
+
+/// Changes what this device shows.
+fn change(app: &Arc<App>, window: &AppWindow, change: impl FnOnce(&mut Toolbar)) {
+    set(app, window, |s| {
+        s.toolbar = *own(&s.toolbar);
+        change(&mut s.toolbar);
+    });
 }
 
 /// Where one of the tools that are shown is among all of the bar.
@@ -69,7 +86,7 @@ macro_rules! same_tools {
         }
     };
 }
-same_tools!(Keyboard Layout Mouse Clipboard Screenshot Hotkeys KeepAlive Benchmark Wifi Network Card Scripts Mcp);
+same_tools!(Keyboard Layout Mouse Clipboard Game Screenshot Sound Stats StatsSettings Hotkeys KeepAlive Benchmark Wifi Network Card Scripts Mcp);
 
 macro_rules! same_fields {
     ($($field:ident)*) => {
@@ -84,16 +101,16 @@ macro_rules! same_fields {
 same_fields!(video display rate size sound stats stats_settings fullscreen more route);
 
 pub fn bind(app: &Arc<App>, window: &AppWindow) {
-    on!(app, window, Session, on_choose_tools, |app, w, chosen| set(app, w, |s| choose_tools(&chosen, &mut s.toolbar)));
-    on!(app, window, Session, on_switch_tool, |app, w, tool, on| set(app, w, |s| s.toolbar.switch(chosen_tool(tool), on)));
+    on!(app, window, Session, on_choose_tools, |app, w, chosen| change(app, w, |bar| choose_tools(&chosen, bar)));
+    on!(app, window, Session, on_switch_tool, |app, w, tool, on| change(app, w, |bar| bar.switch(chosen_tool(tool), on)));
     on!(app, window, Session, on_move_tool, |app, w, from, to| {
         if let (Ok(from), Ok(to)) = (from.try_into(), to.try_into()) {
-            set(app, w, |s| s.toolbar.shift(place(&s.toolbar, from), place(&s.toolbar, to)));
+            change(app, w, |bar| bar.shift(place(bar, from), place(bar, to)));
         }
     });
     on!(app, window, Session, on_choose_preset, |app, w, preset| {
         if let Some(chosen) = usize::try_from(preset).ok().and_then(|i| PRESETS.get(i)) {
-            set(app, w, |s| s.toolbar = *chosen);
+            change(app, w, |bar| *bar = *chosen);
         }
     });
 }
@@ -108,7 +125,7 @@ mod tests {
         let mut toolbar = Toolbar::UNIVERSAL;
         assert_eq!(lines(bar(&toolbar, true, true, true)), [InputTool::Network, InputTool::Scripts], "scripts are beside MCP");
         assert_eq!(lines(bar(&toolbar, true, false, true)), [InputTool::Mcp]);
-        toolbar.shift(9, 1);
+        toolbar.shift(12, 1);
         assert_eq!(lines(bar(&toolbar, true, false, true)), [InputTool::Mcp, InputTool::Layout]);
         toolbar.shift(1, 0);
         assert_eq!(lines(bar(&toolbar, true, false, true)), [InputTool::Keyboard]);

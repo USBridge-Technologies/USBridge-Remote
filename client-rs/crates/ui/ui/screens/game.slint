@@ -211,7 +211,14 @@ export component GameEditor inherits Rectangle {
     VerticalLayout {
         Rectangle {
             height: 44px;
-            background: Palette.sidebar;
+            // To the edges, beside the phone's camera too.
+            Rectangle {
+                x: -Viewport.edge-left;
+                y: -Viewport.edge-top;
+                width: parent.width + Viewport.edge-left + Viewport.edge-right;
+                height: parent.height + Viewport.edge-top;
+                background: Palette.sidebar;
+            }
             HorizontalLayout {
                 padding-left: Space.sm;
                 padding-right: Space.sm;
@@ -286,7 +293,13 @@ export component GameEditor inherits Rectangle {
         Divider { }
         Rectangle {
             height: 44px;
-            background: Palette.sidebar;
+            Rectangle {
+                x: -Viewport.edge-left;
+                y: 0;
+                width: parent.width + Viewport.edge-left + Viewport.edge-right;
+                height: parent.height + Viewport.edge-bottom;
+                background: Palette.sidebar;
+            }
             if !root.any: Small { text: @tr("Select a control to edit"); color: Palette.text-muted; }
             if root.any: HorizontalLayout {
                 padding-left: Space.sm;

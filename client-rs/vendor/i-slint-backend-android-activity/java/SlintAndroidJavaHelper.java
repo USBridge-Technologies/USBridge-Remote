@@ -539,9 +539,19 @@ public class SlintAndroidJavaHelper {
                 keyboard.top, keyboard.left, keyboard.bottom, keyboard.right);
     }
 
-    private static Rect safeArea(WindowInsets insets) {
+    // USBridge: bars that are hidden take no room. What the WindowManager says
+    // of them may still be as if they were there.
+    private Rect safeArea(WindowInsets insets) {
+        WindowInsets here = rootView().getRootWindowInsets();
+        int bars = 0;
+        if (here == null || here.isVisible(WindowInsets.Type.statusBars())) {
+            bars |= WindowInsets.Type.statusBars();
+        }
+        if (here == null || here.isVisible(WindowInsets.Type.navigationBars())) {
+            bars |= WindowInsets.Type.navigationBars();
+        }
         Insets safeArea = Insets.max(
-                insets.getInsets(WindowInsets.Type.systemBars()),
+                insets.getInsets(bars | WindowInsets.Type.captionBar()),
                 insets.getInsets(WindowInsets.Type.displayCutout()));
         return new Rect(safeArea.left, safeArea.top, safeArea.right, safeArea.bottom);
     }

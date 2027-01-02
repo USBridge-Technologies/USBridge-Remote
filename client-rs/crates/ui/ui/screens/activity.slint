@@ -156,11 +156,12 @@ export component ActivityScreen inherits VerticalLayout {
     }
     if Activity.rows.length > 0: HorizontalLayout {
         padding-left: Viewport.margin;
-        padding-right: Viewport.margin;
         vertical-stretch: 1;
         ListView {
             horizontal-scrollbar-policy: always-off;
             for entry[i] in Activity.rows: VerticalLayout {
+                // The scroll bar is beside them.
+                padding-right: Viewport.margin;
                 if Viewport.compact: ActivityItemSmall { entry: entry; index: i; }
                 if !Viewport.compact: ActivityItem { entry: entry; index: i; }
             }

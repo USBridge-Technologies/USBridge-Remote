@@ -71,7 +71,6 @@ export component ApplicationScreen inherits VerticalLayout {
     }
     HorizontalLayout {
         padding-left: Viewport.margin;
-        padding-right: Viewport.margin;
         padding-top: Viewport.compact ? 0px : Space.md;
         padding-bottom: Space.sm;
         vertical-stretch: 1;
@@ -80,7 +79,8 @@ export component ApplicationScreen inherits VerticalLayout {
             // Follows new lines while asked to.
             property <length> bottom: min(0px, self.visible-height - self.content-height);
             changed bottom => { if AppLog.follow { self.content-y = self.bottom; } }
-            for line in AppLog.rows: LogLine { line: line; }
+            // The scroll bar is beside them.
+            for line in AppLog.rows: HorizontalLayout { padding-right: Viewport.margin; LogLine { line: line; } }
         }
     }
 }

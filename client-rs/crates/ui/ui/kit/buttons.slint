@@ -5,7 +5,7 @@ import { Icons } from "../icons.slint";
 import { Icon, Label } from "basics.slint";
 import { Toggle } from "choices.slint";
 
-export enum ButtonKind { primary, secondary, ghost, danger }
+export enum ButtonKind { primary, secondary, ghost, quiet, danger }
 
 export component Button inherits Rectangle {
     in property <string> text;
@@ -29,7 +29,8 @@ export component Button inherits Rectangle {
     private property <bool> lit: root.enabled && (touch.has-hover || focus.has-focus);
     private property <ButtonLook> look: root.kind == ButtonKind.primary ? ButtonLooks.primary
         : root.kind == ButtonKind.danger ? ButtonLooks.danger
-        : root.kind == ButtonKind.ghost ? ButtonLooks.ghost : ButtonLooks.secondary;
+        : root.kind == ButtonKind.ghost ? ButtonLooks.ghost
+        : root.kind == ButtonKind.quiet ? ButtonLooks.quiet : ButtonLooks.secondary;
     private property <color> ink: root.lit ? root.look.ink-lit : root.look.ink;
 
     accessible-role: button;
@@ -99,9 +100,12 @@ export component Link inherits Rectangle {
     in property <string> text;
     // After the text.
     in property <image> icon;
+    // Beside something that matters more: gray, and without a line.
+    in property <bool> quiet;
     callback clicked;
 
-    private property <color> ink: touch.has-hover || focus.has-focus ? Palette.text-muted : Palette.text;
+    private property <bool> lit: touch.has-hover || focus.has-focus;
+    private property <color> ink: root.quiet ? (root.lit ? Palette.text : Palette.text-secondary) : root.lit ? Palette.text-muted : Palette.text;
 
     accessible-role: button;
     accessible-label: root.text;
@@ -123,7 +127,7 @@ export component Link inherits Rectangle {
         overflow: clip;
     }
     if root.icon.width > 0: Icon { x: label.preferred-width + 6px; source: root.icon; size: Size.icon-small; tint: root.ink; }
-    Rectangle { x: 0; y: (root.height + label.preferred-height) / 2 + 1px; width: label.preferred-width; height: 1px; background: root.ink; }
+    if !root.quiet: Rectangle { x: 0; y: (root.height + label.preferred-height) / 2 + 1px; width: label.preferred-width; height: 1px; background: root.ink; }
     focus := FocusScope {
         focus-on-click: false;
         key-pressed(event) => {

@@ -11,6 +11,9 @@ From crates.io, with its licenses in `LICENSES`. The changes are marked
   `i-slint-core`), and a text that then changes is cut to the room of the old.
 - `lib.rs`: `changed` callbacks run right after the event that caused them, not
   before the next one, so a note comes up at once.
+- `androidwindowadapter.rs` and `java/SlintAndroidJavaHelper.java`: the safe area
+  is that of the camera in fullscreen too, and has no room for bars that are
+  hidden.
 
-Remove this copy once upstream does all three. When updating `slint`, copy the
+Remove this copy once upstream does all of it. When updating `slint`, copy the
 matching version and reapply the marked lines.

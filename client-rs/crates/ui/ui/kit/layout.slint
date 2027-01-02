@@ -42,7 +42,8 @@ export component PageHeader inherits Rectangle {
             }
         }
     }
-    if Viewport.compact: Divider { y: parent.height - 1px; }
+    // To the edges of a phone held sideways.
+    if Viewport.compact: Divider { x: -Viewport.edge-left; y: parent.height - 1px; width: parent.width + Viewport.edge-left + Viewport.edge-right; }
 }
 
 // The scrolling part of a page, never wider than the page.
@@ -229,6 +230,8 @@ export component Modal inherits Rectangle {
     private property <bool> filled: root.card-height > 0px;
     // Rises from the bottom of a phone.
     in property <bool> sheet;
+    // The button only closes what has changed already.
+    in property <bool> calm;
     // The button has to be held.
     in property <bool> hold;
     // Dragging is for what is inside: only the wheel scrolls.
@@ -323,13 +326,13 @@ export component Modal inherits Rectangle {
                     padding: Space.lg;
                     padding-left: Space.xl;
                     padding-right: Space.xl;
-                    alignment: Viewport.compact && root.other == "" ? stretch : end;
+                    alignment: !Viewport.compact ? end : root.other == "" ? stretch : space-between;
                     spacing: Space.sm;
                     if root.other != "": Button { kind: ghost; text: root.other; enabled: root.confirm-enabled && !root.busy; clicked => { root.other-chosen(); } }
                     if !root.hold: Button {
                         horizontal-stretch: 1;
                         icon: root.confirm-icon;
-                        kind: root.dangerous ? ButtonKind.danger : ButtonKind.primary;
+                        kind: root.dangerous ? ButtonKind.danger : root.calm ? ButtonKind.secondary : ButtonKind.primary;
                         text: root.busy ? @tr("Working…") : root.confirm;
                         enabled: root.confirm-enabled && !root.busy;
                         clicked => { root.confirmed(); }

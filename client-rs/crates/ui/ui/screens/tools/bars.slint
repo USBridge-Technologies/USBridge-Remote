@@ -1,8 +1,8 @@
-// The two bars of a session.
+// The bars of a session.
 
-import { Space, ToolDivider, Toolbar, Viewport } from "../../kit.slint";
+import { Icon, Icons, Palette, Size, Space, ToolDivider, Toolbar, Viewport } from "../../kit.slint";
 import { BarTool, Host, InputTool, Session, SessionMenu } from "../../state.slint";
-import { BenchmarkTool, CardTool, ClipboardTool, DisplayTool, HotkeysTool, KeepAliveTool, KeyboardTool, LayoutTool, McpTool, MenuButton, MouseTool, NetworkTool, NoteTool, ScreenshotTool, ScriptsTool, SettingsTool, SoundTool, StatsTool, WifiTool } from "buttons.slint";
+import { BenchmarkTool, CardTool, ClipboardTool, DisplayTool, FullscreenTool, GameTool, HotkeysTool, KeepAliveTool, KeyboardTool, LayoutTool, McpTool, MenuButton, MoreTool, MouseTool, NetworkTool, NoteTool, ScreenshotTool, ScriptsTool, SettingsTool, SoundTool, StatsTool, WifiTool } from "buttons.slint";
 
 export component VideoTools inherits Toolbar {
     private property <bool> display: Session.tools.display && Host.available;
@@ -29,12 +29,17 @@ export component VideoTools inherits Toolbar {
 
 export component BarEntry inherits HorizontalLayout {
     in property <BarTool> entry;
+    callback type;
     spacing: Space.xs;
     if root.entry.line: ToolDivider { }
-    if root.entry.tool == InputTool.keyboard: KeyboardTool { }
+    if root.entry.tool == InputTool.keyboard: KeyboardTool { type => { root.type(); } }
     if root.entry.tool == InputTool.layout: LayoutTool { }
     if root.entry.tool == InputTool.mouse: MouseTool { }
     if root.entry.tool == InputTool.clipboard: ClipboardTool { }
+    if root.entry.tool == InputTool.game: GameTool { }
+    if root.entry.tool == InputTool.sound: SoundTool { }
+    if root.entry.tool == InputTool.stats: StatsTool { }
+    if root.entry.tool == InputTool.stats-settings: NoteTool { }
     if root.entry.tool == InputTool.screenshot: ScreenshotTool { }
     if root.entry.tool == InputTool.hotkeys: HotkeysTool { }
     if root.entry.tool == InputTool.keep-alive: KeepAliveTool { }
@@ -51,4 +56,43 @@ export component InputTools inherits Toolbar {
     private property <[BarTool]> entries: Viewport.roomy ? Session.bar : Session.narrow-bar;
     out property <bool> any: self.entries.length > 0;
     for entry in root.entries: BarEntry { entry: entry; }
+}
+
+// Tells that there are more tools on this side.
+component Further inherits Rectangle {
+    in property <image> icon;
+    width: Space.xl;
+    background: Palette.sidebar;
+    Icon { source: root.icon; size: Size.icon-small; tint: Palette.text-secondary; }
+}
+
+// What a phone has at the bottom. Tools that do not fit are reached by moving it.
+export component PhoneTools inherits HorizontalLayout {
+    callback type;
+    padding-left: Space.md;
+    padding-right: Space.md;
+    spacing: Space.xs;
+    Rectangle {
+        horizontal-stretch: 1;
+        min-width: 0px;
+        preferred-width: 0px;
+        clip: true;
+        list := Flickable {
+            interactive: self.content-width > self.width;
+            content-width: entries.preferred-width;
+            content-height: self.height;
+            entries := HorizontalLayout {
+                x: 0;
+                width: self.preferred-width;
+                height: list.height;
+                spacing: Space.sm;
+                for entry in Session.bar: VerticalLayout { alignment: center; BarEntry { spacing: Space.sm; entry: entry; type => { root.type(); } } }
+            }
+        }
+        if list.content-x < -1px: Further { x: 0; icon: Icons.chevron-left; }
+        if list.content-width + list.content-x > list.width + 1px: Further { x: parent.width - self.width; icon: Icons.chevron-right; }
+    }
+    if Session.bar.length > 0 && (Session.tools.fullscreen || Session.tools.more): VerticalLayout { alignment: center; ToolDivider { } }
+    if Session.tools.fullscreen: VerticalLayout { alignment: center; FullscreenTool { } }
+    if Session.tools.more: VerticalLayout { alignment: center; MoreTool { } }
 }

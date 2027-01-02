@@ -23,11 +23,17 @@ fn check(window: &AppWindow, name: &str, width: f32, found: &mut Vec<String>) {
         let (left, right) = span(&part);
         part.query_descendants().find_all().into_iter().map(move |e| (e, (left + 24.0, right - 24.0)))
     });
+    // The tools of a phone's bar are moved under its edges.
+    let place = |e: &ElementHandle| (e.absolute_position().x.to_bits(), e.absolute_position().y.to_bits(), e.size().width.to_bits(), e.size().height.to_bits());
+    let moved: std::collections::HashSet<_> = ElementHandle::find_by_element_id(window, "PhoneTools::entries").flat_map(|bar| {
+        let inside = bar.query_descendants().find_all();
+        inside.into_iter().chain([bar])
+    }).map(|e| place(&e)).collect();
     let all = ElementQuery::from_root(window).match_descendants().find_all().into_iter().map(|e| (e, (0.0, width)));
     for (element, (from, to)) in all.chain(in_card) {
         let (left, right) = span(&element);
         // Layouts and touch areas only repeat what the visible part says.
-        if element.accessible_role().is_none() {
+        if element.accessible_role().is_none() || moved.contains(&place(&element)) {
             continue;
         }
         if right > left && (left < from - ROUNDING || right > to + ROUNDING) {
