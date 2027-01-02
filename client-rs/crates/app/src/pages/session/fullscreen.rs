@@ -41,7 +41,7 @@ pub fn set_fullscreen(app: &App, window: &AppWindow, on: bool) {
 }
 
 #[cfg(target_os = "linux")]
-fn follow_focus(focused: bool) {
+pub(super) fn follow_focus(focused: bool) {
     GRAB.with_borrow(|grab| {
         if let Some(keys) = grab {
             keys.follow_focus(focused);
