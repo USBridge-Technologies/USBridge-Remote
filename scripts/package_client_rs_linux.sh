@@ -21,7 +21,7 @@ KIND=release
 case "${1:-}" in release|fast) KIND="$1"; shift ;; esac
 OUT="$ROOT/client-rs/target/package"
 APPDIR="$OUT/linux/AppDir"
-RUNTIME="$ROOT/client-rs/target/onnxruntime-linux"
+RUNTIME="$ROOT/client-rs/target/onnxruntime-linux-vulkan"
 VERSION="$("$ROOT/scripts/version.sh")"
 
 has() { command -v "$1" > /dev/null 2>&1; }
@@ -41,10 +41,17 @@ if [ -n "${USBRIDGE_FFMPEG_PREFIX:-}" ]; then
 fi
 bash "$ROOT/scripts/build_client_rs.sh" "$KIND"
 
-# ONNX Runtime with what it needs for Intel graphics, for the local models. The
-# models themselves are downloaded by whoever switches them on.
-[ -f "$RUNTIME/libonnxruntime_providers_openvino.so" ] || bash "$ROOT/client/scripts/fetch_onnxruntime.sh" "$RUNTIME" linux
-[ -f "$RUNTIME/libonnxruntime.so" ] || { echo "ONNX Runtime is not complete in $RUNTIME" >&2; exit 1; }
+# ONNX Runtime for any graphics card with Vulkan, for the local models: the same
+# as in client-rs/crates/vision/src/files.rs. The models themselves are
+# downloaded by whoever switches them on.
+if [ ! -f "$RUNTIME/libonnxruntime.so" ]; then
+    mkdir -p "$RUNTIME"
+    curl -fL -o "$RUNTIME/onnxruntime.whl" https://files.pythonhosted.org/packages/7a/4e/782b2457b863e1748866b82d918323e61c2d0108a01906a278e7a86a3a55/onnxruntime_webgpu-1.27.0-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
+    echo "3eb30b487d2b428d2e5c1ac538177ab6336cce9b204197135dc5a16753b0258e  $RUNTIME/onnxruntime.whl" | sha256sum --check --quiet
+    unzip -p "$RUNTIME/onnxruntime.whl" onnxruntime/capi/libonnxruntime.so.1.27.0 > "$RUNTIME/libonnxruntime.so.part"
+    mv "$RUNTIME/libonnxruntime.so.part" "$RUNTIME/libonnxruntime.so"
+    rm "$RUNTIME/onnxruntime.whl"
+fi
 
 rm -rf "$OUT/linux"
 mkdir -p "$APPDIR/usr/bin"
@@ -80,9 +87,6 @@ deploy() {
     ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$LINUXDEPLOY" --appdir "$APPDIR" "${exclude[@]}" "$@"
 }
 deploy --executable "$APPDIR/usr/bin/usbridge-client" --desktop-file "$OUT/linux/usbridge-client.desktop" --icon-file "$OUT/linux/usbridge-client.png"
-# OpenVINO looks for its plugin beside itself, wherever linuxdeploy put it.
-OPENVINO="$(find "$APPDIR/usr/lib" -maxdepth 1 -name 'libopenvino.so.*' -print -quit)"
-[ -z "$OPENVINO" ] || cp "$APPDIR/usr/bin/libopenvino_intel_gpu_plugin.so" "$(dirname "$OPENVINO")/"
 
 # Starts the program that was packed, not one of an earlier build.
 PACKED="$("$APPDIR/usr/bin/usbridge-client" --version)"

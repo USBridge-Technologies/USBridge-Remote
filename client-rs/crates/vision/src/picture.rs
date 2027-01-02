@@ -186,6 +186,7 @@ impl Picture {
     }
 
     /// Fits it into a gray square, and tells how to get back.
+    #[cfg(test)]
     pub(crate) fn boxed(&self, size: usize) -> (Self, Boxed) {
         self.boxed_as(size, |width, height| self.resize(width, height))
     }
@@ -223,6 +224,7 @@ impl Picture {
 
     /// Light and dark evened out in each of 8 by 8 parts, which brings out
     /// what is faint. Keeps the colours only where asked.
+    #[cfg(test)]
     pub(crate) fn clearer(&self, colors: bool) -> Self {
         let gray = self.gray();
         let curves = Curves::of(&gray, self.width);

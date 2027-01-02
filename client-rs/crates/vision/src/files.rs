@@ -16,14 +16,28 @@ struct Download {
     size: u64,
 }
 
-/// The first finds icons, the others read text.
-const MODELS: &[Download] = &[
-    Download { name: "icon_detect.onnx", sha256: "2c4e4414c329a6d9dc967f2757d02c53b1bdb76d1f903e199c880c9d5ae9d515", size: 80_428_860 },
-    Download { name: "dbnet.onnx", sha256: "9aae32bbd3e70ff035e493e51f15ae254a56dec923b74124199a6520605bd2cd", size: 2_434_297 },
-    Download { name: "svtr.onnx", sha256: "1c8d08a309032e31df69e21ea08d8bde643e48e8d37716ed3ceac8802457a6d0", size: 8_989_019 },
+/// A model, and where it comes from: a commit, since a branch moves.
+struct Model {
+    file: Download,
+    url: &'static str,
+}
+
+/// The first finds icons, the others read text: PP-OCRv5, for the alphabets of
+/// English, Russian, Ukrainian and Belarusian.
+const MODELS: &[Model] = &[
+    Model {
+        file: Download { name: "icon_detect.onnx", sha256: "2c4e4414c329a6d9dc967f2757d02c53b1bdb76d1f903e199c880c9d5ae9d515", size: 80_428_860 },
+        url: "https://raw.githubusercontent.com/USBridge-Technologies/USBridge-Remote/eee2fc418f4f462a1fd0b67b82ee3ccad0bc9028/client/internal/localui/models/icon_detect.onnx",
+    },
+    Model {
+        file: Download { name: "text_lines_v5.onnx", sha256: "a431985659dc921974177a95adcfbb90fd9e51989a5e04d70d0b75f597b6e61d", size: 4_826_518 },
+        url: "https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_onnx/resolve/e6f4fa85f00e168c862bc462aebca69eef9b3d3d/inference.onnx",
+    },
+    Model {
+        file: Download { name: "text_words_v5.onnx", sha256: "b3018ef2b09a0250b6e0c8e871c927098363e5fd4df890cc68e8358eb0aaf1bd", size: 7_887_627 },
+        url: "https://huggingface.co/PaddlePaddle/eslav_PP-OCRv5_mobile_rec_onnx/resolve/9a32171fc5718746875e1a261818884517975013/inference.onnx",
+    },
 ];
-/// A commit, since a branch moves.
-const SOURCE: &str = "https://raw.githubusercontent.com/USBridge-Technologies/USBridge-Remote/eee2fc418f4f462a1fd0b67b82ee3ccad0bc9028/client/internal/localui/models";
 const LIBRARY: &str = if cfg!(windows) {
     "onnxruntime.dll"
 } else if cfg!(target_os = "macos") {
@@ -96,19 +110,13 @@ const RUNTIME: &[Package] = &[
         libraries: MSVC_LIBRARIES,
     },
 ];
+/// Works with any graphics card that has Vulkan.
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 const RUNTIME: &[Package] = &[Package {
-    url: "https://files.pythonhosted.org/packages/08/07/f225999919f56506b603aaa3ff837ad563ab26f86906ed7fa7e5abcd849e/onnxruntime_openvino-1.24.1-cp313-cp313-manylinux_2_28_x86_64.whl",
-    file: Download { name: "onnxruntime.whl", sha256: "2c3bb73e68ac27f4891af8a595c1faf574ec68b772e6583c90a0b997a1822782", size: 84_433_183 },
+    url: "https://files.pythonhosted.org/packages/7a/4e/782b2457b863e1748866b82d918323e61c2d0108a01906a278e7a86a3a55/onnxruntime_webgpu-1.27.0-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+    file: Download { name: "onnxruntime.whl", sha256: "3eb30b487d2b428d2e5c1ac538177ab6336cce9b204197135dc5a16753b0258e", size: 25_163_821 },
     folder: CAPI,
-    libraries: &[
-        ("libonnxruntime.so.1.24.1", LIBRARY),
-        ("libonnxruntime_providers_shared.so", "libonnxruntime_providers_shared.so"),
-        ("libonnxruntime_providers_openvino.so", "libonnxruntime_providers_openvino.so"),
-        ("libopenvino_intel_gpu_plugin.so", "libopenvino_intel_gpu_plugin.so"),
-        ("libopenvino.so.2541", "libopenvino.so.2541"),
-        ("libtbb.so.12", "libtbb.so.12"),
-    ],
+    libraries: &[("libonnxruntime.so.1.27.0", LIBRARY)],
 }];
 #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
 const RUNTIME: &[Package] = &[Package {
@@ -138,7 +146,9 @@ impl Files {
         let nvidia = cfg!(target_os = "linux") && Path::new("/proc/driver/nvidia/version").exists();
         // A folder for each version: another client may have the old one open.
         let downloaded = RUNTIME.first().map(|p| own.join(format!("runtime-{}", &p.file.sha256[..8])).join(LIBRARY));
-        let places = [program.join(LIBRARY), program.join("../Frameworks").join(LIBRARY)].into_iter().chain(downloaded.clone()).chain([own.join("runtime").join(LIBRARY)]);
+        let places = [program.join(LIBRARY), program.join("../Frameworks").join(LIBRARY)].into_iter().chain(downloaded.clone());
+        // The Go client's, which on Linux is for Intel's graphics only.
+        let places = places.chain((!cfg!(target_os = "linux")).then(|| own.join("runtime").join(LIBRARY)));
         let library = nvidia.then(|| cuda(&own.join("runtime-cuda"))).flatten().into_iter().chain(places).find(|p| loads(p));
         let library = library.or(downloaded).ok_or(Error::NoRuntime)?;
         let models = own.join("models");
@@ -172,13 +182,17 @@ fn loads(library: &Path) -> bool {
     }
 }
 
-/// The runtime for NVIDIA cards, if this user has it: the one packed with the
-/// program is for Intel's (client/scripts/fetch_onnxruntime_cuda.sh).
+/// The runtime for NVIDIA cards alone, if this user has it and the CUDA it
+/// needs (client/scripts/fetch_onnxruntime_cuda.sh). Without that it starts
+/// as well, and then leaves all the work to the processor.
 fn cuda(folder: &Path) -> Option<PathBuf> {
     let names = fs::read_dir(folder).ok()?.flatten().map(|f| f.path());
     // Its version may be in its name.
     let library = names.filter(|f| f.file_name().is_some_and(|n| n.to_string_lossy().starts_with(LIBRARY))).min()?;
-    folder.join("libonnxruntime_providers_cuda.so").exists().then_some(library)
+    // SAFETY: libraries of NVIDIA, which do nothing as they load.
+    let has = |name: &&str| unsafe { libloading::Library::new(name) }.is_ok();
+    let works = folder.join("libonnxruntime_providers_cuda.so").exists() && ["libcudart.so.12", "libcublas.so.12", "libcudnn.so.9"].iter().all(has);
+    works.then_some(library)
 }
 
 fn is_there(folder: &Path, model: &Download) -> bool {
@@ -186,13 +200,13 @@ fn is_there(folder: &Path, model: &Download) -> bool {
 }
 
 /// Those that this system needs.
-fn models() -> &'static [Download] {
+fn models() -> &'static [Model] {
     if text::has_own() { &MODELS[..1] } else { MODELS }
 }
 
 /// How many bytes `download` would get.
 pub fn missing(files: &Files) -> u64 {
-    let models: u64 = models().iter().filter(|m| !is_there(&files.models, m)).map(|m| m.size).sum();
+    let models: u64 = models().iter().map(|m| &m.file).filter(|m| !is_there(&files.models, m)).map(|m| m.size).sum();
     models + if files.library.exists() { 0 } else { RUNTIME.iter().map(|p| p.file.size).sum() }
 }
 
@@ -204,7 +218,7 @@ pub async fn download(files: &Files, progress: impl Fn(u64)) -> Result<(), Error
         if !files.library.exists() {
             install(RUNTIME, &files.library, &mut came, &progress).await?;
         }
-        download_from(SOURCE, models(), &files.models, &mut came, &progress).await
+        download_models(models(), &files.models, &mut came, &progress).await
     };
     work.await.map_err(|e| Error::Download(e.to_string()))
 }
@@ -243,12 +257,12 @@ fn unpack(package: &Package, wheel: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
-async fn download_from(source: &str, models: &[Download], folder: &Path, came: &mut u64, progress: &impl Fn(u64)) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+async fn download_models(models: &[Model], folder: &Path, came: &mut u64, progress: &impl Fn(u64)) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     fs::create_dir_all(folder)?;
-    for model in models.iter().filter(|m| !is_there(folder, m)) {
+    for Model { file: model, url } in models.iter().filter(|m| !is_there(folder, &m.file)) {
         // One that is not whole never has the name of a model.
         let part = tempfile_in(folder, model.name);
-        let result = fetch(&format!("{source}/{}", model.name), &part, model, came, progress).await;
+        let result = fetch(url, &part, model, came, progress).await;
         let result = result.and_then(|()| Ok(fs::rename(&part, folder.join(model.name))?));
         if result.is_err() {
             let _ = fs::remove_file(&part);
@@ -310,14 +324,15 @@ mod tests {
         let _ = rustls_provider();
         let (source, folder) = (serve().await, tempfile::tempdir().unwrap());
         let sha256 = "9372c470eeadd5ecd9c3c74c2b3cb633f8e2f2fad799250a0f70d652b6b825e4";
-        let right = Download { name: "a.onnx", sha256, size: 5 };
+        let url: &'static str = source.leak();
+        let right = Model { file: Download { name: "a.onnx", sha256, size: 5 }, url };
         let came = AtomicU64::new(0);
-        download_from(&source, std::slice::from_ref(&right), folder.path(), &mut 0, &|n| came.store(n, Ordering::Relaxed)).await.unwrap();
-        assert!(is_there(folder.path(), &right) && came.into_inner() == 5);
+        download_models(std::slice::from_ref(&right), folder.path(), &mut 0, &|n| came.store(n, Ordering::Relaxed)).await.unwrap();
+        assert!(is_there(folder.path(), &right.file) && came.into_inner() == 5);
         // Another picture of the same size, and one that is too long.
         for (sha256, size) in [("00", 5), (sha256, 3)] {
-            let wrong = Download { name: "b.onnx", sha256, size };
-            assert!(download_from(&source, &[wrong], folder.path(), &mut 0, &|_| ()).await.is_err());
+            let wrong = Model { file: Download { name: "b.onnx", sha256, size }, url };
+            assert!(download_models(&[wrong], folder.path(), &mut 0, &|_| ()).await.is_err());
         }
         assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 1, "nothing half done stays");
     }

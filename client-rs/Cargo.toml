@@ -70,7 +70,7 @@ i-slint-backend-testing = "=1.19.1"
 nusb = { version = "0.2", features = ["tokio"] }
 open = "5"
 # The library itself is found while running, so nothing here needs it.
-ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "api-22", "load-dynamic", "directml", "coreml", "cuda", "openvino"] }
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "api-22", "load-dynamic", "directml", "coreml", "cuda", "webgpu"] }
 png = "0.17"
 rand = "0.8"
 rcgen = { version = "0.14", default-features = false, features = ["pem", "aws_lc_rs"] }

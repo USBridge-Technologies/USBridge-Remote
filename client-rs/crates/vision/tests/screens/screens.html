@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<style>
+* { box-sizing: border-box; margin: 0 }
+body { width: 1920px; height: 1080px; overflow: hidden; font: 13px "Noto Sans", sans-serif; position: relative }
+section { display: none; position: absolute; inset: 0 }
+#words { display: none }
+.bar { height: 36px; display: flex; align-items: center; gap: 22px; padding: 0 14px }
+.row { display: flex; gap: 12px; align-items: center }
+button { font: 13px "Noto Sans"; padding: 6px 16px; border: 1px solid #bbb; border-radius: 5px; background: #fff; color: #222 }
+button.main { background: #1a6fd4; color: #fff; border-color: #1a6fd4 }
+.icon { width: 18px; height: 18px; border-radius: 4px; background: #e0a030; flex: none }
+#files { background: #f4f5f7; color: #222 }
+#files .side { position: absolute; left: 0; top: 72px; width: 230px; bottom: 40px; background: #e9ebef; padding: 12px }
+#files .side .row { height: 32px }
+#files table { position: absolute; left: 250px; top: 84px; width: 930px; border-collapse: collapse }
+#files td, #files th { text-align: left; height: 27px; font-weight: 400; border-bottom: 1px solid #e3e3e3; padding: 0 8px }
+#files th { font-weight: 600 }
+#files article { position: absolute; left: 1210px; top: 84px; width: 680px; background: #fff; padding: 30px; height: 940px; font: 15px/1.6 "Liberation Serif", "Noto Serif", serif }
+#files article p { margin: 12px 0 }
+#code { background: #1e1f22; color: #bcbec4 }
+#code pre { font: 13px/20px "DejaVu Sans Mono", monospace; position: absolute; white-space: pre }
+#settings { background: #20242b; color: #e6e8ec; font-size: 14px }
+#settings .cards { position: absolute; left: 300px; top: 70px; width: 1580px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 18px }
+#settings .card { background: #2b3039; border-radius: 10px; padding: 18px; height: 300px }
+#settings .card div { margin-top: 12px; display: flex; justify-content: space-between }
+#settings small { color: #9aa3b2; font-size: 11px }
+#settings nav { position: absolute; left: 20px; top: 70px; width: 250px }
+#settings nav div { height: 40px }
+</style>
+<section id="files">
+<div class="bar" style="background:#dfe2e8"><b>Documents - File Manager</b></div>
+<div class="bar"><span>File</span><span>Edit</span><span>View</span><span>Go</span><span>Tools</span><span>Help</span><button>New folder</button><button class="main">Upload</button><button>Share</button><button>Удалить</button></div>
+<div class="side" id="places"></div><table id="list"></table>
+<article><h2>Quarterly report</h2>
+<p>The team shipped three releases between July and September. Each of them was tested on forty computers before it reached the first customer, and two problems were found in time.</p>
+<p>Revenue grew by 12.5% to $48,310, while the cost of hosting fell from $2,150 to $1,790 per month. The remaining budget is 7,400 dollars.</p>
+<p>За третий квартал команда выпустила три версии программы. Каждая проверялась на сорока компьютерах, прежде чем её получил первый клиент.</p>
+<p>Следующая встреча назначена на 14 октября в 10:30. Просьба подготовить вопросы заранее и прислать их по почте.</p>
+<h3>Open questions</h3>
+<p>Who answers the support requests during the holidays? Should the old version still receive security fixes after January?</p>
+<p>Please write to support@example.com or visit https://example.com/help for more information about your account.</p></article>
+<div class="bar" style="position:absolute;bottom:0;left:0;right:0;background:#dfe2e8"><span>32 items, 1 selected</span><span>Free space: 128.4 GB</span><span>17:42</span></div>
+</section>
+<section id="code">
+<div class="bar" style="background:#2b2d30"><span>File</span><span>Edit</span><span>Selection</span><span>View</span><span>Go</span><span>Run</span><span>Terminal</span><span>Help</span></div>
+<pre style="left:20px;top:50px">PROJECT
+  src
+    main.rs
+    network.rs
+    settings.rs
+    window.rs
+  tests
+    network_test.rs
+  Cargo.toml
+  README.md
+  LICENSE</pre>
+<pre style="left:270px;top:50px" id="source"></pre>
+<pre style="left:1190px;top:50px" id="terminal"></pre>
+</section>
+<section id="settings">
+<div class="bar" style="background:#181b20"><b>Настройки</b><span>Поиск</span><span>Справка</span></div>
+<nav id="menu"></nav><div class="cards" id="cards"></div>
+<div class="row" style="position:absolute;right:40px;bottom:30px"><button>Отмена</button><button>Применить</button><button class="main">Сохранить</button></div>
+</section>
+<pre id="words"></pre>
+<script>
+const $ = id => document.getElementById(id), name = location.hash.slice(1)
+$(name).style.display = 'block'
+$('places').innerHTML = ['Home', 'Desktop', 'Documents', 'Downloads', 'Music', 'Pictures', 'Videos', 'Trash', 'Загрузки', 'Сетевой диск', 'Backup (D:)'].map(t => `<div class="row"><i class="icon"></i>${t}</div>`).join('')
+const files = 'budget_2026.xlsx,contract-final.pdf,holiday photos,invoice_0417.pdf,meeting notes.txt,presentation.pptx,readme.md,Отчёт за год.docx,Смета.xlsx,server-backup.tar.gz,screenshot_12.png,taxes,training video.mp4,wallpaper.jpg,Письмо клиенту.docx,travel plan.odt'.split(',')
+$('list').innerHTML = '<tr><th>Name<th>Modified<th>Type<th>Size</tr>' + [...files, ...files.map(f => 'Copy of ' + f)].map((f, i) => `<tr><td>${f}<td>2026-${String(1 + i % 12).padStart(2, 0)}-${10 + i % 19} ${9 + i % 12}:${10 + i * 7 % 49}<td>${f.includes('.') ? 'Document' : 'Folder'}<td>${(i * 37 % 90) + 3}.${i % 10} ${i % 3 ? 'KB' : 'MB'}</tr>`).join('')
+$('source').textContent = `use std::{collections::HashMap, net::TcpListener};
+
+/// Keeps every connection until it is closed.
+pub struct Server {
+    listener: TcpListener,
+    clients: HashMap<u64, Client>,
+    next: u64,
+}
+
+impl Server {
+    pub fn bind(address: &str) -> Result<Self, Error> {
+        let listener = TcpListener::bind(address)?;
+        listener.set_nonblocking(true)?;
+        Ok(Self { listener, clients: HashMap::new(), next: 1 })
+    }
+
+    pub fn accept(&mut self) -> Result<Option<u64>, Error> {
+        let (stream, from) = match self.listener.accept() {
+            Ok(connection) => connection,
+            Err(e) if e.kind() == WouldBlock => return Ok(None),
+            Err(e) => return Err(e.into()),
+        };
+        let id = self.next;
+        self.next += 1;
+        self.clients.insert(id, Client::new(stream, from));
+        Ok(Some(id))
+    }
+
+    pub fn broadcast(&mut self, message: &[u8]) {
+        for (id, client) in &mut self.clients {
+            if let Err(error) = client.send(message) {
+                eprintln!("client {id} is gone: {error}");
+                client.closed = true;
+            }
+        }
+        self.clients.retain(|_, client| !client.closed);
+    }
+}
+
+#[test]
+fn a_message_reaches_everyone() {
+    let mut server = Server::bind("127.0.0.1:0").unwrap();
+    let first = connect(&server);
+    let second = connect(&server);
+    server.broadcast(b"hello");
+    assert_eq!(first.read(), b"hello");
+    assert_eq!(second.read(), b"hello");
+}`
+$('terminal').textContent = `$ cargo test --release
+   Compiling server v0.3.1 (/home/user/server)
+    Finished release profile in 12.84s
+     Running tests/network_test.rs
+
+running 6 tests
+test accepts_many_clients ... ok
+test a_message_reaches_everyone ... ok
+test closes_idle_connections ... ok
+test refuses_bad_address ... FAILED
+test survives_restart ... ok
+test reads_settings ... ok
+
+failures:
+    refuses_bad_address
+
+test result: FAILED. 5 passed; 1 failed
+
+$ git status
+On branch main
+Your branch is ahead of origin/main by 2 commits.
+
+Changes not staged for commit:
+  modified:   src/network.rs
+  modified:   src/settings.rs
+
+$ ping example.com
+64 bytes from 93.184.216.34: time=14.2 ms
+64 bytes from 93.184.216.34: time=13.9 ms
+64 bytes from 93.184.216.34: time=15.1 ms
+
+$ df
+Filesystem     Size  Used Avail Use%
+/dev/nvme0n1p2 476G  391G   71G  85%
+tmpfs           16G  2.1M   16G   1%`
+$('menu').innerHTML = ['Общие', 'Экран', 'Звук', 'Сеть и интернет', 'Bluetooth', 'Клавиатура', 'Мышь', 'Учётные записи', 'Безопасность', 'Обновления', 'О программе'].map(t => `<div class="row"><i class="icon"></i>${t}</div>`).join('')
+$('cards').innerHTML = [
+['Экран', 'Разрешение|1920 × 1080', 'Частота обновления|60 Гц', 'Масштаб|100%', 'Ночной режим|Выключено', 'Яркость|75%'],
+['Звук', 'Устройство вывода|Динамики', 'Громкость|40%', 'Микрофон|Не подключён', 'Системные звуки|Включено', 'Формат|48000 Hz'],
+['Сеть', 'Состояние|Подключено', 'Адрес|192.168.1.24', 'Шлюз|192.168.1.1', 'Скорость|1000 Mbps', 'Прокси|Не используется'],
+['Keyboard', 'Layout|English (US)', 'Repeat delay|500 ms', 'Repeat rate|30 per second', 'Num Lock|On at startup', 'Shortcuts|Customize...'],
+['Security', 'Firewall|Enabled', 'Screen lock|After 10 minutes', 'Password|Last changed 3 months ago', 'Two-factor sign-in|Disabled', 'Recovery key|Create'],
+['Обновления', 'Последняя проверка|Сегодня, 09:15', 'Установлено|Версия 4.0.2', 'Загружать автоматически|Да', 'Перезагрузка|Не требуется', 'Канал|Стабильный'],
+['Питание', 'Выключать экран|Через 15 минут', 'Спящий режим|Никогда', 'Кнопка питания|Завершить работу', 'Профиль|Сбалансированный', 'Batteries|None'],
+['Storage', 'System disk|391 of 476 GB used', 'Backup disk|1.2 of 4.0 TB used', 'Temporary files|3.8 GB', 'Recycle Bin|Empty', 'Health|Good'],
+['О программе', 'Имя компьютера|office-pc-07', 'Процессор|Intel Core i5', 'Память|16 ГБ', 'Система|64-bit', 'Лицензия|Активна'],
+].map(([title, ...rows]) => `<div class="card"><h3>${title}</h3>${rows.map(r => r.split('|')).map(([a, b]) => `<div><span>${a}</span><span>${b}</span></div>`).join('')}<div><small>Changes are applied after you press Save</small></div></div>`).join('')
+document.fonts.ready.then(() => {
+    const out = [], walk = document.createTreeWalker($(name), NodeFilter.SHOW_TEXT), range = document.createRange()
+    for (let node; node = walk.nextNode();) for (const m of node.data.matchAll(/\S+/g)) {
+        range.setStart(node, m.index); range.setEnd(node, m.index + m[0].length)
+        const r = range.getBoundingClientRect()
+        if (r.width && r.right <= 1920 && r.bottom <= 1080) out.push([r.left, r.top, r.right, r.bottom].map(Math.round).join(' ') + ' ' + m[0])
+    }
+    $('words').textContent = '\n' + out.join('\n') + '\n'
+})
+</script>

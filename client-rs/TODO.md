@@ -46,11 +46,9 @@ Arch package, Flatpak and snap; GitHub does the same (`client-rs-linux`).
 
 - [ ] The packages are new: install and try each of them.
 - [ ] Publishing the packages: the release workflows still take the Go client.
-- [ ] Local models on NVIDIA cards need ONNX Runtime with CUDA, which is too
-      large to pack: `client/scripts/fetch_onnxruntime_cuda.sh`, and CUDA 12 with
-      cuDNN 9 from the system. The client could get them by itself.
-- [ ] Local models on Intel graphics (OpenVINO, packed): not tried on such a
-      computer yet.
+- [ ] Local models run on any graphics card with Vulkan; tried on NVIDIA only so
+      far, not on AMD and Intel. `cargo test --release -p usbridge-vision --test
+      benchmark -- --ignored --nocapture` tells how fast and how well they read.
 - [ ] Scanning a QR code: cameras that only send MJPEG; try some real cameras.
 - [ ] Agent: pictures of the screen on Wayland are for the streamer only, since
       the desktop asks the user each time. On X11 everybody gets them.

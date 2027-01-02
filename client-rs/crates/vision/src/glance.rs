@@ -55,10 +55,38 @@ impl Glance {
 
     /// What holds all that differs, in pixels of the picture.
     pub fn changed_area(&self, other: &Self) -> Option<Area> {
-        let cells = other.changed(self).into_iter().enumerate().filter(|(_, changed)| *changed);
+        self.changed_areas(other).into_iter().reduce(|a, b| a.around(&b))
+    }
+
+    /// The same by places, so that a clock in a corner does not make most of
+    /// the screen one.
+    pub fn changed_areas(&self, other: &Self) -> Vec<Area> {
+        /// Cells from one to the next of the same place.
+        const NEAR: usize = 3;
+        let mut left = other.changed(self);
         let columns = self.columns.max(1);
-        let place = |cell: usize| ((cell % columns) as f64 * self.side, (cell / columns) as f64 * self.side);
-        cells.map(|(cell, _)| place(cell)).map(|(x, y)| Area { x1: x, y1: y, x2: x + self.side, y2: y + self.side }).reduce(|a, b| a.around(&b))
+        let rows = left.len().div_ceil(columns);
+        let (mut areas, mut queue) = (Vec::new(), Vec::new());
+        for start in 0..left.len() {
+            if !std::mem::take(&mut left[start]) {
+                continue;
+            }
+            let (mut x1, mut y1, mut x2, mut y2) = (columns, rows, 0, 0);
+            queue.push(start);
+            while let Some(at) = queue.pop() {
+                let (x, y) = (at % columns, at / columns);
+                (x1, y1, x2, y2) = (x1.min(x), y1.min(y), x2.max(x + 1), y2.max(y + 1));
+                for row in y.saturating_sub(NEAR)..=(y + NEAR).min(rows - 1) {
+                    for cell in row * columns + x.saturating_sub(NEAR)..=row * columns + (x + NEAR).min(columns - 1) {
+                        if left.get_mut(cell).is_some_and(std::mem::take) {
+                            queue.push(cell);
+                        }
+                    }
+                }
+            }
+            areas.push(Area { x1: x1 as f64, y1: y1 as f64, x2: x2 as f64, y2: y2 as f64 }.scaled(self.side));
+        }
+        areas
     }
 
     /// Whether `area` of the picture looks the same in both.
@@ -98,6 +126,9 @@ mod tests {
         assert!(first.same_in(&then, &Area { x1: 900.0, y1: 495.0, x2: 1000.0, y2: 520.0 }));
         let area = then.changed_area(&first).unwrap();
         assert!(area.x1 <= 300.0 && area.x2 >= 340.0 && area.width() < 80.0 && area.height() < 50.0 && then.changed_area(&then).is_none(), "{area:?}");
+        // Another far below.
+        (900..914).for_each(|y| before.pixels[(y * 1920 + 1500) * 3..][..90].fill(230));
+        assert_eq!(Glance::of(&before).changed_areas(&first).len(), 2);
         assert!(first.changed(&Glance::of(&Picture::new(800, 600, 100))).iter().all(|c| *c), "another size");
     }
 }

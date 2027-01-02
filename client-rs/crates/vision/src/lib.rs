@@ -85,6 +85,8 @@ pub struct Finder {
     icons: Mutex<Model>,
     reader: Box<dyn Reader>,
     backend: String,
+    /// What was last found for whoever asks for a whole screen.
+    seen: Mutex<(Watch<Icon>, Watch<Text>)>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -128,11 +130,11 @@ fn label(icons: &mut [Icon], text: &[Text]) {
 impl Finder {
     /// Takes seconds.
     pub fn load(files: &Files) -> Result<Self, Error> {
-        let size = |side: usize| side as i64;
-        let icons = Model::load(files, "icon_detect.onnx", vec![3, size(ICON_SIZE), size(ICON_SIZE)], 5 * ANCHORS, true)?;
+        let mut icons = Model::load(files, "icon_detect.onnx", true)?;
+        icons.prepare(1, ICON_SIZE, ICON_SIZE, 5 * ANCHORS)?;
         let backend = format!("local-onnx-{}", icons.runs_on());
         tracing::info!(target: "vision", backend, "the models are ready");
-        Ok(Self { icons: icons.into(), reader: text::reader(files)?, backend })
+        Ok(Self { icons: icons.into(), reader: text::reader(files)?, backend, seen: Mutex::default() })
     }
 
     /// Without their labels, in a fraction of a second.
@@ -143,18 +145,21 @@ impl Finder {
         let (square, place) = picture.boxed_clearer(ICON_SIZE);
         let mut input = Vec::new();
         square.planes(&mut input);
-        let mut found = decode::icons(&lock(&self.icons).run(input, 1)?);
+        let mut found = decode::icons(&lock(&self.icons).run(input, ICON_SIZE, ICON_SIZE, 5 * ANCHORS)?);
         found.iter_mut().for_each(|i| i.bbox = place.original(&i.bbox));
         number(&mut found, &mut []);
         Ok(found)
     }
 
-    /// Text takes longer than icons: with the models by seconds.
+    /// Text takes longer than icons. Only what changed since the last time is
+    /// looked at again.
     pub fn screen(&self, picture: &Picture, with_text: bool) -> Result<Screen, Error> {
-        let read = || if with_text { self.reader.read(picture, &|_| true, &mut |_| ()) } else { Ok(Vec::new()) };
+        let mut seen = lock(&self.seen);
+        let (icons, lines) = &mut *seen;
+        let mut read = || if with_text { lines.text(self, picture, |_| ()).map(|_| lines.found().to_vec()) } else { Ok(Vec::new()) };
         // Somebody waits, so both at once.
         let (icons, text) = std::thread::scope(|scope| {
-            let icons = scope.spawn(|| self.icons(picture));
+            let icons = scope.spawn(|| icons.icons(self, picture).map(|_| icons.found().to_vec()));
             let text = read();
             (icons.join().unwrap_or_else(|_| Err(Error::Runtime("the icon detector crashed".into()))), text)
         });

@@ -6,7 +6,7 @@ on:
   workflow_call: {}
   workflow_dispatch: {}
   push:
-    branches: [rust]
+    branches: [main]
     paths:
       - ".github/workflows/client-rs-web.yml"
       - "client-rs/web/**"
