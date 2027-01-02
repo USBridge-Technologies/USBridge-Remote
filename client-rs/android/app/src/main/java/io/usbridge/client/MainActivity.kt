@@ -53,6 +53,16 @@ class MainActivity : NativeActivity() {
         SignInKeepAliveService.stop(this)
     }
 
+    /** Asks the app, which calls [leave] if it has nothing to close. */
+    private external fun back()
+
+    /** Nothing in the app had the focus to take the key. */
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() = back()
+
+    @Suppress("DEPRECATION")
+    fun leave() = runOnUiThread { super.onBackPressed() }
+
     private val clipboard get() = getSystemService(ClipboardManager::class.java)
 
     fun copyText(text: String) = clipboard.setPrimaryClip(ClipData.newPlainText("USBridge", text))

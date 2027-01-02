@@ -46,3 +46,37 @@ static inline int audio_should_shed(int64_t queued_frames, int sample_rate, int6
     if (floor_frames > high) high = floor_frames;
     return queued_frames > high;
 }
+
+// How many of `samples` to play while more than `target_frames` are queued:
+// 0.5 % fewer, or 1 % when that is over 20 ms too much. Nobody hears it, where a
+// frame left out is a click. It takes back what a drifting clock adds, and
+// 5 to 10 ms a second after a burst.
+static inline int audio_squeezed(int64_t queued_frames, int64_t target_frames, int sample_rate, int samples) {
+    if (queued_frames <= target_frames || samples < 200) return samples;
+    return samples - samples / (queued_frames > target_frames + sample_rate / 50 ? 100 : 200);
+}
+
+// What to keep queued from now on, for sound that is as close to the picture as
+// the network lets it: 10 ms more after an underrun, and less once `lowest`,
+// the least that was queued in a long while, shows that it was never needed.
+static inline int audio_next_target(int target, int lowest, int ran_dry, int sample_rate, int least, int most) {
+    int spare = lowest - sample_rate * 12 / 1000;
+    if (ran_dry) target += sample_rate / 100;
+    else if (spare > 0) target -= spare / 2;
+    if (target > most) target = most;
+    return target < least ? least : target;
+}
+
+// Makes `samples` interleaved samples of each channel into `out`, in place.
+static inline void audio_squeeze(int16_t *pcm, int samples, int out, int channels) {
+    if (out >= samples || out < 2) return;
+    for (int i = 0; i < out; i++) {
+        int64_t at = (int64_t)i * (samples - 1) * 256 / (out - 1);
+        int from = (int)(at / 256), part = (int)(at % 256);
+        int next = from + 1 < samples ? from + 1 : from;
+        for (int c = 0; c < channels; c++) {
+            int a = pcm[from * channels + c], b = pcm[next * channels + c];
+            pcm[i * channels + c] = (int16_t)(a + (b - a) * part / 256);
+        }
+    }
+}

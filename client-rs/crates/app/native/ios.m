@@ -1,5 +1,7 @@
 // What the app asks of UIKit; src/platform/ios.rs calls these. Strings come
 // back from malloc, for Rust to give to us_ios_free.
+#import <AVFoundation/AVFoundation.h>
+#import <SafariServices/SafariServices.h>
 #import <UIKit/UIKit.h>
 #include <stdlib.h>
 #include <string.h>
@@ -50,4 +52,62 @@ char *us_ios_folder(int documents) {
     NSString *path = NSSearchPathForDirectoriesInDomains(which, NSUserDomainMask, YES).firstObject;
     if (path) [NSFileManager.defaultManager createDirectoryAtPath:path withIntermediateDirectories:YES attributes:nil error:nil];
     return copy_of(path);
+}
+
+static UIWindow *key_window(void) {
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class]) continue;
+        for (UIWindow *window in ((UIWindowScene *)scene).windows) if (window.isKeyWindow) return window;
+    }
+    return nil;
+}
+
+// A page to sign in on, over the app, so that it can be closed by it.
+static __weak SFSafariViewController *g_sign_in;
+
+int us_ios_open_sign_in(const char *url) {
+    NSURL *link = [NSURL URLWithString:[NSString stringWithUTF8String:url] ?: @""];
+    if (![@[ @"http", @"https" ] containsObject:link.scheme.lowercaseString ?: @""]) return 0;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIViewController *top = key_window().rootViewController;
+        while (top.presentedViewController) top = top.presentedViewController;
+        SFSafariViewController *page = [[SFSafariViewController alloc] initWithURL:link];
+        g_sign_in = page;
+        [top presentViewController:page animated:YES completion:nil];
+    });
+    return 1;
+}
+
+void us_ios_close_sign_in(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{ [g_sign_in dismissViewControllerAnimated:YES completion:nil]; });
+}
+
+void us_ios_buzz(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium] impactOccurred];
+    });
+}
+
+// Turns the screen with the picture, and back to how it is held.
+void us_ios_set_landscape(int on) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIInterfaceOrientationMask how = on || UIDeviceOrientationIsLandscape(UIDevice.currentDevice.orientation) ? UIInterfaceOrientationMaskLandscape : UIInterfaceOrientationMaskPortrait;
+        UIWindowSceneGeometryPreferencesIOS *wish = [[UIWindowSceneGeometryPreferencesIOS alloc] initWithInterfaceOrientations:how];
+        [key_window().windowScene requestGeometryUpdateWithPreferences:wish errorHandler:^(NSError *error) { NSLog(@"[USBridge] the screen was not turned: %@", error); }];
+    });
+}
+
+int us_ios_camera_denied(void) {
+    AVAuthorizationStatus status = [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeVideo];
+    return status == AVAuthorizationStatusDenied || status == AVAuthorizationStatusRestricted;
+}
+
+void us_ios_show_controls(UIWindow *window, const char *layout, int x, int y, int width, int height);
+void us_ios_hide_controls(void);
+
+void us_ios_lay_controls(const char *layout, int x, int y, int width, int height) {
+    on_main(^{
+        if (layout) us_ios_show_controls(key_window(), layout, x, y, width, height);
+        else us_ios_hide_controls();
+    });
 }

@@ -1,3 +1,4 @@
+import { Back } from "back.slint";
 import { Body, Button, ButtonKind, Divider, Headline, Icon, IconButton, Icons, KeyCatcher, MenuItem, MenuPanel, Mono, Palette, Size, Small, Space, Title, Viewport } from "../kit.slint";
 import { Dialog, Game, Host, HostPage, Session, SessionMenu, SessionPhase, Shell, TouchPhase } from "../state.slint";
 import { BenchmarkPage } from "benchmark.slint";
@@ -174,10 +175,9 @@ component Choices inherits VerticalLayout {
 }
 
 export component SessionScreen inherits FocusScope {
-    // The phone's Back closes what is on top first.
     key-pressed(event) => {
         if event.text != Key.Back { return reject; }
-        if Game.editing { Game.finish(false); } else if Session.menu != SessionMenu.none { Session.menu = SessionMenu.none; } else if Host.drawer { Host.drawer = false; } else if Host.page != HostPage.control { Host.open(HostPage.control); } else if Session.fullscreen { Session.toggle-fullscreen(); } else { Session.disconnect(); }
+        Back.in-session();
         accept
     }
     // What the system has at the edges of a picture in fullscreen, such as the camera.
@@ -400,7 +400,7 @@ export component SessionScreen inherits FocusScope {
         visible: Session.menu == SessionMenu.more && Session.submenu != SessionMenu.none;
         // Beside the entry that opened it.
         x: min(menu.x + menu.width + Space.xs, root.width - self.width - Space.sm);
-        y: min(menu.y + MenuSizes.entry(self.awake ? 1 : 2), root.height - self.height - Space.sm);
+        y: min(menu.y + MenuSizes.entry(MenuSizes.before-keep-alive + (self.awake ? 0 : 1)), root.height - self.height - Space.sm);
         width: self.awake ? 240px : 292px;
         height: self.awake ? MenuSizes.keep-alive : MenuSizes.note;
         changed visible => { root.cover(); }

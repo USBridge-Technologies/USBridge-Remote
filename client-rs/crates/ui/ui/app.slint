@@ -10,6 +10,7 @@ import { SoftwareAgentScreen, KvmScreen, ResourceHubScreen } from "screens/resou
 import { SessionScreen } from "screens/session.slint";
 import { Dialogs } from "screens/dialogs/dialogs.slint";
 import { AttemptCard } from "screens/attempt.slint";
+import { Back } from "screens/back.slint";
 
 export { Game, GameShape, GameControl, GameRow, GameKey, GameKind, GameAdd, GameSetting, GameItem, GameLooks, ToolbarTools, InputTool, ToolChoice, BarTool, Display, KeyboardMode, Cursors, HeldKeys, Mcp, Bench, BenchTopic, BenchStreamer, BenchBar, BenchFigure, BenchRun, Snapshots, SnapshotRow, Scripts, ScriptView, ScriptState, ScriptRow, Charts, Viewport, Shell, Page, Dialog, Os, Presence, Level, Machines, UsbSearch, Sharing, GuestAct, GuestRow, Fleet, Activity, AppLog, Preferences, User, Session, SessionPhase, SessionMenu, TouchPhase, Host, HostPage, HostSection, HostRow, HostEntry, HostTag, HostAction, HostUse, HostPort, HostCard, HostField, Look, Sign, Control, Asked, MachineRow, FleetRow, Gauge, Chart, ActivityRow, Detail, LogRow, License, Invitation }
 
@@ -24,6 +25,8 @@ export component AppWindow inherits Window {
     default-font-family: Type.sans;
     default-font-size: Type.body;
 
+    // False if there is nothing left but to leave.
+    public function go-back() -> bool { return Back.anywhere(); }
     init => { Viewport.width = self.width; back.focus(); }
     changed width => { Viewport.width = self.width; }
 
@@ -62,20 +65,13 @@ export component AppWindow inherits Window {
             }
         }
     }
-    // The phone's Back: closes the menu, then goes to the first page, then
-    // leaves. Sessions and dialogs take it for themselves.
+    // Sessions and dialogs take the phone's Back for themselves.
     back := FocusScope {
         width: 0px;
         height: 0px;
         key-pressed(event) => {
             if event.text != Key.Back { return reject; }
-            if Viewport.drawer {
-                Viewport.drawer = false;
-            } else if Shell.page != Page.connections {
-                Shell.page = Page.connections;
-            } else {
-                return reject;
-            }
+            if !Back.in-lists() { return reject; }
             accept
         }
     }

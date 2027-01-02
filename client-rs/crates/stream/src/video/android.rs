@@ -1,6 +1,6 @@
 use std::{ffi::{c_int, c_void}, sync::atomic::{AtomicU32, Ordering}};
 
-use super::{Api, Hole, Input, Look, Rect, Stats, VideoBackend, arrow::arrow, rows::rows, shared::{Claim, gpu_name, picture}, vulkan};
+use super::{Api, Hole, Input, Look, Rect, Stats, VideoBackend, arrow::{CURSOR_SCALE, arrow}, rows::rows, shared::{Claim, gpu_name, picture}, vulkan};
 use crate::ffi;
 
 /// What it takes, in rectangles.
@@ -28,9 +28,6 @@ unsafe extern "C" fn Java_io_usbridge_client_PhaseBridge_onVsync(env: *mut c_voi
     // SAFETY: passes on what Java gave.
     unsafe { ffi::us_on_vsync(env, class, time_ns, period_ns) }
 }
-
-/// Of the cursor, for each pixel of a logical one.
-const CURSOR_SCALE: f32 = 0.7;
 
 /// A `SurfaceView` over the app, drawn with Vulkan or by the decoder itself.
 pub struct Overlay {

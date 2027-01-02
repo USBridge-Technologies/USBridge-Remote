@@ -13,6 +13,8 @@ export global Shell {
     in property <bool> sells;
     // Where no other program can be served and nothing is measured.
     in property <bool> in-browser;
+    // An assistant runs on a computer, and reaches no app of a phone.
+    in property <bool> assistants: true;
     // A short note at the bottom of the window; empty hides it.
     in property <string> notice;
     callback open-url(string);

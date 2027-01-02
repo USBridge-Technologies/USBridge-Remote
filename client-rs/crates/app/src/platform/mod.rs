@@ -20,11 +20,15 @@ mod qr;
 mod phone;
 #[cfg(any(target_os = "android", target_os = "ios"))]
 pub use phone::*;
+#[cfg(any(target_os = "android", target_os = "ios"))]
+mod touch_layer;
+#[cfg(any(target_os = "android", target_os = "ios"))]
+pub use touch_layer::*;
 #[cfg(target_arch = "wasm32")]
 mod web;
 #[cfg(target_arch = "wasm32")]
 pub use web::*;
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod game_layer;
 #[cfg(not(target_os = "android"))]
 mod keys;
@@ -35,12 +39,12 @@ pub mod placement;
 
 pub mod wifi;
 
-/// Opens a page to sign in on. Only Android has to do more than that.
-#[cfg(not(target_os = "android"))]
+/// Opens a page to sign in on. Only phones have to do more than that.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub use open_url as open_sign_in;
 
 /// The user signed in on that page.
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn come_back() {}
 
 /// Something is streamed, or no longer. Only Android stops an app otherwise

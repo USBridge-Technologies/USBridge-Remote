@@ -101,17 +101,23 @@ uint64_t do_get_playout_applied_delay_us(void);
 static _Atomic int    g_li_active      = 0;
 static volatile int   g_audio_muted    = 0;
 static AAudioStream  *g_aa_stream      = NULL;
+static int32_t        g_aa_target      = 0;  // frames to keep queued, see audio_next_target
+static int32_t        g_aa_least = 0, g_aa_most = 0;
+static int32_t        g_aa_lowest      = INT32_MAX; // that were queued since the target was last chosen
+static int64_t        g_aa_chosen_at   = 0;  // in frames written
+static int            g_aa_refill      = 0;  // nothing is queued: begin with silence up to the target
+static int            g_aa_playing     = 0;  // it began, and may queue all it can hold
 // Sticks at AAUDIO_PERFORMANCE_MODE_NONE once ar_decode gives up on
 // LOW_LATENCY (see the XRun-at-capacity escalation below) so every
 // subsequent aaudio_open() -- including the ones triggered by write
 // errors/stuck-stream recovery elsewhere in this file -- keeps using the
 // mode that's actually sustainable on this device instead of reverting
 // back to the one that was causing continuous underruns.
-// Starts at NONE: over Wi-Fi, LOW_LATENCY's ~32 ms capacity underran 5-15
-// times a second (387 XRuns in the first 35 s of a session, audible as
-// crackle) until the escalation finally fired; the latency bound comes from
-// audio_should_shed() instead.
-static aaudio_performance_mode_t g_aa_perf_mode = AAUDIO_PERFORMANCE_MODE_NONE;
+// LOW_LATENCY takes some 4 ms at a time and is heard at once; NONE takes 40 ms
+// at a time, and is heard up to 190 ms late. By itself LOW_LATENCY has room for
+// ~32 ms, which underran 5-15 times a second over Wi-Fi, so aaudio_open asks
+// for more, and goes to NONE where the phone does not give it.
+static aaudio_performance_mode_t g_aa_perf_mode = AAUDIO_PERFORMANCE_MODE_LOW_LATENCY;
 static int            g_audio_channels = 2;
 static int            g_samples_per_frame = 240; // 5ms @ 48kHz default, overwritten by ar_init
 static OpusMSDecoder *g_opus_decoder   = NULL;
@@ -170,23 +176,37 @@ static void aaudio_open(int channels, int sample_rate) {
     AAudioStreamBuilder_setChannelCount(builder,    channels);
     AAudioStreamBuilder_setSampleRate(builder,      (int32_t)sample_rate);
     AAudioStreamBuilder_setPerformanceMode(builder, g_aa_perf_mode);
+    // Room for a burst of late packets above the target. Only a wish.
+    AAudioStreamBuilder_setBufferCapacityInFrames(builder, sample_rate * (AUDIO_QUEUE_MAX_MS + 2 * AUDIO_SHED_HEADROOM_MS) / 1000);
     aaudio_result_t status = AAudioStreamBuilder_openStream(builder, &g_aa_stream);
     AAudioStreamBuilder_delete(builder);
     if (status == AAUDIO_OK) {
         int32_t burst = AAudioStream_getFramesPerBurst(g_aa_stream);
-        // Set a larger initial buffer (e.g. 4x burst size) to prevent crackling
-        // (XRuns) during the first few seconds of connection before Android's
-        // internal adaptive buffer algorithm kicks in.
-        // At least the slider's prebuffer though (audio_shed.h, 40 ms at the
-        // low-latency end): a mixer-mode burst is ~20 ms, and 4 of them is
-        // lag nobody asked for -- ar_decode grows it on actual XRuns.
-        int32_t initial = sample_rate * audio_prebuffer_ms() / 1000;
-        if (initial < burst * 2) initial = burst * 2;
-        AAudioStream_setBufferSizeInFrames(g_aa_stream, initial);
+        int32_t capacity = AAudioStream_getBufferCapacityInFrames(g_aa_stream);
+        if (g_aa_perf_mode == AAUDIO_PERFORMANCE_MODE_LOW_LATENCY && capacity < sample_rate * 80 / 1000) {
+            ALOGI("aaudio_open: low latency has room for %d frames only, using the mixer", capacity);
+            g_aa_perf_mode = AAUDIO_PERFORMANCE_MODE_NONE;
+            aaudio_open(channels, sample_rate);
+            return;
+        }
+        // Begins with the slider's prebuffer (audio_shed.h), and follows the
+        // network from there. The device takes a burst at a time, so that much
+        // comes on top. The smoother levels never go below theirs.
+        int prebuffer = audio_prebuffer_ms();
+        g_aa_target = sample_rate * prebuffer / 1000 + burst;
+        g_aa_least = sample_rate * (prebuffer > 40 ? prebuffer : 20) / 1000 + burst;
+        g_aa_most = capacity - sample_rate * AUDIO_SHED_HEADROOM_MS / 1000;
+        if (g_aa_target > g_aa_most) g_aa_target = g_aa_most;
+        if (g_aa_least > g_aa_target) g_aa_least = g_aa_target;
+        g_aa_lowest = INT32_MAX;
+        g_aa_chosen_at = 0;
+        g_aa_playing = 0;
+        g_aa_refill = 1;
+        AAudioStream_setBufferSizeInFrames(g_aa_stream, g_aa_target); // it starts once this much is queued
 
         AAudioStream_requestStart(g_aa_stream);
-        ALOGI("AAudio stream started: ch=%d rate=%d burst=%d perf_mode=%d",
-              channels, sample_rate, burst, (int)g_aa_perf_mode);
+        ALOGI("AAudio stream started: ch=%d rate=%d burst=%d perf_mode=%d target=%d capacity=%d",
+              channels, sample_rate, burst, (int)g_aa_perf_mode, g_aa_target, AAudioStream_getBufferCapacityInFrames(g_aa_stream));
     } else {
         ALOGE("AAudio openStream failed: %d", (int)status);
         g_aa_stream = NULL;
@@ -218,6 +238,20 @@ static void ar_cleanup(void) {
         g_aa_stream = NULL;
     }
     if (g_opus_decoder) { opus_multistream_decoder_destroy(g_opus_decoder); g_opus_decoder = NULL; }
+}
+
+// Queues silence until `frames` are queued. Low latency plays from the first
+// frame on, and plays on through an underrun, so that without this the queue
+// stays empty and every packet that is a little late is another gap.
+static void aaudio_refill(int64_t frames) {
+    static const int16_t silence[480 * 8];
+    int64_t missing = frames - (AAudioStream_getFramesWritten(g_aa_stream) - AAudioStream_getFramesRead(g_aa_stream));
+    if (missing > frames) missing = frames;
+    while (missing > 0) {
+        aaudio_result_t wrote = AAudioStream_write(g_aa_stream, silence, missing < 480 ? (int32_t)missing : 480, 5000000LL);
+        if (wrote <= 0) break;
+        missing -= wrote;
+    }
 }
 
 static void ar_start(void) {}
@@ -278,26 +312,26 @@ static void ar_decode(char *data, int len) {
     // ever moves LOW_LATENCY -> NONE, never back, so this can fire at most
     // once per app run: once we know LOW_LATENCY doesn't work on this device
     // under real load, there's no reason to keep re-trying it every session.
-    #define AUDIO_XRUN_WINDOW_CALLS  200 // ~1s of audio at 5ms/frame
-    #define AUDIO_XRUN_WINDOW_LIMIT   20 // >10% of frames underrunning in that window
+    #define AUDIO_XRUN_WINDOW_CALLS  200 // 1-2 s of audio at 5-10 ms a frame
+    #define AUDIO_XRUN_WINDOW_LIMIT    5 // gaps in it, which are at least 20 frames apart
     static int32_t s_previous_xruns      = 0;
     static int      s_window_start_call  = 0;
     static int      s_window_xruns       = 0;
     int32_t xruns = AAudioStream_getXRunCount(g_aa_stream);
+    if (xruns < s_previous_xruns) s_previous_xruns = 0; // another stream
     if (xruns > s_previous_xruns) {
         s_previous_xruns = xruns;
+        g_aa_refill = 1;
+    }
+    // One gap counts as several, and is over once the queue was filled again.
+    static int s_refilled_at = -1000;
+    if (g_aa_refill && xruns > 0 && s_decode_calls - s_refilled_at > 20) {
         s_window_xruns++;
 
-        int32_t current_size = AAudioStream_getBufferSizeInFrames(g_aa_stream);
-        int32_t burst = AAudioStream_getFramesPerBurst(g_aa_stream);
-        int32_t capacity = AAudioStream_getBufferCapacityInFrames(g_aa_stream);
-        int32_t new_size = current_size + burst * 2; // Increase aggressively
-        if (new_size > capacity) new_size = capacity;
-        if (new_size > current_size) {
-            AAudioStream_setBufferSizeInFrames(g_aa_stream, new_size);
-            ALOGI("ar_decode: XRun detected (%d total, %d in current window), increased buffer to %d frames to prevent crackling",
-                  xruns, s_window_xruns, new_size);
-        }
+        g_aa_target = audio_next_target(g_aa_target, 0, 1, AAudioStream_getSampleRate(g_aa_stream), g_aa_least, g_aa_most);
+        g_aa_lowest = INT32_MAX;
+        g_aa_chosen_at = AAudioStream_getFramesWritten(g_aa_stream);
+        ALOGI("ar_decode: XRun detected (%d total, %d in current window), keeping %d frames queued", xruns, s_window_xruns, g_aa_target);
 
         if (s_window_xruns > AUDIO_XRUN_WINDOW_LIMIT && g_aa_perf_mode == AAUDIO_PERFORMANCE_MODE_LOW_LATENCY) {
             ALOGE("ar_decode: %d XRuns in the last %d decode calls (buffer resizing isn't helping) — "
@@ -318,11 +352,39 @@ static void ar_decode(char *data, int len) {
     // See audio_shed.h. Floor: the stream's buffer size -- a shared-mode
     // stream only starts playing once that much is queued, so shedding below
     // it kept playback from ever starting (silence a moment after connecting).
+    // Once it plays, it may hold all it can: above the target it plays a little
+    // faster, and only what has no room at all is left out.
+    static int s_squeezed = 0, s_shed = 0;
     {
         int64_t read = AAudioStream_getFramesRead(g_aa_stream);
-        if (read > 0 && audio_should_shed(AAudioStream_getFramesWritten(g_aa_stream) - read,
-                                          AAudioStream_getSampleRate(g_aa_stream), AAudioStream_getBufferSizeInFrames(g_aa_stream))) {
+        int64_t queued = AAudioStream_getFramesWritten(g_aa_stream) - read;
+        if (read > 0 && !g_aa_playing) {
+            g_aa_playing = 1;
+            AAudioStream_setBufferSizeInFrames(g_aa_stream, AAudioStream_getBufferCapacityInFrames(g_aa_stream));
+        }
+        if (read > 0 && audio_should_shed(queued + samples, AAudioStream_getSampleRate(g_aa_stream), AAudioStream_getBufferSizeInFrames(g_aa_stream))) {
+            s_shed++;
             return;
+        }
+        int rate = AAudioStream_getSampleRate(g_aa_stream);
+        if (read > 0 && queued < g_aa_lowest) g_aa_lowest = (int32_t)queued;
+        if (read + queued - g_aa_chosen_at > (int64_t)rate * 30) {
+            g_aa_target = audio_next_target(g_aa_target, g_aa_lowest, 0, rate, g_aa_least, g_aa_most);
+            g_aa_lowest = INT32_MAX;
+            g_aa_chosen_at = read + queued;
+        }
+        if (g_aa_refill) {
+            g_aa_refill = 0;
+            s_refilled_at = s_decode_calls;
+            aaudio_refill(g_aa_target - samples);
+            g_aa_lowest = INT32_MAX;
+            queued = 0;
+        }
+        int out = read > 0 ? audio_squeezed(queued, g_aa_target, rate, samples) : samples;
+        if (out < samples) {
+            audio_squeeze(pcm, samples, out, g_audio_channels);
+            samples = out;
+            s_squeezed++;
         }
     }
 
@@ -371,8 +433,9 @@ static void ar_decode(char *data, int len) {
     }
 
     if ((s_decode_calls % 500) == 0) {
-        ALOGI("ar_decode: heartbeat calls=%d decode_errs=%d write_errs=%d muted=%d",
-              s_decode_calls, s_decode_errs, s_write_errs, g_audio_muted);
+        ALOGI("ar_decode: heartbeat calls=%d decode_errs=%d write_errs=%d muted=%d xruns=%d shed=%d squeezed=%d queued=%d target=%d",
+              s_decode_calls, s_decode_errs, s_write_errs, g_audio_muted, xruns, s_shed, s_squeezed,
+              (int)(AAudioStream_getFramesWritten(g_aa_stream) - AAudioStream_getFramesRead(g_aa_stream)), g_aa_target);
     }
 }
 

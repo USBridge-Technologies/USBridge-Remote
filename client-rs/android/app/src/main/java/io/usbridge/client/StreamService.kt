@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
 import android.util.Log
@@ -31,6 +32,24 @@ class StreamService : Service() {
         fun stop(context: Context) {
             context.stopService(Intent(context, StreamService::class.java))
         }
+    }
+
+    /** Without it the radio sleeps between packets to save power, and the sound waits for it. */
+    private var wifi: WifiManager.WifiLock? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        @Suppress("DEPRECATION")
+        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else WifiManager.WIFI_MODE_FULL_HIGH_PERF
+        wifi = applicationContext.getSystemService(WifiManager::class.java)?.createWifiLock(mode, "usbridge:stream")?.apply {
+            setReferenceCounted(false)
+            acquire()
+        }
+    }
+
+    override fun onDestroy() {
+        wifi?.release()
+        super.onDestroy()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
