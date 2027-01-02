@@ -345,7 +345,7 @@ struct Streamed {
 
 fn take_slot(slots: &AtomicU8) -> Option<u8> {
     let free = |used: u8| (0..SLOTS).find(|n| used & 1 << n == 0);
-    slots.fetch_update(Ordering::AcqRel, Ordering::Acquire, |used| free(used).map(|n| used | 1 << n)).ok().and_then(free)
+    slots.try_update(Ordering::AcqRel, Ordering::Acquire, |used| free(used).map(|n| used | 1 << n)).ok().and_then(free)
 }
 
 impl Streamed {

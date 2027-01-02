@@ -10,7 +10,7 @@ pub fn list() -> Vec<Pad> {
     Vec::new()
 }
 
-pub fn open(_: &str) -> Option<fn() -> Option<State>> {
+pub fn open(_: &str) -> Option<Box<dyn FnMut() -> Option<State> + Send>> {
     None
 }
 
