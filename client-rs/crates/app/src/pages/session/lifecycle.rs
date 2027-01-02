@@ -5,7 +5,7 @@ use std::sync::Arc;
 use slint::{ComponentHandle, SharedString};
 use usbridge_core::{activity::{Category, Entry}, gamestream::Step};
 
-use super::{cursors::show_cursors, fullscreen::set_fullscreen, keep_awake::keep_awake, keyboard::{apply_keyboard_mode, show_held}, mouse::release_mouse, show, statistics::measure, wifi::hold_wifi};
+use super::{cursors::show_cursors, fullscreen::set_fullscreen, keep_awake::keep_awake, keyboard::{apply_keyboard_mode, show_held}, layout, mouse::release_mouse, show, statistics::measure, wifi::hold_wifi};
 use crate::{
     app::App,
     pages::{benchmark, close_dialog, game, host, on},
@@ -92,6 +92,7 @@ pub(super) fn disconnect(app: &Arc<App>, window: &AppWindow) {
     global.set_keyboard(false);
     session::close(app);
     show(window, SessionPhase::Closed, "");
+    layout::leave(app, window);
 }
 
 fn leave_modes(app: &Arc<App>, window: &AppWindow) {

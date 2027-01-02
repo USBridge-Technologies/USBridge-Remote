@@ -56,6 +56,13 @@ pub fn arrange(app: &Arc<App>, window: &AppWindow) {
     }
 }
 
+/// The screen is gone and says nothing more. What was laid over the picture
+/// would stay, and take every finger.
+pub(super) fn leave(app: &Arc<App>, window: &AppWindow) {
+    LAYOUT.take();
+    touch_layer::lay(app, window);
+}
+
 pub fn bind(app: &Arc<App>, window: &AppWindow) {
     on!(app, window, Session, on_arrange, |app, w, visible, x, y, width, height| {
         LAYOUT.with_borrow_mut(|l| l.room = visible.then_some([x, y, width, height]));
@@ -69,7 +76,26 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
 
 #[cfg(test)]
 mod tests {
+    use usbridge_core::{logs::LogBuffer, storage::Storage};
+
     use super::*;
+
+    #[test]
+    fn nothing_is_left_of_a_session_that_ended() {
+        i_slint_backend_testing::init_no_event_loop();
+        usbridge_core::init_tls();
+        let data = tempfile::tempdir().unwrap();
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let window = AppWindow::new().unwrap();
+        let _app = App::new(Storage::open(data.path()).unwrap(), LogBuffer::default(), runtime.handle().clone(), &window);
+        let session = window.global::<Session>();
+        session.invoke_arrange(true, 0.0, 49.0, 390.0, 700.0);
+        session.invoke_cover(0, true, 10.0, 60.0, 100.0, 100.0);
+        assert_eq!(room_corner(), (0.0, 49.0));
+        session.invoke_disconnect();
+        let Layout { room, covers } = LAYOUT.with_borrow(|l| *l);
+        assert!(room.is_none() && covers.iter().all(Option::is_none));
+    }
 
     #[test]
     fn neighbours_stay_neighbours_at_any_scale() {
