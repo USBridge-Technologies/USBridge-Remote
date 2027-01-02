@@ -26,6 +26,10 @@ impl Area {
         Self { x1: self.x1 * by, y1: self.y1 * by, x2: self.x2 * by, y2: self.y2 * by }
     }
 
+    pub(crate) fn moved(&self, x: f64, y: f64) -> Self {
+        Self { x1: self.x1 + x, y1: self.y1 + y, x2: self.x2 + x, y2: self.y2 + y }
+    }
+
     /// How much of it lies in `other`, up to 1.
     pub(crate) fn part_in(&self, other: &Self) -> f64 {
         if !self.touches(other) || self.size() <= 0.0 {

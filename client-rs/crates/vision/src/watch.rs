@@ -34,10 +34,7 @@ impl Watch<Text> {
             self.found = finder.text(picture, placed)?;
         } else {
             let mut new = finder.text(&picture.crop(&part), |_| ())?;
-            for line in &mut new {
-                let a = line.bbox;
-                line.bbox = Area { x1: a.x1 + part.x1, y1: a.y1 + part.y1, x2: a.x2 + part.x1, y2: a.y2 + part.y1 };
-            }
+            new.iter_mut().for_each(|line| line.bbox = line.bbox.moved(part.x1, part.y1));
             self.found.retain(|line| !line.bbox.touches(&part));
             self.found.append(&mut new);
         }
