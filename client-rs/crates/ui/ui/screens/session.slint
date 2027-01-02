@@ -116,7 +116,8 @@ component PhoneBar inherits Rectangle {
 
 component TopBar inherits Rectangle {
     height: Size.top-bar;
-    EdgeFill { up: true; fill: Palette.sidebar; Divider { y: parent.height - self.height; } }
+    EdgeFill { up: true; fill: Palette.sidebar; }
+    EdgeFill { y: parent.height - self.height; height: 1px; fill: Palette.divider; }
     if Viewport.compact: PhoneBar { width: 100%; height: 100%; }
     if !Viewport.compact: WideBar { width: 100%; height: 100%; }
 }
@@ -124,7 +125,8 @@ component TopBar inherits Rectangle {
 component BottomBar inherits Rectangle {
     callback type;
     height: 52px;
-    EdgeFill { down: true; fill: Palette.sidebar; Divider { y: 0; } }
+    EdgeFill { down: true; fill: Palette.sidebar; }
+    EdgeFill { y: 0; height: 1px; fill: Palette.divider; }
     PhoneTools { width: 100%; height: 100%; type => { root.type(); } }
 }
 
