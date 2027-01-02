@@ -1,9 +1,10 @@
-//! Streams in a browser, which speaks WebTransport and not GameStream.
+//! Streams in a browser, which speaks WebTransport or WebRTC and not
+//! GameStream.
 
 mod channel;
 mod player;
 
-use std::{cell::{Cell, RefCell}, rc::Rc, sync::Arc, time::Duration};
+use std::{cell::{Cell, RefCell}, pin::Pin, rc::Rc, sync::Arc, time::Duration};
 
 use js_sys::{Reflect, Uint8Array};
 use send_wrapper::SendWrapper;
@@ -13,16 +14,44 @@ use wasm_bindgen_futures::JsFuture;
 
 use crate::{packets, pads::{Shape, State}, uplink::{Piece, Takes}, video::{Overlay, web::document}, words::{Event, KeyAction, MouseButton, Network, RawHid, VideoFormats}};
 pub use channel::Channel;
-pub(crate) use player::{Surface, load, with};
+pub(crate) use player::{Kind, Surface, with};
 
 const TIMEOUT: Duration = Duration::from_secs(5);
 
-/// The streamer's place for browsers, and who asks.
+/// Sends an offer and the codec that is wanted to the streamer, and returns its
+/// answer or what went wrong.
+pub type Ask = Arc<dyn Fn(String, &'static str) -> Pin<Box<dyn Future<Output = Result<String, String>> + Send>> + Send + Sync>;
+
+/// How to get to the streamer.
+#[derive(Clone)]
+pub enum Way {
+    WebTransport {
+        /// With the signature in it.
+        url: String,
+        /// Of the streamer's certificate, by which the browser knows it.
+        cert_hash: String,
+    },
+    /// In every browser.
+    WebRtc(Ask),
+}
+
+impl Way {
+    fn kind(&self) -> Kind {
+        match self {
+            Self::WebTransport { .. } => Kind::WebTransport,
+            Self::WebRtc(_) => Kind::WebRtc,
+        }
+    }
+}
+
+/// Chrome and Edge, and only on a page with https.
+pub fn has_web_transport() -> bool {
+    with(Kind::WebTransport, player::Player::supported).unwrap_or(false)
+}
+
 pub struct SessionConfig {
-    /// With the signature in it.
-    pub url: String,
-    /// Of the streamer's certificate, by which the browser knows it.
-    pub cert_hash: String,
+    /// Tried one after the other.
+    pub ways: Vec<Way>,
     /// Of these the browser takes H.264 and H.265.
     pub formats: VideoFormats,
     pub fps: u32,
@@ -40,7 +69,7 @@ struct Hello {
 
 #[derive(Debug, thiserror::Error)]
 pub enum StartError {
-    #[error("This browser cannot show the stream. Chrome and Edge can, on a page with https.")]
+    #[error("This browser can show the stream neither with WebTransport nor with WebRTC.")]
     Browser,
     #[error("The stream could not start: {0}")]
     Failed(String),
@@ -82,6 +111,7 @@ struct Inner {
     /// Set before this end closes it, which is no news.
     closing: Rc<Cell<bool>>,
     _on_state: Closure<dyn FnMut(String, String)>,
+    _on_offer: Option<Closure<dyn FnMut(String) -> js_sys::Promise>>,
 }
 
 /// The text of an error from JavaScript.
@@ -91,21 +121,40 @@ fn text_of(error: &JsValue) -> String {
 }
 
 /// Whether the browser decodes H.265.
-async fn takes_hevc() -> bool {
-    let Some(asked) = with(player::Player::hevc_supported) else { return false };
+async fn takes_hevc(kind: Kind) -> bool {
+    let Some(asked) = with(kind, player::Player::hevc_supported) else { return false };
     JsFuture::from(asked).await.is_ok_and(|answer| answer.is_truthy())
 }
 
 impl Session {
     /// Connects, and has the picture drawn in `overlay`.
     pub async fn open(config: &SessionConfig, overlay: &Overlay, listener: impl Fn(Event) + 'static) -> Result<Self, StartError> {
-        load();
-        if !with(player::Player::supported).unwrap_or(false) {
-            return Err(StartError::Browser);
+        let listener = Rc::new(listener);
+        let mut problem = StartError::Browser;
+        for way in &config.ways {
+            if !with(way.kind(), player::Player::supported).unwrap_or(false) {
+                continue;
+            }
+            match Self::go(way, config, overlay, listener.clone()).await {
+                Ok(session) => {
+                    tracing::info!(target: "video", way = ?way.kind(), format = ?session.format(), "the stream is open");
+                    return Ok(session);
+                }
+                Err(error) => {
+                    tracing::warn!(target: "video", way = ?way.kind(), %error, "this way does not work");
+                    problem = error;
+                }
+            }
         }
+        Err(problem)
+    }
+
+    async fn go(way: &Way, config: &SessionConfig, overlay: &Overlay, listener: Rc<impl Fn(Event) + 'static>) -> Result<Self, StartError> {
+        let kind = way.kind();
         let failed = |error: JsValue| StartError::Failed(text_of(&error));
-        let hevc = config.formats.intersects(VideoFormats::HEVC | VideoFormats::HEVC_MAIN10 | VideoFormats::HEVC_444 | VideoFormats::HEVC_444_10) && takes_hevc().await;
-        let hello = Hello { bitrate_kbps: config.bitrate_kbps, fps: config.fps, codec: if hevc { "h265" } else { "h264" }, display_cursor: config.show_cursor };
+        let hevc = config.formats.intersects(VideoFormats::HEVC | VideoFormats::HEVC_MAIN10 | VideoFormats::HEVC_444 | VideoFormats::HEVC_444_10) && takes_hevc(kind).await;
+        let codec = if hevc { "h265" } else { "h264" };
+        let hello = Hello { bitrate_kbps: config.bitrate_kbps, fps: config.fps, codec, display_cursor: config.show_cursor };
         let hello = serde_json::to_string(&hello).expect("plain data");
 
         let closing = Rc::new(Cell::new(false));
@@ -121,19 +170,33 @@ impl Session {
         });
         let audio: web_sys::HtmlAudioElement = document().create_element("audio").map_err(failed)?.unchecked_into();
         let options: player::Options = js_sys::Object::new().unchecked_into();
-        options.set_url(&config.url);
-        options.set_cert_hash(&config.cert_hash);
+        let on_offer = match way {
+            Way::WebTransport { url, cert_hash } => {
+                options.set_url(url);
+                options.set_cert_hash(cert_hash);
+                None
+            }
+            Way::WebRtc(ask) => {
+                let ask = ask.clone();
+                let call = Closure::<dyn FnMut(String) -> js_sys::Promise>::new(move |offer| {
+                    let answer = ask(offer, codec);
+                    wasm_bindgen_futures::future_to_promise(async move { answer.await.map(JsValue::from).map_err(|e| js_sys::Error::new(&e).into()) })
+                });
+                options.set_offer(call.as_ref().unchecked_ref());
+                Some(call)
+            }
+        };
         options.set_hello(&js_sys::JSON::parse(&hello).map_err(failed)?);
-        options.set_video(overlay.surface());
+        options.set_video(&overlay.surface(kind).ok_or(StartError::Browser)?);
         options.set_audio(&audio);
         options.set_on_state(on_state.as_ref().unchecked_ref());
 
-        let opening = with(|player| player.open(&options, TIMEOUT.as_millis() as u32)).ok_or(StartError::Browser)?;
+        let opening = with(kind, |player| player.open(&options, TIMEOUT.as_millis() as u32)).ok_or(StartError::Browser)?;
         let line: player::Line = JsFuture::from(opening).await.map_err(failed)?.unchecked_into();
         let format = if line.welcome().codec().as_deref() == Some("h265") { VideoFormats::HEVC } else { VideoFormats::H264 };
         let line = Line(Rc::new(line));
         overlay.follow(line.clone());
-        Ok(Self(SendWrapper::new(Inner { line, format, audio, closing, _on_state: on_state })))
+        Ok(Self(SendWrapper::new(Inner { line, format, audio, closing, _on_state: on_state, _on_offer: on_offer })))
     }
 
     /// At once, whoever still holds the session.
@@ -145,11 +208,21 @@ impl Session {
         self.0.format
     }
 
-    /// The browser counts frames, each of which is a stream of its own.
+    /// With WebTransport the browser counts frames, each of which is a stream
+    /// of its own.
     pub fn network(&self) -> Network {
         let figures = self.0.line.stats();
         let rtt = figures.rtt_ms();
-        Network { rtt_ms: (rtt > 0.0).then_some(rtt.ceil() as u32), packets: figures.received() as u32, video: figures.received() as u32, bytes: Some(figures.bytes() as u64), ..Default::default() }
+        let packets = figures.packets().unwrap_or_else(|| figures.received()) as u32;
+        Network {
+            rtt_ms: (rtt > 0.0).then_some(rtt.ceil() as u32),
+            packets,
+            video: packets,
+            lost: figures.lost().unwrap_or_default() as u32,
+            jitter_us: (figures.jitter_ms().unwrap_or_default() * 1000.0) as u64,
+            bytes: Some(figures.bytes() as u64),
+            ..Default::default()
+        }
     }
 
     pub fn set_muted(&self, muted: bool) {

@@ -32,7 +32,7 @@ pub use sample::{Sample, next_frame};
 #[cfg(any(windows, target_os = "android", target_os = "macos", target_os = "ios", target_os = "linux"))]
 pub use session::{Session, SessionConfig, StartError, interrupt};
 #[cfg(target_arch = "wasm32")]
-pub use web::{Channel, Line, Sample, Session, SessionConfig, StartError, interrupt, next_frame};
+pub use web::{Channel, Line, Sample, Session, SessionConfig, StartError, Way, has_web_transport, interrupt, next_frame};
 pub use words::{Event, KeyAction, MouseButton, Network, RawHid, VideoFormats};
 
 /// The app's window, as the system knows it.

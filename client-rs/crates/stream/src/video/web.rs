@@ -8,7 +8,7 @@ use wasm_bindgen::{Clamped, JsCast};
 use web_sys::{CanvasRenderingContext2d, Document, HtmlCanvasElement, HtmlElement, ImageData};
 
 use super::{Api, Hole, Input, NOTE_SIZE, Rect, Stats, VideoBackend};
-use crate::web::{Line, SHOWN, Sample, Surface, load, with};
+use crate::web::{Kind, Line, SHOWN, Sample, Surface, with};
 
 const WHOLE: &str = "position:absolute;left:0;top:0;width:100%;height:100%;";
 
@@ -60,7 +60,7 @@ fn outline(width: f64, height: f64, holes: &[Hole], scale: f64) -> String {
 
 struct Inner {
     frame: HtmlElement,
-    surface: Surface,
+    surface: RefCell<Surface>,
     marks: HtmlCanvasElement,
     note: HtmlCanvasElement,
     area: Cell<Rect>,
@@ -88,25 +88,31 @@ pub struct Overlay(SendWrapper<Inner>);
 
 impl Overlay {
     pub fn new(_parent: usize, area: Rect, _vsync: bool) -> Option<Self> {
-        load();
         let frame = element("div", "position:fixed;overflow:hidden;pointer-events:none;z-index:1;visibility:hidden;background:#000")?;
-        let video = element("video", WHOLE)?;
-        let _ = video.set_attribute("muted", "");
-        frame.append_child(&video).ok()?;
+        let surface: Surface = element("video", WHOLE)?.unchecked_into();
+        frame.append_child(&surface).ok()?;
         document().body()?.append_child(&frame).ok()?;
-        let surface = with(|player| player.surface(&video))?;
         let marks: HtmlCanvasElement = element("canvas", &format!("{WHOLE}display:none"))?.unchecked_into();
         let note: HtmlCanvasElement = element("canvas", "position:absolute;right:0;bottom:0;display:none")?.unchecked_into();
         frame.append_child(&marks).ok()?;
         frame.append_child(&note).ok()?;
-        SHOWN.set(Some(surface.clone()));
-        let inner = Inner { frame, surface, marks, note, area: Cell::new(area), scale: Cell::new(1.0), holes: RefCell::default(), line: RefCell::default() };
+        let inner = Inner { frame, surface: RefCell::new(surface), marks, note, area: Cell::new(area), scale: Cell::new(1.0), holes: RefCell::default(), line: RefCell::default() };
         inner.lay_out();
         Some(Self(SendWrapper::new(inner)))
     }
 
-    pub(crate) fn surface(&self) -> &Surface {
-        &self.0.surface
+    /// A new element for the picture: a canvas can be painted by one worker
+    /// only, and WebRTC needs a video.
+    pub(crate) fn surface(&self, kind: Kind) -> Option<Surface> {
+        let video = element("video", WHOLE)?;
+        self.0.surface.borrow().replace_with_with_node_1(&video).ok()?;
+        let surface = match kind {
+            Kind::WebTransport => with(kind, |player| player.surface(&video))?,
+            Kind::WebRtc => video.unchecked_into(),
+        };
+        self.0.surface.replace(surface.clone());
+        SHOWN.set(Some(surface.clone()));
+        Some(surface)
     }
 
     /// The stream that is drawn here.
@@ -118,7 +124,7 @@ impl Overlay {
 impl Drop for Inner {
     fn drop(&mut self) {
         self.frame.remove();
-        SHOWN.with_borrow_mut(|shown| shown.take_if(|s| **s == *self.surface));
+        SHOWN.with_borrow_mut(|shown| shown.take_if(|s| **s == **self.surface.borrow()));
     }
 }
 
@@ -162,12 +168,17 @@ impl VideoBackend for Overlay {
     fn set_smoothing(&self, _on: bool) {}
 
     fn stats(&self) -> Stats {
-        let surface = &self.0.surface;
-        let rendered = surface.quality().frames() as u64;
+        let surface = self.0.surface.borrow();
         let line = self.0.line.borrow();
         let figures = line.as_ref().map(Line::stats);
         let decode_ms = figures.as_ref().filter(|f| f.decoded() > 0.0).map(|f| (f.decode_ms() / f.decoded()) as f32);
-        Stats { rendered, submitted: figures.map_or(0, |f| f.decoded() as u64), size: (surface.video_width(), surface.video_height()), max_gap_ms: 0.0, decode_ms }
+        let submitted = figures.map_or(0, |f| f.decoded() as u64);
+        // Safari counts none of those from WebRTC.
+        let rendered = match surface.quality().frames() as u64 {
+            0 => submitted,
+            shown => shown,
+        };
+        Stats { rendered, submitted, size: (surface.video_width(), surface.video_height()), max_gap_ms: 0.0, decode_ms }
     }
 
     fn takes_pointer(&self) -> bool {

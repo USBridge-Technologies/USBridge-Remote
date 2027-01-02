@@ -1,13 +1,14 @@
 use std::sync::Arc;
 
 use slint::ComponentHandle;
-use usbridge_core::{activity::{Category, Entry}, settings::{Settings, UpdateChannel, VideoRenderer}, updates};
+use usbridge_core::{activity::{Category, Entry}, settings::{Settings, Transport, UpdateChannel, VideoRenderer}, updates};
 
 use super::on;
 use crate::{app::App, model, tailnet::control_url, ui::{AppWindow, Preferences}};
 
 /// In the order the page lists them.
 const RENDERERS: [VideoRenderer; 4] = [VideoRenderer::Auto, VideoRenderer::Vulkan, VideoRenderer::D3d11, VideoRenderer::Software];
+const TRANSPORTS: [Transport; 3] = [Transport::Auto, Transport::WebTransport, Transport::WebRtc];
 const CHANNELS: [UpdateChannel; 2] = [UpdateChannel::Release, UpdateChannel::Test];
 
 fn position<T: PartialEq>(choices: &[T], value: &T) -> i32 {
@@ -26,6 +27,7 @@ pub fn refresh(app: &Arc<App>, window: &AppWindow) {
     global.set_control_error(Default::default());
     global.set_renderer(position(&RENDERERS, &settings.renderer));
     global.set_channel(position(&CHANNELS, &settings.update_channel));
+    global.set_transport(position(&TRANSPORTS, &settings.transport));
     global.set_sync_frames(settings.sync_frames_to_display);
     global.set_swap_win_alt(settings.swap_win_alt);
 }
@@ -91,6 +93,7 @@ fn set_channel(app: &Arc<App>, window: &AppWindow, index: i32) {
 pub fn bind(app: &Arc<App>, window: &AppWindow) {
     on!(app, window, Preferences, on_save_control_url, |app, w, text| set_control_url(app, w, &text));
     on!(app, window, Preferences, on_set_renderer, |app, w, index| set(app, w, "video renderer", |s| s.renderer, |s| s.renderer = pick(&RENDERERS, index)));
+    on!(app, window, Preferences, on_set_transport, |app, w, index| set(app, w, "connection of the stream", |s| s.transport, |s| s.transport = pick(&TRANSPORTS, index)));
     on!(app, window, Preferences, on_set_channel, |app, w, index| set_channel(app, w, index));
     on!(app, window, Preferences, on_check_updates, |app, w| check_updates(app, w));
     on!(app, window, Preferences, on_set_sync_frames, |app, w, on| set(app, w, "frame sync", |s| s.sync_frames_to_display, |s| s.sync_frames_to_display = on));

@@ -1,7 +1,7 @@
 //! The agent's HTTP API, the same on the software agent and the KVM.
 
 #[cfg(target_arch = "wasm32")]
-mod browser;
+pub mod browser;
 mod calls;
 #[cfg(not(target_arch = "wasm32"))]
 mod clipboard;

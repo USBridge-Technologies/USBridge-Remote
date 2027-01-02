@@ -24,6 +24,17 @@ pub enum UpdateChannel {
     Test,
 }
 
+/// How a browser gets the stream.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Transport {
+    /// WebTransport where it works, WebRTC everywhere else.
+    #[default]
+    Auto,
+    WebTransport,
+    WebRtc,
+}
+
 /// Figures drawn over the picture. Both sizes are in percent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -65,6 +76,7 @@ pub struct Microphone {
 pub struct Settings {
     pub language: String,
     pub renderer: VideoRenderer,
+    pub transport: Transport,
     pub sync_frames_to_display: bool,
     pub swap_win_alt: bool,
     pub update_channel: UpdateChannel,
@@ -102,6 +114,7 @@ impl Default for Settings {
         Self {
             language: "en".into(),
             renderer: VideoRenderer::Auto,
+            transport: Transport::default(),
             sync_frames_to_display: true,
             swap_win_alt: false,
             update_channel: UpdateChannel::Release,

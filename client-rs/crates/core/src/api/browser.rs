@@ -2,13 +2,14 @@
 //! passes the question on, and signs for those who have no key of their own.
 
 use reqwest::{Method, StatusCode};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use url::{Url, form_urlencoded::Serializer};
 
 use super::{AgentClient, ApiError};
 use crate::{crypto, http::{Answer, fetch}};
 
 const INFO: &str = "/webtransport/info";
+const OFFER: &str = "/webrtc/offer";
 
 #[derive(Deserialize)]
 struct Info {
@@ -34,7 +35,42 @@ pub struct BrowserStream {
     pub cert_hash: String,
 }
 
+/// A browser's offer for WebRTC, and what it would like.
+#[derive(Serialize)]
+pub struct Offer {
+    pub sdp: String,
+    pub codec: &'static str,
+    pub bitrate_kbps: u32,
+    pub display_cursor: bool,
+}
+
+#[derive(Deserialize)]
+struct Accepted {
+    sdp: String,
+}
+
+/// The body of what the streamer says, which the agent passes on as it is.
+fn understood(answer: Answer) -> Result<Vec<u8>, ApiError> {
+    match answer.status {
+        StatusCode::OK => Ok(answer.body),
+        StatusCode::UNAUTHORIZED => Err(ApiError::Unauthorized),
+        StatusCode::NOT_FOUND | StatusCode::SERVICE_UNAVAILABLE | StatusCode::BAD_GATEWAY => Err(ApiError::Unsupported),
+        status => Err(ApiError::Refused { status: status.as_u16(), message: format!("The streamer answered HTTP {}.", status.as_u16()) }),
+    }
+}
+
 impl AgentClient {
+    /// The streamer's answer. `Unsupported` when the machine runs another one.
+    pub async fn offer(&self, offer: &Offer) -> Result<String, ApiError> {
+        let body = serde_json::to_vec(offer).expect("plain data");
+        // Who has a token of their own signs the offer alone.
+        let signed = if self.0.credentials.token_id.is_some() { offer.sdp.as_bytes() } else { &body };
+        let request = self.0.http.post(format!("{}{OFFER}", self.0.base)).timeout(super::TIMEOUT).header("Content-Type", "application/json");
+        let request = self.signature(&Method::POST, OFFER, signed).into_iter().fold(request, |request, (name, value)| request.header(name, value));
+        let accepted: Accepted = serde_json::from_slice(&understood(fetch(request.body(body)).await?)?).map_err(|e| ApiError::Malformed(e.to_string()))?;
+        Ok(accepted.sdp)
+    }
+
     /// `Unsupported` when the machine runs another streamer.
     pub async fn browser_stream(&self) -> Result<BrowserStream, ApiError> {
         let (info, query) = if self.0.credentials.token_id.is_some() {
@@ -44,13 +80,7 @@ impl AgentClient {
             // Signed as it is: the streamer knows no numbers made up for a request.
             let request = self.0.http.get(format!("{}{INFO}", self.0.base)).timeout(super::TIMEOUT);
             let request = self.signature(&Method::GET, INFO, b"").into_iter().fold(request, |request, (name, value)| request.header(name, value));
-            let Answer { status, body } = fetch(request).await?;
-            match status {
-                StatusCode::OK => {}
-                StatusCode::UNAUTHORIZED => return Err(ApiError::Unauthorized),
-                StatusCode::NOT_FOUND | StatusCode::SERVICE_UNAVAILABLE | StatusCode::BAD_GATEWAY => return Err(ApiError::Unsupported),
-                status => return Err(ApiError::Refused { status: status.as_u16(), message: format!("The streamer answered HTTP {}.", status.as_u16()) }),
-            }
+            let body = understood(fetch(request).await?)?;
             let info: Info = serde_json::from_slice(&body).map_err(|e| ApiError::Malformed(e.to_string()))?;
             let time = chrono::Utc::now().timestamp().to_string();
             let signature = crypto::sign_request(&self.0.credentials.secret, "CONNECT", &info.path, &time, b"");

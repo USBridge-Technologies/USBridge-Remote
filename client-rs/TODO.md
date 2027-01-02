@@ -129,10 +129,11 @@ Machines:
 - [ ] Scripts: writing and editing (`save_script` is there, the editor is not).
 - [ ] The changes in a snapshot.
 
-Browser (`web/build.sh`; Chrome and Edge, with the USBridge Streamer):
+Browser (`web/build.sh`; with the USBridge Streamer, over WebTransport or WebRTC):
 
-- [ ] WebRTC where there is no WebTransport with a given certificate, as in
-      `client_wasm.go`.
+- [ ] The relay for offers, for machines that the page cannot reach itself, as in
+      `signal_relay.go`, and the `api-tunnel` that goes with it.
+- [ ] HDR.
 - [ ] USB devices (WebUSB) and disk images of this computer.
 - [ ] Pictures and files in the clipboard; now it is text.
 - [ ] Scanning a QR code, the detection of things on the screen.

@@ -4,6 +4,8 @@ export global Preferences {
     in property <[string]> languages;
     in property <int> language;
     in property <int> renderer;
+    // Of a browser.
+    in property <int> transport;
     in property <bool> sync-frames;
     in property <bool> swap-win-alt;
     in property <int> channel;
@@ -16,6 +18,7 @@ export global Preferences {
     callback save-control-url(string);
     callback set-language(int);
     callback set-renderer(int);
+    callback set-transport(int);
     callback set-sync-frames(bool);
     callback set-swap-win-alt(bool);
     callback set-channel(int);

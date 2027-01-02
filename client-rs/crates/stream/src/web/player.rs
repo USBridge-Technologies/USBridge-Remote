@@ -1,18 +1,20 @@
-//! The player the Go client has for browsers: WebTransport and WebCodecs, the
-//! decoder in a worker of its own. It runs for every frame, so it is
-//! JavaScript and stays there.
+//! The two players, which answer to the same calls: the one that the Go client
+//! has for WebTransport and WebCodecs, its decoder in a worker of its own, and
+//! one for WebRTC. Both work on every frame, so they are JavaScript.
 
 use js_sys::{Function, Promise, Uint8Array};
 use wasm_bindgen::prelude::*;
 use web_sys::HtmlElement;
 
-const SOURCE: &str = include_str!("../../../../../client/internal/webrtcweb/wt_player.js");
+const SOURCES: [&str; 2] = [include_str!("../../../../../client/internal/webrtcweb/wt_player.js"), include_str!("rtc_player.js")];
 
 #[wasm_bindgen]
 extern "C" {
     pub type Player;
     #[wasm_bindgen(thread_local_v2, js_namespace = window, js_name = __usbridgeWT)]
-    static PLAYER: Option<Player>;
+    static WEB_TRANSPORT: Option<Player>;
+    #[wasm_bindgen(thread_local_v2, js_namespace = window, js_name = __usbridgeRTC)]
+    static WEB_RTC: Option<Player>;
     #[wasm_bindgen(method)]
     pub fn supported(this: &Player) -> bool;
     #[wasm_bindgen(method, js_name = hevcSupported)]
@@ -40,6 +42,9 @@ extern "C" {
     pub type Options;
     #[wasm_bindgen(method, setter)]
     pub fn set_url(this: &Options, url: &str);
+    /// Takes an offer, and promises the answer.
+    #[wasm_bindgen(method, setter)]
+    pub fn set_offer(this: &Options, ask: &Function);
     #[wasm_bindgen(method, setter, js_name = certHash)]
     pub fn set_cert_hash(this: &Options, hash: &str);
     #[wasm_bindgen(method, setter)]
@@ -82,19 +87,39 @@ extern "C" {
     pub fn decode_ms(this: &Figures) -> f64;
     #[wasm_bindgen(method, getter, js_name = rttMs)]
     pub fn rtt_ms(this: &Figures) -> f64;
+    // WebRTC only: the other counts no packets.
+    #[wasm_bindgen(method, getter, js_name = packetsReceived)]
+    pub fn packets(this: &Figures) -> Option<f64>;
+    #[wasm_bindgen(method, getter, js_name = packetsLost)]
+    pub fn lost(this: &Figures) -> Option<f64>;
+    #[wasm_bindgen(method, getter, js_name = jitterMs)]
+    pub fn jitter_ms(this: &Figures) -> Option<f64>;
 }
 
-/// Starts the script with the first use.
-pub fn with<T>(work: impl FnOnce(&Player) -> T) -> Option<T> {
-    PLAYER.with(|player| player.as_ref().map(work))
+/// How the stream gets here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    WebTransport,
+    WebRtc,
 }
 
-/// Before anything of it is used.
-pub fn load() {
+pub fn with<T>(kind: Kind, work: impl FnOnce(&Player) -> T) -> Option<T> {
+    load();
+    let player = match kind {
+        Kind::WebTransport => &WEB_TRANSPORT,
+        Kind::WebRtc => &WEB_RTC,
+    };
+    player.with(|player| player.as_ref().map(work))
+}
+
+/// Starts the scripts, once.
+fn load() {
     thread_local! {
         static LOADED: () = {
-            if let Err(error) = Function::new_no_args(SOURCE).call0(&JsValue::NULL) {
-                tracing::error!(target: "video", ?error, "the player does not start");
+            for source in SOURCES {
+                if let Err(error) = Function::new_no_args(source).call0(&JsValue::NULL) {
+                    tracing::error!(target: "video", ?error, "a player does not start");
+                }
             }
         };
     }

@@ -1,9 +1,8 @@
 //! Something else that goes along with the stream, named by its label.
 
-use js_sys::ArrayBuffer;
 use send_wrapper::SendWrapper;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
-use wasm_bindgen::{JsCast, closure::Closure, prelude::wasm_bindgen};
+use wasm_bindgen::{JsCast, JsValue, closure::Closure, prelude::wasm_bindgen};
 use web_sys::{Event, EventTarget};
 
 #[wasm_bindgen]
@@ -11,14 +10,14 @@ extern "C" {
     #[wasm_bindgen(extends = EventTarget)]
     pub type RawChannel;
     #[wasm_bindgen(method, catch)]
-    fn send(this: &RawChannel, text: &str) -> Result<(), wasm_bindgen::JsValue>;
+    fn send(this: &RawChannel, text: &str) -> Result<(), JsValue>;
     #[wasm_bindgen(method)]
     fn close(this: &RawChannel);
 
     #[wasm_bindgen(extends = Event)]
     type Message;
     #[wasm_bindgen(method, getter)]
-    fn data(this: &Message) -> ArrayBuffer;
+    fn data(this: &Message) -> JsValue;
 }
 
 enum News {
@@ -42,10 +41,14 @@ impl Channel {
             let call = Closure::new(move |event: Event| {
                 let _ = tell.send(what(&event));
             });
-            let _ = raw.add_event_listener_with_callback(name, AsRef::<wasm_bindgen::JsValue>::as_ref(&call).unchecked_ref());
+            let _ = raw.add_event_listener_with_callback(name, AsRef::<JsValue>::as_ref(&call).unchecked_ref());
             call
         };
-        let text = |event: &Event| News::Text(String::from_utf8_lossy(&js_sys::Uint8Array::new(&event.unchecked_ref::<Message>().data()).to_vec()).into_owned());
+        // WebRTC tells text and bytes apart.
+        let text = |event: &Event| {
+            let data = event.unchecked_ref::<Message>().data();
+            News::Text(data.as_string().unwrap_or_else(|| String::from_utf8_lossy(&js_sys::Uint8Array::new(&data).to_vec()).into_owned()))
+        };
         let calls = [on("open", |_| News::Open), on("message", text), on("error", |_| News::Over), on("close", |_| News::Over)];
         let mut this = Self { raw: SendWrapper::new((raw, calls)), news };
         matches!(this.news.recv().await, Some(News::Open)).then_some(this)
@@ -69,7 +72,7 @@ impl Drop for Channel {
     fn drop(&mut self) {
         let (raw, calls) = &*self.raw;
         for (name, call) in ["open", "message", "error", "close"].into_iter().zip(calls) {
-            let _ = raw.remove_event_listener_with_callback(name, AsRef::<wasm_bindgen::JsValue>::as_ref(call).unchecked_ref());
+            let _ = raw.remove_event_listener_with_callback(name, AsRef::<JsValue>::as_ref(call).unchecked_ref());
         }
         raw.close();
     }

@@ -1,12 +1,25 @@
-//! Asks the agent where browsers find the picture, and goes there.
+//! Asks the agent for a way to the picture that the browser can take.
 
 use std::sync::Arc;
 
-use usbridge_core::{api::ApiError, gamestream::Step};
-use usbridge_stream::{SessionConfig, VideoFormats, Window};
+use usbridge_core::{api::{AgentClient, ApiError, browser::Offer}, gamestream::Step, settings::Transport};
+use usbridge_stream::{SessionConfig, VideoFormats, Way, Window, has_web_transport};
 
 use super::{News, listener};
 use crate::{app::App, session::{ConnectError, choices, media::{Media, Request}, prepare::{Screen, prepare}, target::Target}};
+
+/// Another streamer has nothing for browsers.
+fn explained(error: ApiError) -> ConnectError {
+    if matches!(error, ApiError::Unsupported) { ConnectError::NoBrowsers } else { error.into() }
+}
+
+fn web_rtc(agent: &AgentClient, bitrate_kbps: u32, display_cursor: bool) -> Way {
+    let agent = agent.clone();
+    Way::WebRtc(Arc::new(move |sdp, codec| {
+        let agent = agent.clone();
+        Box::pin(async move { agent.offer(&Offer { sdp, codec, bitrate_kbps, display_cursor }).await.map_err(|e| explained(e).to_string()) })
+    }))
+}
 
 pub(super) async fn run(
     app: &Arc<App>,
@@ -24,10 +37,20 @@ pub(super) async fn run(
     prepare(agent, target.info.as_ref(), screen, &video).await?;
 
     report(app, generation, News::Step(Step::Launching));
-    let place = agent.browser_stream().await.map_err(|error| if matches!(error, ApiError::Unsupported) { ConnectError::NoBrowsers } else { error.into() })?;
     let (local_cursor, remote_cursor) = settings.cursors().shown(target.kvm, false);
+    let mut ways = Vec::new();
+    if settings.transport != Transport::WebRtc && has_web_transport() {
+        match agent.browser_stream().await {
+            Ok(place) => ways.push(Way::WebTransport { url: place.url, cert_hash: place.cert_hash }),
+            Err(error) if settings.transport == Transport::WebTransport => return Err(explained(error)),
+            Err(error) => tracing::info!(target: "video", %error, "no WebTransport here"),
+        }
+    }
+    if settings.transport != Transport::WebTransport {
+        ways.push(web_rtc(agent, video.bitrate_kbps, remote_cursor));
+    }
     let request = Request {
-        config: SessionConfig { url: place.url, cert_hash: place.cert_hash, formats: VideoFormats::empty(), fps: video.fps, bitrate_kbps: video.bitrate_kbps, show_cursor: remote_cursor },
+        config: SessionConfig { ways, formats: VideoFormats::empty(), fps: video.fps, bitrate_kbps: video.bitrate_kbps, show_cursor: remote_cursor },
         parent,
         vsync: settings.sync_frames_to_display,
         smooth_gaps: video.smooth_gaps,
