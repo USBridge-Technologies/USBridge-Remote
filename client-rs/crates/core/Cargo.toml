@@ -43,6 +43,9 @@ tokio-tungstenite.workspace = true
 usbridge-vision.workspace = true
 x509-parser.workspace = true
 
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 chrono = { workspace = true, features = ["wasmbind"] }
 getrandom = { version = "0.2", features = ["js"] }

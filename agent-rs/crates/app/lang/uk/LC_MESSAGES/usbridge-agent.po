@@ -17,6 +17,9 @@ msgstr "Підключено 1 пристрій."
 msgid "1 permission is missing"
 msgstr "Бракує 1 дозволу"
 
+msgid "A separate, closed-source part of USBridge does this. It is downloaded now and stays off until you agree. Every USB device passes through for free."
+msgstr "Це робить окремий компонент USBridge із закритим кодом. Він завантажується зараз і залишається вимкненим, доки ви не погодитеся. Усі USB-пристрої безкоштовні."
+
 msgid "A Sunshine made for Windows games."
 msgstr "Sunshine, створений для ігор Windows."
 
@@ -29,17 +32,14 @@ msgstr "Краща картинка за низького бітрейту, ал
 msgid "A port is a number from 1 to 65535."
 msgstr "Порт — це число від 1 до 65535."
 
-msgid "A separate, closed-source part of USBridge does this. It is downloaded now and stays off until you agree. Every USB device passes through for free, except pen tablets, which need Pro."
-msgstr "Це робить окремий компонент USBridge із закритим кодом. Він завантажується зараз і залишається вимкненим, доки ви не погодитеся. Усі USB-пристрої безкоштовні, крім графічних планшетів, для яких потрібен Pro."
-
 msgid "A token of its own for each person, with limits and an end. {}"
 msgstr "Окремий токен для кожної людини, з обмеженнями й терміном дії. {}"
 
 msgid "About"
 msgstr "Про програму"
 
-msgid "Access"
-msgstr "Доступ"
+msgid "Access for any number of guests."
+msgstr "Доступ для будь-якої кількості гостей."
 
 msgid "Access tokens"
 msgstr "Токени доступу"
@@ -52,6 +52,9 @@ msgstr "Активний"
 
 msgid "Adaptive"
 msgstr "Адаптивний"
+
+msgid "Add and remove displays for the stream"
+msgstr "Додавати й прибирати дисплеї для трансляції"
 
 msgid "Add app"
 msgstr "Додати застосунок"
@@ -74,11 +77,17 @@ msgstr "Агент"
 msgid "Agent's address"
 msgstr "Адреса агента"
 
+msgid "All that is listed below. Only you can change who has access."
+msgstr "Усе, що перелічено нижче. Змінювати доступ можете лише ви."
+
 msgid "Allow"
 msgstr "Дозволити"
 
 msgid "Almost ready"
 msgstr "Майже готово"
+
+msgid "Also gamepads and other input devices"
+msgstr "А також геймпади та інші пристрої введення"
 
 msgid "Also when nobody is connected."
 msgstr "Також коли ніхто не підключений."
@@ -115,6 +124,9 @@ msgstr "На повній частоті кожен кадр кодується 
 
 msgid "At least 4 characters. There is no way to look it up later."
 msgstr "Щонайменше 4 символи. Подивитися його пізніше не можна."
+
+msgid "Attach their drives and images here"
+msgstr "Підключати сюди свої диски й образи"
 
 msgid "Back"
 msgstr "Назад"
@@ -182,6 +194,9 @@ msgstr "Перевірка…"
 msgid "Choose the main display"
 msgstr "Вибирати головний дисплей"
 
+msgid "Click, type and control programs"
+msgstr "Клацати, друкувати й керувати програмами"
+
 msgid "Clients can control this computer."
 msgstr "Клієнти можуть керувати цим компʼютером."
 
@@ -199,6 +214,9 @@ msgstr "Клієнти з вашої мережі проходять."
 
 msgid "Clients that use it, your own included, can no longer connect. Make them a token here first."
 msgstr "Клієнти, які його використовують, зокрема ваші, більше не зможуть підключитися. Спершу створіть їм токен тут."
+
+msgid "Clipboard and files"
+msgstr "Буфер обміну та файли"
 
 msgid "Close"
 msgstr "Закрити"
@@ -236,6 +254,9 @@ msgstr "Скопійовано"
 msgid "Copy and close"
 msgstr "Копіювати й закрити"
 
+msgid "Copy and paste files too, not only text"
+msgstr "Копіювати й файли, а не лише текст"
+
 msgid "Copy link"
 msgstr "Скопіювати"
 
@@ -257,11 +278,14 @@ msgstr "Поточний PIN"
 msgid "Deny"
 msgstr "Відхилити"
 
-msgid "Devices paired by PIN. They see the screen and control this computer."
-msgstr "Пристрої, спарені за PIN. Вони бачать екран і керують цим компʼютером."
+msgid "Devices"
+msgstr "Пристрої"
 
-msgid "Devices plugged in at the client work here. A separate, closed-source part does this; every device is free but pen tablets, which need Pro."
-msgstr "Пристрої, підʼєднані до клієнта, працюють тут. Це робить окремий компонент із закритим кодом; усі пристрої безкоштовні, крім графічних планшетів, для яких потрібен Pro."
+msgid "Devices paired by PIN. They see the screen and control this computer. One of USBridge tells its name when it next connects."
+msgstr "Пристрої, спарені через PIN. Вони бачать екран і керують цим компʼютером. Клієнт USBridge повідомить свою назву під час наступного підключення."
+
+msgid "Devices plugged in at the client work here. A separate, closed-source part does this, free for every device."
+msgstr "Пристрої, підʼєднані до клієнта, працюють тут. Це робить окремий компонент із закритим кодом, безкоштовно для всіх пристроїв."
 
 msgid "Direct capture"
 msgstr "Пряме захоплення"
@@ -275,8 +299,14 @@ msgstr "Відключити"
 msgid "Disks and disk images"
 msgstr "Диски та образи дисків"
 
+msgid "Displays"
+msgstr "Дисплеї"
+
 msgid "Downloading {}…"
 msgstr "Завантаження {}…"
+
+msgid "Drawing with pressure and tilt"
+msgstr "Малювання з натиском і нахилом"
 
 msgid "Driver setting"
 msgstr "Як у драйвері"
@@ -314,11 +344,17 @@ msgstr "Усе інше"
 msgid "Everything is allowed"
 msgstr "Усе дозволено"
 
-msgid "Everything works. Pro adds full colour (4:4:4) and pen tablets."
-msgstr "Усе працює. Pro додає повний колір (4:4:4) і графічні планшети."
+msgid "Everything works, with access for one guest. Pro lets in more."
+msgstr "Усе працює, з доступом для одного гостя. Pro дає доступ більшій кількості."
+
+msgid "Exactly what is switched on below."
+msgstr "Саме те, що ввімкнено нижче."
 
 msgid "Faster browser streaming"
 msgstr "Швидша трансляція в браузері"
+
+msgid "Files can be carried in and out on them"
+msgstr "На них можна принести й винести файли"
 
 msgid "Film studio (TPN)"
 msgstr "Кіностудія (TPN)"
@@ -338,6 +374,9 @@ msgstr "Флешки та диски"
 msgid "For a forwarded port or a fixed public address. Leave the host empty to find it automatically. Restarts the streamer."
 msgstr "Для прокинутого порту або сталої публічної адреси. Залиште хост порожнім, щоб визначити його автоматично. Перезапускає стример."
 
+msgid "For one person. They connect with it and may do only what is switched on here."
+msgstr "Для однієї людини. Вона підключається з ним і може лише те, що тут увімкнено."
+
 msgid "Forget"
 msgstr "Забути"
 
@@ -352,9 +391,6 @@ msgstr "Визначається автоматично"
 
 msgid "Free"
 msgstr "Безкоштовний"
-
-msgid "Full colour (4:4:4) and pen tablets are on."
-msgstr "Повний колір (4:4:4) і графічні планшети ввімкнено."
 
 msgid "Gamepads"
 msgstr "Геймпади"
@@ -374,6 +410,12 @@ msgstr "Дозволити"
 msgid "Graphics"
 msgstr "Графіка"
 
+msgid "Guest access"
+msgstr "Гостьовий доступ"
+
+msgid "Headsets, microphones and sound cards"
+msgstr "Гарнітури, мікрофони та звукові карти"
+
 msgid "HTTPS"
 msgstr "HTTPS"
 
@@ -391,6 +433,9 @@ msgstr "Хост"
 
 msgid "How clients reach this computer."
 msgstr "Як клієнти знаходять цей компʼютер."
+
+msgid "ID {}"
+msgstr "ID {}"
 
 msgid "In 8 hours"
 msgstr "Через 8 годин"
@@ -467,6 +512,9 @@ msgstr "Не дає тому, хто сидить за цим компʼютер
 msgid "Kept in"
 msgstr "Зберігається в"
 
+msgid "Kinds of USB devices"
+msgstr "Типи USB-пристроїв"
+
 msgid "LAN"
 msgstr "LAN"
 
@@ -529,6 +577,9 @@ msgstr "Власний вибір"
 
 msgid "New"
 msgstr "Новий"
+
+msgid "Nobody here sees what they do"
+msgstr "Ніхто тут не бачить, що вони роблять"
 
 msgid "NVIDIA power mode"
 msgstr "Режим живлення NVIDIA"
@@ -593,9 +644,6 @@ msgstr "Доки це не дозволено, показати нічого н�
 msgid "Now it works only while this window or its icon is open."
 msgstr "Зараз він працює, лише поки відкрите це вікно або його значок."
 
-msgid "Of the kinds chosen below"
-msgstr "Типів, вибраних нижче"
-
 msgid "Off"
 msgstr "Вимкнено"
 
@@ -646,6 +694,9 @@ msgstr "Огляд"
 
 msgid "Own choice of rights"
 msgstr "Власний набір прав"
+
+msgid "Picture and control"
+msgstr "Зображення та керування"
 
 msgid "PIN"
 msgstr "PIN"
@@ -815,6 +866,9 @@ msgstr "Показати QR-код"
 msgid "Show versions"
 msgstr "Показати версії"
 
+msgid "Shown in the list and when they connect."
+msgstr "Показується у списку та під час підключення."
+
 msgid "Shows the desktop"
 msgstr "Показує робочий стіл"
 
@@ -842,6 +896,9 @@ msgstr "Ви увійшли як"
 msgid "Since {}"
 msgstr "З {}"
 
+msgid "Since {} · ID {}"
+msgstr "З {} · ID {}"
+
 msgid "Skip"
 msgstr "Пропустити"
 
@@ -851,6 +908,9 @@ msgstr "Пропускати власні команди стримера"
 msgid "Somebody connected to this computer cannot click here."
 msgstr "Підключений до цього компʼютера не може натискати тут."
 
+msgid "Somebody here has to allow each connection."
+msgstr "Хтось тут має дозволити кожне підключення."
+
 msgid "Somebody is connected and will be cut off for a moment."
 msgstr "Хтось підключений, і звʼязок на мить перерветься."
 
@@ -859,6 +919,9 @@ msgstr "Хтось підключений, і його буде відключе
 
 msgid "Sound"
 msgstr "Звук"
+
+msgid "Source and quality of the picture"
+msgstr "Джерело та якість зображення"
 
 msgid "Start"
 msgstr "Запуск"
@@ -913,6 +976,12 @@ msgstr "Бере зображення від самого робочого ст�
 
 msgid "Test"
 msgstr "Тестовий"
+
+msgid "The live picture of this computer"
+msgstr "Живе зображення цього компʼютера"
+
+msgid "The token stops working then."
+msgstr "Тоді токен перестане працювати."
 
 msgid "The USB driver is missing."
 msgstr "Бракує драйвера USB."
@@ -970,6 +1039,12 @@ msgstr "Доступ обмежений, тому токени й налашту
 
 msgid "Their access is limited, so tokens and settings are hidden. Set an administrator PIN to keep them from opening this."
 msgstr "Доступ обмежений, тому токени й налаштування приховано. Задайте PIN адміністратора, щоб їх не могли відкрити."
+
+msgid "Their gamepads work in games here"
+msgstr "Їхні геймпади працюють в іграх тут"
+
+msgid "Their own devices work here; you choose the kinds"
+msgstr "Їхні пристрої працюють тут; типи вибираєте ви"
 
 msgid "Their token stops working and a running session ends."
 msgstr "Токен перестане діяти, а поточний сеанс завершиться."
@@ -1033,6 +1108,9 @@ msgstr "Увімкнути прокидання USB?"
 
 msgid "Turn the other displays off"
 msgstr "Вимикати інші дисплеї"
+
+msgid "Unnamed device"
+msgstr "Пристрій без назви"
 
 msgid "USB devices"
 msgstr "USB-пристрої"
@@ -1106,6 +1184,9 @@ msgstr "Віртуальний дисплей"
 msgid "Virtual displays"
 msgstr "Віртуальні дисплеї"
 
+msgid "Wacom and others, with their own driver"
+msgstr "Wacom та інші, зі своїм драйвером"
+
 msgid "Wait for all its processes to exit"
 msgstr "Чекати завершення всіх його процесів"
 
@@ -1118,17 +1199,32 @@ msgstr "Очікування агента"
 msgid "Waiting for the payment in your browser…"
 msgstr "Очікування оплати у браузері…"
 
+msgid "Watches and listens, without touching anything."
+msgstr "Дивиться й слухає, нічого не торкаючись."
+
 msgid "What a client can start here: the desktop, Steam, a game. One list for every streamer."
 msgstr "Що клієнт може тут запустити: робочий стіл, Steam, гру. Один список для всіх стримерів."
 
 msgid "What captures the screen and sends it to the client."
 msgstr "Те, що захоплює екран і надсилає його клієнту."
 
+msgid "What is copied here reaches them"
+msgstr "Скопійоване тут потрапляє до них"
+
 msgid "What takes each of them back, on the same line."
 msgstr "Що скасовує кожну з них, у тому самому рядку."
 
+msgid "What they copied can be pasted here"
+msgstr "Скопійоване в них можна вставити тут"
+
 msgid "What this system has to allow for everything to work."
 msgstr "Що має дозволити ця система, щоб усе працювало."
+
+msgid "Whatever this computer plays"
+msgstr "Усе, що відтворює цей компʼютер"
+
+msgid "Where the desktop and its panels are"
+msgstr "Де розташовані робочий стіл і його панелі"
 
 msgid "Who may connect to this computer, and what they may do."
 msgstr "Хто може підключатися до цього компʼютера і що їм дозволено."
@@ -1141,6 +1237,15 @@ msgstr "Робоча папка"
 
 msgid "Working…"
 msgstr "Зачекайте…"
+
+msgid "Works here with mouse, keyboard and clipboard. No files, disks or USB devices."
+msgstr "Працює тут мишею, клавіатурою та буфером обміну. Без файлів, дисків і USB-пристроїв."
+
+msgid "Works until you remove it."
+msgstr "Працює, доки ви його не видалите."
+
+msgid "Works with a pen, but can carry nothing in or out: no clipboard, files or disks."
+msgstr "Працює з пером, але нічого не може внести чи винести: без буфера обміну, файлів і дисків."
 
 msgid "Your USBridge account and the plan of this computer."
 msgstr "Ваш обліковий запис USBridge і план цього компʼютера."

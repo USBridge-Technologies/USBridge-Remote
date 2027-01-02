@@ -34,6 +34,8 @@ const TICK: Duration = Duration::from_secs(2);
 const READY: Duration = Duration::from_secs(45);
 /// Silent for this long while it runs: it hangs.
 const HANGS: Duration = Duration::from_secs(60);
+/// Every client of USBridge and Moonlight has this in its certificate.
+const NO_NAME: &str = "NVIDIA GameStream Client";
 const PAIRING: Duration = Duration::from_secs(120);
 const PORTS_FREE: Duration = Duration::from_secs(15);
 
@@ -410,8 +412,8 @@ impl Streamer {
         // tells them apart.
         self.trust.clients(family).into_iter().map(|client| {
             let named = || named.iter().find(|n| [&client.id, &client.uuid, &client.fingerprint].contains(&&n.id)).map(|n| n.name.clone());
-            let name = Some(client.name.clone()).filter(|n| !n.is_empty()).or_else(named).unwrap_or_else(|| "Moonlight client".into());
-            Moonlight { name, uuid: client.fingerprint }
+            let name = Some(client.name.clone()).filter(|n| !n.is_empty()).or_else(named).filter(|n| n != NO_NAME).unwrap_or_default();
+            Moonlight { name, since: client.since(), uuid: client.fingerprint }
         }).collect()
     }
 
@@ -438,6 +440,22 @@ impl Streamer {
             }
         });
         Ok(())
+    }
+
+    /// A client tells what its device is called. One that is `pairing` is on
+    /// the list only in a moment.
+    pub fn introduce(&self, fingerprint: &str, name: &str, pairing: bool) {
+        let (trust, fingerprint, name) = (self.trust.clone(), fingerprint.to_owned(), name.to_owned());
+        tokio::spawn(async move {
+            let until = Instant::now() + if pairing { PAIRING } else { Duration::ZERO };
+            loop {
+                match trust.call(&fingerprint, &name) {
+                    Ok(false) if Instant::now() < until => sleep(Duration::from_millis(250)).await,
+                    Ok(_) => return,
+                    Err(error) => return tracing::warn!(target: "streamer", %error, "the name of a client is not saved"),
+                }
+            }
+        });
     }
 
     /// Forgets a client, by its certificate or by what a streamer calls it.

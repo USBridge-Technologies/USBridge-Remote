@@ -11,7 +11,7 @@ export component SystemScreen inherits VerticalLayout {
         }
         Section {
             title: @tr("USB passthrough");
-            note: @tr("Devices plugged in at the client work here. A separate, closed-source part does this; every device is free but pen tablets, which need Pro.");
+            note: @tr("Devices plugged in at the client work here. A separate, closed-source part does this, free for every device.");
             StateRow { first: true; clickable: false; item: { key: "usb", title: System.usb-title, note: System.usb-note, tag: "", sign: System.usb, on: false, action: System.usb == Sign.off ? @tr("Turn on") : "" }; acted => { System.act("usb"); } }
             for row in System.usb-parts: StateRow { item: row; clickable: false; acted => { System.act(row.key); } }
         }

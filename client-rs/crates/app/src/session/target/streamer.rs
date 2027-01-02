@@ -28,6 +28,14 @@ pub(in crate::session) async fn dial(app: &App, target: &Target) -> Result<Diale
     let ports = Ports::beside(target.info.as_ref().map_or(0, |i| i.sunshine_port));
     let streamer = app.tailnet.streamer(&target.host, ports).await.ok_or(ConnectError::NoTailnet)?;
     let client = client(app, &streamer, target.agent.as_ref(), &target.host).await?;
+    if let Some(agent) = target.agent.clone() {
+        let identity = app.remote.identity(&app.storage).await?;
+        usbridge_rt::spawn(async move {
+            if let Err(error) = agent.introduce(&identity.fingerprint()).await {
+                tracing::debug!(target: "video", %error, "the machine does not know this device's name");
+            }
+        });
+    }
     Ok(Dialed { client, _way: streamer })
 }
 

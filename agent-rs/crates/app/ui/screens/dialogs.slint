@@ -1,12 +1,21 @@
 import { Palette, Type, Space, Size, Icons, Icon, Title, Body, Label, Small, Mono, Tag, Divider, Button, ButtonKind, Toggle, Select, Segmented, TextField, Card, Modal, Field, SwitchLine, Viewport } from "@usbridge/kit.slint";
 import { Shell, Dialog, Access, Apps, Network, Preferences, Right } from "../state.slint";
 
-component Rights inherits Card {
+// The rights from one number up to another, under a name of their own.
+component Rights inherits VerticalLayout {
+    in property <string> name;
     in property <[Right]> rights;
+    in property <int> from;
+    in property <int> to;
     callback set(int, bool);
-    for right[i] in root.rights: Rectangle {
-        height: 48px;
-        if i > 0: Divider { y: 0; }
+    spacing: 6px;
+    alignment: start;
+    Small { text: root.name; color: Palette.text; font-weight: 500; }
+    Card { for right[i] in root.rights: Rectangle {
+        property <bool> mine: i >= root.from && i < root.to;
+        visible: self.mine;
+        height: self.mine ? 54px : 0px;
+        if i > root.from && self.mine: Divider { y: 0; }
         HorizontalLayout {
             padding-left: Space.lg;
             padding-right: Space.lg;
@@ -19,7 +28,40 @@ component Rights inherits Card {
             }
             VerticalLayout { alignment: center; Toggle { label: right.title; checked: right.on; toggled(on) => { root.set(i, on); } } }
         }
-    }
+    } }
+}
+
+component AccessRights inherits Rights {
+    rights: Access.rights;
+    set(i, on) => { Access.set-right(i, on); }
+}
+
+component Control inherits VerticalLayout {
+    spacing: Space.lg;
+    alignment: start;
+    AccessRights { name: @tr("Picture and control"); from: 0; to: 5; }
+    AccessRights { name: @tr("Displays"); from: 10; to: 14; }
+}
+
+component Exchange inherits VerticalLayout {
+    spacing: Space.lg;
+    alignment: start;
+    AccessRights { name: @tr("Clipboard and files"); from: 5; to: 8; }
+    AccessRights { name: @tr("Devices"); from: 8; to: 10; }
+    // Their kinds matter only to whom USB is allowed at all.
+    if Access.rights[8].on: Rights { name: @tr("Kinds of USB devices"); rights: Access.usb; from: 0; to: 5; set(i, on) => { Access.set-usb(i, on); } }
+}
+
+component GuestName inherits Field {
+    name: @tr("Name");
+    hint: @tr("Shown in the list and when they connect.");
+    TextField { label: @tr("Name"); placeholder: @tr("e.g. Anna, night shift"); text <=> Access.name; }
+}
+
+component GuestEnd inherits Field {
+    name: @tr("Ends");
+    hint: Access.ends != "" ? Access.ends : Access.expiry == 0 ? @tr("Works until you remove it.") : @tr("The token stops working then.");
+    Select { horizontal-stretch: 1; options: Access.editing ? [@tr("As set before"), @tr("In an hour"), @tr("In 8 hours"), @tr("In a day"), @tr("In a week"), @tr("In a month"), @tr("Never")] : [@tr("Never"), @tr("In an hour"), @tr("In 8 hours"), @tr("In a day"), @tr("In a week"), @tr("In a month")]; index: Access.expiry; selected(i) => { Access.expiry = i; } }
 }
 
 component Form inherits Modal {
@@ -66,23 +108,48 @@ export component Dialogs inherits Rectangle {
         confirmed => { Access.send-code(); }
         TextField { mono: true; label: @tr("PIN"); placeholder: "0000"; text <=> Access.code; accepted => { Access.send-code(); } }
     }
-    if Shell.dialog == Dialog.share: Form {
+    if Shell.dialog == Dialog.share: share := Form {
         title: Access.editing ? @tr("Edit access") : @tr("New token");
-        card-width: 520px;
+        property <bool> wide: Viewport.width >= 800px;
+        // Of the card without its edges, as Modal has them.
+        property <length> half: (min(Viewport.width - 2 * Space.lg, self.card-width) - 2 * Space.xl - Space.xl) / 2;
+        note: @tr("For one person. They connect with it and may do only what is switched on here.");
+        card-width: 880px;
         confirm: Access.editing ? @tr("Save") : @tr("Create token");
         confirm-enabled: Access.name != "";
         confirmed => { Access.save(); }
-        Field { name: @tr("Name"); TextField { label: @tr("Name"); placeholder: @tr("e.g. Anna, night shift"); text <=> Access.name; } }
+        if self.wide: HorizontalLayout {
+            spacing: Space.xl;
+            GuestName { width: share.half; }
+            GuestEnd { width: share.half; }
+        }
+        if !self.wide: GuestName { }
+        if !self.wide: GuestEnd { }
         Field {
             name: @tr("May do");
+            hint: [
+                @tr("Watches and listens, without touching anything."),
+                @tr("Works here with mouse, keyboard and clipboard. No files, disks or USB devices."),
+                @tr("All that is listed below. Only you can change who has access."),
+                @tr("Works with a pen, but can carry nothing in or out: no clipboard, files or disks."),
+                @tr("Exactly what is switched on below."),
+            ][Access.preset];
             Select { preferred-width: 200px; horizontal-stretch: 1; options: [@tr("View only"), @tr("View and control"), @tr("Everything"), @tr("Film studio (TPN)"), @tr("My own choice")]; index: Access.preset; selected(i) => { Access.pick-preset(i); } }
         }
-        Rights { rights: Access.rights; set(i, on) => { Access.set-right(i, on); } }
-        Field { name: @tr("USB devices"); Rights { rights: Access.usb; set(i, on) => { Access.set-usb(i, on); } } }
-        Field { name: @tr("Ends"); hint: Access.ends; Select { horizontal-stretch: 1; options: Access.editing ? [@tr("As set before"), @tr("In an hour"), @tr("In 8 hours"), @tr("In a day"), @tr("In a week"), @tr("In a month"), @tr("Never")] : [@tr("Never"), @tr("In an hour"), @tr("In 8 hours"), @tr("In a day"), @tr("In a week"), @tr("In a month")]; index: Access.expiry; selected(i) => { Access.expiry = i; } } }
+        if self.wide: HorizontalLayout {
+            spacing: Space.xl;
+            Control { width: share.half; }
+            Exchange { width: share.half; }
+        }
+        if !self.wide: Control { }
+        if !self.wide: Exchange { }
         HorizontalLayout {
             spacing: Space.md;
-            Small { text: @tr("Ask at this computer before letting in"); color: Palette.text; wrap: word-wrap; horizontal-stretch: 1; }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                Small { text: @tr("Ask at this computer before letting in"); color: Palette.text; font-weight: 500; wrap: word-wrap; }
+                Small { text: @tr("Somebody here has to allow each connection."); color: Palette.text-muted; wrap: word-wrap; }
+            }
             VerticalLayout { alignment: center; Toggle { label: @tr("Ask at this computer before letting in"); checked: Access.consent; toggled(on) => { Access.consent = on; } } }
         }
     }

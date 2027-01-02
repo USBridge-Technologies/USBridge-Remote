@@ -55,12 +55,21 @@ impl AgentClient {
             self.act("/api/guest/moonlight-pair", &json!({"pin": pin, "fingerprint": fingerprint})).await
         } else {
             // Sealed: with the PIN somebody else in the network could pair.
-            let order = SyncRequest { moonlight_pin: pin.to_owned(), moonlight_client: fingerprint.to_owned(), ..Default::default() };
+            let order = SyncRequest { moonlight_pin: pin.to_owned(), moonlight_client: fingerprint.to_owned(), device: crate::device::name(), ..Default::default() };
             match self.sync(&order).await?.sunshine_status.as_str() {
                 "paired" | "pin_accepted" => Ok(()),
                 status => Err(ApiError::Refused { status: 200, message: format!("The streamer did not take the PIN ({status}).") }),
             }
         }
+    }
+
+    /// Tells whose certificate this is, as all of them look alike to the
+    /// streamer. Those with a token of their own are known by it.
+    pub async fn introduce(&self, fingerprint: &str) -> Result<()> {
+        if self.0.credentials.token_id.is_some() || self.0.credentials.guest.is_some() {
+            return Ok(());
+        }
+        self.sync(&SyncRequest { moonlight_client: fingerprint.to_owned(), device: crate::device::name(), ..Default::default() }).await.map(drop)
     }
 
     // Devices

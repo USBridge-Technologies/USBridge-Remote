@@ -165,7 +165,7 @@ fn system(app: &Arc<App>, window: &AgentWindow) {
             return app.offer(
                 w,
                 tr!("Turn on USB passthrough?").into(),
-                tr!("A separate, closed-source part of USBridge does this. It is downloaded now and stays off until you agree. Every USB device passes through for free, except pen tablets, which need Pro."),
+                tr!("A separate, closed-source part of USBridge does this. It is downloaded now and stays off until you agree. Every USB device passes through for free."),
                 tr!("Turn on"),
                 async move { admin.enable_usb().await },
             );

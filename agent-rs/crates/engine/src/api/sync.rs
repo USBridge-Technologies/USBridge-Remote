@@ -25,6 +25,9 @@ struct Envelope {
 #[serde(default)]
 struct Hello {
     moonlight_pin: String,
+    /// The hash of the client's certificate, and what its device is called.
+    moonlight_client: String,
+    device: String,
     tailscale_key: String,
     /// To sign in without a key: the client then opens the page.
     tailscale_register: bool,
@@ -72,6 +75,9 @@ pub async fn sync(State(api): State<Arc<Api>>, headers: HeaderMap, body: Bytes) 
             }
         },
     };
+    if !hello.moonlight_client.is_empty() && !hello.device.is_empty() {
+        api.engine.streamer.introduce(&hello.moonlight_client, &hello.device, sunshine_status == "pin_accepted");
+    }
     if (hello.tailscale_register || !hello.tailscale_key.trim().is_empty())
         && let Err(error) = api.engine.join_tailnet(&hello.tailscale_key, &hello.hostname).await
     {

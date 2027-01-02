@@ -17,6 +17,9 @@ msgstr "Hay 1 dispositivo conectado."
 msgid "1 permission is missing"
 msgstr "Falta 1 permiso"
 
+msgid "A separate, closed-source part of USBridge does this. It is downloaded now and stays off until you agree. Every USB device passes through for free."
+msgstr "Lo hace una parte aparte de USBridge, de código cerrado. Se descarga ahora y queda desactivada hasta que aceptes. Todos los dispositivos USB pasan gratis."
+
 msgid "A Sunshine made for Windows games."
 msgstr "Un Sunshine hecho para juegos de Windows."
 
@@ -29,17 +32,14 @@ msgstr "Mejor imagen con poca tasa de bits, a cambio de más carga en la tarjeta
 msgid "A port is a number from 1 to 65535."
 msgstr "Un puerto es un número del 1 al 65535."
 
-msgid "A separate, closed-source part of USBridge does this. It is downloaded now and stays off until you agree. Every USB device passes through for free, except pen tablets, which need Pro."
-msgstr "Lo hace una parte aparte de USBridge, de código cerrado. Se descarga ahora y queda desactivada hasta que aceptes. Todos los dispositivos USB pasan gratis, salvo las tabletas gráficas, que requieren Pro."
-
 msgid "A token of its own for each person, with limits and an end. {}"
 msgstr "Un token propio para cada persona, con límites y fecha de fin. {}"
 
 msgid "About"
 msgstr "Acerca de"
 
-msgid "Access"
-msgstr "Acceso"
+msgid "Access for any number of guests."
+msgstr "Acceso para cualquier número de invitados."
 
 msgid "Access tokens"
 msgstr "Tokens de acceso"
@@ -52,6 +52,9 @@ msgstr "Activo"
 
 msgid "Adaptive"
 msgstr "Adaptativo"
+
+msgid "Add and remove displays for the stream"
+msgstr "Añadir y quitar pantallas para la transmisión"
 
 msgid "Add app"
 msgstr "Añadir aplicación"
@@ -74,11 +77,17 @@ msgstr "Agente"
 msgid "Agent's address"
 msgstr "Dirección del agente"
 
+msgid "All that is listed below. Only you can change who has access."
+msgstr "Todo lo que aparece abajo. Solo tú puedes cambiar quién tiene acceso."
+
 msgid "Allow"
 msgstr "Permitir"
 
 msgid "Almost ready"
 msgstr "Casi listo"
+
+msgid "Also gamepads and other input devices"
+msgstr "También mandos y otros dispositivos de entrada"
 
 msgid "Also when nobody is connected."
 msgstr "También cuando no hay nadie conectado."
@@ -115,6 +124,9 @@ msgstr "A máxima frecuencia cada fotograma se codifica antes."
 
 msgid "At least 4 characters. There is no way to look it up later."
 msgstr "Al menos 4 caracteres. Después no se podrá consultar."
+
+msgid "Attach their drives and images here"
+msgstr "Conectar aquí sus discos e imágenes"
 
 msgid "Back"
 msgstr "Atrás"
@@ -182,6 +194,9 @@ msgstr "Comprobando…"
 msgid "Choose the main display"
 msgstr "Elegir la pantalla principal"
 
+msgid "Click, type and control programs"
+msgstr "Hacer clic, escribir y manejar programas"
+
 msgid "Clients can control this computer."
 msgstr "Los clientes pueden controlar este equipo."
 
@@ -199,6 +214,9 @@ msgstr "Los clientes de tu red pueden pasar."
 
 msgid "Clients that use it, your own included, can no longer connect. Make them a token here first."
 msgstr "Los clientes que lo usan, incluidos los tuyos, ya no podrán conectarse. Créales antes un token aquí."
+
+msgid "Clipboard and files"
+msgstr "Portapapeles y archivos"
 
 msgid "Close"
 msgstr "Cerrar"
@@ -236,6 +254,9 @@ msgstr "Copiado"
 msgid "Copy and close"
 msgstr "Copiar y cerrar"
 
+msgid "Copy and paste files too, not only text"
+msgstr "Copiar también archivos, no solo texto"
+
 msgid "Copy link"
 msgstr "Copiar enlace"
 
@@ -257,11 +278,14 @@ msgstr "PIN actual"
 msgid "Deny"
 msgstr "Rechazar"
 
-msgid "Devices paired by PIN. They see the screen and control this computer."
-msgstr "Dispositivos emparejados por PIN. Ven la pantalla y controlan este equipo."
+msgid "Devices"
+msgstr "Dispositivos"
 
-msgid "Devices plugged in at the client work here. A separate, closed-source part does this; every device is free but pen tablets, which need Pro."
-msgstr "Los dispositivos conectados al cliente funcionan aquí. Lo hace una parte aparte de código cerrado; todos son gratis salvo las tabletas gráficas, que requieren Pro."
+msgid "Devices paired by PIN. They see the screen and control this computer. One of USBridge tells its name when it next connects."
+msgstr "Dispositivos emparejados por PIN. Ven la pantalla y controlan este ordenador. Los de USBridge dirán su nombre la próxima vez que se conecten."
+
+msgid "Devices plugged in at the client work here. A separate, closed-source part does this, free for every device."
+msgstr "Los dispositivos conectados al cliente funcionan aquí. Lo hace una parte aparte de código cerrado, gratis para todos los dispositivos."
 
 msgid "Direct capture"
 msgstr "Captura directa"
@@ -275,8 +299,14 @@ msgstr "Desconectar"
 msgid "Disks and disk images"
 msgstr "Discos e imágenes de disco"
 
+msgid "Displays"
+msgstr "Pantallas"
+
 msgid "Downloading {}…"
 msgstr "Descargando {}…"
+
+msgid "Drawing with pressure and tilt"
+msgstr "Dibujar con presión e inclinación"
 
 msgid "Driver setting"
 msgstr "Ajuste del controlador"
@@ -314,11 +344,17 @@ msgstr "Todo lo demás"
 msgid "Everything is allowed"
 msgstr "Todo está permitido"
 
-msgid "Everything works. Pro adds full colour (4:4:4) and pen tablets."
-msgstr "Todo funciona. Pro añade color completo (4:4:4) y tabletas gráficas."
+msgid "Everything works, with access for one guest. Pro lets in more."
+msgstr "Todo funciona, con acceso para un invitado. Pro admite más."
+
+msgid "Exactly what is switched on below."
+msgstr "Exactamente lo que esté activado abajo."
 
 msgid "Faster browser streaming"
 msgstr "Transmisión más rápida en el navegador"
+
+msgid "Files can be carried in and out on them"
+msgstr "Sirven para llevar y traer archivos"
 
 msgid "Film studio (TPN)"
 msgstr "Estudio de cine (TPN)"
@@ -338,6 +374,9 @@ msgstr "Memorias USB y discos"
 msgid "For a forwarded port or a fixed public address. Leave the host empty to find it automatically. Restarts the streamer."
 msgstr "Para un puerto redirigido o una dirección pública fija. Deja el host vacío para detectarlo automáticamente. Reinicia el streamer."
 
+msgid "For one person. They connect with it and may do only what is switched on here."
+msgstr "Para una persona. Se conecta con él y solo puede hacer lo que esté activado aquí."
+
 msgid "Forget"
 msgstr "Olvidar"
 
@@ -352,9 +391,6 @@ msgstr "Detectada automáticamente"
 
 msgid "Free"
 msgstr "Gratis"
-
-msgid "Full colour (4:4:4) and pen tablets are on."
-msgstr "El color completo (4:4:4) y las tabletas gráficas están activos."
 
 msgid "Gamepads"
 msgstr "Mandos"
@@ -374,6 +410,12 @@ msgstr "Conceder"
 msgid "Graphics"
 msgstr "Gráficos"
 
+msgid "Guest access"
+msgstr "Acceso de invitados"
+
+msgid "Headsets, microphones and sound cards"
+msgstr "Auriculares, micrófonos y tarjetas de sonido"
+
 msgid "HTTPS"
 msgstr "HTTPS"
 
@@ -391,6 +433,9 @@ msgstr "Host"
 
 msgid "How clients reach this computer."
 msgstr "Cómo llegan los clientes a este equipo."
+
+msgid "ID {}"
+msgstr "ID {}"
 
 msgid "In 8 hours"
 msgstr "En 8 horas"
@@ -467,6 +512,9 @@ msgstr "Impide que alguien ante este equipo, o conectado a él, cambie quién ti
 msgid "Kept in"
 msgstr "Guardado en"
 
+msgid "Kinds of USB devices"
+msgstr "Tipos de dispositivos USB"
+
 msgid "LAN"
 msgstr "LAN"
 
@@ -529,6 +577,9 @@ msgstr "A mi elección"
 
 msgid "New"
 msgstr "Nuevo"
+
+msgid "Nobody here sees what they do"
+msgstr "Nadie aquí ve lo que hacen"
 
 msgid "NVIDIA power mode"
 msgstr "Modo de energía de NVIDIA"
@@ -593,9 +644,6 @@ msgstr "No se puede mostrar nada hasta que se permita."
 msgid "Now it works only while this window or its icon is open."
 msgstr "Ahora solo funciona mientras esta ventana o su icono estén abiertos."
 
-msgid "Of the kinds chosen below"
-msgstr "De los tipos elegidos abajo"
-
 msgid "Off"
 msgstr "Desactivado"
 
@@ -646,6 +694,9 @@ msgstr "Resumen"
 
 msgid "Own choice of rights"
 msgstr "Permisos a elección"
+
+msgid "Picture and control"
+msgstr "Imagen y control"
 
 msgid "PIN"
 msgstr "PIN"
@@ -815,6 +866,9 @@ msgstr "Mostrar código QR"
 msgid "Show versions"
 msgstr "Mostrar versiones"
 
+msgid "Shown in the list and when they connect."
+msgstr "Se muestra en la lista y cuando se conectan."
+
 msgid "Shows the desktop"
 msgstr "Muestra el escritorio"
 
@@ -842,6 +896,9 @@ msgstr "Sesión iniciada como"
 msgid "Since {}"
 msgstr "Desde {}"
 
+msgid "Since {} · ID {}"
+msgstr "Desde {} · ID {}"
+
 msgid "Skip"
 msgstr "Omitir"
 
@@ -851,6 +908,9 @@ msgstr "Omitir los comandos propios del streamer"
 msgid "Somebody connected to this computer cannot click here."
 msgstr "Quien esté conectado a este equipo no puede hacer clic aquí."
 
+msgid "Somebody here has to allow each connection."
+msgstr "Alguien aquí tiene que permitir cada conexión."
+
 msgid "Somebody is connected and will be cut off for a moment."
 msgstr "Hay alguien conectado y se cortará un momento."
 
@@ -859,6 +919,9 @@ msgstr "Hay alguien conectado y se desconectará."
 
 msgid "Sound"
 msgstr "Sonido"
+
+msgid "Source and quality of the picture"
+msgstr "Origen y calidad de la imagen"
 
 msgid "Start"
 msgstr "Inicio"
@@ -913,6 +976,12 @@ msgstr "Toma la imagen del propio escritorio. No puede mostrar la pantalla de in
 
 msgid "Test"
 msgstr "Prueba"
+
+msgid "The live picture of this computer"
+msgstr "La imagen en vivo de este ordenador"
+
+msgid "The token stops working then."
+msgstr "El token deja de funcionar entonces."
 
 msgid "The USB driver is missing."
 msgstr "Falta el controlador USB."
@@ -970,6 +1039,12 @@ msgstr "Su acceso es limitado, por eso los tokens y ajustes están ocultos. Intr
 
 msgid "Their access is limited, so tokens and settings are hidden. Set an administrator PIN to keep them from opening this."
 msgstr "Su acceso es limitado, por eso los tokens y ajustes están ocultos. Define un PIN de administrador para que no puedan abrirlos."
+
+msgid "Their gamepads work in games here"
+msgstr "Sus mandos funcionan en los juegos de aquí"
+
+msgid "Their own devices work here; you choose the kinds"
+msgstr "Sus dispositivos funcionan aquí; tú eliges los tipos"
 
 msgid "Their token stops working and a running session ends."
 msgstr "Su token deja de funcionar y la sesión en curso termina."
@@ -1033,6 +1108,9 @@ msgstr "¿Activar el USB remoto?"
 
 msgid "Turn the other displays off"
 msgstr "Apagar las demás pantallas"
+
+msgid "Unnamed device"
+msgstr "Dispositivo sin nombre"
 
 msgid "USB devices"
 msgstr "Dispositivos USB"
@@ -1106,6 +1184,9 @@ msgstr "Pantalla virtual"
 msgid "Virtual displays"
 msgstr "Pantallas virtuales"
 
+msgid "Wacom and others, with their own driver"
+msgstr "Wacom y otras, con su propio controlador"
+
 msgid "Wait for all its processes to exit"
 msgstr "Esperar a que terminen todos sus procesos"
 
@@ -1118,17 +1199,32 @@ msgstr "Esperando al agente"
 msgid "Waiting for the payment in your browser…"
 msgstr "Esperando el pago en tu navegador…"
 
+msgid "Watches and listens, without touching anything."
+msgstr "Mira y escucha, sin tocar nada."
+
 msgid "What a client can start here: the desktop, Steam, a game. One list for every streamer."
 msgstr "Lo que un cliente puede abrir aquí: el escritorio, Steam, un juego. Una lista para todos los streamers."
 
 msgid "What captures the screen and sends it to the client."
 msgstr "Lo que captura la pantalla y la envía al cliente."
 
+msgid "What is copied here reaches them"
+msgstr "Lo que se copie aquí les llega"
+
 msgid "What takes each of them back, on the same line."
 msgstr "Lo que deshace cada uno, en la misma línea."
 
+msgid "What they copied can be pasted here"
+msgstr "Lo que copien se puede pegar aquí"
+
 msgid "What this system has to allow for everything to work."
 msgstr "Lo que este sistema debe permitir para que todo funcione."
+
+msgid "Whatever this computer plays"
+msgstr "Todo lo que suena en este ordenador"
+
+msgid "Where the desktop and its panels are"
+msgstr "Dónde están el escritorio y sus paneles"
 
 msgid "Who may connect to this computer, and what they may do."
 msgstr "Quién puede conectarse a este equipo y qué puede hacer."
@@ -1141,6 +1237,15 @@ msgstr "Carpeta de trabajo"
 
 msgid "Working…"
 msgstr "Un momento…"
+
+msgid "Works here with mouse, keyboard and clipboard. No files, disks or USB devices."
+msgstr "Trabaja aquí con ratón, teclado y portapapeles. Sin archivos, discos ni dispositivos USB."
+
+msgid "Works until you remove it."
+msgstr "Funciona hasta que lo quites."
+
+msgid "Works with a pen, but can carry nothing in or out: no clipboard, files or disks."
+msgstr "Trabaja con lápiz, pero no puede meter ni sacar nada: sin portapapeles, archivos ni discos."
 
 msgid "Your USBridge account and the plan of this computer."
 msgstr "Tu cuenta USBridge y el plan de este equipo."

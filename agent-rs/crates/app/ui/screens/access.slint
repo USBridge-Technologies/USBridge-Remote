@@ -4,7 +4,7 @@ import { NothingRow, Signs } from "parts.slint";
 
 export component AccessScreen inherits VerticalLayout {
     PageHeader {
-        title: @tr("Access");
+        title: @tr("Guest access");
         subtitle: @tr("Who may connect to this computer, and what they may do.");
         Button { kind: primary; icon: Icons.plus; text: @tr("New token"); enabled: !Access.full; clicked => { Access.add(); } }
     }
@@ -28,14 +28,14 @@ export component AccessScreen inherits VerticalLayout {
         }
         Section {
             title: @tr("Moonlight clients");
-            note: @tr("Devices paired by PIN. They see the screen and control this computer.");
+            note: @tr("Devices paired by PIN. They see the screen and control this computer. One of USBridge tells its name when it next connects.");
+            SettingRow { first: true; title: @tr("Pair a client"); note: @tr("In Moonlight, add this computer and enter here the PIN it shows."); Button { text: @tr("Enter PIN…"); clicked => { Access.pair(); } } }
             if Access.moonlight.length == 0: NothingRow { text: @tr("No paired clients."); }
-            for row[i] in Access.moonlight: SettingRow {
-                first: i == 0;
+            for row in Access.moonlight: SettingRow {
                 title: row.title;
+                note: row.note;
                 Button { kind: danger; text: @tr("Remove"); clicked => { Access.unpair(row.key); } }
             }
-            SettingRow { title: @tr("Pair a client"); note: @tr("In Moonlight, add this computer and enter here the PIN it shows."); Button { text: @tr("Enter PIN…"); clicked => { Access.pair(); } } }
         }
         Section {
             title: @tr("Protection");
