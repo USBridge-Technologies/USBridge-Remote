@@ -141,6 +141,9 @@ impl i_slint_core::platform::Platform for AndroidPlatform {
             if r?.is_break() {
                 break;
             }
+            // USBridge: what the event changed has its `changed` callbacks run now.
+            // They ran before the next event only, so a note came up seconds later.
+            ctx.update_timers_and_animations();
             if self.window.pending_redraw.take() {
                 self.window.do_render()?;
             }

@@ -9,6 +9,8 @@ From crates.io, with its licenses in `LICENSES`. The changes are marked
   after the app was in the background. Upstream drops what it knew of them
   without telling what depends on it (`TextLayoutCache::clear_all` in
   `i-slint-core`), and a text that then changes is cut to the room of the old.
+- `lib.rs`: `changed` callbacks run right after the event that caused them, not
+  before the next one, so a note comes up at once.
 
-Remove this copy once upstream does both. When updating `slint`, copy the
+Remove this copy once upstream does all three. When updating `slint`, copy the
 matching version and reapply the marked lines.
