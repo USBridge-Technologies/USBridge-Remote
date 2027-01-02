@@ -61,6 +61,8 @@ cat > "$APP/Info.plist" <<PLIST
     <!-- The whole screen, at its own size, with no storyboard. -->
     <key>UILaunchScreen</key><dict/>
     <key>UIRequiresFullScreen</key><true/>
+    <!-- The app is always dark, so the clock above it has to be light. -->
+    <key>UIUserInterfaceStyle</key><string>Dark</string>
     <key>UIStatusBarHidden</key><false/>
     <key>UISupportedInterfaceOrientations</key><array>
         <string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string>
