@@ -221,8 +221,9 @@ impl Internet {
     }
 }
 
+/// One that the agent takes, too: it needs some above.
 fn free_port() -> u16 {
-    TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
+    std::iter::repeat_with(|| TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()).find(|p| *p <= 65500).unwrap()
 }
 
 async fn until(what: &str, check: impl AsyncFn() -> bool) {

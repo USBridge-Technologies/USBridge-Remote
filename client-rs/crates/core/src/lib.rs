@@ -20,6 +20,8 @@ mod http;
 pub mod logs;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod mcp;
+#[cfg(any(target_arch = "wasm32", test))]
+pub mod mcp_bridge;
 pub mod redact;
 pub mod route;
 pub mod settings;

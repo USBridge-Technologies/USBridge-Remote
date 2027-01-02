@@ -3,6 +3,8 @@
 // Lets AI assistants on this computer use the machine.
 export global Mcp {
     in property <bool> running;
+    // In a browser: switched on, but no assistant has started the bridge.
+    in property <bool> waiting;
     in property <string> config;
     // Finds things on the screen here rather than on the machine.
     in property <bool> models;

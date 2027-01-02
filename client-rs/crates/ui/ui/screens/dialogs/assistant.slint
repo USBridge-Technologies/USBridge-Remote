@@ -1,14 +1,21 @@
 // AI assistants that use the machine.
 
-import { Button, ButtonKind, Code, Divider, IconButton, Icons, Small } from "../../kit.slint";
-import { Host, Mcp } from "../../state.slint";
+import { Button, ButtonKind, Code, Divider, IconButton, Icons, Small, Space } from "../../kit.slint";
+import { Host, Mcp, Shell } from "../../state.slint";
 import { AppModal, LeadingSwitch } from "parts.slint";
+
+component StartButton inherits Button {
+    kind: Mcp.running ? ButtonKind.danger : ButtonKind.primary;
+    icon: Mcp.running ? Icons.stop : Icons.play;
+    text: Mcp.running ? @tr("Stop") : @tr("Start");
+    clicked => { Mcp.toggle(); }
+}
 
 export component McpDialog inherits AppModal {
     title: @tr("MCP Proxy");
-    detail: @tr("Local endpoint");
-    state: Mcp.running ? @tr("Running") : @tr("Stopped");
-    state-on: Mcp.running;
+    detail: Shell.in-browser ? @tr("Bridge to this page") : @tr("Local endpoint");
+    state: Mcp.waiting ? @tr("Waiting") : Mcp.running ? @tr("Running") : @tr("Stopped");
+    state-on: Mcp.running && !Mcp.waiting;
     confirm: "";
     card-width: 520px;
     Code {
@@ -17,21 +24,22 @@ export component McpDialog inherits AppModal {
         IconButton { icon: Icons.copy; label: @tr("Copy the configuration"); clicked => { Mcp.copy(); } }
     }
     if !Host.available: Small { text: @tr("This needs the USBridge agent on the machine."); wrap: word-wrap; }
+    if Shell.in-browser: Small { text: @tr("No program can connect to a page. So the assistant starts a small bridge by itself, and this page connects to that. Paste the configuration into Claude Desktop or another assistant, then start. It needs Node.js 18 or newer on this computer."); wrap: word-wrap; }
     Divider { }
-    LeadingSwitch {
+    if Shell.in-browser: HorizontalLayout {
+        spacing: Space.md;
+        Small { horizontal-stretch: 1; text: Mcp.waiting ? @tr("Connects as soon as the assistant runs.") : ""; wrap: word-wrap; }
+        StartButton { }
+    }
+    if !Shell.in-browser: LeadingSwitch {
         text: @tr("Local models");
         note: Mcp.models-note;
         alarming: Mcp.models-failed;
         checked: Mcp.models;
         toggled(on) => { Mcp.set-models(on); }
-        Button {
-            kind: Mcp.running ? ButtonKind.danger : ButtonKind.primary;
-            icon: Mcp.running ? Icons.stop : Icons.play;
-            text: Mcp.running ? @tr("Stop") : @tr("Start");
-            clicked => { Mcp.toggle(); }
-        }
+        StartButton { }
     }
-    LeadingSwitch {
+    if !Shell.in-browser: LeadingSwitch {
         text: @tr("AI Vision overlay");
         tag: "DEBUG";
         note: @tr("Draws what ui.parse() detects (boxes + hex IDs) over the video. A debugging view: scripts and AI agents work without it.");

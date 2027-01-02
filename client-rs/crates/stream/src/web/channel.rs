@@ -14,6 +14,13 @@ extern "C" {
     #[wasm_bindgen(method)]
     fn close(this: &RawChannel);
 
+    #[wasm_bindgen(extends = RawChannel)]
+    type WebSocket;
+    #[wasm_bindgen(constructor, catch)]
+    fn new(url: &str) -> Result<WebSocket, JsValue>;
+    #[wasm_bindgen(method, setter, js_name = binaryType)]
+    fn set_binary_type(this: &WebSocket, kind: &str);
+
     #[wasm_bindgen(extends = Event)]
     type Message;
     #[wasm_bindgen(method, getter)]
@@ -33,6 +40,12 @@ pub struct Channel {
 }
 
 impl Channel {
+    /// To a server of web sockets, which may send its text as bytes.
+    pub fn connect(url: &str) -> impl Future<Output = Option<Self>> + use<> {
+        let raw = WebSocket::new(url).inspect(|raw| raw.set_binary_type("arraybuffer")).ok();
+        usbridge_rt::local(async move { Self::open(raw?.unchecked_into()).await })
+    }
+
     /// `None` when the other end has nobody for it.
     pub(super) async fn open(raw: RawChannel) -> Option<Self> {
         let (tell, news) = unbounded_channel();

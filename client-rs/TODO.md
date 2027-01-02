@@ -136,7 +136,10 @@ Browser (`web/build.sh`; with the USBridge Streamer, over WebTransport or WebRTC
 - [ ] HDR.
 - [ ] USB devices (WebUSB) and disk images of this computer.
 - [ ] Pictures and files in the clipboard; now it is text.
-- [ ] Scanning a QR code, the detection of things on the screen.
+- [ ] Scanning a QR code.
+- [ ] MCP with the models in the page (onnxruntime-web, as in the Go client): now
+      every request goes on to the machine. And Safari, which lets no page with
+      https connect to the bridge.
 - [ ] Joining by an invitation.
 - [ ] To take the place of the Go page in `web-deploy.yml`.
 

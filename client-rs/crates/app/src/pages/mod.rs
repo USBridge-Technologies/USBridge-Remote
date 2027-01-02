@@ -12,6 +12,9 @@ mod log;
 mod machines;
 #[cfg(not(target_arch = "wasm32"))]
 mod mcp;
+#[cfg(target_arch = "wasm32")]
+#[path = "mcp_web.rs"]
+pub(crate) mod mcp;
 mod pairing;
 mod preferences;
 pub mod scripts;
@@ -72,7 +75,6 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
     session::bind(app, window);
     host::bind(app, window);
     benchmark::bind(app, window);
-    #[cfg(not(target_arch = "wasm32"))]
     mcp::bind(app, window);
     scripts::bind(app, window);
     kvm::bind(app, window);

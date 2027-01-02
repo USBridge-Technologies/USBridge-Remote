@@ -21,6 +21,8 @@ use crate::{host::Host, pages::{self, benchmark::Bench, game::Game, sharing::Sha
 
 #[cfg(not(target_arch = "wasm32"))]
 use {crate::session::vision::Vision, usbridge_core::mcp::Proxy};
+#[cfg(target_arch = "wasm32")]
+use crate::pages::mcp::Bridge as Proxy;
 
 const CLOUD_URL: &str = "https://billing.usbridge.io";
 
@@ -50,7 +52,6 @@ pub struct App {
     /// The game controls over the picture.
     pub(crate) controls: Arc<Controls>,
     /// For AI assistants, while it is switched on.
-    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) mcp: Mutex<Option<Proxy>>,
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) vision: Vision,
@@ -91,7 +92,6 @@ impl App {
             bench: Mutex::new(Bench::new(storage.load(benchmark::FILE))),
             game: Mutex::new(Game::new(storage.load(game::FILE))),
             controls: Arc::new(Controls::new(me.clone())),
-            #[cfg(not(target_arch = "wasm32"))]
             mcp: Mutex::default(),
             #[cfg(not(target_arch = "wasm32"))]
             vision: Vision::default(),
