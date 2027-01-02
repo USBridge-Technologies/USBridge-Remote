@@ -79,7 +79,8 @@ Arch package, Flatpak and snap; GitHub does the same (`client-rs-linux`).
       `metal_video_impl_ios.m` the picture. Still to do: try it on a phone,
       a release workflow for TestFlight (`ios/build.sh device` signs with
       `IOS_SIGN_IDENTITY` and `IOS_PROFILE`), scanning QR codes, the keyboard
-      of the system for typing, the touchpad and gamepad modes, and
+      of the system for typing, coming back by itself after a sign-in (it is
+      done in Safari; a `SFSafariViewController` could be closed), the touchpad and gamepad modes, and
       `usbridge://` links.
 
 ## Every system: what the Go client has and this one does not
@@ -109,8 +110,11 @@ Devices of this computer for the machine:
 
 Session:
 
-- [ ] Phone: touchpad, virtual cursor and gyroscope modes, scrolling with two
-      fingers, zoom. Now a finger is a mouse that taps and drags.
+- [ ] Phone: the gyroscope as a mouse. Android has a cursor that a finger moves,
+      scrolling with two fingers and zoom, or a finger that is the mouse; on iOS
+      and in the browser of a phone it is only that.
+- [ ] Black bars that the streamer adds are only cut off on Android; elsewhere
+      the mouse knows of them, but they are seen.
 - [ ] Game Mode: try it on a phone against a real streamer, with several
       fingers. Also on a Windows tablet.
 - [ ] Android holds no Wi-Fi lock while streaming; the tips on Wi-Fi settings.

@@ -6,9 +6,9 @@ use std::time::Duration;
 use crate::{api::{AgentClient, types::SyncRequest}, connection::split_host_port};
 
 /// Between looking whether it is there.
-pub const WAIT: Duration = Duration::from_secs(10);
-/// Five minutes, as signing in takes a while.
-const TRIES: u32 = 30;
+pub const WAIT: Duration = Duration::from_secs(3);
+/// Ten minutes, as signing in takes a while.
+const TRIES: u32 = 200;
 
 /// The machine's address in the tailnet, once it has one. `sign_in` gets the
 /// page to open, once. Gives up when it is no longer `wanted`.

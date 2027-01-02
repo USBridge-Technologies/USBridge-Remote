@@ -14,7 +14,9 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
+import android.view.HapticFeedbackConstants
 import androidx.annotation.Keep
+import androidx.browser.customtabs.CustomTabsIntent
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.CompletableFuture
@@ -45,6 +47,12 @@ class MainActivity : NativeActivity() {
         current = null
     }
 
+    override fun onResume() {
+        super.onResume()
+        isSigningIn = false
+        SignInKeepAliveService.stop(this)
+    }
+
     private val clipboard get() = getSystemService(ClipboardManager::class.java)
 
     fun copyText(text: String) = clipboard.setPrimaryClip(ClipData.newPlainText("USBridge", text))
@@ -60,6 +68,33 @@ class MainActivity : NativeActivity() {
     } catch (_: ActivityNotFoundException) {
         false
     }
+
+    /** From a page being opened to sign in until this is on the screen again. */
+    private var isSigningIn = false
+
+    /**
+     * Opens the page over the app, in the user's own browser, so that comeBack
+     * can close it. Meanwhile the system would freeze the app, which then would
+     * not hear that they signed in: the service keeps it awake.
+     */
+    fun openSignIn(url: String) = runOnUiThread {
+        try {
+            SignInKeepAliveService.start(this)
+            isSigningIn = true
+            CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(this, Uri.parse(url))
+        } catch (_: ActivityNotFoundException) {
+            isSigningIn = false
+            SignInKeepAliveService.stop(this)
+        }
+    }
+
+    /** They signed in. Whoever came back by hand may be elsewhere by now, and stays there. */
+    fun comeBack() = runOnUiThread {
+        if (isSigningIn) startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+    }
+
+    /** Something is streamed, or no longer. */
+    fun keepStreaming(on: Boolean) = runOnUiThread { if (on) StreamService.start(this) else StreamService.stop(this) }
 
     /** Returns where the file is, null if it could not be written. */
     fun saveDownload(name: String, content: ByteArray): String? = try {
@@ -106,6 +141,9 @@ class MainActivity : NativeActivity() {
         super.onActivityResult(request, result, data)
         if (request == SCAN) scan?.complete(data?.getStringExtra(QrScannerActivity.TEXT))
     }
+
+    /** A finger was held for long enough. */
+    fun buzz() = runOnUiThread { window.decorView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) }
 
     private val controls by lazy { GameControls(this) }
 

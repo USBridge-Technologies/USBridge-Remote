@@ -15,9 +15,9 @@ use std::{sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}}, time::Duration};
 use tokio::sync::OwnedMutexGuard;
 use usbridge_core::{game::Pad, settings::{Codec, Nudge, StatsOverlay, VideoPreferences}};
 use usbridge_rt::Instant;
-use usbridge_stream::{Event, KeyAction, MouseButton, Network, RawHid, Session, SessionConfig, StartError, VideoFormats, Window, input::MouseEvent, pads::{self, Shape, rumble}, uplink::{Piece, Takes}, video::{Hole, Input, Overlay, Rect, Stats, VideoBackend}};
+use usbridge_stream::{Event, KeyAction, MouseButton, Network, RawHid, Session, SessionConfig, StartError, VideoFormats, Window, input::MouseEvent, pads::{self, Shape, rumble}, uplink::{Piece, Takes}, video::{Hole, Input, Look, Overlay, Rect, Stats, VideoBackend}};
 
-use super::{choices::fit, keyboard::{Held, Hotkey, Keyboard, Stroke, combination}, note, pads::Numbers};
+use super::{choices::fit, frame::Frame, keyboard::{Held, Hotkey, Keyboard, Stroke, combination}, note, pads::Numbers, touch::Step, view::View};
 use crate::{app::lock, tailnet::Forward};
 
 const WHEEL_CLICK: i32 = 120;
@@ -46,6 +46,7 @@ pub struct Request {
     /// The host begins with its cursor in the picture.
     pub remote_cursor: bool,
     pub kvm: bool,
+    pub(super) frame: Frame,
     pub video: VideoPreferences,
     pub forward: Option<Forward>,
     /// Held until all of this is gone: the library runs one stream at a time.
@@ -58,8 +59,16 @@ pub struct Media {
     session: Session,
     overlay: Overlay,
     keyboard: Mutex<Keyboard>,
+    /// Where the video window is.
     area: Mutex<Rect>,
+    /// The size that is streamed.
     picture: (u32, u32),
+    frame: Frame,
+    /// The video window shows the machine's screen alone, zoomed as `view`
+    /// says, and draws a cursor for it.
+    zooms: bool,
+    view: Mutex<View>,
+    local_cursor: AtomicBool,
     /// The last input that went to the host, of the user or a nudge.
     active: Mutex<Instant>,
     /// Where the mouse is there, in `WHOLE`ths, if it was placed.
@@ -152,12 +161,17 @@ fn shaking(pads: Arc<Mutex<Numbers>>, listener: impl Fn(Event) + Send + Sync + '
 impl Media {
     fn new(session: Session, overlay: Overlay, pads: Arc<Mutex<Numbers>>, request: Request) -> Self {
         session.set_muted(request.muted);
+        let zooms = overlay.cut(request.frame.screen());
         Self {
             session,
             overlay,
             keyboard: Mutex::new(Keyboard::new(request.swap_win_alt)),
             area: Mutex::default(),
             picture: (request.video.width, request.video.height),
+            frame: request.frame,
+            zooms,
+            view: Mutex::default(),
+            local_cursor: AtomicBool::new(false),
             active: Mutex::new(Instant::now()),
             pointer: Mutex::default(),
             graph: Mutex::default(),
@@ -171,15 +185,68 @@ impl Media {
         }
     }
 
+    /// To a place in the video window.
     fn point(&self, x: i32, y: i32) {
-        let area = *lock(&self.area);
-        if area.width > 0 && area.height > 0 {
-            let inside = |v: i32, size: i32| short(v.clamp(0, size - 1));
-            let (x, y) = (inside(x, area.width), inside(y, area.height));
-            self.session.place_mouse(x, y, (short(area.width), short(area.height)));
-            let part = |v: i16, size: i32| short(i32::from(v) * WHOLE / size);
-            *lock(&self.pointer) = Some((part(x, area.width), part(y, area.height)));
+        let place = lock(&self.view).place((x as f32, y as f32));
+        if let Some(place) = place {
+            self.put(self.frame.for_host(place, self.zooms));
         }
+    }
+
+    /// To a place in what the host measures.
+    fn put(&self, (x, y): (f32, f32)) {
+        let part = |v: f32| (v.clamp(0.0, 1.0) * WHOLE as f32).round() as i16;
+        let place = (part(x), part(y));
+        self.session.place_mouse(place.0, place.1, (short(WHOLE), short(WHOLE)));
+        *lock(&self.pointer) = Some(place);
+    }
+
+    /// Whether the picture can be zoomed, and has a cursor to move over it.
+    pub fn zooms(&self) -> bool {
+        self.zooms
+    }
+
+    fn show_view(&self) {
+        if self.zooms {
+            let view = lock(&self.view);
+            let cursor = self.local_cursor.load(Ordering::Relaxed).then(|| self.frame.in_frame(view.cursor()));
+            // Under the lock, so that an older one never comes last.
+            self.overlay.set_look(Look { cursor, ..view.look() });
+        }
+    }
+
+    /// Our own cursor, by so many logical pixels.
+    pub fn move_cursor(&self, by: (f32, f32)) {
+        self.note_activity();
+        lock(&self.view).move_cursor(by);
+        self.show_view();
+        self.put_cursor();
+    }
+
+    fn put_cursor(&self) {
+        let cursor = lock(&self.view).cursor();
+        self.put(self.frame.for_host(cursor, true));
+    }
+
+    /// A button, where our own cursor is.
+    pub fn press_cursor(&self, number: i32, pressed: bool) {
+        self.note_activity();
+        if let Some(button) = button(number) {
+            self.put_cursor();
+            self.session.mouse_button(button, pressed);
+        }
+    }
+
+    /// A finger that is the mouse itself, in logical pixels of the picture's room.
+    pub fn touch_at(&self, step: Step) {
+        let scale = lock(&self.view).scale();
+        self.mouse(step.scaled(scale));
+    }
+
+    /// See `View::zoom`.
+    pub fn zoom(&self, by: f32, from: (f32, f32), to: (f32, f32)) {
+        lock(&self.view).zoom(by, from, to);
+        self.show_view();
     }
 
     fn note_activity(&self) {
@@ -276,9 +343,7 @@ impl Media {
     /// to press or let go of there.
     pub fn assist(&self, (x, y): (f64, f64), button_there: Option<(u8, bool)>) {
         self.note_activity();
-        let part = |v: f64| (v.clamp(0.0, 1.0) * f64::from(WHOLE)).round() as i16;
-        self.session.place_mouse(part(x), part(y), (short(WHOLE), short(WHOLE)));
-        *lock(&self.pointer) = Some((part(x), part(y)));
+        self.put((x as f32, y as f32));
         if let Some((button, pressed)) = button_there.and_then(|(number, pressed)| Some((button(number.into())?, pressed))) {
             self.session.mouse_button(button, pressed);
         }
@@ -412,6 +477,8 @@ impl Media {
 
     pub fn show_local_cursor(&self, shown: bool) {
         self.overlay.set_cursor_visible(shown);
+        self.local_cursor.store(shown, Ordering::Relaxed);
+        self.show_view();
     }
 
     /// The streamer has no call for it, only a combination that switches it.
@@ -453,12 +520,14 @@ impl Media {
     pub fn arrange(&self, room: Option<Rect>, covers: &[Hole], scale: f32) {
         self.overlay.set_scale(scale);
         let Some(room) = room else { return self.overlay.set_visible(false) };
-        let (x, y, width, height) = fit((room.x, room.y, room.width, room.height), self.picture);
-        let area = Rect { x, y, width, height };
+        let (x, y, width, height) = fit((room.x, room.y, room.width, room.height), self.frame.shown(self.zooms));
+        let area = if self.zooms { room } else { Rect { x, y, width, height } };
         if std::mem::replace(&mut *lock(&self.area), area) != area {
             self.overlay.place(area);
         }
-        let holes: Vec<_> = covers.iter().map(|hole| Hole { area: Rect { x: hole.area.x - x, y: hole.area.y - y, ..hole.area }, ..*hole }).collect();
+        lock(&self.view).arrange((area.width, area.height), (width, height), scale);
+        self.show_view();
+        let holes: Vec<_> = covers.iter().map(|hole| Hole { area: Rect { x: hole.area.x - area.x, y: hole.area.y - area.y, ..hole.area }, ..*hole }).collect();
         self.overlay.set_holes(&holes);
         self.overlay.set_visible(true);
     }

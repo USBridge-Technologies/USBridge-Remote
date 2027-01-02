@@ -36,6 +36,11 @@ export global Session {
     in property <Cursors> cursors;
     in property <bool> mouse-captured;
     in property <bool> can-capture: true;
+    // A finger can move a cursor over the picture, and does.
+    in property <bool> can-touch-cursor;
+    in property <bool> touch-cursor;
+    // One of its own is shown over the picture.
+    in property <bool> has-cursor: true;
     // The mouse over the picture comes here, not to a window of the video.
     in property <bool> pointer-here;
     in property <bool> pointer-hidden;
@@ -129,6 +134,7 @@ export global Session {
     callback toggle-sound;
     callback choose-cursors(Cursors);
     callback toggle-capture;
+    callback choose-touch-cursor(bool);
     callback toggle-fullscreen;
     callback type-clipboard;
     callback send-clipboard;

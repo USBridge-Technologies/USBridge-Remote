@@ -35,6 +35,19 @@ pub mod placement;
 
 pub mod wifi;
 
+/// Opens a page to sign in on. Only Android has to do more than that.
+#[cfg(not(target_os = "android"))]
+pub use open_url as open_sign_in;
+
+/// The user signed in on that page.
+#[cfg(not(target_os = "android"))]
+pub fn come_back() {}
+
+/// Something is streamed, or no longer. Only Android stops an app otherwise
+/// that is not on the screen.
+#[cfg(not(target_os = "android"))]
+pub fn keep_streaming(_on: bool) {}
+
 /// A phone or a tablet: held in the hands, without a keyboard.
 pub const HANDHELD: bool = cfg!(any(target_os = "android", target_os = "ios"));
 

@@ -8,7 +8,7 @@ use usbridge_rt::{Instant, sleep};
 use usbridge_stream::{Channel, SessionConfig, VideoFormats, Way, Window, has_web_transport};
 
 use super::{News, listener};
-use crate::{app::App, session::{ConnectError, choices, media::{Media, Request}, prepare::{Screen, prepare}, target::Target}};
+use crate::{app::App, session::{ConnectError, choices, frame::Frame, media::{Media, Request}, prepare::{Screen, prepare}, target::Target}};
 
 /// What a request to the agent goes over.
 const LABEL: &str = "api-tunnel";
@@ -119,6 +119,7 @@ pub(super) async fn run(
         swap_win_alt: settings.swap_win_alt,
         remote_cursor,
         kvm: target.kvm,
+        frame: Frame::new((video.width, video.height), target.info.as_ref(), target.kvm, target.places_on_desktop().await),
         video,
         forward: None,
         turn,

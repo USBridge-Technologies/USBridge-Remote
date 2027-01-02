@@ -74,6 +74,28 @@ pub fn open_url(url: &str) -> Result<(), String> {
     opened.then_some(()).ok_or_else(|| "No app opens links.".into())
 }
 
+/// Opens it over the app, which `come_back` shows again.
+pub fn open_sign_in(url: &str) -> Result<(), String> {
+    ask(|env, activity| {
+        let url = env.new_string(url)?;
+        env.call_method(activity, jni_str!("openSignIn"), jni_sig!("(Ljava/lang/String;)V"), &[JValue::Object(&url)]).map(drop)
+    })
+}
+
+/// The user signed in on that page.
+pub fn come_back() {
+    if let Err(error) = ask(|env, activity| env.call_method(activity, jni_str!("comeBack"), jni_sig!("()V"), &[]).map(drop)) {
+        tracing::warn!(target: "app", error, "could not come back from the browser");
+    }
+}
+
+/// The system lets the app run while another one is on the screen.
+pub fn keep_streaming(on: bool) {
+    if let Err(error) = ask(|env, activity| env.call_method(activity, jni_str!("keepStreaming"), jni_sig!("(Z)V"), &[JValue::Bool(on)]).map(drop)) {
+        tracing::warn!(target: "app", error, "the system may end the stream in the background");
+    }
+}
+
 pub fn save_download(name: &str, content: &[u8]) -> Result<String, String> {
     let place = ask(|env, activity| {
         let (name, content) = (env.new_string(name)?, env.byte_array_from_slice(content)?);
@@ -107,9 +129,20 @@ pub fn fullscreen_changed(on: bool) {
     }
 }
 
-/// The system draws the game controls, and tells of every finger on them:
-/// the UI toolkit knows of one at a time.
+/// A finger feels it.
+pub fn buzz() {
+    if let Err(error) = ask(|env, activity| env.call_method(activity, jni_str!("buzz"), jni_sig!("()V"), &[]).map(drop)) {
+        tracing::debug!(target: "input", error, "nothing was felt");
+    }
+}
+
+/// A layer of the system lies over the picture. It draws the game controls,
+/// if there are any, and tells of every finger: the UI toolkit knows of one
+/// at a time.
 pub const GAME_LAYER: bool = true;
+
+/// The picture can be zoomed, and has a cursor that a finger moves.
+pub const TOUCH_CURSOR: bool = true;
 
 type OnTouch = Box<dyn Fn(i32, Phase, (f32, f32)) -> Vec<Mark> + Send + Sync>;
 static ON_TOUCH: OnceLock<OnTouch> = OnceLock::new();

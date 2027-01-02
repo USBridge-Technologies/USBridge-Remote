@@ -23,15 +23,26 @@ pub mod scripts;
 mod session;
 pub mod sharing;
 pub mod snapshots;
+mod touch_layer;
 
 use std::{sync::Arc, time::Duration};
 
 use slint::{ComponentHandle, platform::{Key, WindowEvent}};
+use usbridge_core::game::Phase;
 
-use crate::{app::App, platform, ui::{AppWindow, Charts, Dialog, Shell, Viewport}};
+use crate::{app::App, platform, ui::{AppWindow, Charts, Dialog, Shell, TouchPhase, Viewport}};
 
 const SYNC_INTERVAL: Duration = Duration::from_secs(30);
 const LOG_INTERVAL: Duration = Duration::from_millis(500);
+
+fn phase_of(phase: TouchPhase) -> Phase {
+    match phase {
+        TouchPhase::Down => Phase::Down,
+        TouchPhase::Moved => Phase::Moved,
+        TouchPhase::Up => Phase::Up,
+        TouchPhase::Lost => Phase::Lost,
+    }
+}
 
 pub fn bind(app: &Arc<App>, window: &AppWindow) {
     let shell = window.global::<Shell>();
@@ -139,7 +150,17 @@ pub fn start(app: &Arc<App>) {
 }
 
 fn open_url(app: &Arc<App>, url: &str) {
-    if let Err(error) = platform::open_url(url) {
+    opened(app, url, platform::open_url(url));
+}
+
+/// Opens a page to sign in on. Whoever hears that it is done calls
+/// `platform::come_back`.
+fn open_sign_in(app: &Arc<App>, url: &str) {
+    opened(app, url, platform::open_sign_in(url));
+}
+
+fn opened(app: &Arc<App>, url: &str, result: Result<(), String>) {
+    if let Err(error) = result {
         tracing::warn!(target: "app", error, "could not open the browser");
         app.notify(format!("Could not open {url}"));
     }

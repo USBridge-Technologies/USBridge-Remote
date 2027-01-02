@@ -123,8 +123,12 @@ model! {
         hdr_available: bool,
         virtual_display_supported: bool,
         fec: Option<Fec>,
+        source: Option<VideoSource>,
         sunshine_port: u16,
     }
+    /// What of the screen is streamed. `picture_shape` is whose shape the
+    /// picture has: of the `source`, of the `desktop`, or as asked if empty.
+    VideoSource { mode: String, width: u32, height: u32, picture_shape: String, }
     VideoMode { id: String, name: String, description: String, }
     CaptureMode { width: u32, height: u32, #[serde(deserialize_with = "list")] fps: Vec<u32>, pixel_format: String, }
     Fec { percent: u8, auto: bool, auto_supported: bool, min_percent: u8, max_percent: u8, }

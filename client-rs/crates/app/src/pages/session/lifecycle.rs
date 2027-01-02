@@ -9,6 +9,7 @@ use super::{cursors::show_cursors, fullscreen::set_fullscreen, keep_awake::keep_
 use crate::{
     app::App,
     pages::{benchmark, close_dialog, game, host, on},
+    platform,
     session::{self, News, clipboard, pads, uplink, usb},
     ui::{AppWindow, Session, SessionMenu, SessionPhase},
 };
@@ -53,6 +54,7 @@ fn tell(app: &Arc<App>, window: &AppWindow, generation: u64, news: News) {
             uplink::resume(app);
             pads::resume(app);
             hold_wifi(app, true);
+            platform::keep_streaming(true);
         }
         News::Ended => stopped(app, window, "The machine ended the stream."),
         News::Failed(reason) => stopped(app, window, reason),
@@ -66,6 +68,7 @@ fn stopped(app: &Arc<App>, window: &AppWindow, reason: impl Into<SharedString>) 
     uplink::stop(app);
     pads::stop(app);
     hold_wifi(app, false);
+    platform::keep_streaming(false);
     session::halt(app);
     window.global::<Session>().set_stats(SharedString::default());
     show(window, SessionPhase::Failed, reason);
@@ -85,6 +88,7 @@ pub(super) fn disconnect(app: &Arc<App>, window: &AppWindow) {
     uplink::stop(app);
     pads::stop(app);
     hold_wifi(app, false);
+    platform::keep_streaming(false);
     global.set_keyboard(false);
     session::close(app);
     show(window, SessionPhase::Closed, "");

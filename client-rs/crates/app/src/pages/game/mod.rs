@@ -10,9 +10,8 @@ mod fingers;
 use std::sync::Arc;
 
 use slint::ComponentHandle;
-use usbridge_core::game::Phase;
 
-use crate::{app::{App, lock}, pages::on, platform, ui::{AppWindow, Game as Page, TouchPhase}};
+use crate::{app::{App, lock}, pages::{on, phase_of}, platform, ui::{AppWindow, Game as Page}};
 use editor::bind_editor;
 use fingers::mark;
 use library::{choose, paste, switch};
@@ -22,7 +21,7 @@ pub use fingers::touched;
 pub(super) use drawing::covers;
 pub(super) use library::{leave, meet};
 pub(crate) use library::open_menu;
-pub use state::Game;
+pub use state::{Game, is_on, no_controls, wanted_layer};
 
 pub fn bind(app: &Arc<App>, window: &AppWindow) {
     bind_menu(app, window);
@@ -32,10 +31,15 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
 fn bind_menu(app: &Arc<App>, window: &AppWindow) {
     window.global::<Page>().set_layer(platform::GAME_LAYER);
     window.global::<Page>().set_handheld(platform::HANDHELD);
-    let controls = app.controls.clone();
+    let me = app.me();
     platform::on_controls_touched(move |finger, phase, at| {
-        controls.touch(finger, phase, at);
-        controls.marks()
+        let Some(app) = me.upgrade() else { return Vec::new() };
+        if !lock(&app.game).on {
+            app.touchpad.touch(finger, phase, at);
+            return Vec::new();
+        }
+        app.controls.touch(finger, phase, at);
+        app.controls.marks()
     });
     show(app, window);
     on!(app, window, Page, on_arrange, |app, w, visible, x, y, width, height| {
@@ -45,13 +49,7 @@ fn bind_menu(app: &Arc<App>, window: &AppWindow) {
         }
     });
     on!(app, window, Page, on_touch, |app, w, phase, x, y| {
-        let phase = match phase {
-            TouchPhase::Down => Phase::Down,
-            TouchPhase::Moved => Phase::Moved,
-            TouchPhase::Up => Phase::Up,
-            TouchPhase::Lost => Phase::Lost,
-        };
-        app.controls.touch(0, phase, (x, y));
+        app.controls.touch(0, phase_of(phase), (x, y));
         mark(app, w);
     });
     on!(app, window, Page, on_switch, |app, w, on| switch(app, w, on));

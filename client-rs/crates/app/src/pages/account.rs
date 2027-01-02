@@ -3,8 +3,8 @@ use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
 use slint::ComponentHandle;
 use usbridge_core::{account::LoginError, activity::{Category, Entry}, sync::SyncError};
 
-use super::{on, open_url};
-use crate::{app::App, model, ui::{AppWindow, License, Shell, User}};
+use super::{on, open_sign_in};
+use crate::{app::App, model, platform, ui::{AppWindow, License, Shell, User}};
 
 /// One browser sign-in at a time.
 static SIGNING_IN: AtomicBool = AtomicBool::new(false);
@@ -50,7 +50,7 @@ pub(super) async fn log_in(app: &Arc<App>, tell: impl FnOnce(&Arc<App>, String))
     let first = !SIGNING_IN.swap(true, Ordering::Relaxed);
     let result = async {
         let start = account.start_login().await?;
-        open_url(app, &start.verification_url);
+        open_sign_in(app, &start.verification_url);
         tell(app, start.verification_url);
         app.on_ui(refresh);
         account.finish_login(&start.code).await
@@ -60,6 +60,7 @@ pub(super) async fn log_in(app: &Arc<App>, tell: impl FnOnce(&Arc<App>, String))
         SIGNING_IN.store(false, Ordering::Relaxed);
     }
     if result.is_ok() {
+        platform::come_back();
         app.record(Entry::user(Category::Account, "Signed in", account.email().unwrap_or_default()));
     }
     result

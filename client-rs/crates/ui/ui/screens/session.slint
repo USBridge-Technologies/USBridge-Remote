@@ -200,9 +200,9 @@ export component SessionScreen inherits FocusScope {
     changed inset-right => { root.arrange-game(); }
     changed inset-bottom => { root.arrange-game(); }
     function cover() {
-        Session.cover(0, Session.menu != SessionMenu.none, menu.x, menu.y, menu.width, menu.height);
-        Session.cover(2, keyboard.visible, keyboard.x, keyboard.y, keyboard.width, keyboard.height);
-        Session.cover(1, submenu.visible, submenu.x, submenu.y, submenu.width, submenu.height);
+        Session.cover(0, Session.menu != SessionMenu.none, menu.absolute-position.x, menu.absolute-position.y, menu.width, menu.height);
+        Session.cover(2, keyboard.visible, keyboard.absolute-position.x, keyboard.absolute-position.y, keyboard.width, keyboard.height);
+        Session.cover(1, submenu.visible, submenu.absolute-position.x, submenu.absolute-position.y, submenu.width, submenu.height);
     }
     init => { root.focus(); root.arrange(); }
     changed show-video => {

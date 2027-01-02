@@ -28,8 +28,8 @@ export global MenuSizes {
     out property <length> card: self.card-state + self.divider + Viewport.main-menu-row + self.around;
     out property <length> tools: self.tile-rows * self.tile + (self.tile-rows - 1) * self.tile-gap + 2 * self.tiles-padding + 2px;
     out property <length> layout: 3 * Viewport.main-menu-row + self.around;
-    private property <int> cursors: !Session.can-capture ? (Host.kvm ? 0 : 1) : Host.kvm ? 2 : 3;
-    out property <length> mouse: ((Session.can-capture ? 2 : 1) + self.cursors) * Viewport.main-menu-row + (self.cursors > 0 ? self.divider : 0px) + self.around;
+    private property <int> cursors: !Session.has-cursor ? (Host.kvm ? 0 : 1) : Host.kvm ? 2 : 3;
+    out property <length> mouse: ((Session.can-capture || Session.can-touch-cursor ? 2 : 1) + self.cursors) * Viewport.main-menu-row + (self.cursors > 0 ? self.divider : 0px) + self.around;
     // Entries that explain themselves.
     out property <length> told: 70px;
     out property <length> wifi: (Session.wifi-driver ? 2 * self.told + self.divider : self.told) + self.around;

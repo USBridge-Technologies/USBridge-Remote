@@ -5,6 +5,7 @@ pub mod bench;
 pub mod choices;
 pub mod clipboard;
 pub mod controls;
+mod frame;
 pub mod images;
 pub mod keyboard;
 pub mod media;
@@ -15,8 +16,10 @@ mod remote;
 mod stream;
 mod target;
 pub mod touch;
+pub mod touchpad;
 pub mod uplink;
 pub mod usb;
+mod view;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod vision;
 
