@@ -1,9 +1,9 @@
 // A page about a machine: its sections of rows.
 
-import { ControlSize, Button, ButtonKind, Divider, EmptyState, Fade, Headline, Icon, Icons, Meter, Mono, Overline, PageBody, Palette, Select, Size, Small, Space, Type, Viewport } from "../../kit.slint";
+import { ControlSize, Divider, EmptyState, Fade, Headline, Icon, Icons, Meter, Mono, Overline, PageBody, Palette, Select, Size, Small, Space, Type, Viewport } from "../../kit.slint";
 import { Asked, Host, HostPage, HostSection, Look } from "../../state.slint";
 import { Facts } from "facts.slint";
-import { Pages, RebootButton } from "pages.slint";
+import { BackToControl, Pages, RebootButton } from "pages.slint";
 import { PortMeter } from "port.slint";
 import { Actions, AnyRow } from "rows.slint";
 
@@ -94,7 +94,7 @@ export component HostContent inherits VerticalLayout {
         padding-right: Space.lg;
         padding-bottom: Space.md;
         spacing: Space.xs;
-        Button { kind: ButtonKind.ghost; icon: Icons.arrow-left; text: @tr("To Control"); clicked => { Host.open(HostPage.control); } }
+        BackToControl { }
         if Pages.about-devices && Host.port.known: PortMeter { }
         if Host.page == HostPage.system: RebootButton { }
     }

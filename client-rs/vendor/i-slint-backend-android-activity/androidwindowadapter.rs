@@ -187,11 +187,9 @@ impl i_slint_core::window::WindowAdapterInternal for AndroidWindowAdapter {
     }
 
     fn safe_area_inset(&self) -> PhysicalEdges {
-        if self.fullscreen.get() {
-            Default::default()
-        } else {
-            self.java_helper.get_safe_area().unwrap_or_else(|e| print_jni_error(&self.app, e))
-        }
+        // USBridge: in fullscreen too, where there still is a camera. Java tells
+        // of it in any case, so it depended on which of the two came last.
+        self.java_helper.get_safe_area().unwrap_or_else(|e| print_jni_error(&self.app, e))
     }
 }
 

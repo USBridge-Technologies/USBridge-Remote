@@ -321,6 +321,9 @@ pub struct Layout {
     /// Between the inputs that one button presses together.
     #[serde(skip_serializing_if = "is_default")]
     pub gap_ms: u32,
+    /// Controls look the same while they are pressed.
+    #[serde(skip_serializing_if = "is_default")]
+    pub quiet: bool,
     pub free: Free,
     pub controls: Vec<Control>,
 }

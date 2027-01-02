@@ -86,8 +86,9 @@ export component NavRow inherits Rectangle {
     }
     HorizontalLayout {
         padding-left: root.nested ? 46px : Space.lg;
-        padding-right: Space.lg;
-        spacing: 14px;
+        // A narrow panel has to have room for the words.
+        padding-right: Viewport.compact && root.tag != "" ? Space.sm : Space.lg;
+        spacing: Viewport.compact ? 10px : 14px;
         if !root.nested && root.icon.width > 0: VerticalLayout {
             alignment: center;
             Icon { source: root.icon; tint: root.stands-out ? Palette.text : Palette.text-secondary; }

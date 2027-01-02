@@ -1,6 +1,6 @@
 // The controls for games, as they lie over the picture and in their editor.
 
-import { ControlSize, Button, ButtonKind, CloseButton, Divider, Fade, GameLooks, Icon, IconButton, Icons, Label, MenuItem, MenuPanel, Mono, Motion, Palette, Segmented, Select, Size, Slider, SliderLine, Small, Space, SwitchLine, TextField, Title, Type, Viewport } from "../kit.slint";
+import { ControlSize, Button, ButtonKind, CloseButton, Divider, EdgeFill, Fade, GameLooks, Icon, IconButton, Icons, Label, MenuItem, MenuPanel, Mono, Motion, Palette, Segmented, Select, Size, Slider, SliderLine, Small, Space, SwitchLine, TextField, Title, Type, Viewport } from "../kit.slint";
 import { Game, GameAdd, GameControl, GameKind, GameSetting, GameShape, Session, TouchPhase } from "../state.slint";
 
 component ControlFace inherits Rectangle {
@@ -75,7 +75,7 @@ component Panel inherits Rectangle {
     in property <string> title;
     in property <length> widest: 420px;
     callback closed;
-    background: Palette.dimming;
+    EdgeFill { up: true; down: true; fill: Palette.dimming; }
     TouchArea { clicked => { root.closed(); } }
     card := Rectangle {
         width: min(root.widest, parent.width - 2 * Space.sm);
@@ -153,6 +153,7 @@ component LayoutPanel inherits Panel {
     title: @tr("Layout");
     LabelField { name: @tr("Name"); value: Game.board-name; changed-to(text) => { Game.rename(text); } }
     Slider { name: @tr("Opacity"); value: Game.board-opacity; last: 17; value-text: (15 + Game.board-opacity * 5) + "%"; changed-to(step) => { Game.change(GameSetting.opacity, step); } }
+    SwitchLine { text: @tr("Highlight pressed controls"); checked: Game.board-highlight; toggled(on) => { Game.change(GameSetting.highlight, on ? 1 : 0); } }
     Choice { name: @tr("Touch beside the controls"); options: [@tr("Pointer"), @tr("Turns the camera"), @tr("Moves the mouse"), @tr("Nothing")]; index: Game.board-free; selected(i) => { Game.change(GameSetting.free, i); } }
 }
 
@@ -211,7 +212,7 @@ export component GameEditor inherits Rectangle {
     VerticalLayout {
         Rectangle {
             height: 44px;
-            background: Palette.sidebar;
+            EdgeFill { up: true; fill: Palette.sidebar; }
             HorizontalLayout {
                 padding-left: Space.sm;
                 padding-right: Space.sm;
@@ -286,7 +287,7 @@ export component GameEditor inherits Rectangle {
         Divider { }
         Rectangle {
             height: 44px;
-            background: Palette.sidebar;
+            EdgeFill { down: true; fill: Palette.sidebar; }
             if !root.any: Small { text: @tr("Select a control to edit"); color: Palette.text-muted; }
             if root.any: HorizontalLayout {
                 padding-left: Space.sm;

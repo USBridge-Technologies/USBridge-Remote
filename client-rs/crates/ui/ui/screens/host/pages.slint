@@ -47,6 +47,14 @@ export component KvmRows inherits VerticalLayout {
     PageRow { nested: root.nested; page: HostPage.events; icon: Icons.list; }
 }
 
+// The way back of a phone.
+export component BackToControl inherits Button {
+    kind: ButtonKind.quiet;
+    icon: Icons.arrow-left;
+    text: @tr("To Control");
+    clicked => { Host.open(HostPage.control); }
+}
+
 export component RebootButton inherits Button {
     kind: ButtonKind.danger;
     icon: Icons.power;

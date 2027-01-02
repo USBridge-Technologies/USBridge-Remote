@@ -1,6 +1,6 @@
 // What the dialogs are made of.
 
-import { Label, Modal, Mono, Overline, Palette, Small, Space, Toggle, Viewport } from "../../kit.slint";
+import { Label, Modal, Mono, Overline, Palette, Size, Small, Space, Toggle, Viewport } from "../../kit.slint";
 import { Dialog, Shell } from "../../state.slint";
 
 export component AppModal inherits Modal {
@@ -40,6 +40,7 @@ export component Beside inherits GridLayout {
 }
 
 // A switch before its name, with what it does below.
+// On a phone the switch is on the right, like everywhere else there.
 export component LeadingSwitch inherits Rectangle {
     in property <string> text;
     in property <string> tag;
@@ -52,14 +53,15 @@ export component LeadingSwitch inherits Rectangle {
         spacing: Space.sm;
         HorizontalLayout {
             spacing: Space.md;
-            VerticalLayout { alignment: center; toggle := Toggle { label: root.text; checked: root.checked; toggled(on) => { root.toggled(on); } } }
+            if !Viewport.compact: VerticalLayout { alignment: center; Toggle { label: root.text; checked: root.checked; toggled(on) => { root.toggled(on); } } }
             Label { text: root.text; }
             if root.tag != "": Mono { text: root.tag; color: Palette.text-muted; }
             Rectangle { }
             @children
+            if Viewport.compact: VerticalLayout { alignment: center; Toggle { label: root.text; checked: root.checked; toggled(on) => { root.toggled(on); } } }
         }
         if root.note != "": HorizontalLayout {
-            padding-left: toggle.width + Space.md;
+            padding-left: Viewport.compact ? 0px : Size.switch + Space.md;
             Small { text: root.note; color: root.alarming ? Palette.danger : Palette.text-muted; wrap: word-wrap; }
         }
     }

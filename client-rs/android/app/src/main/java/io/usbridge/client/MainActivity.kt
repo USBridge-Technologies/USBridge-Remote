@@ -9,12 +9,16 @@ import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
 import android.view.HapticFeedbackConstants
+import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import androidx.annotation.Keep
 import androidx.browser.customtabs.CustomTabsIntent
 import java.io.File
@@ -43,6 +47,18 @@ class MainActivity : NativeActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         current = this
         super.onCreate(savedInstanceState)
+        showBars()
+    }
+
+    override fun onConfigurationChanged(config: Configuration) {
+        super.onConfigurationChanged(config)
+        showBars()
+    }
+
+    /** The system shows its bars again for whatever had the focus meanwhile. */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) showBars()
     }
 
     override fun onDestroy() {
@@ -166,9 +182,33 @@ class MainActivity : NativeActivity() {
 
     fun hideControls() = runOnUiThread { controls.hide() }
 
-    /** Turns a phone. A tablet has room either way, and stays as it is held. */
+    private val isTablet get() = resources.configuration.smallestScreenWidthDp >= TABLET
+    private var isFullscreen = false
+
+    /**
+     * The clock and the buttons of the system. A phone held sideways has no
+     * room for them, and there they would lie over the app's own bar and take
+     * its taps. A swipe from the edge brings them for a moment.
+     */
+    private fun showBars() {
+        val hidden = isFullscreen || !isTablet && resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val bars = window.insetsController ?: return
+            bars.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (hidden) bars.hide(WindowInsets.Type.systemBars()) else bars.show(WindowInsets.Type.systemBars())
+        } else {
+            @Suppress("DEPRECATION")
+            val flags = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+            @Suppress("DEPRECATION")
+            window.decorView.apply { systemUiVisibility = if (hidden) systemUiVisibility or flags else systemUiVisibility and flags.inv() }
+        }
+    }
+
+    /** For the picture on the whole screen. Turns a phone; a tablet has room either way, and stays as it is held. */
     fun setLandscape(on: Boolean) = runOnUiThread {
-        if (resources.configuration.smallestScreenWidthDp >= TABLET) return@runOnUiThread
+        isFullscreen = on
+        showBars()
+        if (isTablet) return@runOnUiThread
         requestedOrientation = if (on) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     }
 }

@@ -10,7 +10,16 @@ pub enum InputTool {
     Layout,
     Mouse,
     Clipboard,
+    /// This and the next ones with a word about phones are in the order of a
+    /// phone's bar only. A wide one has them in places of their own.
+    Game,
     Screenshot,
+    /// On phones.
+    Sound,
+    /// On phones.
+    Stats,
+    /// On phones.
+    StatsSettings,
     Hotkeys,
     KeepAlive,
     Benchmark,
@@ -24,14 +33,15 @@ pub enum InputTool {
 }
 
 impl InputTool {
-    pub const ALL: [Self; 13] = [
-        Self::Keyboard, Self::Layout, Self::Mouse, Self::Clipboard, Self::Screenshot,
+    pub const ALL: [Self; 17] = [
+        Self::Keyboard, Self::Layout, Self::Mouse, Self::Clipboard, Self::Game, Self::Screenshot,
+        Self::Sound, Self::Stats, Self::StatsSettings,
         Self::Hotkeys, Self::KeepAlive, Self::Benchmark, Self::Wifi, Self::Network, Self::Card, Self::Scripts, Self::Mcp,
     ];
 }
 
 /// Each of them once, whatever an older or a newer build has written.
-fn every_tool<'de, D: serde::Deserializer<'de>>(from: D) -> Result<[InputTool; 13], D::Error> {
+fn every_tool<'de, D: serde::Deserializer<'de>>(from: D) -> Result<[InputTool; 17], D::Error> {
     let named = Vec::<serde_json::Value>::deserialize(from)?.into_iter().filter_map(|v| serde_json::from_value(v).ok());
     let mut order = Vec::new();
     for tool in named {
@@ -64,6 +74,7 @@ pub struct Toolbar {
     pub layout: bool,
     pub mouse: bool,
     pub clipboard: bool,
+    pub game: bool,
     pub screenshot: bool,
     pub hotkeys: bool,
     pub keep_alive: bool,
@@ -78,13 +89,13 @@ pub struct Toolbar {
     pub more: bool,
     pub route: bool,
     #[serde(deserialize_with = "every_tool")]
-    pub order: [InputTool; 13],
+    pub order: [InputTool; 17],
 }
 
 impl Toolbar {
     pub const EVERYTHING: Self = Self {
         video: true, display: true, rate: true, size: true, sound: true, stats: true, stats_settings: true,
-        keyboard: true, layout: true, mouse: true, clipboard: true, screenshot: true,
+        keyboard: true, layout: true, mouse: true, clipboard: true, game: false, screenshot: true,
         hotkeys: true, keep_alive: true, benchmark: true, wifi: true, network: true, card: true, scripts: true, mcp: true,
         fullscreen: true, more: true, route: true, order: InputTool::ALL,
     };
@@ -93,10 +104,15 @@ impl Toolbar {
     /// Only the way out of a small window.
     pub const MINIMAL: Self = Self {
         video: false, display: false, rate: false, size: false, sound: false, stats: false, stats_settings: false,
-        keyboard: false, layout: false, mouse: false, clipboard: false, screenshot: false,
+        keyboard: false, layout: false, mouse: false, clipboard: false, game: false, screenshot: false,
         hotkeys: false, keep_alive: false, benchmark: false, wifi: false, network: false, card: false, scripts: false, mcp: false,
         fullscreen: true, more: false, route: false, order: InputTool::ALL,
     };
+
+    /// A phone's bar with all of its tools.
+    pub const PHONE_EVERYTHING: Self = Self { game: true, ..Self::EVERYTHING };
+    /// What fits on a phone without scrolling.
+    pub const PHONE_UNIVERSAL: Self = Self { keyboard: true, layout: true, mouse: true, clipboard: true, more: true, ..Self::MINIMAL };
 
     fn place(&mut self, tool: InputTool) -> &mut bool {
         match tool {
@@ -104,7 +120,11 @@ impl Toolbar {
             InputTool::Layout => &mut self.layout,
             InputTool::Mouse => &mut self.mouse,
             InputTool::Clipboard => &mut self.clipboard,
+            InputTool::Game => &mut self.game,
             InputTool::Screenshot => &mut self.screenshot,
+            InputTool::Sound => &mut self.sound,
+            InputTool::Stats => &mut self.stats,
+            InputTool::StatsSettings => &mut self.stats_settings,
             InputTool::Hotkeys => &mut self.hotkeys,
             InputTool::KeepAlive => &mut self.keep_alive,
             InputTool::Benchmark => &mut self.benchmark,
@@ -174,13 +194,13 @@ mod tests {
     fn the_bar_s_tools_come_first_and_move_among_themselves() {
         use InputTool::*;
         let mut bar = Toolbar::UNIVERSAL;
-        assert_eq!(bar.inputs(), (vec![Keyboard, Layout, Mouse, Clipboard, Screenshot, Wifi, Network, Card, Scripts, Mcp], vec![Hotkeys, KeepAlive, Benchmark]));
-        bar.shift(9, 1);
+        assert_eq!(bar.inputs(), (vec![Keyboard, Layout, Mouse, Clipboard, Screenshot, Sound, Stats, StatsSettings, Wifi, Network, Card, Scripts, Mcp], vec![Game, Hotkeys, KeepAlive, Benchmark]));
+        bar.shift(12, 1);
         bar.switch(KeepAlive, true);
         bar.switch(Layout, false);
-        assert_eq!(bar.inputs(), (vec![Keyboard, Mcp, Mouse, Clipboard, Screenshot, Wifi, Network, Card, Scripts, KeepAlive], vec![Layout, Hotkeys, Benchmark]));
+        assert_eq!(bar.inputs(), (vec![Keyboard, Mcp, Mouse, Clipboard, Screenshot, Sound, Stats, StatsSettings, Wifi, Network, Card, Scripts, KeepAlive], vec![Layout, Game, Hotkeys, Benchmark]));
         let before = bar;
-        bar.shift(0, 10);
+        bar.shift(0, 13);
         assert_eq!(bar, before, "there is nothing to pass");
     }
 }

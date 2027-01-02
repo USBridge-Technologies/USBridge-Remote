@@ -1,6 +1,6 @@
 // The choices of the picture.
 
-import { ChoiceGrid, Divider, Segmented, Select, Slider, Small, Space, SwitchLine, Viewport } from "../../kit.slint";
+import { ChoiceGrid, ControlSize, Divider, Icon, Icons, Palette, Segmented, Size, Select, Slider, Small, Space, SwitchLine, Viewport } from "../../kit.slint";
 import { Session } from "../../state.slint";
 import { Beside, Named } from "parts.slint";
 
@@ -38,12 +38,35 @@ export component VirtualFields inherits VerticalLayout {
     }
 }
 
+// A phone has room for the first few.
+component SizeChoice inherits VerticalLayout {
+    private property <int> few: 6;
+    private property <bool> open: Session.size >= root.few;
+    spacing: Space.sm;
+    ChoiceGrid { calm: true; most: root.open ? self.options.length : root.few; options: Session.sizes; index: Session.size; selected(i) => { Session.set-size(i); } }
+    if Session.sizes.length > root.few: Rectangle {
+        height: Viewport.control-small;
+        accessible-role: button;
+        accessible-label: more.text;
+        accessible-expandable: true;
+        accessible-expanded: root.open;
+        accessible-action-default => { root.open = !root.open; }
+        HorizontalLayout {
+            alignment: start;
+            spacing: 6px;
+            more := Small { text: root.open ? @tr("Fewer resolutions") : @tr("More resolutions"); vertical-alignment: center; }
+            Icon { source: root.open ? Icons.chevron-up : Icons.chevron-down; size: Size.icon-small; tint: Palette.text-secondary; }
+        }
+        TouchArea { mouse-cursor: pointer; clicked => { root.open = !root.open; } }
+    }
+}
+
 export component BasicVideo inherits VerticalLayout {
     spacing: Space.lg;
-    Named { name: @tr("Codec"); Segmented { strong: true; options: Session.codecs; index: Session.codec; selected(i) => { Session.set-codec(i); } } }
+    Named { name: @tr("Codec"); Segmented { strong: true; calm: true; options: Session.codecs; index: Session.codec; selected(i) => { Session.set-codec(i); } } }
     // A phone shows them all; a wide window has them in its bar, too.
-    if Viewport.compact: Named { name: @tr("Frame rate"); ChoiceGrid { columns: 3; options: Session.rates; index: Session.rate; selected(i) => { Session.set-rate(i); } } }
-    if Viewport.compact: Named { name: @tr("Resolution"); ChoiceGrid { options: Session.sizes; index: Session.size; selected(i) => { Session.set-size(i); } } }
+    if Viewport.compact: Named { name: @tr("Frame rate"); ChoiceGrid { calm: true; columns: 3; options: Session.rates; index: Session.rate; selected(i) => { Session.set-rate(i); } } }
+    if Viewport.compact: Named { name: @tr("Resolution"); SizeChoice { } }
     if !Viewport.compact: PictureFields { }
 }
 

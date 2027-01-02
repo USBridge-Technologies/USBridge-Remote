@@ -279,7 +279,7 @@ export component EventRow inherits VerticalLayout {
 export component AnyRow inherits VerticalLayout {
     in property <HostRow> item;
     in property <bool> first;
-    if root.item.look == Look.offer: KvmOffer { }
+    if root.item.look == Look.offer: VerticalLayout { padding-bottom: Space.sm; KvmOffer { } }
     if root.item.look == Look.device: DeviceRow { item: root.item; }
     if root.item.look == Look.status: StatusRow { item: root.item; }
     if root.item.look == Look.setting: ValueRow { item: root.item; }

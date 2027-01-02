@@ -30,7 +30,7 @@ export enum GameKind { menu, button, stick, area, pad-button, pad-stick }
 export enum GameAdd { button, stick, area, pad-button, pad-stick, dpad }
 
 // What the editor changes, of the selected control and of the whole layout.
-export enum GameSetting { size, mapping, floating, mode, rate, lock, look, sens, diagonal, outer, hold, opacity, free }
+export enum GameSetting { size, mapping, floating, mode, rate, lock, look, sens, diagonal, outer, hold, opacity, highlight, free }
 
 // The selected control. Numbers count the choices or the steps of a slider.
 export struct GameItem {
@@ -75,6 +75,7 @@ export global Game {
     in property <[GameControl]> board;
     in property <string> board-name;
     in property <int> board-opacity;
+    in property <bool> board-highlight: true;
     in property <int> board-free;
     in property <int> selected: -1;
     in property <GameItem> item;

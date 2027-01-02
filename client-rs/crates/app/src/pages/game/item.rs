@@ -83,13 +83,14 @@ pub(super) fn change(layout: &mut Layout, selected: Option<usize>, setting: Game
     let steps = value.max(0) as f32;
     match setting {
         GameSetting::Opacity => return layout.opacity = ((FAINTEST + steps * OPACITY_STEP) / 100.0).min(1.0),
+        GameSetting::Highlight => return layout.quiet = value == 0,
         GameSetting::Free => return layout.free.mode = FREE.get(index).copied().unwrap_or_default(),
         _ => {}
     }
     let Some(control) = selected.and_then(|i| layout.controls.get_mut(i)) else { return };
     let on = value != 0;
     match setting {
-        GameSetting::Opacity | GameSetting::Free => {}
+        GameSetting::Opacity | GameSetting::Highlight | GameSetting::Free => {}
         GameSetting::Size => control.resize(SMALLEST + steps * SIZE_STEP),
         GameSetting::Mapping => match control.kind {
             Kind::PadButton => {
@@ -179,7 +180,9 @@ mod tests {
         assert_eq!((shown.size, shown.mode, shown.rate, shown.lock, shown.look, shown.sens), (17, 3, 6, true, true, 9));
         change(&mut layout, None, GameSetting::Opacity, 17);
         change(&mut layout, None, GameSetting::Free, 2);
-        assert_eq!((layout.opacity, layout.free.mode), (1.0, FreeMode::Look));
+        assert!(!layout.quiet);
+        change(&mut layout, None, GameSetting::Highlight, 0);
+        assert_eq!((layout.opacity, layout.free.mode, layout.quiet), (1.0, FreeMode::Look, true));
 
         let mut stick = added(GameAdd::Stick).remove(0);
         stick.keys = DIRECTIONS[0].1.map(Into::into).into();

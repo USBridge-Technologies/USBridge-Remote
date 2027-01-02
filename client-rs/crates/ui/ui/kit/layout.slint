@@ -42,7 +42,8 @@ export component PageHeader inherits Rectangle {
             }
         }
     }
-    if Viewport.compact: Divider { y: parent.height - 1px; }
+    // To the edges of a phone held sideways.
+    if Viewport.compact: Divider { x: -Viewport.edge-left; y: parent.height - 1px; width: parent.width + Viewport.edge-left + Viewport.edge-right; }
 }
 
 // The scrolling part of a page, never wider than the page.
@@ -196,6 +197,22 @@ export component EmptyState inherits VerticalLayout {
     Body { text: root.note; horizontal-alignment: center; wrap: word-wrap; }
 }
 
+// Fills its parent, and goes on to the edges of a phone's screen: beside the
+// camera, above under the clock, below under the system's buttons.
+export component EdgeFill inherits Rectangle {
+    in property <brush> fill;
+    in property <bool> up;
+    in property <bool> down;
+    in property <bool> right: true;
+    Rectangle {
+        x: -Viewport.edge-left;
+        y: root.up ? -Viewport.edge-top : 0px;
+        width: root.width + Viewport.edge-left + (root.right ? Viewport.edge-right : 0px);
+        height: root.height + (root.up ? Viewport.edge-top : 0px) + (root.down ? Viewport.edge-bottom : 0px);
+        background: root.fill;
+    }
+}
+
 // Dims the window and centres a card with a title, a body and, below a line,
 // buttons. The ✕ leaves it without doing anything.
 export component Modal inherits Rectangle {
@@ -229,11 +246,13 @@ export component Modal inherits Rectangle {
     private property <bool> filled: root.card-height > 0px;
     // Rises from the bottom of a phone.
     in property <bool> sheet;
+    // The button only closes what has changed already.
+    in property <bool> calm;
     // The button has to be held.
     in property <bool> hold;
     // Dragging is for what is inside: only the wheel scrolls.
     in property <bool> steady;
-    private property <bool> low: root.sheet && Viewport.compact;
+    private property <bool> low: root.sheet && Viewport.upright;
     callback confirmed;
     callback other-chosen;
     callback offer-chosen;
@@ -260,7 +279,8 @@ export component Modal inherits Rectangle {
             reject
         }
         Rectangle {
-            width: root.low ? root.width : min(root.width - 2 * Space.lg, root.card-width);
+            // No wider on a phone held sideways, unless it is a place to work in.
+            width: root.low ? root.width : min(root.width - 2 * Space.lg, Viewport.compact && !root.filled ? min(root.card-width, 480px) : root.card-width);
             height: min(root.height - (root.low ? Size.top-bar : 2 * Space.lg), root.filled ? root.card-height : card.preferred-height);
             y: root.low ? root.height - self.height : (root.height - self.height) / 2;
             border-radius: Size.radius-lg;
@@ -323,13 +343,13 @@ export component Modal inherits Rectangle {
                     padding: Space.lg;
                     padding-left: Space.xl;
                     padding-right: Space.xl;
-                    alignment: Viewport.compact && root.other == "" ? stretch : end;
+                    alignment: !Viewport.compact ? end : root.other == "" ? stretch : space-between;
                     spacing: Space.sm;
                     if root.other != "": Button { kind: ghost; text: root.other; enabled: root.confirm-enabled && !root.busy; clicked => { root.other-chosen(); } }
                     if !root.hold: Button {
                         horizontal-stretch: 1;
                         icon: root.confirm-icon;
-                        kind: root.dangerous ? ButtonKind.danger : ButtonKind.primary;
+                        kind: root.dangerous ? ButtonKind.danger : root.calm ? ButtonKind.secondary : ButtonKind.primary;
                         text: root.busy ? @tr("Working…") : root.confirm;
                         enabled: root.confirm-enabled && !root.busy;
                         clicked => { root.confirmed(); }

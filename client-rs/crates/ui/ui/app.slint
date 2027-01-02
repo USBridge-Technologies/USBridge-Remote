@@ -27,8 +27,17 @@ export component AppWindow inherits Window {
 
     // False if there is nothing left but to leave.
     public function go-back() -> bool { return Back.anywhere(); }
-    init => { Viewport.width = self.width; back.focus(); }
-    changed width => { Viewport.width = self.width; }
+    function fit() {
+        Viewport.width = self.width;
+        Viewport.edge-left = self.safe-area-insets.left;
+        Viewport.edge-top = self.safe-area-insets.top;
+        Viewport.edge-right = self.safe-area-insets.right;
+        Viewport.edge-bottom = self.safe-area-insets.bottom;
+    }
+    property <length> edges: self.safe-area-insets.left + self.safe-area-insets.top * 3 + self.safe-area-insets.right * 5 + self.safe-area-insets.bottom * 7;
+    init => { root.fit(); back.focus(); }
+    changed width => { root.fit(); }
+    changed edges => { root.fit(); }
 
     if Session.phase != SessionPhase.closed: SessionScreen {
         // In fullscreen the picture may go below the phone's camera.

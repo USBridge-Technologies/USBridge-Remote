@@ -1,7 +1,7 @@
 // The tools of a session, as buttons of its bar.
 
 import { IconButton, Icons, Motion, Palette, ToolValue, Viewport } from "../../kit.slint";
-import { Bench, Dialog, Host, HostPage, Mcp, Scripts, Session, SessionMenu, SessionPhase, Shell } from "../../state.slint";
+import { Bench, Dialog, Game, Host, HostPage, Mcp, Scripts, Session, SessionMenu, SessionPhase, Shell } from "../../state.slint";
 import { MenuSizes, Menus } from "menus.slint";
 
 // Opens one of the session's menus under the control that was clicked.
@@ -47,10 +47,12 @@ export component SoundTool inherits Tool {
 }
 
 export component KeyboardTool inherits Tool {
+    // A phone has a keyboard of its own.
+    callback type;
     icon: Icons.keyboard;
     label: @tr("Virtual keyboard");
     on: Session.keyboard && Host.page == HostPage.control;
-    clicked => { Menus.keyboard(); }
+    clicked => { if Viewport.compact { root.type(); } else { Menus.keyboard(); } }
 }
 
 export component LayoutTool inherits MenuTool {
@@ -156,6 +158,14 @@ export component CardTool inherits MenuTool {
     menu: SessionMenu.card;
     icon: Icons.sd-card;
     label: @tr("KVM storage");
+}
+
+export component GameTool inherits MenuTool {
+    menu: SessionMenu.game;
+    icon: Icons.gamepad;
+    label: @tr("Game Mode");
+    on: Game.on;
+    enabled: Session.phase == SessionPhase.live;
 }
 
 export component ScriptsTool inherits BarButton {

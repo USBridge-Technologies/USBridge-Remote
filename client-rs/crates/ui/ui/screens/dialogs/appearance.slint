@@ -1,8 +1,8 @@
 // What the bar of a session has.
 
-import { Card, Divider, Fade, Icon, Icons, Motion, Palette, Segmented, Size, Small, Space, SwitchLine, Tag, Viewport } from "../../kit.slint";
+import { Card, Divider, Fade, Icon, Icons, Motion, Overline, Palette, Segmented, Size, Small, Space, SwitchLine, Tag, Viewport } from "../../kit.slint";
 import { Dialog, InputTool, Session, Shell, ToolbarTools } from "../../state.slint";
-import { InputTools, VideoTools } from "../tools/bars.slint";
+import { InputTools, PhoneTools, VideoTools } from "../tools/bars.slint";
 import { FullscreenTool, MoreTool } from "../tools/buttons.slint";
 import { AppModal } from "parts.slint";
 
@@ -33,6 +33,10 @@ export global ToolNames {
             : tool == InputTool.layout ? @tr("Keyboard Layout")
             : tool == InputTool.mouse ? @tr("Mouse Mode")
             : tool == InputTool.clipboard ? @tr("Clipboard Sync")
+            : tool == InputTool.game ? @tr("Game Mode")
+            : tool == InputTool.sound ? @tr("Mute Audio")
+            : tool == InputTool.stats ? @tr("Telemetry Graph")
+            : tool == InputTool.stats-settings ? @tr("Stats Settings")
             : tool == InputTool.screenshot ? @tr("Screenshot")
             : tool == InputTool.hotkeys ? @tr("Hotkeys (Ctrl+Esc)")
             : tool == InputTool.keep-alive ? @tr("Keep-alive")
@@ -46,7 +50,9 @@ export global ToolNames {
 
 // The tools of the bar, which can be dragged into another order, then the rest.
 export component ToolList inherits Rectangle {
-    private property <length> line: 32px;
+    private property <length> line: Viewport.compact ? Size.finger : 32px;
+    // A finger is on a grip, and is not to scroll.
+    callback gripped(bool);
     // The one being dragged, how far, and where it would go.
     private property <int> from: -1;
     private property <length> way;
@@ -77,7 +83,8 @@ export component ToolList inherits Rectangle {
             }
             SwitchLine {
                 horizontal-stretch: 1;
-                opacity: item.on ? 1 : Fade.disabled;
+                opacity: item.on || Viewport.compact ? 1 : Fade.disabled;
+                quiet: !item.on;
                 text: ToolNames.of(item.tool);
                 checked: item.on;
                 toggled(on) => { Session.switch-tool(item.tool, on); }
@@ -85,11 +92,13 @@ export component ToolList inherits Rectangle {
         }
     }
     // Beside the switches, and still while a row moves. A tap switches it off.
+    // On a phone only the grips: the rest scrolls the list.
     TouchArea {
         private property <bool> dragged;
         x: 0;
         y: 0;
-        width: root.width - 48px;
+        width: Viewport.compact ? Size.finger-small : root.width - 48px;
+        changed pressed => { root.gripped(self.pressed); }
         height: Session.input-tools-on * root.line;
         mouse-cursor: self.pressed ? grabbing : grab;
         moved => {
@@ -100,7 +109,7 @@ export component ToolList inherits Rectangle {
             root.way = clamp(self.mouse-y - self.pressed-y, -root.from * root.line, (Session.input-tools-on - 1 - root.from) * root.line);
         }
         clicked => {
-            if !self.dragged { Session.switch-tool(Session.input-tools[floor(self.pressed-y / root.line)].tool, false); }
+            if !self.dragged && !Viewport.compact { Session.switch-tool(Session.input-tools[floor(self.pressed-y / root.line)].tool, false); }
         }
         pointer-event(event) => {
             if event.kind == PointerEventKind.down { self.dragged = false; }
@@ -124,17 +133,20 @@ export component AppearanceDialog inherits AppModal {
     private property <length> bar-width;
     function save() { Session.choose-tools(root.chosen); root.chosen = Session.tools; }
     title: @tr("Toolbar Appearance");
-    note: @tr("Choose which controls the bar of a session has. All of them stay in the menu.");
+    note: Viewport.compact ? @tr("Choose and reorder items in the bottom toolbar.") : @tr("Choose which controls the bar of a session has. All of them stay in the menu.");
     card-width: max(960px, root.bar-width + 2 * Space.xl);
-    steady: !Viewport.compact;
+    private property <bool> gripped;
+    steady: !Viewport.compact || root.gripped;
+    calm: true;
     confirm: @tr("Done");
-    other: @tr("Reset to Universal");
+    other: Viewport.compact ? @tr("Reset") : @tr("Reset to Universal");
     other-chosen => { Session.choose-preset(1); root.chosen = Session.tools; }
     confirmed => { Shell.dialog = Dialog.none; }
+    if Viewport.compact: Overline { name: @tr("Presets"); font-weight: 500; }
     HorizontalLayout {
         spacing: Space.md;
         if !Viewport.compact: Small { text: @tr("Presets"); horizontal-stretch: 1; }
-        Segmented { horizontal-stretch: Viewport.compact ? 1 : 0; options: [@tr("Minimal"), @tr("Universal"), @tr("Show All")]; index: Session.tools-preset; selected(i) => { Session.choose-preset(i); root.chosen = Session.tools; } }
+        Segmented { strong: Viewport.compact; horizontal-stretch: Viewport.compact ? 1 : 0; options: [@tr("Minimal"), @tr("Universal"), @tr("Show All")]; index: Session.tools-preset; selected(i) => { Session.choose-preset(i); root.chosen = Session.tools; } }
     }
     if !Viewport.compact: Rectangle {
         height: Size.top-bar;
@@ -190,5 +202,27 @@ export component AppearanceDialog inherits AppModal {
             SwitchLine { text: @tr("More Tools (···)"); checked: root.chosen.more; toggled(on) => { root.chosen.more = on; root.save(); } }
             SwitchLine { text: @tr("Connection Method"); checked: root.chosen.route; toggled(on) => { root.chosen.route = on; root.save(); } }
         }
+    }
+    if Viewport.compact: Overline { name: @tr("Live preview"); font-weight: 500; color: Palette.text-muted; }
+    if Viewport.compact: Rectangle {
+        height: Size.top-bar;
+        border-radius: Size.radius;
+        border-width: Size.border;
+        border-color: Palette.divider;
+        background: Palette.sidebar;
+        clip: true;
+        PhoneTools { width: 100%; height: 100%; }
+        // Only to be looked at.
+        TouchArea { }
+    }
+    if Viewport.compact: Divider { }
+    if Viewport.compact: HorizontalLayout {
+        Overline { name: @tr("Input & Tools"); font-weight: 500; horizontal-stretch: 1; }
+        Small { text: @tr("Reorderable"); color: Palette.text-muted; }
+    }
+    if Viewport.compact: VerticalLayout {
+        ToolList { gripped(on) => { root.gripped = on; } }
+        SwitchLine { height: Size.finger; quiet: !self.checked; text: @tr("Fullscreen"); checked: root.chosen.fullscreen; toggled(on) => { root.chosen.fullscreen = on; root.save(); } }
+        SwitchLine { height: Size.finger; quiet: !self.checked; text: @tr("More Tools (···)"); checked: root.chosen.more; toggled(on) => { root.chosen.more = on; root.save(); } }
     }
 }

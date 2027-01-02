@@ -27,7 +27,7 @@
              process. Back reaches it as a key. -->
         <activity
             android:name="io.usbridge.client.MainActivity"
-            android:theme="@style/AppTheme"
+            android:theme="@style/USBridge"
             android:configChanges="orientation|keyboard|keyboardHidden|navigation|screenSize|smallestScreenSize|screenLayout|density|uiMode|locale|layoutDirection|fontScale"
             android:windowSoftInputMode="adjustResize"
             android:launchMode="singleTask"

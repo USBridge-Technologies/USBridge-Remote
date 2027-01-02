@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="USBridge" parent="AppTheme">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <!-- No veil of the system behind its buttons. -->
+        <item name="android:enforceNavigationBarContrast">false</item>
+        <!-- The system shows this while it starts the app. -->
+        <item name="android:windowSplashScreenBackground">@android:color/black</item>
+        <!-- Without the square that launchers put behind it. -->
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
+    </style>
+</resources>

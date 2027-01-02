@@ -20,6 +20,7 @@ pub(super) fn show_draft(game: &Game, window: &AppWindow) {
     model::update(&global.get_board(), layout.controls.iter().map(shown_control).collect(), |m| global.set_board(m));
     global.set_board_opacity(steps(layout.opacity * 100.0, FAINTEST, OPACITY_STEP));
     global.set_board_free(FREE.iter().position(|m| *m == layout.free.mode).unwrap_or(0) as i32);
+    global.set_board_highlight(!layout.quiet);
     global.set_board_name(layout.name.as_str().into());
     global.set_asks(draft.next.is_some());
     let selected = draft.selected.and_then(|i| layout.controls.get(i));

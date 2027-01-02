@@ -1,5 +1,13 @@
-import { ControlSize, Body, Button, ButtonKind, Card, Divider, EmptyState, Headline, Icons, ListRow, Meter, Mono, NavRow, PageBody, Palette, Select, Size, Small, Space, Title, Type, Viewport } from "../kit.slint";
-import { Bench, BenchFigure, BenchTopic, Host, HostPage } from "../state.slint";
+import { ControlSize, Body, Button, ButtonKind, Card, Divider, EmptyState, Headline, IconButton, Icons, ListRow, Meter, Mono, NavRow, PageBody, Palette, Select, Size, Small, Space, Title, Type, Viewport } from "../kit.slint";
+import { Bench, BenchFigure, BenchTopic } from "../state.slint";
+import { BackToControl } from "host/pages.slint";
+
+component StartButton inherits Button {
+    kind: ButtonKind.primary;
+    icon: Icons.play;
+    text: Bench.running ? @tr("Running") : @tr("Start");
+    clicked => { Bench.ask(); }
+}
 
 component TopicRow inherits NavRow {
     in property <BenchTopic> topic;
@@ -99,12 +107,13 @@ export component BenchmarkPage inherits HorizontalLayout {
                 HorizontalLayout {
                     spacing: Space.sm;
                     Headline { text: @tr("Benchmark results"); font-size: Viewport.compact ? Type.title : Type.headline; }
-                    if Bench.when != "" && !Viewport.compact: Body { text: "(" + Bench.when + ")"; vertical-alignment: center; }
+                    if Bench.when != "": Body { text: "(" + Bench.when + ")"; color: Palette.text-muted; font-size: Viewport.compact ? Type.small : Type.body; vertical-alignment: center; overflow: elide; min-width: 0px; }
                     Rectangle { horizontal-stretch: 1; }
                 }
-                if Bench.when != "": Mono { text: (Viewport.compact ? Bench.when + "\n" : "") + Bench.setup; wrap: word-wrap; }
+                if Bench.when != "": Mono { text: Bench.setup; wrap: word-wrap; }
             }
-            VerticalLayout { alignment: center; Button { size: ControlSize.medium; kind: ButtonKind.primary; icon: Icons.play; text: Bench.running ? @tr("Running") : @tr("Start"); clicked => { Bench.ask(); } } }
+            if !Viewport.compact: VerticalLayout { alignment: center; StartButton { size: ControlSize.medium; } }
+            if Viewport.compact && Bench.when != "": VerticalLayout { alignment: center; IconButton { framed: true; icon: Icons.download; label: @tr("Download"); clicked => { Bench.download(); } } }
         }
         Divider { }
         if Viewport.compact: VerticalLayout {
@@ -131,11 +140,13 @@ export component BenchmarkPage inherits HorizontalLayout {
             if topic != BenchTopic.history && Bench.when != "" && Bench.figures.length == 0: Small { text: @tr("Nothing of this was measured."); }
             if topic == BenchTopic.history && Bench.runs.length > 0: Runs { }
         }
-        if Viewport.compact: HorizontalLayout {
-            padding: Space.md;
-            alignment: space-between;
-            Button { kind: ButtonKind.ghost; icon: Icons.arrow-left; text: @tr("To Control"); clicked => { Host.open(HostPage.control); } }
-            if Bench.when != "": Button { text: @tr("Download"); clicked => { Bench.download(); } }
+        if Viewport.compact: VerticalLayout {
+            padding-left: Viewport.margin;
+            padding-right: Viewport.margin;
+            padding-bottom: Space.md;
+            spacing: Space.xs;
+            BackToControl { }
+            StartButton { }
         }
     }
 }

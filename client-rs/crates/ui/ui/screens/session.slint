@@ -1,5 +1,5 @@
 import { Back } from "back.slint";
-import { Body, Button, ButtonKind, Divider, Headline, Icon, IconButton, Icons, KeyCatcher, MenuItem, MenuPanel, Mono, Palette, Size, Small, Space, Title, Viewport } from "../kit.slint";
+import { Body, Button, ButtonKind, Divider, EdgeFill, Headline, Icon, IconButton, Icons, KeyCatcher, MenuItem, MenuPanel, Mono, Palette, Size, Small, Space, Title, Viewport } from "../kit.slint";
 import { Dialog, Game, Host, HostPage, Session, SessionMenu, SessionPhase, Shell, TouchPhase } from "../state.slint";
 import { BenchmarkPage } from "benchmark.slint";
 import { GameControls, GameEditor } from "game.slint";
@@ -8,8 +8,8 @@ import { HostDrawer } from "host/drawer.slint";
 import { Pages } from "host/pages.slint";
 import { HostSide } from "host/side.slint";
 import { PhoneKeys, VirtualKeyboard } from "keyboard.slint";
-import { InputTools, VideoTools } from "tools/bars.slint";
-import { ClipboardTool, FullscreenTool, LayoutTool, MoreTool, MouseTool, Tool } from "tools/buttons.slint";
+import { InputTools, PhoneTools, VideoTools } from "tools/bars.slint";
+import { FullscreenTool, MoreTool } from "tools/buttons.slint";
 import { GameEntries, GameQuickEntries } from "tools/game_menus.slint";
 import { ClipboardEntries, DisplayEntries, LayoutEntries, MouseEntries } from "tools/input_menus.slint";
 import { MenuSizes } from "tools/menus.slint";
@@ -116,29 +116,18 @@ component PhoneBar inherits Rectangle {
 
 component TopBar inherits Rectangle {
     height: Size.top-bar;
-    background: Palette.sidebar;
+    EdgeFill { up: true; fill: Palette.sidebar; }
+    EdgeFill { y: parent.height - self.height; height: 1px; fill: Palette.divider; }
     if Viewport.compact: PhoneBar { width: 100%; height: 100%; }
     if !Viewport.compact: WideBar { width: 100%; height: 100%; }
-    Divider { y: parent.height - self.height; }
 }
 
 component BottomBar inherits Rectangle {
     callback type;
     height: 52px;
-    background: Palette.sidebar;
-    Divider { y: 0; }
-    HorizontalLayout {
-        padding-left: Space.md;
-        padding-right: Space.md;
-        spacing: 14px;
-        VerticalLayout { alignment: center; Tool { icon: Icons.keyboard; label: @tr("Keyboard"); clicked => { root.type(); } } }
-        VerticalLayout { alignment: center; LayoutTool { } }
-        VerticalLayout { alignment: center; MouseTool { } }
-        VerticalLayout { alignment: center; ClipboardTool { } }
-        Rectangle { horizontal-stretch: 1; }
-        VerticalLayout { alignment: center; FullscreenTool { } }
-        VerticalLayout { alignment: center; MoreTool { } }
-    }
+    EdgeFill { down: true; fill: Palette.sidebar; }
+    EdgeFill { y: 0; height: 1px; fill: Palette.divider; }
+    PhoneTools { width: 100%; height: 100%; type => { root.type(); } }
 }
 
 component Progress inherits VerticalLayout {
@@ -217,7 +206,7 @@ export component SessionScreen inherits FocusScope {
         changed active => { if !self.active { Session.release-keys(); } }
     }
 
-    Rectangle { background: Palette.surface; }
+    EdgeFill { fill: Session.phase == SessionPhase.live && Host.page == HostPage.control ? Palette.letterbox : Palette.surface; }
     VerticalLayout {
         if !Session.fullscreen: TopBar { }
         if Host.page != HostPage.control: HorizontalLayout {
@@ -319,7 +308,7 @@ export component SessionScreen inherits FocusScope {
     menu := MenuPanel {
         embedded: true;
         visible: Session.menu != SessionMenu.none;
-        // At the bottom, as wide as the phone.
+        // At the bottom of a phone, as wide as one that is held upright.
         private property <bool> low: Viewport.compact;
         private property <bool> quick: Session.menu == SessionMenu.game-quick;
         private property <length> above: room.absolute-position.y - root.absolute-position.y + root.inset-top + 56px;
@@ -338,10 +327,10 @@ export component SessionScreen inherits FocusScope {
             : Session.menu == SessionMenu.game ? MenuSizes.game
             : Session.menu == SessionMenu.game-quick ? MenuSizes.game-quick
             : (Session.menu == SessionMenu.size ? Session.sizes.length : Session.rates.length) * Viewport.menu-row + 2 * Space.xs;
-        x: self.quick ? root.inset-left + Space.md : self.low ? Space.sm : clamp(Session.menu-x - (Session.menu-centered ? self.width / 2 : 0px), Space.sm, root.width - self.width - Space.sm);
+        x: self.quick ? root.inset-left + Space.md : self.low && Viewport.upright ? Space.sm : clamp(Session.menu-x - (Session.menu-centered ? self.width / 2 : 0px), root.inset-left + Space.sm, root.width - root.inset-right - self.width - Space.sm);
         y: self.quick ? self.above : self.low ? root.height - self.below - self.height - Space.sm : Size.top-bar - Space.xs;
         width: self.quick ? 224px
-            : self.low ? root.width - 2 * Space.sm
+            : self.low ? (Viewport.upright ? root.width - 2 * Space.sm : 360px)
             : Session.menu == SessionMenu.tools ? MenuSizes.tools-width
             : Session.menu == SessionMenu.wifi ? 340px
             : Session.menu == SessionMenu.network ? 200px

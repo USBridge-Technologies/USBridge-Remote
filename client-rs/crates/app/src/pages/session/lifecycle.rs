@@ -92,8 +92,6 @@ pub(super) fn disconnect(app: &Arc<App>, window: &AppWindow) {
     platform::keep_streaming(false);
     global.set_keyboard(false);
     session::close(app);
-    // Nothing else takes it away once the picture is gone, and it takes every finger.
-    touch_layer::lay(app, window);
     show(window, SessionPhase::Closed, "");
     layout::leave(app, window);
 }
