@@ -92,7 +92,9 @@ export component TextField inherits Rectangle {
                 label: @tr("Paste");
                 icon: Icons.clipboard;
                 clicked => {
-                    input.focus();
+                    // The keyboard of a phone is not needed for this, and
+                    // would move the window.
+                    if Platform.os != OperatingSystemType.android && Platform.os != OperatingSystemType.ios { input.focus(); }
                     input.select-all();
                     input.paste();
                 }

@@ -111,8 +111,9 @@ zbus = "5"
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 x509-parser = "0.18"
 
-# See vendor/ts_runtime/USBRIDGE.md.
+# See the USBRIDGE.md of each.
 [patch.crates-io]
+i-slint-backend-android-activity = { path = "vendor/i-slint-backend-android-activity" }
 ts_runtime = { path = "vendor/ts_runtime" }
 
 # Without line numbers in backtraces: on a Mac they keep every object file of
