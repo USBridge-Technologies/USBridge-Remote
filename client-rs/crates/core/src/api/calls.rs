@@ -317,7 +317,7 @@ impl AgentClient {
     /// answer back.
     pub async fn mcp(&self, request: Vec<u8>) -> Result<Vec<u8>> {
         let request = self.request(Method::POST, "/api/mcp", request).timeout(MCP_TIMEOUT);
-        let Answer { status, body } = self.fetch(request).await?;
+        let Answer { status, body } = self.fetch_within(request, MCP_TIMEOUT).await?;
         match status.as_u16() {
             // What was wrong with a request is an answer, too.
             _ if serde_json::from_slice::<Value>(&body).is_ok_and(|v| v["jsonrpc"].is_string()) => Ok(body),
