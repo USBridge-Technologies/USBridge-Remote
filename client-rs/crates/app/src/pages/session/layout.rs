@@ -32,7 +32,7 @@ thread_local! {
 /// Android makes new buffers for every size of the picture's surface, and until
 /// one is drawn stretches the old. A keyboard that comes changes the size more
 /// than once; it covers the picture meanwhile.
-const SETTLED: Duration = Duration::from_millis(150);
+const SETTLED: Duration = Duration::from_millis(350);
 /// The surface gets its size some time after it was asked for, and nothing is
 /// drawn then while the picture stands still. The first may only make the
 /// buffers that the next one draws to.
