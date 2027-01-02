@@ -62,7 +62,8 @@ export component InputTools inherits Toolbar {
 component Further inherits Rectangle {
     in property <image> icon;
     width: Space.xl;
-    background: Palette.sidebar;
+    // Below the line of the bar.
+    Rectangle { y: Size.border; height: parent.height - self.y; background: Palette.sidebar; }
     Icon { source: root.icon; size: Size.icon-small; tint: Palette.text-secondary; }
 }
 
@@ -76,6 +77,8 @@ export component PhoneTools inherits HorizontalLayout {
         horizontal-stretch: 1;
         min-width: 0px;
         preferred-width: 0px;
+        // Without tools it would be no wider than nothing.
+        max-width: 1000000px;
         clip: true;
         list := Flickable {
             interactive: self.content-width > self.width;

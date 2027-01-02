@@ -375,11 +375,17 @@ fn a_phone_has_the_tools_and_sizes_that_were_asked_for() {
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(100));
         ElementHandle::find_by_accessible_label(&window, label).any(|e| e.accessible_role() != Some(AccessibleRole::Text))
     };
-    for (preset, mouse, screenshot, more) in [("Minimal", false, false, false), ("Show All", true, true, true)] {
+    for (preset, mouse, screenshot, more) in [("Minimal", false, false, false), ("Universal", true, true, true), ("Show All", true, true, true)] {
         shell.set_dialog(Dialog::Appearance);
         press(&window, preset);
         assert!(has("Mouse Mode") && has("Done"), "every tool is listed");
+        let right = |label: &str| {
+            let it = ElementHandle::find_by_accessible_label(&window, label).filter(|e| e.accessible_role() != Some(AccessibleRole::Text)).last().unwrap();
+            it.absolute_position().x + it.size().width
+        };
+        assert!(right("Mouse Mode") > 340.0, "{preset}: as wide as the window lets it");
         shell.set_dialog(Dialog::None);
+        assert!(right("Fullscreen") > if more { 320.0 } else { 360.0 }, "{preset}: at the end of the bar");
         assert_eq!((has("Mouse mode"), has("Take screenshot"), has("All tools")), (mouse, screenshot, more), "{preset}");
         assert!(has("Fullscreen"));
     }
@@ -387,6 +393,23 @@ fn a_phone_has_the_tools_and_sizes_that_were_asked_for() {
     press(&window, "Mouse Mode");
     shell.set_dialog(Dialog::None);
     assert!(!has("Mouse mode"));
+
+    // Held sideways the last buttons are at the end too, and a menu is not as wide as the phone.
+    window.window().set_size(LogicalSize::new(844.0, 390.0));
+    for preset in ["Minimal", "Universal"] {
+        shell.set_dialog(Dialog::Appearance);
+        press(&window, preset);
+        shell.set_dialog(Dialog::None);
+        assert!(has("Fullscreen"));
+        let last = ElementHandle::find_by_accessible_label(&window, "Fullscreen").last().unwrap();
+        assert!(last.absolute_position().x > 740.0, "{preset}: {:?}", last.absolute_position());
+    }
+    press(&window, "Mouse mode");
+    i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(100));
+    let widest = ElementHandle::find_by_element_type_name(&window, "MenuItem").map(|e| e.size().width).fold(0.0, f32::max);
+    assert!((200.0..=360.0).contains(&widest), "{widest}");
+    session.set_menu(SessionMenu::None);
+    window.window().set_size(LogicalSize::new(390.0, 800.0));
 
     let sizes: Vec<slint::SharedString> = (1..=9).map(|n| format!("{n}00×{n}0").into()).collect();
     session.set_sizes(slint::ModelRc::new(slint::VecModel::from(sizes)));

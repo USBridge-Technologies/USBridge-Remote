@@ -1,8 +1,8 @@
 //! Where the picture goes, and what lies over it.
 
-use std::{cell::RefCell, sync::Arc};
+use std::{cell::{Cell, RefCell}, sync::Arc, time::Duration};
 
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Timer, TimerMode};
 use usbridge_stream::video::{Hole, Rect};
 
 use crate::{app::App, pages::{game, on, touch_layer}, ui::{AppWindow, Session}};
@@ -22,6 +22,25 @@ struct Layout {
 
 thread_local! {
     static LAYOUT: RefCell<Layout> = RefCell::default();
+    /// Where the picture was put last, and where it is to go once that is settled.
+    static PLACED: Cell<Option<Rect>> = const { Cell::new(None) };
+    static WANTED: Cell<Option<Rect>> = const { Cell::new(None) };
+    static SETTLING: Timer = Timer::default();
+    static REDRAWS: [Timer; 3] = Default::default();
+}
+
+/// Android makes new buffers for every size of the picture's surface, and until
+/// one is drawn stretches the old. A keyboard that comes changes the size more
+/// than once; it covers the picture meanwhile.
+const SETTLED: Duration = Duration::from_millis(150);
+/// The surface gets its size some time after it was asked for, and nothing is
+/// drawn then while the picture stands still. The first may only make the
+/// buffers that the next one draws to.
+const REDRAWN: [Duration; 3] = [Duration::from_millis(40), Duration::from_millis(100), Duration::from_millis(250)];
+
+/// Whether only the room below the picture becomes more or less.
+fn only_lower(from: Option<Rect>, to: Option<Rect>) -> bool {
+    matches!((from, to), (Some(a), Some(b)) if (a.x, a.y, a.width) == (b.x, b.y, b.width) && a.height != b.height)
 }
 
 fn physical([x, y, width, height]: [f32; 4], scale: f32) -> Rect {
@@ -44,6 +63,39 @@ pub(super) fn room_corner() -> (f32, f32) {
 
 pub fn arrange(app: &Arc<App>, window: &AppWindow) {
     touch_layer::lay(app, window);
+    if !cfg!(target_os = "android") {
+        return put(app, window);
+    }
+    let scale = window.window().scale_factor();
+    let wanted = LAYOUT.with_borrow(|l| l.room).map(|r| physical(r, scale));
+    if WANTED.replace(wanted) != wanted {
+        if app.remote.media().is_some() && only_lower(PLACED.get(), wanted) {
+            SETTLING.with(|timer| later(app, window, timer, SETTLED, place));
+        } else {
+            SETTLING.with(Timer::stop);
+            place(app, window);
+        }
+    } else if PLACED.get() == wanted {
+        put(app, window);
+    }
+}
+
+fn later(app: &Arc<App>, window: &AppWindow, timer: &Timer, after: Duration, act: fn(&Arc<App>, &AppWindow)) {
+    let (app, window) = (Arc::downgrade(app), window.as_weak());
+    timer.start(TimerMode::SingleShot, after, move || {
+        if let (Some(app), Some(window)) = (app.upgrade(), window.upgrade()) {
+            act(&app, &window);
+        }
+    });
+}
+
+fn place(app: &Arc<App>, window: &AppWindow) {
+    PLACED.set(WANTED.get());
+    put(app, window);
+    REDRAWS.with(|timers| timers.iter().zip(REDRAWN).for_each(|(timer, after)| later(app, window, timer, after, put)));
+}
+
+fn put(app: &Arc<App>, window: &AppWindow) {
     if let Some(media) = app.remote.media() {
         let scale = window.window().scale_factor();
         let Layout { room, covers } = LAYOUT.with_borrow(|l| *l);
@@ -60,6 +112,8 @@ pub fn arrange(app: &Arc<App>, window: &AppWindow) {
 /// would stay, and take every finger.
 pub(super) fn leave(app: &Arc<App>, window: &AppWindow) {
     LAYOUT.take();
+    PLACED.set(None);
+    WANTED.set(None);
     touch_layer::lay(app, window);
 }
 
@@ -95,6 +149,16 @@ mod tests {
         session.invoke_disconnect();
         let Layout { room, covers } = LAYOUT.with_borrow(|l| *l);
         assert!(room.is_none() && covers.iter().all(Option::is_none));
+    }
+
+    #[test]
+    fn a_keyboard_only_takes_room_below() {
+        let room = |x, y, width, height| Some(Rect { x, y, width, height });
+        let before = room(0, 254, 1080, 1870);
+        assert!(only_lower(before, room(0, 254, 1080, 880)) && only_lower(room(0, 254, 1080, 880), before));
+        for other in [before, None, room(110, 254, 1080, 880), room(0, 132, 2412, 780)] {
+            assert!(!only_lower(before, other), "{other:?}");
+        }
     }
 
     #[test]

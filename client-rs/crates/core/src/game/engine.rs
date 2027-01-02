@@ -189,11 +189,11 @@ impl Engine {
 
     /// One mark for every control of the layout.
     pub fn marks(&self) -> Vec<Mark> {
-        let mut marks: Vec<_> = self.states.iter().map(|s| Mark { lit: s.latched, ..Mark::default() }).collect();
+        let mut marks: Vec<_> = self.states.iter().map(|s| Mark { lit: s.latched && !self.layout.quiet, ..Mark::default() }).collect();
         for finger in self.fingers.values() {
             let Some(i) = finger.on else { continue };
             let control = &self.layout.controls[i];
-            marks[i].lit = true;
+            marks[i].lit = !self.layout.quiet;
             if control.shape() == Shape::Stick {
                 let (middle, radius) = (control.middle(self.area), control.size / 2.0);
                 let (x, y, _) = pushed(finger, control, finger.last);
@@ -599,6 +599,8 @@ mod tests {
         let mut rig = one(button(&["Q"], Mode::Hold));
         assert_eq!(rig.touch(1, Phase::Down, 500.0, 250.0), "+Q");
         assert!(rig.engine.marks()[0].lit);
+        rig.engine.layout.quiet = true;
+        assert!(!rig.engine.marks()[0].lit, "not for who is distracted by it");
         assert_eq!(rig.touch(1, Phase::Moved, 700.0, 250.0), "", "wherever it goes");
         assert_eq!(rig.touch(1, Phase::Lost, 0.0, 0.0), "-Q");
         assert_eq!(rig.touch(1, Phase::Up, 0.0, 0.0), "");

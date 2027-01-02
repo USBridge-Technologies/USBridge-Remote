@@ -1,6 +1,6 @@
 // The menu of a session on a phone.
 
-import { Button, CloseButton, Divider, Icons, Mono, NavRow, Overline, Palette, Small, Space, Title } from "../../kit.slint";
+import { Button, CloseButton, Divider, EdgeFill, Icons, Mono, NavRow, Overline, Palette, Size, Small, Space, Title } from "../../kit.slint";
 import { Bench, BenchTopic, Dialog, Host, HostPage, Mcp, Scripts, Session, Shell, Snapshots } from "../../state.slint";
 import { DeviceRows, KvmRows, PageRow, Pages } from "pages.slint";
 
@@ -49,12 +49,12 @@ export component HostDrawer inherits Rectangle {
         Shell.dialog-error = "";
         Shell.dialog = dialog;
     }
-    background: Palette.dimming;
+    EdgeFill { up: true; down: true; fill: Palette.dimming; }
     TouchArea { clicked => { Host.drawer = false; } }
     Rectangle {
         x: 0;
-        width: min(parent.width, 420px);
-        background: Palette.sidebar;
+        width: Size.sidebar;
+        EdgeFill { up: true; down: true; right: false; fill: Palette.sidebar; }
         TouchArea { }
         VerticalLayout {
             HorizontalLayout {

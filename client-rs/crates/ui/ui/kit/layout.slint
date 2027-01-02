@@ -197,6 +197,23 @@ export component EmptyState inherits VerticalLayout {
     Body { text: root.note; horizontal-alignment: center; wrap: word-wrap; }
 }
 
+// Fills its parent, and goes on to the edges of a phone's screen: beside the
+// camera, above under the clock, below under the system's buttons.
+export component EdgeFill inherits Rectangle {
+    in property <brush> fill;
+    in property <bool> up;
+    in property <bool> down;
+    in property <bool> right: true;
+    Rectangle {
+        x: -Viewport.edge-left;
+        y: root.up ? -Viewport.edge-top : 0px;
+        width: root.width + Viewport.edge-left + (root.right ? Viewport.edge-right : 0px);
+        height: root.height + (root.up ? Viewport.edge-top : 0px) + (root.down ? Viewport.edge-bottom : 0px);
+        background: root.fill;
+        @children
+    }
+}
+
 // Dims the window and centres a card with a title, a body and, below a line,
 // buttons. The ✕ leaves it without doing anything.
 export component Modal inherits Rectangle {
@@ -236,7 +253,7 @@ export component Modal inherits Rectangle {
     in property <bool> hold;
     // Dragging is for what is inside: only the wheel scrolls.
     in property <bool> steady;
-    private property <bool> low: root.sheet && Viewport.compact;
+    private property <bool> low: root.sheet && Viewport.upright;
     callback confirmed;
     callback other-chosen;
     callback offer-chosen;
@@ -263,7 +280,8 @@ export component Modal inherits Rectangle {
             reject
         }
         Rectangle {
-            width: root.low ? root.width : min(root.width - 2 * Space.lg, root.card-width);
+            // No wider on a phone held sideways, unless it is a place to work in.
+            width: root.low ? root.width : min(root.width - 2 * Space.lg, Viewport.compact && !root.filled ? min(root.card-width, 480px) : root.card-width);
             height: min(root.height - (root.low ? Size.top-bar : 2 * Space.lg), root.filled ? root.card-height : card.preferred-height);
             y: root.low ? root.height - self.height : (root.height - self.height) / 2;
             border-radius: Size.radius-lg;

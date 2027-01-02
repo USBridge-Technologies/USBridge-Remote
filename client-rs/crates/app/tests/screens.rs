@@ -56,6 +56,24 @@ fn every_page_draws_at_both_widths() {
         shot("game-editor-selected");
         game.invoke_finish(false);
         game.invoke_switch(false);
+        if suffix == "-sideways" {
+            window.global::<Host>().set_page(HostPage::Control);
+            for (menu, name) in [(SessionMenu::Mouse, "session-mouse"), (SessionMenu::Tools, "session-tools"), (SessionMenu::Game, "session-game")] {
+                session.set_menu_x(420.0);
+                session.set_menu_centered(true);
+                session.set_menu(menu);
+                shot(name);
+            }
+            session.set_menu(SessionMenu::None);
+            window.global::<Host>().set_drawer(true);
+            shot("session-drawer");
+            window.global::<Host>().set_drawer(false);
+            for (dialog, name) in [(Dialog::VideoSettings, "dialog-video"), (Dialog::Appearance, "dialog-appearance")] {
+                shell.set_dialog(dialog);
+                shot(name);
+            }
+            shell.set_dialog(Dialog::None);
+        }
         session.set_phase(SessionPhase::Closed);
         if suffix == "-sideways" {
             // Only a picture is looked at that way.

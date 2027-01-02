@@ -155,6 +155,8 @@ export global Size {
     out property <length> readable: 768px;
     // Below this the sidebar becomes a drawer and tables stack.
     out property <length> compact-below: 1000px;
+    // A phone held upright is narrower.
+    out property <length> upright-below: 600px;
     // From here on tables have room for pictures next to their numbers.
     out property <length> roomy-from: 1200px;
 }
@@ -199,6 +201,8 @@ export global Viewport {
     in-out property <length> edge-right;
     in-out property <length> edge-bottom;
     out property <bool> compact: self.width < Size.compact-below;
+    // What opens on a phone is as wide as the phone only then.
+    out property <bool> upright: self.width < Size.upright-below;
     out property <bool> roomy: self.width >= Size.roomy-from;
     out property <length> margin: self.compact ? Space.lg : 40px;
     // The height of every button, list and field; fingers need more than a mouse.
