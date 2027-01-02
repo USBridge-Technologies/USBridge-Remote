@@ -6,7 +6,7 @@ use slint::ComponentHandle;
 use usbridge_core::settings::{InputTool, Toolbar};
 
 use super::set;
-use crate::{app::App, pages::on, ui::{self, AppWindow, BarTool, Host, Session, ToolChoice, ToolbarTools}};
+use crate::{app::App, pages::on, platform, ui::{self, AppWindow, BarTool, Host, Session, ToolChoice, ToolbarTools}};
 
 const PRESETS: [Toolbar; 3] = [Toolbar::MINIMAL, Toolbar::UNIVERSAL, Toolbar::EVERYTHING];
 
@@ -31,7 +31,7 @@ pub fn show_bar(toolbar: &Toolbar, window: &AppWindow) {
 
 /// The tools of the bar, each with whether a line is before it.
 fn bar(toolbar: &Toolbar, wifi: bool, kvm: bool, roomy: bool) -> Vec<(InputTool, bool)> {
-    use InputTool::{Card, Clipboard, Keyboard, Layout, Mcp, Mouse, Network, Scripts, Wifi};
+    use InputTool::{Benchmark, Card, Clipboard, Keyboard, Layout, Mcp, Mouse, Network, Scripts, Wifi};
     // What the user's hands do, what the KVM has, and what works by itself.
     let kind = |tool| match tool {
         Network | Card => 1,
@@ -39,7 +39,7 @@ fn bar(toolbar: &Toolbar, wifi: bool, kvm: bool, roomy: bool) -> Vec<(InputTool,
         _ => 0,
     };
     let mut before = None;
-    let fits = |tool: &InputTool| (wifi || *tool != Wifi) && (kvm || !matches!(tool, Network | Card | Scripts)) && (roomy || matches!(tool, Keyboard | Layout | Mouse | Clipboard | Mcp));
+    let fits = |tool: &InputTool| !(platform::IN_BROWSER && matches!(tool, Benchmark | Mcp)) && (wifi || *tool != Wifi) && (kvm || !matches!(tool, Network | Card | Scripts)) && (roomy || matches!(tool, Keyboard | Layout | Mouse | Clipboard | Mcp));
     toolbar.inputs().0.into_iter().filter(fits).map(|tool| {
         // Lines set the kinds apart.
         let line = before.replace(kind(tool)).is_some_and(|before| before != kind(tool));

@@ -1,9 +1,10 @@
 //! The figures over the picture, and the frame rate on the bar.
 
-use std::{sync::Arc, time::{Duration, Instant}};
+use std::{sync::Arc, time::Duration};
 
 use slint::ComponentHandle;
 use usbridge_core::{benchmark::streamer_name, settings::StatsOverlay};
+use usbridge_rt::Instant;
 
 use super::set;
 use crate::{app::App, pages::on, session::note, ui::{AppWindow, Session}};
@@ -50,7 +51,7 @@ pub(super) fn measure(app: &Arc<App>, generation: u64) {
         let mut last: Option<(Instant, u64, usbridge_stream::Network)> = None;
         let mut ticks = 0;
         loop {
-            tokio::time::sleep(STATS_INTERVAL).await;
+            usbridge_rt::sleep(STATS_INTERVAL).await;
             let Some(media) = app.remote.media().filter(|_| app.remote.is_current(generation)) else { return };
             let (now, stats, network) = (Instant::now(), media.stats(), media.network());
             let Some((then, before, earlier)) = last.replace((now, stats.rendered, network)) else { continue };

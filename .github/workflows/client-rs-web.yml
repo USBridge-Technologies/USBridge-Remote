@@ -1,0 +1,59 @@
+name: client-rs-web
+
+# Builds the Rust client as a page (client-rs/web/build.sh), uploaded as the
+# client-rs-web artifact. web-deploy.yml still publishes the Go one.
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [rust]
+    paths:
+      - ".github/workflows/client-rs-web.yml"
+      - "client-rs/web/**"
+      - "client-rs/Cargo.lock"
+
+concurrency:
+  group: client-rs-web-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  BINARYEN: version_123
+
+jobs:
+  page:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust
+        run: |
+          rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown
+          rustup default stable
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cargo/bin/wasm-bindgen
+            client-rs/target
+          key: cargo-web-${{ hashFiles('client-rs/Cargo.lock') }}
+          restore-keys: cargo-web-
+
+      - name: Tools
+        working-directory: client-rs
+        run: |
+          wanted=$(sed -n '/^name = "wasm-bindgen"$/{n;s/version = "\(.*\)"/\1/p;}' Cargo.lock)
+          wasm-bindgen --version | grep -qF "$wanted" || cargo install wasm-bindgen-cli --locked --force --version "$wanted"
+          curl -sfL "https://github.com/WebAssembly/binaryen/releases/download/$BINARYEN/binaryen-$BINARYEN-x86_64-linux.tar.gz" | tar -xz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/binaryen-$BINARYEN/bin" >> "$GITHUB_PATH"
+
+      - name: Build
+        run: client-rs/web/build.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: client-rs-web
+          path: client-rs/target/page

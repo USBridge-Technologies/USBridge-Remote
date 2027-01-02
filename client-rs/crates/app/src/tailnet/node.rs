@@ -1,5 +1,4 @@
-//! Tailscale for this app: the system's when it has one, a node of our own
-//! otherwise.
+//! The system's Tailscale when it has one, a node of our own otherwise.
 
 use std::{collections::HashMap, fs, io, net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr}, path::{Path, PathBuf}, sync::{Arc, Mutex}, time::{Duration, Instant}};
 
@@ -8,8 +7,10 @@ use sha2::{Digest, Sha256};
 use tokio::{io::{AsyncRead, AsyncWrite}, net::TcpStream, runtime::Handle, task::AbortHandle, time::timeout};
 use url::Url;
 use usbridge_core::{connection::{DEFAULT_PORT, host_name, is_tailnet_host, split_host_port}, gamestream::Ports, route::Router};
-use usbridge_tailnet::{Forward, Network, Node, NodeConfig, NodeError, NodeState, system_is_on_tailnet, system_login};
+pub use usbridge_tailnet::Forward;
+use usbridge_tailnet::{Network, Node, NodeConfig, NodeError, NodeState, system_is_on_tailnet, system_login};
 
+use super::{Login, Status};
 use crate::app::lock;
 
 const SIGN_IN_POLL: Duration = Duration::from_secs(2);
@@ -20,20 +21,6 @@ const RETRY_AT_MOST: Duration = Duration::from_secs(10);
 const DIAL: Duration = Duration::from_secs(8);
 const LOOPBACK: &str = "127.0.0.1";
 const RTSP_PORT: u16 = 48010;
-
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub enum Status {
-    #[default]
-    Off,
-    /// The system's own Tailscale is up, and ours is not needed.
-    System,
-    Starting,
-    /// The node stopped, and a new one is on its way.
-    Reconnecting,
-    SignIn(Url),
-    Ready,
-    Failed(String),
-}
 
 #[derive(Default)]
 struct State {
@@ -46,15 +33,6 @@ struct State {
     forwards: HashMap<SocketAddr, Forward>,
     /// Who the system's own Tailscale is signed in as.
     system: String,
-}
-
-/// Who is signed in.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Login {
-    /// Empty when Tailscale did not tell.
-    pub name: String,
-    /// In the system's own Tailscale, which this app does not sign out.
-    pub system: bool,
 }
 
 /// How to get to a machine.
@@ -87,17 +65,6 @@ pub struct Tailnet {
     folder: PathBuf,
     runtime: Handle,
     state: Mutex<State>,
-}
-
-/// Empty is Tailscale itself; a bare host gets `https://`.
-pub fn control_url(text: &str) -> Result<Option<Url>, &'static str> {
-    let text = text.trim();
-    if text.is_empty() {
-        return Ok(None);
-    }
-    let text = if text.contains("://") { text.to_owned() } else { format!("https://{text}") };
-    let url = Url::parse(&text).ok().filter(|u| matches!(u.scheme(), "http" | "https") && u.has_host());
-    url.map(Some).ok_or("Enter the server's address, like https://headscale.example.com")
 }
 
 impl Tailnet {
@@ -375,14 +342,7 @@ impl Router for Tailnet {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    #[test]
-    fn control_urls() {
-        assert_eq!(control_url("  "), Ok(None));
-        assert_eq!(control_url("head.example.com").unwrap().unwrap().as_str(), "https://head.example.com/");
-        assert!(control_url("ftp://x").is_err() && control_url("https://").is_err());
-    }
+    use super::{super::control_url, *};
 
     #[test]
     fn each_control_server_has_its_own_identity() {

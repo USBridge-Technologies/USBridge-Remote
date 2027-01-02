@@ -9,7 +9,8 @@ use std::{
 use chrono::{DateTime, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use tokio::{sync::{Notify, Semaphore}, time::Instant};
+use tokio::sync::{Notify, Semaphore};
+use usbridge_rt::Instant;
 
 use crate::{api::{AgentClient, ApiError, types::HostMetrics}, connection::SavedConnection, route::Router, storage::Storage};
 
@@ -165,7 +166,7 @@ impl Fleet {
             self.round(router, &list()).await;
             changed();
             tokio::select! {
-                () = tokio::time::sleep_until(started + INTERVAL) => {}
+                () = usbridge_rt::sleep_until(started + INTERVAL) => {}
                 () = self.wake.notified() => {}
             }
         }

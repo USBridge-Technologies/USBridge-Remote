@@ -123,7 +123,7 @@ pub fn found(app: &App) -> Vec<Pad> {
 
 /// Asks the system anew what is connected.
 pub async fn look(app: &Arc<App>) {
-    if SUPPORTED && let Ok(found) = tokio::task::spawn_blocking(pads::list).await {
+    if SUPPORTED && let Ok(found) = usbridge_rt::spawn_blocking(pads::list).await {
         *lock(&app.pads.found) = found;
     }
 }

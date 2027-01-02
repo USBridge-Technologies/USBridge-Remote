@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, follow">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>USBridge Remote</title>
+<link rel="icon" href="icon.svg">
+<link rel="modulepreload" href="usbridge-client.js">
+<link rel="preload" href="usbridge-client_bg.wasm" as="fetch" type="application/wasm" crossorigin>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0c0d10; color: #9aa0ab; font: 14px system-ui, sans-serif; overscroll-behavior: none; }
+  /* The app asks for the size of a window, but has the whole page. The
+     toolbars of a phone's browser come and go. */
+  #canvas { position: fixed; inset: 0; width: 100vw !important; height: 100vh !important; height: 100dvh !important; min-width: 0 !important; min-height: 0 !important; max-width: none !important; max-height: none !important; display: block; outline: none; touch-action: none; }
+  #note { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; padding: 24px; }
+  #note:empty { display: none; }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0"></canvas>
+<div id="note" role="status">Loading…</div>
+<script type="module">
+  const note = document.getElementById("note");
+  // The app has its own menus.
+  document.getElementById("canvas").addEventListener("contextmenu", (event) => event.preventDefault());
+  try {
+    const { default: start } = await import("./usbridge-client.js");
+    await start();
+    note.textContent = "";
+  } catch (error) {
+    // The window takes the page's event loop over by leaving through an error.
+    if (String(error).includes("Using exceptions for control flow")) {
+      note.textContent = "";
+    } else {
+      note.textContent = "USBridge Remote does not start in this browser: " + error;
+      throw error;
+    }
+  }
+</script>
+</body>
+</html>

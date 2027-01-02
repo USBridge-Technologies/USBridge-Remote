@@ -5,8 +5,9 @@ use std::time::Duration;
 use semver::Version;
 use serde::Deserialize;
 
-use crate::settings::UpdateChannel;
+use crate::{http::{self, fetch}, settings::UpdateChannel};
 
+const TIMEOUT: Duration = Duration::from_secs(10);
 const RELEASES: &str = "https://api.github.com/repos/USBridge-Technologies/USBridge-Remote/releases?per_page=15";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,12 +48,11 @@ pub async fn check(channel: UpdateChannel, current: &str) -> Result<Option<Updat
 
 async fn look(list: &str, channel: UpdateChannel, current: &str) -> Result<Option<Update>, String> {
     let current = Version::parse(current).map_err(|e| e.to_string())?;
-    let http = reqwest::Client::builder().timeout(Duration::from_secs(10)).user_agent("usbridge-client").build().map_err(|e| e.to_string())?;
-    let releases = async { http.get(list).send().await?.error_for_status()?.json().await }.await;
-    let releases = releases.map_err(|e: reqwest::Error| match e.status() {
-        Some(status) => format!("GitHub answered {status}"),
-        None => crate::root_cause(&e),
-    })?;
+    let answer = fetch(http::far().get(list).timeout(TIMEOUT)).await.map_err(|e| crate::root_cause(&e))?;
+    if !answer.status.is_success() {
+        return Err(format!("GitHub answered {}", answer.status));
+    }
+    let releases = serde_json::from_slice(&answer.body).map_err(|e| e.to_string())?;
     Ok(newest(releases, channel, &current))
 }
 

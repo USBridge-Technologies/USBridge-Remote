@@ -1,19 +1,25 @@
 //! A running stream: the session, the window it is drawn in, and the input
 //! going back.
 
-use std::{sync::{Arc, Mutex, Weak, atomic::{AtomicBool, Ordering}}, thread::JoinHandle, time::{Duration, Instant}};
+#[cfg(not(target_arch = "wasm32"))]
+mod system;
+#[cfg(not(target_arch = "wasm32"))]
+use system::Ends;
+#[cfg(target_arch = "wasm32")]
+mod web;
+#[cfg(target_arch = "wasm32")]
+use web::Ends;
+
+use std::{sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}}, time::Duration};
 
 use tokio::sync::OwnedMutexGuard;
 use usbridge_core::{game::Pad, settings::{Codec, Nudge, StatsOverlay, VideoPreferences}};
-use usbridge_stream::{Event, KeyAction, MouseButton, Network, RawHid, Session, SessionConfig, StartError, VideoFormats, Window, input::MouseEvent, pads::{self, Shape, rumble}, uplink::{Piece, Takes}, video::{Hole, Input, Overlay, Rect, Stats, VideoBackend, hdr_supported}};
-use usbridge_tailnet::Forward;
+use usbridge_rt::Instant;
+use usbridge_stream::{Event, KeyAction, MouseButton, Network, RawHid, Session, SessionConfig, StartError, VideoFormats, Window, input::MouseEvent, pads::{self, Shape, rumble}, uplink::{Piece, Takes}, video::{Hole, Input, Overlay, Rect, Stats, VideoBackend}};
 
 use super::{choices::fit, keyboard::{Held, Hotkey, Keyboard, Stroke, combination}, note, pads::Numbers};
-use crate::app::lock;
+use crate::{app::lock, tailnet::Forward};
 
-/// The window's thread queues what the mouse does; this is how late it may
-/// reach the host.
-const INPUT_POLL: Duration = Duration::from_millis(1);
 const WHEEL_CLICK: i32 = 120;
 /// The host's own measure of its screen, for which a nudge is a pixel or two.
 const WHOLE: i32 = 32767;
@@ -66,8 +72,7 @@ pub struct Media {
     remote_cursor: AtomicBool,
     kvm: bool,
     pads: Arc<Mutex<Numbers>>,
-    stopping: AtomicBool,
-    input: Mutex<Option<JoinHandle<()>>>,
+    ends: Ends,
     _forward: Option<Forward>,
     _turn: OwnedMutexGuard<()>,
 }
@@ -122,44 +127,32 @@ fn short(value: i32) -> i16 {
     value.clamp(i16::MIN.into(), i16::MAX.into()) as i16
 }
 
-fn forward_mouse(media: &Weak<Media>, touched: impl Fn()) {
-    while let Some(media) = media.upgrade().filter(|m| !m.stopping.load(Ordering::Acquire)) {
-        while let Some(input) = media.overlay.next_input() {
-            if matches!(input, Input::Pressed { button: 1..=3, .. }) {
-                touched();
-            }
-            // Captured movement comes from elsewhere, and so do its clicks.
-            if !media.relative.load(Ordering::Relaxed) {
-                media.mouse(input);
+/// One pixel until it is placed, and hidden until there is a picture.
+fn window(request: &Request) -> Result<Overlay, MediaError> {
+    let overlay = Overlay::new(request.parent, Rect { x: 0, y: 0, width: 16, height: 16 }, request.vsync).ok_or(MediaError::NoWindow)?;
+    overlay.set_visible(false);
+    overlay.set_smoothing(request.smooth_gaps);
+    tracing::info!(target: "video", api = ?overlay.api(), gpu = overlay.gpu(), "video window ready");
+    Ok(overlay)
+}
+
+/// Keeps what shakes a gamepad from the listener.
+fn shaking(pads: Arc<Mutex<Numbers>>, listener: impl Fn(Event) + Send + Sync + 'static) -> impl Fn(Event) + Send + Sync + 'static {
+    move |event| match event {
+        Event::Rumble { pad, low, high } => {
+            let owner = lock(&pads).owner(pad).map(str::to_owned);
+            if let Some(id) = owner {
+                rumble(&id, low, high);
             }
         }
-        drop(media);
-        std::thread::sleep(INPUT_POLL);
+        event => listener(event),
     }
 }
 
 impl Media {
-    /// Takes seconds. `touched` hears of clicks on the video.
-    pub fn start(mut request: Request, listener: impl Fn(Event) + Send + Sync + 'static, touched: impl Fn() + Send + 'static) -> Result<Arc<Self>, MediaError> {
-        // One pixel until it is placed, and hidden until there is a picture.
-        let overlay = Overlay::new(request.parent, Rect { x: 0, y: 0, width: 16, height: 16 }, request.vsync).ok_or(MediaError::NoWindow)?;
-        overlay.set_visible(false);
-        overlay.set_smoothing(request.smooth_gaps);
-        tracing::info!(target: "video", api = ?overlay.api(), gpu = overlay.gpu(), "video window ready");
-        request.config.formats = formats(&request.video, hdr_supported());
-        let pads = Arc::new(Mutex::new(Numbers::default()));
-        let shaken = pads.clone();
-        let session = Session::start(&request.config, move |event| match event {
-            Event::Rumble { pad, low, high } => {
-                let owner = lock(&shaken).owner(pad).map(str::to_owned);
-                if let Some(id) = owner {
-                    rumble(&id, low, high);
-                }
-            }
-            event => listener(event),
-        })?;
+    fn new(session: Session, overlay: Overlay, pads: Arc<Mutex<Numbers>>, request: Request) -> Self {
         session.set_muted(request.muted);
-        let media = Arc::new(Self {
+        Self {
             session,
             overlay,
             keyboard: Mutex::new(Keyboard::new(request.swap_win_alt)),
@@ -172,37 +165,9 @@ impl Media {
             remote_cursor: AtomicBool::new(request.remote_cursor),
             kvm: request.kvm,
             pads,
-            stopping: AtomicBool::new(false),
-            input: Mutex::default(),
+            ends: Ends::default(),
             _forward: request.forward,
             _turn: request.turn,
-        });
-        let thread = std::thread::Builder::new().name("video input".into()).spawn({
-            // Weak, so a stream nobody waits for any more ends.
-            let media = Arc::downgrade(&media);
-            move || forward_mouse(&media, touched)
-        });
-        *lock(&media.input) = thread.ok();
-        Ok(media)
-    }
-
-    /// Ends the stream, which takes up to a few seconds.
-    pub fn stop(mut self: Arc<Self>) {
-        self.release_keys();
-        self.stopping.store(true, Ordering::Release);
-        self.overlay.set_visible(false);
-        self.set_marks(None);
-        let thread = lock(&self.input).take();
-        if let Some(thread) = thread {
-            let _ = thread.join();
-        }
-        // The UI may hold it for a moment.
-        loop {
-            match Arc::try_unwrap(self) {
-                Ok(media) => return drop(media),
-                Err(shared) => self = shared,
-            }
-            std::thread::sleep(INPUT_POLL);
         }
     }
 
@@ -233,14 +198,14 @@ impl Media {
         match how {
             Nudge::Shift => {
                 self.session.key(SHIFT, KeyAction::Down, 1);
-                tokio::time::sleep(NUDGE_LASTS).await;
+                usbridge_rt::sleep(NUDGE_LASTS).await;
                 self.session.key(SHIFT, KeyAction::Up, 0);
             }
             Nudge::Mouse => match pointer.filter(|_| !self.relative.load(Ordering::Relaxed)) {
                 Some((x, y)) => {
                     let aside = if i32::from(x) + NUDGE <= WHOLE { NUDGE } else { -NUDGE };
                     self.session.place_mouse(short(i32::from(x) + aside), y, (short(WHOLE), short(WHOLE)));
-                    tokio::time::sleep(NUDGE_LASTS).await;
+                    usbridge_rt::sleep(NUDGE_LASTS).await;
                     // Not over what the user did meanwhile.
                     if *lock(&self.pointer) == pointer {
                         self.session.place_mouse(x, y, (short(WHOLE), short(WHOLE)));
@@ -248,7 +213,7 @@ impl Media {
                 }
                 None => {
                     self.session.move_mouse(1, 0);
-                    tokio::time::sleep(NUDGE_LASTS).await;
+                    usbridge_rt::sleep(NUDGE_LASTS).await;
                     self.session.move_mouse(-1, 0);
                 }
             },
@@ -302,6 +267,8 @@ impl Media {
                 }
             }
             MouseEvent::Scrolled { vertical, horizontal } => self.scroll(vertical, horizontal),
+            #[cfg(target_arch = "wasm32")]
+            MouseEvent::Lost => {}
         }
     }
 

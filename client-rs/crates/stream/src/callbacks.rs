@@ -7,7 +7,7 @@ use std::{
     sync::{Arc, PoisonError, RwLock, atomic::{AtomicI32, Ordering}},
 };
 
-use crate::{ffi, sample, session::Event, smoothing};
+use crate::{ffi, sample, words::Event, smoothing};
 
 type Listener = Arc<dyn Fn(Event) + Send + Sync>;
 /// What the host chose to send.

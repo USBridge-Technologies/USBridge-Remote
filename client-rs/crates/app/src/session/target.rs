@@ -1,12 +1,19 @@
 //! Finds the machine and its streamer.
 
+#[cfg(not(target_arch = "wasm32"))]
+mod streamer;
+#[cfg(not(target_arch = "wasm32"))]
+pub use streamer::apps;
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) use streamer::dial;
+
 use std::sync::Arc;
 
-use tokio::{sync::OnceCell, time::timeout};
-use usbridge_core::{api::{AgentClient, ApiError, types::VideoInfo}, connection::SavedConnection, gamestream::{self, GameStreamClient, GameStreamError, Machine, Pins, Ports}, route::Router, settings::VideoPreferences};
+use tokio::sync::OnceCell;
+use usbridge_core::{api::{AgentClient, ApiError, types::VideoInfo}, connection::SavedConnection, route::Router, settings::VideoPreferences};
 
-use super::{ConnectError, prepare::PREPARE};
-use crate::{app::{App, lock}, host::devices, tailnet::Streamer};
+use super::ConnectError;
+use crate::{app::{App, lock}, host::devices};
 
 /// The machine a session is with.
 pub struct Target {
@@ -59,19 +66,6 @@ pub fn open(app: &Arc<App>, connection: SavedConnection, done: impl FnOnce(&Arc<
     app.remote.keep(generation, task.abort_handle());
 }
 
-/// The streamer of a machine that was found.
-pub(super) async fn dial(app: &App, target: &Target) -> Result<GameStreamClient, ConnectError> {
-    let ports = Ports::beside(target.info.as_ref().map_or(0, |i| i.sunshine_port));
-    let streamer = app.tailnet.streamer(&target.host, ports).await.ok_or(ConnectError::NoTailnet)?;
-    Ok(client(app, &streamer, target.agent.as_ref(), &target.host).await?)
-}
-
-/// Talks to that machine's streamer and to no other.
-pub(super) async fn client(app: &App, streamer: &Streamer, agent: Option<&AgentClient>, host: &str) -> Result<GameStreamClient, GameStreamError> {
-    let pins = app.remote.pins.get_or_init(|| Pins::load(app.storage.clone())).clone();
-    GameStreamClient::new(&streamer.host, streamer.ports, app.remote.identity(&app.storage).await?, Machine::new(pins, agent, host))
-}
-
 async fn find(app: &App, connection: SavedConnection) -> Result<Target, ConnectError> {
     let host = connection.dial_host().ok_or(ConnectError::NoAddress)?.to_owned();
     let route = app.tailnet.route(&host).await.ok_or(ConnectError::NoTailnet)?;
@@ -81,12 +75,11 @@ async fn find(app: &App, connection: SavedConnection) -> Result<Target, ConnectE
     let (agent, info) = match video {
         Ok(info) => (Some(agent), Some(info)),
         // Something else answers there, or nothing does: a plain streamer.
+        #[cfg(not(target_arch = "wasm32"))]
         Err(error @ (ApiError::Unsupported | ApiError::Unreachable(_) | ApiError::Malformed(_))) => {
             tracing::info!(target: "video", %error, "no agent, trying the streamer itself");
-            let streamer = app.tailnet.streamer(&host, Ports::default()).await.ok_or(ConnectError::NoTailnet)?;
-            let client = client(app, &streamer, None, &host).await?;
             // Of the two reasons, the agent's is the one to act on.
-            if client.server_info().await.is_err() {
+            if !streamer::answers(app, &host).await? {
                 return Err(error.into());
             }
             (None, None)
@@ -96,13 +89,8 @@ async fn find(app: &App, connection: SavedConnection) -> Result<Target, ConnectE
     Ok(Target { host, agent, info, kvm, video: None, places_on_desktop: OnceCell::new() })
 }
 
-/// What the machine can start. Nothing when this computer is not paired with
-/// it and there is no agent to help with that.
-pub async fn apps(app: &App, target: &Target) -> Vec<gamestream::App> {
-    let ask = async {
-        let client = dial(app, target).await.ok()?;
-        let _pairing = app.remote.pairing.lock().await;
-        gamestream::offered(&client, target.agent.as_ref()).await.inspect_err(|error| tracing::info!(target: "video", %error, "no list of apps")).ok()
-    };
-    timeout(PREPARE, ask).await.ok().flatten().unwrap_or_default()
+/// There is only the desktop.
+#[cfg(target_arch = "wasm32")]
+pub async fn apps(_: &App, _: &Target) -> Vec<usbridge_core::gamestream::App> {
+    Vec::new()
 }

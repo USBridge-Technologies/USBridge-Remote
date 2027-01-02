@@ -15,13 +15,13 @@ mod windows;
 #[cfg(windows)]
 pub use windows::{quiet::{restore, settle}, tablet::Reader};
 
-#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos", target_arch = "wasm32")))]
 mod elsewhere;
-#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos", target_arch = "wasm32")))]
 pub use elsewhere::{claim, list};
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_arch = "wasm32")))]
 mod reader;
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_arch = "wasm32")))]
 pub use reader::{Reader, restore, settle};
 
 pub const SUPPORTED: bool = cfg!(any(windows, target_os = "linux", target_os = "macos"));

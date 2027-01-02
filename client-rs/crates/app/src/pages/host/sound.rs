@@ -19,7 +19,7 @@ pub(super) fn use_sound_card(app: &Arc<App>, window: &AppWindow, choice: usize) 
         let info = agent.device_info().await.map_err(failed)?;
         let with = devices::change(&info, |d| devices::kind(d) == Kind::Sound, Some(devices::sound(version)))?;
         devices::apply(&agent, with).await.map_err(failed)?;
-        tokio::time::sleep(SOUND_CARD).await;
+        usbridge_rt::sleep(SOUND_CARD).await;
         agent.select_audio("uac").await.map_err(failed)
     });
 }

@@ -1,8 +1,9 @@
 //! A finger on the picture as a mouse: a tap clicks, holding still clicks
 //! right, and moving drags.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
+use usbridge_rt::Instant;
 use usbridge_stream::video::Input;
 
 const HOLD: Duration = Duration::from_millis(500);

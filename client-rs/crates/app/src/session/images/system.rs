@@ -1,6 +1,5 @@
-//! Disk images of this computer for a KVM, which makes a USB stick or a
-//! CD-ROM of them. It reads one over the network while the machine uses it, or
-//! gets a copy to keep.
+//! The KVM reads an image over the network while the machine uses it, or gets
+//! a copy to keep.
 
 use std::{collections::HashMap, fs, io, net::{IpAddr, SocketAddr}, path::{Path, PathBuf}, sync::{Arc, Mutex, atomic::{AtomicU64, Ordering}}, time::{Duration, Instant}};
 
@@ -9,6 +8,7 @@ use usbridge_core::api::{AgentClient, types::{Device, DeviceStart}};
 use usbridge_nbd::Image;
 use usbridge_tailnet::{Inbound, Node};
 
+use super::{Copying, KINDS, Shown, is_from_client};
 use crate::{app::{App, lock}, host::{devices, view::size}, platform, tailnet::Side};
 
 /// The port that NBD has, and those after it.
@@ -17,27 +17,6 @@ const PORTS: u16 = 100;
 const RETRY: Duration = Duration::from_millis(200);
 const NEWS: Duration = Duration::from_millis(500);
 const FAREWELL: Duration = Duration::from_secs(8);
-/// Of which a KVM can make a drive without another program.
-pub const KINDS: [&str; 3] = ["iso", "img", "raw"];
-
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Copying {
-    pub sent: u64,
-    /// Bytes in a second.
-    pub speed: u64,
-}
-
-/// An image in the list.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Shown {
-    pub name: String,
-    /// `None` when the file is not there.
-    pub size: Option<u64>,
-    /// The machine reads it from here.
-    pub served: bool,
-    pub copying: Option<Copying>,
-    pub problem: String,
-}
 
 enum Door {
     Here(AbortHandle),
@@ -191,11 +170,6 @@ async fn open(app: &App, host: &str, image: Image) -> io::Result<(Door, IpAddr, 
             Err(last)
         }
     }
-}
-
-/// Whether the KVM reads `device` from a client, this one or another.
-pub fn is_from_client(device: &Device) -> bool {
-    device.kind == "nbd"
 }
 
 /// Gives the KVM an image to read from here.

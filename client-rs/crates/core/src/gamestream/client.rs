@@ -3,8 +3,8 @@ use std::{sync::Arc, time::Duration};
 use rand::RngCore;
 use roxmltree::{Document, Node};
 
-use super::{GameStreamError, Identity, Machine, identity::Expected};
-use crate::{api::CONNECT_TIMEOUT, root_cause};
+use super::{App, GameStreamError, Identity, Machine, identity::Expected};
+use crate::{api::CONNECT_TIMEOUT, http, root_cause};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -51,13 +51,6 @@ pub struct ServerInfo {
     /// 0 when nothing runs.
     pub current_game: u32,
     pub virtual_display: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct App {
-    pub id: u32,
-    pub title: String,
-    pub hdr: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -118,7 +111,7 @@ fn flag(text: &str) -> bool {
 impl GameStreamClient {
     pub fn new(host: &str, ports: Ports, identity: Arc<Identity>, machine: Machine) -> Result<Self, GameStreamError> {
         // Streamers close connections they seemed to keep, so none is used twice.
-        let builder = || reqwest::Client::builder().no_proxy().timeout(TIMEOUT).connect_timeout(CONNECT_TIMEOUT).pool_max_idle_per_host(0);
+        let builder = || http::near(CONNECT_TIMEOUT).timeout(TIMEOUT).pool_max_idle_per_host(0);
         let build = |b: reqwest::ClientBuilder| b.build().map_err(|e| GameStreamError::Identity(e.to_string()));
         let expected = Arc::new(Expected::new(machine.certificate()));
         Ok(Self {

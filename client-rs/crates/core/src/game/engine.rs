@@ -1,6 +1,8 @@
 //! What fingers on the controls do.
 
-use std::{collections::{BTreeMap, VecDeque}, time::{Duration, Instant}};
+use std::{collections::{BTreeMap, VecDeque}, time::Duration};
+
+use usbridge_rt::Instant;
 
 use super::{Control, FreeMode, Kind, Layout, Mode, PAD_BUTTONS, Shape, keys::{self, Input}};
 

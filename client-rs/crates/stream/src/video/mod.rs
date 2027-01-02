@@ -29,6 +29,11 @@ mod linux;
 #[cfg(target_os = "linux")]
 pub use linux::{Overlay, hdr_supported};
 
+#[cfg(target_arch = "wasm32")]
+pub(crate) mod web;
+#[cfg(target_arch = "wasm32")]
+pub use web::{Overlay, hdr_supported};
+
 /// In physical pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Rect {
@@ -53,6 +58,8 @@ pub enum Api {
     Gdi,
     Metal,
     OpenGl,
+    /// Whatever the browser draws with.
+    Browser,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Default)]

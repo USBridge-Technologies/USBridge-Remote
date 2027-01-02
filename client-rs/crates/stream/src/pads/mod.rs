@@ -1,7 +1,7 @@
 //! The gamepads of this computer: which there are, what is done with them,
 //! and their motors.
 
-use std::{sync::{Arc, atomic::{AtomicBool, Ordering}}, thread::JoinHandle, time::{Duration, Instant}};
+use std::time::Duration;
 
 #[cfg(windows)]
 mod sdl;
@@ -9,12 +9,22 @@ mod sdl;
 mod windows;
 #[cfg(windows)]
 use windows as system;
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_arch = "wasm32")))]
 mod elsewhere;
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_arch = "wasm32")))]
 use elsewhere as system;
+#[cfg(not(target_arch = "wasm32"))]
+mod capture;
+#[cfg(not(target_arch = "wasm32"))]
+pub use capture::Capture;
+#[cfg(target_arch = "wasm32")]
+mod web;
+#[cfg(target_arch = "wasm32")]
+use web as system;
+#[cfg(target_arch = "wasm32")]
+pub use web::Capture;
 
-pub const SUPPORTED: bool = cfg!(windows);
+pub const SUPPORTED: bool = cfg!(any(windows, target_arch = "wasm32"));
 
 /// What did not change is still said this often: the host may have made its
 /// gamepad anew.
@@ -38,6 +48,25 @@ pub enum Shape {
     DualSense,
 }
 
+impl Shape {
+    /// As the host is told: the kind, all buttons it may have, and what else
+    /// it can. Limelight.h: LI_CTYPE_*, LI_CCAP_* and the buttons.
+    pub(crate) fn announced(self) -> (u8, u32, u16) {
+        const XBOX: u8 = 1;
+        const PLAYSTATION: u8 = 2;
+        const ANALOG_TRIGGERS_AND_RUMBLE: u16 = 0x03;
+        const ALL_BUTTONS: u32 = 0xFFFF;
+        const TOUCHPAD: u32 = 0x10_0000;
+        /// By which hosts tell a DualSense.
+        const MUTE: u32 = 0x20_0000;
+        match self {
+            Self::Xbox => (XBOX, ALL_BUTTONS, 0),
+            Self::DualShock4 => (PLAYSTATION, ALL_BUTTONS | TOUCHPAD, ANALOG_TRIGGERS_AND_RUMBLE),
+            Self::DualSense => (PLAYSTATION, ALL_BUTTONS | TOUCHPAD | MUTE, ANALOG_TRIGGERS_AND_RUMBLE),
+        }
+    }
+}
+
 /// The whole state of one, as Limelight.h has it. Right and up are positive.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct State {
@@ -55,46 +84,4 @@ pub fn list() -> Vec<Pad> {
 /// Sets the slow and the fast motor. Nothing happens on one without them.
 pub fn rumble(id: &str, low: u16, high: u16) {
     system::rumble(id, low, high);
-}
-
-/// Reads a gamepad until it is dropped.
-pub struct Capture {
-    ends: Arc<AtomicBool>,
-    thread: Option<JoinHandle<()>>,
-}
-
-impl Capture {
-    /// `sink` gets `None` last, when the gamepad is gone.
-    pub fn start(id: &str, mut sink: impl FnMut(Option<State>) + Send + 'static) -> Option<Self> {
-        let mut read = system::open(id)?;
-        let ends = Arc::new(AtomicBool::new(false));
-        let thread = std::thread::Builder::new().name("gamepad".into()).spawn({
-            let ends = ends.clone();
-            move || {
-                let mut last: Option<(State, Instant)> = None;
-                while !ends.load(Ordering::Acquire) {
-                    let Some(state) = read() else { return sink(None) };
-                    if last.is_none_or(|(before, at)| before != state || at.elapsed() >= REPEAT) {
-                        last = Some((state, Instant::now()));
-                        sink(Some(state));
-                    }
-                    std::thread::sleep(system::POLL);
-                }
-            }
-        });
-        Some(Self { ends, thread: Some(thread.ok()?) })
-    }
-
-    pub fn runs(&self) -> bool {
-        self.thread.as_ref().is_some_and(|t| !t.is_finished())
-    }
-}
-
-impl Drop for Capture {
-    fn drop(&mut self) {
-        self.ends.store(true, Ordering::Release);
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
-    }
 }

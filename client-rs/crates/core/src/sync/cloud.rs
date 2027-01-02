@@ -6,8 +6,9 @@ use reqwest::{Method, StatusCode};
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
-use crate::crypto::Sealed;
+use crate::{crypto::Sealed, http::{self, fetch}};
 
+const TIMEOUT: Duration = Duration::from_secs(10);
 const BACKEND: &str = "https://usbridge-entitlement.fatkulinamir80.workers.dev";
 
 #[derive(Debug, thiserror::Error)]
@@ -106,16 +107,12 @@ impl Default for Cloud {
 
 impl Cloud {
     pub fn new(base: &str) -> Self {
-        let http = reqwest::Client::builder()
-            .timeout(Duration::from_secs(10))
-            .user_agent("usbridge-client")
-            .build()
-            .expect("TLS provider is installed");
+        let http = http::far();
         Self { http, base: base.trim_end_matches('/').to_owned() }
     }
 
     async fn call<T: DeserializeOwned>(&self, method: Method, path: &str, token: Option<&str>, body: Option<Value>) -> Result<T, CloudError> {
-        let mut request = self.http.request(method, format!("{}{path}", self.base));
+        let mut request = self.http.request(method, format!("{}{path}", self.base)).timeout(TIMEOUT);
         if let Some(token) = token {
             request = request.bearer_auth(token);
         }
@@ -123,12 +120,12 @@ impl Cloud {
             request = request.json(&body);
         }
         // The URL can hold a login code, so it stays out of error text.
-        let response = request.send().await.map_err(reqwest::Error::without_url)?;
-        match response.status() {
-            StatusCode::OK => Ok(response.json().await.map_err(reqwest::Error::without_url)?),
+        let response = fetch(request).await.map_err(reqwest::Error::without_url)?;
+        match response.status {
+            StatusCode::OK => serde_json::from_slice(&response.body).map_err(|e| CloudError::Rejected(format!("the account service sent an answer this client cannot read: {e}"))),
             StatusCode::UNAUTHORIZED => Err(CloudError::Unauthorized),
             status => {
-                let body: Value = response.json().await.unwrap_or_default();
+                let body: Value = serde_json::from_slice(&response.body).unwrap_or_default();
                 Err(match status {
                     StatusCode::NOT_FOUND => CloudError::NotFound,
                     StatusCode::CONFLICT if body["message"].is_null() => {

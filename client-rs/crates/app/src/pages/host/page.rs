@@ -73,7 +73,7 @@ pub(super) fn visit(app: &Arc<App>, window: &AppWindow, page: HostPage) {
                 }
                 global.set_loading(false);
             });
-            tokio::time::sleep(wait).await;
+            usbridge_rt::sleep(wait).await;
         }
     });
 }

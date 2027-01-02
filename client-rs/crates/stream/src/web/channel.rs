@@ -1,0 +1,76 @@
+//! Something else that goes along with the stream, named by its label.
+
+use js_sys::ArrayBuffer;
+use send_wrapper::SendWrapper;
+use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
+use wasm_bindgen::{JsCast, closure::Closure, prelude::wasm_bindgen};
+use web_sys::{Event, EventTarget};
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(extends = EventTarget)]
+    pub type RawChannel;
+    #[wasm_bindgen(method, catch)]
+    fn send(this: &RawChannel, text: &str) -> Result<(), wasm_bindgen::JsValue>;
+    #[wasm_bindgen(method)]
+    fn close(this: &RawChannel);
+
+    #[wasm_bindgen(extends = Event)]
+    type Message;
+    #[wasm_bindgen(method, getter)]
+    fn data(this: &Message) -> ArrayBuffer;
+}
+
+enum News {
+    Open,
+    Text(String),
+    Over,
+}
+
+/// Messages of text, each whole. Dropping it closes the channel.
+pub struct Channel {
+    raw: SendWrapper<(RawChannel, [Closure<dyn FnMut(Event)>; 4])>,
+    news: UnboundedReceiver<News>,
+}
+
+impl Channel {
+    /// `None` when the other end has nobody for it.
+    pub(super) async fn open(raw: RawChannel) -> Option<Self> {
+        let (tell, news) = unbounded_channel();
+        let on = |name: &str, what: fn(&Event) -> News| {
+            let tell = tell.clone();
+            let call = Closure::new(move |event: Event| {
+                let _ = tell.send(what(&event));
+            });
+            let _ = raw.add_event_listener_with_callback(name, AsRef::<wasm_bindgen::JsValue>::as_ref(&call).unchecked_ref());
+            call
+        };
+        let text = |event: &Event| News::Text(String::from_utf8_lossy(&js_sys::Uint8Array::new(&event.unchecked_ref::<Message>().data()).to_vec()).into_owned());
+        let calls = [on("open", |_| News::Open), on("message", text), on("error", |_| News::Over), on("close", |_| News::Over)];
+        let mut this = Self { raw: SendWrapper::new((raw, calls)), news };
+        matches!(this.news.recv().await, Some(News::Open)).then_some(this)
+    }
+
+    /// `None` once it is closed.
+    pub async fn next(&mut self) -> Option<String> {
+        match self.news.recv().await? {
+            News::Text(text) => Some(text),
+            News::Open | News::Over => None,
+        }
+    }
+
+    /// Whether it went out.
+    pub fn send(&self, text: &str) -> bool {
+        self.raw.0.send(text).is_ok()
+    }
+}
+
+impl Drop for Channel {
+    fn drop(&mut self) {
+        let (raw, calls) = &*self.raw;
+        for (name, call) in ["open", "message", "error", "close"].into_iter().zip(calls) {
+            let _ = raw.remove_event_listener_with_callback(name, AsRef::<wasm_bindgen::JsValue>::as_ref(call).unchecked_ref());
+        }
+        raw.close();
+    }
+}

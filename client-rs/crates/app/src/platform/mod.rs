@@ -8,29 +8,36 @@ pub use android::*;
 mod ios;
 #[cfg(target_os = "ios")]
 pub use ios::*;
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))]
 mod camera;
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))]
 mod desktop;
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))]
 pub use desktop::*;
 #[cfg(any(target_os = "android", target_os = "ios"))]
 mod phone;
 #[cfg(any(target_os = "android", target_os = "ios"))]
 pub use phone::*;
+#[cfg(target_arch = "wasm32")]
+mod web;
+#[cfg(target_arch = "wasm32")]
+pub use web::*;
 #[cfg(not(target_os = "android"))]
 mod game_layer;
 #[cfg(not(target_os = "android"))]
 mod keys;
 #[cfg(not(target_os = "android"))]
 mod shortcuts;
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))]
 pub mod placement;
 
 pub mod wifi;
 
 /// A phone or a tablet: held in the hands, without a keyboard.
 pub const HANDHELD: bool = cfg!(any(target_os = "android", target_os = "ios"));
+
+/// A page of a browser.
+pub const IN_BROWSER: bool = cfg!(target_arch = "wasm32");
 
 /// May say where licenses are bought. The App Store and Google Play do not let an
 /// app lead to a purchase outside of them, so there it only says what Pro does.
@@ -53,8 +60,8 @@ pub enum WindowEvent {
     Touch { finger: i32, phase: usbridge_core::game::Phase, at: (f32, f32) },
     Rescaled,
     /// Moved, or of another size.
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))]
     Placed,
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))]
     Closing,
 }

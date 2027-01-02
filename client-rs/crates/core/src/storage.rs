@@ -1,23 +1,21 @@
-//! JSON files in the client's data directory.
+//! JSON files in the client's data directory, or what stands for one in a
+//! browser.
 
-use std::{
-    fs, io,
-    path::{Path, PathBuf},
-};
+#[cfg(not(target_arch = "wasm32"))]
+mod disk;
+#[cfg(not(target_arch = "wasm32"))]
+use disk as place;
+#[cfg(target_arch = "wasm32")]
+mod browser;
+#[cfg(target_arch = "wasm32")]
+use browser as place;
+
+use std::{io, path::PathBuf};
 
 use serde::{Serialize, de::DeserializeOwned};
 
-/// Files the Go client keeps; copied once on first start, never written back.
-const LEGACY_FILES: [&str; 3] = ["connections.json", "account.json", "connections_sync_state.json"];
-
-/// An empty file that only this user can read.
-pub(crate) fn create_private(path: &Path) -> io::Result<fs::File> {
-    let mut options = fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    options.open(path)
-}
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use disk::create_private;
 
 #[derive(Debug, Clone)]
 pub struct Storage {
@@ -28,78 +26,37 @@ impl Storage {
     /// Opens (and creates) a data directory.
     pub fn open(root: impl Into<PathBuf>) -> io::Result<Self> {
         let root = root.into();
-        fs::create_dir_all(&root)?;
+        place::open(&root)?;
         Ok(Self { root })
-    }
-
-    /// `USBRIDGE_DATA_DIR`, or `usbridge-client/v4` in the user's config directory.
-    pub fn default_root() -> PathBuf {
-        if let Some(dir) = std::env::var_os("USBRIDGE_DATA_DIR") {
-            return dir.into();
-        }
-        dirs::config_dir().unwrap_or_else(std::env::temp_dir).join("usbridge-client").join("v4")
-    }
-
-    /// Where the Go (Fyne) client kept its documents.
-    pub fn legacy_root() -> Option<PathBuf> {
-        // A data folder of its own is meant to be separate from the real one.
-        if std::env::var_os("USBRIDGE_DATA_DIR").is_some() {
-            return None;
-        }
-        let id = if cfg!(windows) { "io.usbridge.client" } else { "usbridge-client" };
-        Some(dirs::config_dir()?.join("fyne").join(id).join("Documents"))
     }
 
     pub fn path(&self, name: &str) -> PathBuf {
         self.root.join(name)
     }
 
-    /// Copies the Go client's files that do not exist here yet.
-    pub fn import_legacy(&self, legacy: &Path) -> io::Result<Vec<&'static str>> {
-        let mut imported = Vec::new();
-        for name in LEGACY_FILES {
-            let (from, to) = (legacy.join(name), self.path(name));
-            if from.is_file() && !to.exists() {
-                self.write_bytes(name, &fs::read(&from)?)?;
-                imported.push(name);
-            }
-        }
-        Ok(imported)
-    }
-
     /// The parsed file, or the default when it does not exist. A damaged file
     /// is moved aside rather than overwritten by the next save.
     pub fn load<T: DeserializeOwned + Default>(&self, name: &str) -> T {
         let path = self.path(name);
-        let Ok(bytes) = fs::read(&path) else {
+        let Ok(bytes) = place::read(&path) else {
             return T::default();
         };
         serde_json::from_slice(&bytes).unwrap_or_else(|error| {
             tracing::error!(target: "storage", file = name, %error, "unreadable file, kept as .damaged");
-            let _ = fs::rename(&path, path.with_extension("damaged"));
+            place::rename(&path, &path.with_extension("damaged"));
             T::default()
         })
     }
 
     pub fn save<T: Serialize + ?Sized>(&self, name: &str, value: &T) -> io::Result<()> {
-        self.write_bytes(name, &serde_json::to_vec_pretty(value)?)
-    }
-
-    /// Writes next to the target and renames, so a crash never leaves half a file.
-    fn write_bytes(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
-        let path = self.path(name);
-        let temp = path.with_extension("tmp");
-        {
-            let mut file = create_private(&temp)?;
-            io::Write::write_all(&mut file, bytes)?;
-            file.sync_all()?;
-        }
-        fs::rename(temp, path)
+        place::write(&self.path(name), &serde_json::to_vec_pretty(value)?)
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
 
     fn storage() -> (tempfile::TempDir, Storage) {

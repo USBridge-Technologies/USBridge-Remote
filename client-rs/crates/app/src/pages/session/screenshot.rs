@@ -4,6 +4,7 @@ use std::{sync::Arc, time::Duration};
 
 use slint::ComponentHandle;
 use usbridge_core::settings::Nudge;
+use usbridge_rt::spawn_blocking;
 use usbridge_stream::next_frame;
 
 use crate::{app::App, pages::{export, on}, ui::{AppWindow, Session}};
@@ -24,12 +25,14 @@ fn png(frame: &usbridge_stream::Sample) -> Result<Vec<u8>, png::EncodingError> {
 fn take_screenshot(app: &Arc<App>) {
     let Some(media) = app.remote.media() else { return };
     let app = app.clone();
-    app.runtime.clone().spawn_blocking(move || {
-        let frame = next_frame(FRAME).or_else(|| {
+    app.runtime.clone().spawn(async move {
+        let next = || async { spawn_blocking(|| next_frame(FRAME)).await.ok().flatten() };
+        let mut frame = next().await;
+        if frame.is_none() {
             // Something has to move there.
-            app.runtime.block_on(media.nudge(Nudge::Mouse));
-            next_frame(FRAME)
-        });
+            media.nudge(Nudge::Mouse).await;
+            frame = next().await;
+        }
         drop(media);
         match frame.map(|f| png(&f)) {
             Some(Ok(file)) => export(&app, "usbridge-screenshot", "png", file),

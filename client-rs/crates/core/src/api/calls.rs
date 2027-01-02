@@ -1,24 +1,20 @@
 //! One method per endpoint.
 
-use std::{sync::{Arc, atomic::{AtomicU64, Ordering}}, time::{Duration, Instant}};
+use std::{sync::atomic::Ordering, time::Duration};
 
-use futures_util::StreamExt;
-use reqwest::{Body, Method};
+use reqwest::Method;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
-use tokio::io::{AsyncReadExt, AsyncSeekExt};
+use usbridge_rt::Instant;
 
 use super::{AgentClient, ApiError, segment, types::*, with_query};
-use crate::crypto;
+use crate::{crypto, http::{Answer, fetch}};
 
 type Result<T> = std::result::Result<T, ApiError>;
 
 /// How long a KVM is given to rebuild its USB devices, and how often it is asked.
 const SETTLE_TIMEOUT: Duration = Duration::from_secs(30);
 const SETTLE_POLL: Duration = Duration::from_millis(500);
-/// A large image over a slow network.
-const UPLOAD_TIMEOUT: Duration = Duration::from_secs(12 * 3600);
 const SCAN_TIMEOUT: Duration = Duration::from_secs(40);
 /// The agent answers an invitation after bringing up the guest network.
 const INVITE_TIMEOUT: Duration = Duration::from_secs(150);
@@ -93,7 +89,7 @@ impl AgentClient {
                 Err(error) if start.elapsed() > SETTLE_TIMEOUT || !matches!(error, ApiError::Unreachable(_)) => return Err(error),
                 _ => waited = true,
             }
-            tokio::time::sleep(SETTLE_POLL).await;
+            usbridge_rt::sleep(SETTLE_POLL).await;
         }
     }
     pub async fn stop_all_devices(&self) -> Result<()> {
@@ -164,40 +160,6 @@ impl AgentClient {
     // Storage
     pub async fn drives(&self) -> Result<DriveList> {
         self.get("/api/drives/local").await
-    }
-    /// Copies an image to the KVM's card. `sent` counts what has gone out.
-    /// It is read twice: its hash is signed, so that nobody on the way can put
-    /// another image in its place.
-    pub async fn upload_image(&self, name: &str, mut file: tokio::fs::File, size: u64, sent: Arc<AtomicU64>) -> Result<()> {
-        const PATH: &str = "/api/iso/upload";
-        const PIECE: usize = 256 << 10;
-        let boundary = hex::encode(rand::random::<[u8; 16]>());
-        let quoted = name.replace('"', "%22").replace('\r', "%0D").replace('\n', "%0A");
-        let head = format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{quoted}\"\r\nContent-Type: application/octet-stream\r\n\r\n");
-        let tail = format!("\r\n--{boundary}--\r\n");
-        let unreadable = |error: std::io::Error| ApiError::Refused { status: 0, message: format!("The image cannot be read: {error}") };
-        let mut hash = Sha256::new_with_prefix(&head);
-        let mut piece = vec![0; PIECE];
-        loop {
-            match file.read(&mut piece).await.map_err(unreadable)? {
-                0 => break,
-                read => hash.update(&piece[..read]),
-            }
-        }
-        let uri = format!("{PATH}?_sha256={}", hex::encode(hash.chain_update(&tail).finalize()));
-        file.rewind().await.map_err(unreadable)?;
-        let length = (head.len() + tail.len()) as u64 + size;
-        let pieces = futures_util::stream::try_unfold((file, sent), |(mut file, sent)| async move {
-            let mut piece = vec![0; PIECE];
-            let read = file.read(&mut piece).await?;
-            piece.truncate(read);
-            sent.fetch_add(read as u64, Ordering::Relaxed);
-            Ok::<_, std::io::Error>((read > 0).then_some((piece, (file, sent))))
-        });
-        let whole = futures_util::stream::iter([Ok(head.into_bytes())]).chain(pieces).chain(futures_util::stream::iter([Ok(tail.into_bytes())]));
-        let request = self.signed(Method::POST, &uri, &[]).header("X-File-Size", size).timeout(UPLOAD_TIMEOUT);
-        let request = request.header("Content-Type", format!("multipart/form-data; boundary={boundary}")).header("Content-Length", length).body(Body::wrap_stream(whole));
-        self.send::<Value>(request).await.map(drop)
     }
     pub async fn delete_image(&self, name: &str) -> Result<()> {
         self.act("/api/iso/delete", &json!({"filename": name})).await
@@ -354,9 +316,8 @@ impl AgentClient {
     /// Passes a request of the Model Context Protocol on, as it is, and the
     /// answer back.
     pub async fn mcp(&self, request: Vec<u8>) -> Result<Vec<u8>> {
-        let response = self.request(Method::POST, "/api/mcp", request).timeout(MCP_TIMEOUT).send().await?;
-        let status = response.status();
-        let body = response.bytes().await?.to_vec();
+        let request = self.request(Method::POST, "/api/mcp", request).timeout(MCP_TIMEOUT);
+        let Answer { status, body } = fetch(request).await?;
         match status.as_u16() {
             // What was wrong with a request is an answer, too.
             _ if serde_json::from_slice::<Value>(&body).is_ok_and(|v| v["jsonrpc"].is_string()) => Ok(body),
@@ -400,7 +361,8 @@ impl AgentClient {
     /// The machine's clock, in microseconds since 1970. Without the usual
     /// envelope, to be quick.
     pub async fn bench_time(&self) -> Result<i64> {
-        let answer: Value = self.request(Method::GET, "/api/bench/time", Vec::new()).send().await?.json().await?;
+        let answer = fetch(self.request(Method::GET, "/api/bench/time", Vec::new())).await?;
+        let answer: Value = serde_json::from_slice(&answer.body).map_err(|e| ApiError::Malformed(e.to_string()))?;
         answer["us"].as_i64().filter(|us| *us > 0).ok_or(ApiError::Unsupported)
     }
 

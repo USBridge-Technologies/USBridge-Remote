@@ -1,5 +1,5 @@
-//! USB devices of this computer for the machine. The machine's USB broker is
-//! told of one, comes back for it, and there it is as if plugged in.
+//! The machine's USB broker is told of a device, comes back for it, and there
+//! it is as if plugged in.
 //!
 //! A tablet goes with the stream instead when there is one, which is faster.
 
@@ -9,13 +9,11 @@ use tokio::{sync::{oneshot, watch}, task::{JoinHandle, spawn_blocking}, time::ti
 use usbridge_core::api::{AgentClient, ApiError, Capability, types::PassthroughStatus};
 use usbridge_stream::{RawHid, pads::Capture};
 use usbridge_tailnet::{Inbound, Node};
-use usbridge_usb::{Found, Kind, Problem, Reader};
+use usbridge_usb::{Found, Kind, Problem, Reader, SUPPORTED};
 use usbridge_usbip::{Device, Export, attach::{AttachError, Link, Offer}, gamepad::{self, Gamepad}, tunnel::{Keys, new_key}, wacom::Tablet, welcome};
 
-use super::{media::Media, pads};
+use super::{super::{media::Media, pads}, Stage};
 use crate::{app::{App, lock}, tailnet::{Line, Side}};
-
-pub use usbridge_usb::SUPPORTED;
 
 /// The port that USB over a network usually has. Firewalls may know it.
 const PORT: u16 = 3240;
@@ -27,16 +25,6 @@ const FAREWELL: Duration = Duration::from_secs(5);
 const REST: Duration = Duration::from_millis(20);
 /// As many tablets as go with a stream.
 const SLOTS: u8 = 4;
-
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub enum Stage {
-    #[default]
-    Off,
-    /// On its way there or back.
-    Busy(bool),
-    On,
-    Failed(String),
-}
 
 struct Going {
     stage: Stage,

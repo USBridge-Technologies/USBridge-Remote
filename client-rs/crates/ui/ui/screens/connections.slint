@@ -198,7 +198,7 @@ export component ConnectionsScreen inherits VerticalLayout {
         // The first page needs no name on a phone.
         title: Viewport.compact ? "" : @tr("Connections");
         badge: Machines.count;
-        TailscaleButton { }
+        if !Shell.in-browser: TailscaleButton { }
         if !Viewport.compact: FilterButton { }
         if !Viewport.compact: AddButton { }
     }

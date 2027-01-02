@@ -185,7 +185,7 @@ pub fn meet(app: &Arc<App>, agent: AgentClient) {
             };
             tokio::select! {
                 () = wake.notified() => {}
-                () = tokio::time::sleep(pause) => {}
+                () = usbridge_rt::sleep(pause) => {}
             }
         }
     });

@@ -17,6 +17,7 @@ mod target;
 pub mod touch;
 pub mod uplink;
 pub mod usb;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod vision;
 
 use media::MediaError;
@@ -41,6 +42,12 @@ pub enum ConnectError {
     Media(#[from] MediaError),
     #[error("The machine has no other screen to show.")]
     NoScreen,
+    #[cfg(target_arch = "wasm32")]
+    #[error("A browser needs the USBridge agent on the machine.")]
+    NeedsAgent,
+    #[cfg(target_arch = "wasm32")]
+    #[error("Browsers get a picture from the USBridge Streamer only. Choose it on the machine, or use the app.")]
+    NoBrowsers,
     #[error("The stream stopped unexpectedly.")]
     Stopped,
 }

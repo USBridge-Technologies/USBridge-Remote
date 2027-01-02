@@ -129,12 +129,21 @@ Machines:
 - [ ] Scripts: writing and editing (`save_script` is there, the editor is not).
 - [ ] The changes in a snapshot.
 
+Browser (`web/build.sh`; Chrome and Edge, with the USBridge Streamer):
+
+- [ ] WebRTC where there is no WebTransport with a given certificate, as in
+      `client_wasm.go`.
+- [ ] USB devices (WebUSB) and disk images of this computer.
+- [ ] Pictures and files in the clipboard; now it is text.
+- [ ] Scanning a QR code, the detection of things on the screen.
+- [ ] Joining by an invitation.
+- [ ] To take the place of the Go page in `web-deploy.yml`.
+
 App:
 
 - [ ] Opening `usbridge://` links from the system; now they are pasted or scanned.
 - [ ] Installing an update by itself, and older versions.
 - [ ] Spanish and Ukrainian.
-- [ ] The guest build for browsers and WebRTC, which it needs.
 - [ ] To decide: usage statistics, "What's new", the list view of connections.
 - [ ] Articles of the Resource Hub, dragging in Toolbar Appearance.
 - [ ] Release builds in GitHub Actions for the Rust client and agent.

@@ -1,18 +1,27 @@
 //! The agent's HTTP API, the same on the software agent and the KVM.
 
+#[cfg(target_arch = "wasm32")]
+mod browser;
 mod calls;
+#[cfg(not(target_arch = "wasm32"))]
 mod clipboard;
 pub mod types;
+#[cfg(not(target_arch = "wasm32"))]
+mod upload;
 
 use std::{sync::{Arc, atomic::{AtomicU32, Ordering}}, time::Duration};
 
 use reqwest::{Method, StatusCode};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
+use usbridge_rt::Instant;
 
+#[cfg(target_arch = "wasm32")]
+pub use browser::BrowserStream;
+#[cfg(not(target_arch = "wasm32"))]
 pub use clipboard::ClipboardLine;
 
-use crate::{connection::{DEFAULT_PORT, split_host_port}, crypto, root_cause};
+use crate::{connection::split_host_port, crypto, http::{self, Answer, fetch}, root_cause};
 
 const TIMEOUT: Duration = Duration::from_secs(15);
 /// A machine that is there takes the connection at once.
@@ -103,10 +112,10 @@ impl AgentClient {
         let credentials = Credentials::parse(token);
         // Until the agent says otherwise, a scoped token holds nothing.
         let capabilities = if credentials.token_id.is_some() { 0 } else { u32::MAX };
-        let http = reqwest::Client::builder().timeout(TIMEOUT).connect_timeout(CONNECT_TIMEOUT).no_proxy().build().expect("TLS provider is installed");
+        let http = http::near(CONNECT_TIMEOUT).build().expect("TLS provider is installed");
         Self(Arc::new(Inner {
             http,
-            base: format!("http://{name}:{}", port.unwrap_or(DEFAULT_PORT)),
+            base: http::base(&name, port),
             credentials,
             capabilities: capabilities.into(),
         }))
@@ -136,7 +145,7 @@ impl AgentClient {
 
     fn signed(&self, method: Method, uri: &str, body: &[u8]) -> reqwest::RequestBuilder {
         let uri = &once(uri);
-        let request = self.0.http.request(method.clone(), format!("{}{uri}", self.0.base));
+        let request = self.0.http.request(method.clone(), format!("{}{uri}", self.0.base)).timeout(TIMEOUT);
         self.signature(&method, uri, body).into_iter().fold(request, |request, (name, value)| request.header(name, value))
     }
 
@@ -145,9 +154,7 @@ impl AgentClient {
     }
 
     async fn send<T: DeserializeOwned>(&self, request: reqwest::RequestBuilder) -> Result<T, ApiError> {
-        let response = request.send().await?;
-        let status = response.status();
-        let body = response.bytes().await?;
+        let Answer { status, body } = fetch(request).await?;
         let envelope = serde_json::from_slice::<Envelope>(&body);
         match status {
             StatusCode::NOT_FOUND | StatusCode::NOT_IMPLEMENTED => return Err(ApiError::Unsupported),
@@ -187,9 +194,9 @@ impl AgentClient {
 
     /// Round trip to the unauthenticated health check.
     pub async fn ping(&self) -> Result<Duration, ApiError> {
-        let start = std::time::Instant::now();
+        let start = Instant::now();
         let request = self.0.http.get(format!("{}/api/healthz", self.0.base)).timeout(PROBE_TIMEOUT);
-        let status = request.send().await?.status();
+        let status = fetch(request).await?.status;
         // Older ones have no such check, but say what they are.
         let there = status.is_success() || status == StatusCode::NOT_FOUND && self.device_info().await.is_ok();
         if there { Ok(start.elapsed()) } else { Err(ApiError::Refused { status: status.as_u16(), message: "Not a USBridge agent.".into() }) }

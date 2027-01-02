@@ -10,6 +10,7 @@ pub mod host;
 pub mod kvm;
 mod log;
 mod machines;
+#[cfg(not(target_arch = "wasm32"))]
 mod mcp;
 mod pairing;
 mod preferences;
@@ -31,6 +32,7 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
     let shell = window.global::<Shell>();
     shell.set_version(env!("CARGO_PKG_VERSION").into());
     shell.set_sells(platform::SELLS);
+    shell.set_in_browser(platform::IN_BROWSER);
     shell.on_open_url({
         let app = app.clone();
         move |url| open_url(&app, &url)
@@ -70,6 +72,7 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
     session::bind(app, window);
     host::bind(app, window);
     benchmark::bind(app, window);
+    #[cfg(not(target_arch = "wasm32"))]
     mcp::bind(app, window);
     scripts::bind(app, window);
     kvm::bind(app, window);
@@ -108,7 +111,7 @@ pub fn start(app: &Arc<App>) {
     app.runtime.spawn(async move {
         loop {
             account::sync(&sync).await;
-            tokio::time::sleep(SYNC_INTERVAL).await;
+            usbridge_rt::sleep(SYNC_INTERVAL).await;
         }
     });
     let log = app.clone();
@@ -120,7 +123,7 @@ pub fn start(app: &Arc<App>) {
                 seen = revision;
                 log.on_ui(log::refresh);
             }
-            tokio::time::sleep(LOG_INTERVAL).await;
+            usbridge_rt::sleep(LOG_INTERVAL).await;
         }
     });
 }

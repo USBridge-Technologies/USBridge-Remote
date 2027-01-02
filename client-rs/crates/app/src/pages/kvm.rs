@@ -50,7 +50,7 @@ pub fn meet(app: &Arc<App>, agent: AgentClient) {
             });
             tokio::select! {
                 () = wake.notified() => {}
-                () = tokio::time::sleep(PAUSE) => {}
+                () = usbridge_rt::sleep(PAUSE) => {}
             }
         }
     });

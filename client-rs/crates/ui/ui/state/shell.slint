@@ -11,6 +11,8 @@ export global Shell {
     in property <string> version;
     // May say what is sold, and link to it: not in apps from a store.
     in property <bool> sells;
+    // Where no other program can be served and nothing is measured.
+    in property <bool> in-browser;
     // A short note at the bottom of the window; empty hides it.
     in property <string> notice;
     callback open-url(string);

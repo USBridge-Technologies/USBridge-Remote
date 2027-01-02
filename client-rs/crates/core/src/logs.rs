@@ -149,6 +149,8 @@ impl<S: Subscriber> Layer<S> for BufferLayer {
         if let Some(file) = &self.file {
             let _ = writeln!(file.lock().unwrap_or_else(PoisonError::into_inner), "{line}");
         }
+        #[cfg(target_arch = "wasm32")]
+        web_sys::console::log_1(&line.to_string().into());
         self.buffer.push(line);
     }
 }

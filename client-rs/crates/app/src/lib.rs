@@ -1,4 +1,7 @@
-//! The USBridge Remote desktop client.
+//! The USBridge Remote client, as an app and as a page.
+
+// A page uses less of what there is.
+#![cfg_attr(target_arch = "wasm32", allow(dead_code, unused_imports))]
 
 pub mod app;
 pub mod host;

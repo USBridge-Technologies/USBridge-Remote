@@ -1,14 +1,15 @@
 //! The clipboard of the machine. News of it goes over a connection that stays
 //! open; pictures and files go beside it.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
 use rand::RngCore;
 use reqwest::{Method, StatusCode};
-use tokio::{net::TcpStream, time::{Interval, interval, timeout}};
+use tokio::net::TcpStream;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async, tungstenite::{self, Message, client::IntoClientRequest, http::HeaderValue}};
 use usbridge_clipboard::{Content, Event};
+use usbridge_rt::{Instant, Interval, interval, timeout};
 
 use super::{AgentClient, ApiError, TIMEOUT};
 

@@ -12,13 +12,10 @@ ab_glyph.workspace = true
 png.workspace = true
 usbridge-clipboard.workspace = true
 usbridge-core.workspace = true
-usbridge-nbd.workspace = true
+usbridge-rt.workspace = true
 usbridge-stream.workspace = true
-usbridge-tailnet.workspace = true
 usbridge-ui.workspace = true
 usbridge-usb.workspace = true
-usbridge-usbip.workspace = true
-usbridge-vision.workspace = true
 chrono.workspace = true
 futures-util.workspace = true
 hex.workspace = true
@@ -27,11 +24,26 @@ serde_json.workspace = true
 sha2.workspace = true
 slint.workspace = true
 thiserror.workspace = true
-tokio.workspace = true
 tracing.workspace = true
 url.workspace = true
 
-[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+tokio.workspace = true
+usbridge-nbd.workspace = true
+usbridge-tailnet.workspace = true
+usbridge-usbip.workspace = true
+usbridge-vision.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+console_error_panic_hook = "0.1"
+js-sys.workspace = true
+slint = { workspace = true, features = ["backend-winit", "renderer-femtovg", "unstable-winit-030"] }
+tokio = { version = "1", default-features = false, features = ["macros", "sync"] }
+wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
+web-sys = { workspace = true, features = ["Blob", "Clipboard", "Document", "Element", "HtmlAnchorElement", "HtmlElement", "Location", "Navigator", "Url", "Window"] }
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))'.dependencies]
 arboard.workspace = true
 dirs.workspace = true
 open.workspace = true

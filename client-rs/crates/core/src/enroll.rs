@@ -34,7 +34,7 @@ pub async fn enroll(agent: &AgentClient, wait: Duration, wanted: impl Fn() -> bo
             }
             Err(error) => tracing::info!(target: "tailscale", %error, "the machine did not answer about Tailscale"),
         }
-        tokio::time::sleep(wait).await;
+        usbridge_rt::sleep(wait).await;
     }
     None
 }

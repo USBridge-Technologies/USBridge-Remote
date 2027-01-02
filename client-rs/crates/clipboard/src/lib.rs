@@ -2,7 +2,7 @@
 
 mod content;
 mod wire;
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))]
 #[cfg_attr(windows, path = "windows.rs")]
 #[cfg_attr(target_os = "macos", path = "macos.rs")]
 #[cfg_attr(target_os = "linux", path = "linux.rs")]
@@ -11,7 +11,7 @@ mod platform;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod dib;
 
-use std::{io, path::PathBuf, sync::{Arc, Mutex, MutexGuard, PoisonError}, thread, time::Duration};
+use std::{io, path::PathBuf, sync::{Arc, Mutex, MutexGuard, PoisonError}, time::Duration};
 
 use tempfile::TempDir;
 use tokio::sync::broadcast;
@@ -41,7 +41,7 @@ pub trait Clipboard: Send {
 
 /// The one of this computer. Android gives it to the app's activity only,
 /// and the app of iOS has its own.
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))]
 pub fn real() -> Box<dyn Clipboard> {
     Box::new(platform::System::default())
 }
@@ -120,7 +120,21 @@ impl Watch {
             // What is there already is for `now`.
             let seen = state.clipboard.stamp().ok();
             let shared = self.0.clone();
-            thread::spawn(move || watch(&shared, seen));
+            #[cfg(not(target_arch = "wasm32"))]
+            std::thread::spawn(move || {
+                let mut look = Look { seen, told: None };
+                while look.goes_on(&shared) {
+                    std::thread::sleep(EACH);
+                }
+            });
+            // A page has one thread, and each look is short.
+            #[cfg(target_arch = "wasm32")]
+            usbridge_rt::spawn(async move {
+                let mut look = Look { seen, told: None };
+                while look.goes_on(&shared) {
+                    usbridge_rt::sleep(EACH).await;
+                }
+            });
         }
         Listener { who, changes }
     }
@@ -154,38 +168,43 @@ impl Watch {
     }
 }
 
-fn watch(shared: &Shared, mut seen: Option<u64>) {
-    let mut told = None;
-    loop {
-        thread::sleep(EACH);
+/// What was there when it was last looked at.
+struct Look {
+    seen: Option<u64>,
+    told: Option<u64>,
+}
+
+impl Look {
+    /// Tells of what has changed since. False once nobody listens.
+    fn goes_on(&mut self, shared: &Shared) -> bool {
         let (stamp, raw, ours) = {
             let mut state = shared.state();
             if shared.changes.receiver_count() == 0 {
                 state.watched = false;
-                return;
+                return false;
             }
-            let Ok(stamp) = state.clipboard.stamp() else { continue };
-            if seen == Some(stamp) {
-                continue;
+            let Ok(stamp) = state.clipboard.stamp() else { return true };
+            if self.seen == Some(stamp) {
+                return true;
             }
             match state.clipboard.read() {
                 Ok(raw) => (stamp, raw, state.ours.clone()),
                 // Another program is just writing: the next time, then.
                 Err(error) => {
                     tracing::debug!(target: "clipboard", %error, "not readable now");
-                    continue;
+                    return true;
                 }
             }
         };
         let by = ours.as_ref().filter(|(at, ..)| *at == stamp).map(|(.., by)| *by);
         if let Some(Raw::Files(paths)) = &raw
-            && told != Some(stamp)
+            && self.told != Some(stamp)
         {
-            told = Some(stamp);
+            self.told = Some(stamp);
             let size = paths.iter().filter_map(|p| p.metadata().ok()).filter(std::fs::Metadata::is_file).map(|m| m.len()).sum();
             let _ = shared.changes.send((by, Change::Soon { files: paths.len(), size }));
         }
-        seen = Some(stamp);
+        self.seen = Some(stamp);
         match raw.map_or(Ok(None), |raw| shared.load(raw)) {
             Ok(Some(content)) => {
                 // Some systems count a write late.
@@ -195,6 +214,7 @@ fn watch(shared: &Shared, mut seen: Option<u64>) {
             Ok(None) => {}
             Err(error) => tracing::warn!(target: "clipboard", %error, "this stays here"),
         }
+        true
     }
 }
 
@@ -228,6 +248,8 @@ impl Clipboard for Memory {
 
 #[cfg(test)]
 mod tests {
+    use std::thread;
+
     use tokio::time::timeout;
 
     use super::*;

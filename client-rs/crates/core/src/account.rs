@@ -4,7 +4,7 @@ use std::{sync::{Mutex, MutexGuard, PoisonError}, time::Duration};
 
 use base64::{Engine, engine::general_purpose::STANDARD as B64};
 use serde::{Deserialize, Serialize};
-use tokio::time::Instant;
+use usbridge_rt::Instant;
 
 use crate::{
     crypto::Key256,
@@ -101,7 +101,7 @@ impl Account {
     pub async fn finish_login(&self, code: &str) -> Result<(), LoginError> {
         let deadline = Instant::now() + LOGIN_TIMEOUT;
         while Instant::now() < deadline {
-            tokio::time::sleep(LOGIN_POLL).await;
+            usbridge_rt::sleep(LOGIN_POLL).await;
             // A failed poll is a network hiccup until the deadline says otherwise.
             let Ok(poll) = self.cloud.login_poll(code).await else { continue };
             match poll.status.as_str() {

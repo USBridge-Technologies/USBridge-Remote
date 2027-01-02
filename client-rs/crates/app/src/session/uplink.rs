@@ -183,7 +183,7 @@ pub fn stop(app: &Arc<App>) {
 
 /// Asks the system anew what is connected.
 pub async fn look(app: &Arc<App>) {
-    if !SUPPORTED.is_empty() && let Ok(found) = tokio::task::spawn_blocking(inputs).await {
+    if !SUPPORTED.is_empty() && let Ok(found) = usbridge_rt::spawn_blocking(inputs).await {
         lock(&app.uplinks.state).inputs = found;
     }
 }

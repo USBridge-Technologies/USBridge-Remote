@@ -92,7 +92,7 @@ impl SyncEngine {
     async fn key_for(&self, passphrase: &str) -> Result<Key256, SyncError> {
         let email = self.account.email().ok_or(CloudError::Unauthorized)?;
         let passphrase = passphrase.to_owned();
-        Ok(tokio::task::spawn_blocking(move || derive_key(&email, &passphrase)).await.expect("key derivation does not panic"))
+        Ok(usbridge_rt::spawn_blocking(move || derive_key(&email, &passphrase)).await.expect("key derivation does not panic"))
     }
 
     /// Checks the passphrase against the synced data before keeping it.

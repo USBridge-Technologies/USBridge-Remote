@@ -2,8 +2,10 @@
 
 use std::sync::{Arc, Mutex, atomic::AtomicU32};
 
-use tokio::{sync::OnceCell, task::AbortHandle};
-use usbridge_core::{gamestream::{GameStreamError, Identity, Pins}, storage::Storage};
+use usbridge_rt::AbortHandle;
+
+#[cfg(not(target_arch = "wasm32"))]
+use {tokio::sync::OnceCell, usbridge_core::{gamestream::{GameStreamError, Identity, Pins}, storage::Storage}};
 
 use super::{media::Media, target::Target};
 use crate::app::{App, lock};
@@ -22,9 +24,12 @@ pub(super) struct State {
 pub struct Remote {
     pub(super) state: Mutex<State>,
     pub(super) turn: Arc<tokio::sync::Mutex<()>>,
+    #[cfg(not(target_arch = "wasm32"))]
     /// A streamer pairs with one at a time.
     pub(super) pairing: tokio::sync::Mutex<()>,
+    #[cfg(not(target_arch = "wasm32"))]
     pub(super) identity: OnceCell<Arc<Identity>>,
+    #[cfg(not(target_arch = "wasm32"))]
     pub(super) pins: std::sync::OnceLock<Arc<Pins>>,
     /// The app to start, 0 for the desktop.
     pub app: AtomicU32,
@@ -70,12 +75,13 @@ impl Remote {
         }
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     /// The certificate all machines know this client by. Making a new one
     /// takes a moment.
     pub(super) async fn identity(&self, storage: &Storage) -> Result<Arc<Identity>, GameStreamError> {
         let load = || async {
             let folder = Identity::shared_dir().unwrap_or_else(|| storage.path("moonlight"));
-            let made = tokio::task::spawn_blocking(move || Identity::load_or_create(&folder)).await;
+            let made = usbridge_rt::spawn_blocking(move || Identity::load_or_create(&folder)).await;
             made.map_err(|e| GameStreamError::Identity(e.to_string()))?.map(Arc::new)
         };
         self.identity.get_or_try_init(load).await.cloned()

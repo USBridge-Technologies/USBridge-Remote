@@ -1,6 +1,8 @@
 //! Keys and the window of winit, on the desktop and on iPhones and iPads.
 
-use slint::{ComponentHandle, winit_030::{EventResult, WinitWindowAccessor, winit::{event::{ElementState, TouchPhase, WindowEvent as Event}, keyboard::{Key, KeyCode, PhysicalKey}, raw_window_handle::{HasWindowHandle, RawWindowHandle}}}};
+use slint::{ComponentHandle, winit_030::{EventResult, WinitWindowAccessor, winit::{event::{ElementState, TouchPhase, WindowEvent as Event}, keyboard::{Key, KeyCode, PhysicalKey}}}};
+#[cfg(not(target_arch = "wasm32"))]
+use slint::winit_030::winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 #[cfg(target_os = "linux")]
 use slint::winit_030::winit::raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
 use usbridge_core::game::Phase;
@@ -10,7 +12,7 @@ use super::{WindowEvent, shortcuts};
 use crate::ui::AppWindow;
 
 /// The system's handle of the window.
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_arch = "wasm32")))]
 pub fn window_handle(window: &AppWindow) -> Option<Window> {
     window.window().with_winit_window(|w| match w.window_handle().ok()?.as_raw() {
         RawWindowHandle::Win32(handle) => Some(handle.hwnd.get().cast_unsigned()),
@@ -28,6 +30,12 @@ pub fn window_handle(window: &AppWindow) -> Option<Window> {
         (RawDisplayHandle::Wayland(display), RawWindowHandle::Wayland(handle)) => Some(Window::Wayland { display: display.display.as_ptr() as usize, surface: handle.surface.as_ptr() as usize }),
         _ => None,
     })?
+}
+
+/// A page has one window, which needs no handle.
+#[cfg(target_arch = "wasm32")]
+pub fn window_handle(_: &AppWindow) -> Option<Window> {
+    Some(0)
 }
 
 /// Keys go by their place, as the host applies its own layout.
@@ -81,12 +89,12 @@ pub fn on_window_event(window: &AppWindow, listener: impl Fn(WindowEvent) -> boo
             #[cfg(target_os = "linux")]
             Event::Focused(true) => WindowEvent::FocusGained,
             Event::ScaleFactorChanged { .. } => WindowEvent::Rescaled,
-            #[cfg(not(target_os = "ios"))]
+            #[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
             Event::Moved(_) | Event::Resized(_) => WindowEvent::Placed,
-            #[cfg(not(target_os = "ios"))]
+            #[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
             Event::CloseRequested => WindowEvent::Closing,
             // Turned, or the keyboard of the system came or went.
-            #[cfg(target_os = "ios")]
+            #[cfg(any(target_os = "ios", target_arch = "wasm32"))]
             Event::Resized(_) => WindowEvent::Rescaled,
             _ => {
                 shortcuts::hear(window, raw);

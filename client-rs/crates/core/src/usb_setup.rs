@@ -9,9 +9,9 @@ use std::time::Duration;
 use chrono::{DateTime, Local, Utc};
 use reqwest::StatusCode;
 use serde::Deserialize;
-use tokio::time::{Instant, sleep};
+use usbridge_rt::{Instant, sleep};
 
-use crate::api::AgentClient;
+use crate::{api::AgentClient, http::{self, Answer, fetch}};
 
 const KVM: &str = "http://10.55.0.1";
 const SETUP_NETWORK: &str = "10.55.0.";
@@ -70,15 +70,13 @@ struct Refusal {
 async fn ask(kvm: &str) -> Result<Claim, SetupError> {
     // A client of its own each time: a pooled connection from before the
     // adapter had its address would go on failing.
-    let http = reqwest::Client::builder().timeout(TIMEOUT).no_proxy().build().expect("TLS provider is installed");
+    let http = http::near(TIMEOUT).build().expect("TLS provider is installed");
     // The KVM has no clock until it is online, and takes ours.
     let url = format!("{kvm}/api/setup/claim?t={}", Utc::now().timestamp());
-    let answer = http.get(url).send().await.map_err(|_| SetupError::NotFound)?;
-    let status = answer.status();
+    let Answer { status, body } = fetch(http.get(url).timeout(TIMEOUT)).await.map_err(|_| SetupError::NotFound)?;
     if status == StatusCode::FORBIDDEN {
         return Err(SetupError::Forbidden);
     }
-    let body = answer.bytes().await.map_err(|_| SetupError::NotFound)?;
     if status == StatusCode::OK
         && let Ok(claim) = serde_json::from_slice::<Claim>(&body)
         && !claim.master_key.is_empty()

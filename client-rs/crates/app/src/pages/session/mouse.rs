@@ -1,8 +1,9 @@
 //! The mouse and fingers over the picture, and its capture.
 
-use std::{cell::RefCell, sync::Arc, time::Instant};
+use std::{cell::RefCell, sync::Arc};
 
 use slint::ComponentHandle;
+use usbridge_rt::Instant;
 use usbridge_stream::video::Input;
 
 use super::cursors::show_cursors;
@@ -49,7 +50,13 @@ pub(super) fn toggle_capture(app: &Arc<App>, window: &AppWindow) {
     }
     let (Some(media), Some(handle)) = (app.remote.media(), window_handle(window)) else { return };
     let to = Arc::downgrade(&media);
+    #[cfg(target_arch = "wasm32")]
+    let me = app.me();
     let capture = MouseCapture::start(handle, move |event| {
+        #[cfg(target_arch = "wasm32")]
+        if let (usbridge_stream::input::MouseEvent::Lost, Some(app)) = (event, me.upgrade()) {
+            return app.on_ui(|app, window| release_mouse(app, window));
+        }
         if let Some(media) = to.upgrade() {
             media.captured(event);
         }

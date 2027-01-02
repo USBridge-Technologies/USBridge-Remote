@@ -123,7 +123,7 @@ fn open(app: &Arc<App>, window: &AppWindow, row: i32) {
     app.runtime.clone().spawn(async move {
         loop {
             load(&app, &shared).await;
-            tokio::time::sleep(REFRESH).await;
+            usbridge_rt::sleep(REFRESH).await;
             let (tell, open) = tokio::sync::oneshot::channel();
             app.on_ui(move |app, w| { let _ = tell.send(is_open(app, w, shared.visit)); });
             if !open.await.unwrap_or(false) {

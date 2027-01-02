@@ -50,7 +50,7 @@ fn look(app: &Arc<App>) {
                 }
                 global.set_loading(false);
             });
-            tokio::time::sleep(PAUSE).await;
+            usbridge_rt::sleep(PAUSE).await;
         }
     });
 }

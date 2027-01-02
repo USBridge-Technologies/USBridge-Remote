@@ -1,9 +1,10 @@
 //! The game controls of the stream: touches go in, input goes to the host.
 
-use std::{sync::{Arc, Mutex, Weak, atomic::{AtomicBool, Ordering}}, time::Instant};
+use std::sync::{Arc, Mutex, Weak, atomic::{AtomicBool, Ordering}};
 
 use tokio::sync::Notify;
 use usbridge_core::game::{Act, Engine, Layout, Mark, Phase};
+use usbridge_rt::Instant;
 use usbridge_stream::{input::MouseEvent, pads::Shape, video::Input};
 
 use super::{media::Media, pads};
@@ -85,7 +86,7 @@ impl Controls {
             };
             let Some(next) = next else { return };
             tokio::select! {
-                () = tokio::time::sleep_until(next.into()) => {}
+                () = usbridge_rt::sleep_until(next) => {}
                 () = self.touched.notified() => {}
             }
         }

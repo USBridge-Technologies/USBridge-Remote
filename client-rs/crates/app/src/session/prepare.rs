@@ -2,8 +2,8 @@
 
 use std::time::Duration;
 
-use tokio::time::timeout;
 use usbridge_core::{api::{AgentClient, ApiError, types::{DeviceInfo, DeviceStart, VideoInfo, VirtualDisplay}}, settings::VideoPreferences};
+use usbridge_rt::timeout;
 
 use super::{ConnectError, choices, pads};
 use crate::host::devices::{self, Kind};

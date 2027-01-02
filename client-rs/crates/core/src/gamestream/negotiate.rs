@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use super::{App, GameStreamClient, GameStreamError, LaunchOptions, ServerInfo, Session, generate_pin};
+use super::{App, GameStreamClient, GameStreamError, LaunchOptions, ServerInfo, Session, Step, generate_pin, pick};
 use crate::api::AgentClient;
 
 /// A streamer restarts when its display changes, and is gone meanwhile.
@@ -12,26 +12,9 @@ const RETRY: Duration = Duration::from_millis(500);
 /// The streamer refuses a PIN it is not waiting for yet.
 const PIN_DELAY: Duration = Duration::from_millis(500);
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Step {
-    Contacting,
-    Pairing,
-    /// The agent could not hand the PIN over: someone types it on the host.
-    EnterPin(String),
-    Launching,
-}
-
 pub struct Negotiated {
     pub info: ServerInfo,
     pub session: Session,
-}
-
-/// The chosen app while the host has it, else "Desktop", else the first.
-pub fn pick(apps: &[App], chosen: Option<u32>) -> Option<&App> {
-    apps.iter()
-        .find(|a| Some(a.id) == chosen)
-        .or_else(|| apps.iter().find(|a| a.title == "Desktop"))
-        .or_else(|| apps.first())
 }
 
 async fn find(client: &GameStreamClient) -> Result<ServerInfo, GameStreamError> {
@@ -41,7 +24,7 @@ async fn find(client: &GameStreamClient) -> Result<ServerInfo, GameStreamError> 
             Err(GameStreamError::Unreachable(_)) if tries < TRIES => tries += 1,
             result => return result,
         }
-        tokio::time::sleep(RETRY).await;
+        usbridge_rt::sleep(RETRY).await;
     }
 }
 
@@ -49,7 +32,7 @@ async fn pair(client: &GameStreamClient, agent: Option<&AgentClient>, report: &i
     report(Step::Pairing);
     let pin = generate_pin();
     let hand_over = async {
-        tokio::time::sleep(PIN_DELAY).await;
+        usbridge_rt::sleep(PIN_DELAY).await;
         let submitted = match agent {
             Some(agent) => agent.submit_pin(&pin, &client.identity.fingerprint()).await.map_err(|e| e.to_string()),
             None => Err("no agent".into()),
@@ -74,7 +57,7 @@ pub async fn offered(client: &GameStreamClient, agent: Option<&AgentClient>) -> 
         let agent = agent.ok_or(GameStreamError::NotPaired)?;
         let pin = generate_pin();
         let hand_over = async {
-            tokio::time::sleep(PIN_DELAY).await;
+            usbridge_rt::sleep(PIN_DELAY).await;
             match agent.submit_pin(&pin, &client.identity.fingerprint()).await {
                 Ok(()) => std::future::pending().await,
                 Err(error) => error,

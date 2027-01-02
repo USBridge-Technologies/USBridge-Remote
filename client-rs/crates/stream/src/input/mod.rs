@@ -16,6 +16,11 @@ mod linux;
 #[cfg(target_os = "linux")]
 pub use linux::{KeyGrab, MouseCapture};
 
+#[cfg(target_arch = "wasm32")]
+mod web;
+#[cfg(target_arch = "wasm32")]
+pub use web::{KeyGrab, MouseCapture};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MouseEvent {
     Moved { dx: i32, dy: i32 },
@@ -23,6 +28,9 @@ pub enum MouseEvent {
     Button { button: i32, pressed: bool },
     /// Whole clicks of the wheel; up and right are positive.
     Scrolled { vertical: i32, horizontal: i32 },
+    /// The browser gave the mouse back to its user, who pressed Esc.
+    #[cfg(target_arch = "wasm32")]
+    Lost,
 }
 
 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]

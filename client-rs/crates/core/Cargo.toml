@@ -11,33 +11,44 @@ publish.workspace = true
 aes.workspace = true
 aes-gcm.workspace = true
 argon2.workspace = true
-axum.workspace = true
 base64.workspace = true
 chrono.workspace = true
-dirs.workspace = true
 futures-util.workspace = true
 hex.workspace = true
 hmac.workspace = true
 rand.workspace = true
-rcgen.workspace = true
 regex.workspace = true
-reqwest.workspace = true
-roxmltree.workspace = true
-rsa.workspace = true
-rustls.workspace = true
 semver.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
-tokio.workspace = true
-tokio-tungstenite.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 url.workspace = true
+usbridge-rt.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+axum.workspace = true
+dirs.workspace = true
+rcgen.workspace = true
+reqwest.workspace = true
+roxmltree.workspace = true
+rsa.workspace = true
+rustls.workspace = true
+tokio.workspace = true
+tokio-tungstenite.workspace = true
 usbridge-clipboard.workspace = true
 usbridge-vision.workspace = true
 x509-parser.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+chrono = { workspace = true, features = ["wasmbind"] }
+getrandom = { version = "0.2", features = ["js"] }
+reqwest = { version = "0.12", default-features = false, features = ["json"] }
+tokio = { version = "1", default-features = false, features = ["macros", "sync"] }
+wasm-bindgen.workspace = true
+web-sys = { workspace = true, features = ["console", "Location", "Storage", "Window"] }
 
 [dev-dependencies]
 tokio-rustls.workspace = true

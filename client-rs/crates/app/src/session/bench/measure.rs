@@ -1,14 +1,14 @@
-//! Runs the streamers of a machine one after the other and records each with
-//! the same moving picture.
+//! Starts each streamer, and records what comes of it.
 
-use std::{sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}}, time::{Duration, Instant}};
+use std::{sync::{Arc, Mutex}, time::Duration};
 
-use tokio::{sync::{Notify, mpsc::{UnboundedReceiver, unbounded_channel}}, time::{sleep, timeout}};
-use usbridge_core::{api::{AgentClient, ApiError}, benchmark::{Clock, Figures, Frame, Recording, Tick, streamer_name}, settings::VideoPreferences};
+use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
+use usbridge_core::{api::{AgentClient, ApiError}, benchmark::{Clock, Figures, Frame, Recording, Tick, streamer_name}};
+use usbridge_rt::{Instant, sleep, timeout};
 use usbridge_stream::{Recorder, Window, wall_clock};
 
-use super::{ConnectError, News, Screen, Target, choices};
-use crate::app::{App, lock};
+use super::{Audience, Plan, Stop};
+use crate::{app::{App, lock}, session::{self, ConnectError, News, Screen, Target, choices}};
 
 /// Some streamers take this long to show their first frame.
 const FIRST_FRAME: Duration = Duration::from_secs(90);
@@ -30,37 +30,6 @@ enum BenchError {
     Stream(String),
     #[error("No picture arrived.")]
     NoPicture,
-}
-
-pub struct Plan {
-    pub streamers: Vec<String>,
-    pub video: VideoPreferences,
-    pub window: Duration,
-}
-
-/// Lets a benchmark be ended early.
-#[derive(Default)]
-pub struct Stop {
-    asked: Notify,
-    /// The session is over, too, and not to come back.
-    left: AtomicBool,
-}
-
-impl Stop {
-    pub fn ask(&self, left: bool) {
-        self.left.fetch_or(left, Ordering::Relaxed);
-        self.asked.notify_one();
-    }
-
-    pub fn has_left(&self) -> bool {
-        self.left.load(Ordering::Relaxed)
-    }
-}
-
-/// What the screen is told: a step in words, or news of the stream.
-pub trait Audience: Clone + Send + Sync + 'static {
-    fn step(&self, app: &Arc<App>, text: String);
-    fn news(&self, app: &Arc<App>, generation: u64, news: News);
 }
 
 /// Everything measured until the end, or until it was stopped. The machine has
@@ -92,7 +61,7 @@ pub async fn run(app: &Arc<App>, target: &Arc<Target>, plan: &Plan, parent: Wind
     };
     tidy(&agent).await;
     if !stop.has_left() {
-        super::halt(app);
+        session::halt(app);
         app.remote.idle().await;
     }
     if current.into_inner().is_ok_and(|now| now != before) {
@@ -113,7 +82,7 @@ async fn tidy(agent: &AgentClient) {
 
 #[allow(clippy::too_many_arguments)]
 async fn one(app: &Arc<App>, target: &Target, agent: &AgentClient, kind: &str, plan: &Plan, parent: Window, step: &impl Fn(&str), audience: &impl Audience) -> Result<Recording, BenchError> {
-    super::halt(app);
+    session::halt(app);
     step("starting the streamer");
     app.remote.idle().await;
     let switched = agent.bench_streamer(kind).await?;
@@ -125,7 +94,7 @@ async fn one(app: &Arc<App>, target: &Target, agent: &AgentClient, kind: &str, p
     let (tell, mut news) = unbounded_channel();
     let began = Instant::now();
     let to = audience.clone();
-    super::stream(app, target, Screen::Current, parent, move |app, generation, news| {
+    session::stream(app, target, Screen::Current, parent, move |app, generation, news| {
         let _ = match &news {
             News::Live => tell.send(Ok(())),
             News::Ended => tell.send(Err("The machine ended the stream.".to_owned())),

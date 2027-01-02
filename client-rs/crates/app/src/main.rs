@@ -1,9 +1,31 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use slint::ComponentHandle;
-use usbridge_client::{app::App, platform, ui::AppWindow};
+#[cfg(not(target_arch = "wasm32"))]
+use usbridge_client::platform;
+use usbridge_client::{app::App, ui::AppWindow};
 use usbridge_core::{logs, storage::Storage};
 
+/// The page has loaded. It goes on after this returns, until it is closed.
+#[cfg(target_arch = "wasm32")]
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    console_error_panic_hook::set_once();
+    let storage = Storage::open("client")?;
+    let log = logs::install(&storage.path("client.log"));
+    let window = AppWindow::new()?;
+    let app = App::new(storage, log, usbridge_rt::Handle, &window);
+    app.start();
+    // usbridge://… after the #, which the browser sends to no server.
+    let link = web_sys::window().and_then(|w| w.location().hash().ok()).unwrap_or_default();
+    if let Some(link) = link.strip_prefix('#').filter(|l| l.starts_with("usbridge://")) {
+        app.open_link(&window, link);
+    }
+    window.show()?;
+    slint::run_event_loop()?;
+    Ok(())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // With every library loaded, so packages are tried with it.
     let argument = std::env::args_os().nth(1).unwrap_or_default().to_string_lossy().into_owned();

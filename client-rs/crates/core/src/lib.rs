@@ -16,7 +16,9 @@ pub mod format;
 pub mod game;
 pub mod gamestream;
 pub mod guests;
+mod http;
 pub mod logs;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod mcp;
 pub mod redact;
 pub mod route;
@@ -32,6 +34,7 @@ mod testing;
 /// Installs the process-wide TLS provider. Call once before any networking;
 /// later calls are no-ops.
 pub fn init_tls() {
+    #[cfg(not(target_arch = "wasm32"))]
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 }
 

@@ -24,7 +24,7 @@ pub(super) fn keep_awake(app: &Arc<App>, generation: u64) {
     let app = app.clone();
     app.runtime.clone().spawn(async move {
         loop {
-            tokio::time::sleep(WATCH).await;
+            usbridge_rt::sleep(WATCH).await;
             let Some(media) = app.remote.media().filter(|_| app.remote.is_current(generation)) else { return };
             if let Some(wifi) = &mut *lock(&app.wifi) {
                 wifi.refresh();

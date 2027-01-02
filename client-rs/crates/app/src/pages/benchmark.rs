@@ -17,6 +17,7 @@ use crate::{
 
 /// In seconds, for each streamer.
 const WINDOWS: [u64; 4] = [15, 30, 60, 120];
+#[cfg(not(target_arch = "wasm32"))]
 /// To put the machine's streamer back when the app is closed.
 const FAREWELL: Duration = Duration::from_secs(20);
 
@@ -25,7 +26,7 @@ pub struct Bench {
     history: History,
     /// The report on screen.
     shown: usize,
-    running: Option<(Arc<Stop>, tokio::task::JoinHandle<()>)>,
+    running: Option<(Arc<Stop>, usbridge_rt::JoinHandle<()>)>,
 }
 
 impl Bench {
@@ -49,12 +50,13 @@ pub fn leave(app: &App) {
     stop(app, true);
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 /// The app ends. Waits until the machine has its streamer back.
 pub fn finish(app: &App) {
     let running = lock(&app.bench).running.take();
     if let Some((stop, work)) = running {
         stop.ask(true);
-        let _ = app.runtime.block_on(async { tokio::time::timeout(FAREWELL, work).await });
+        let _ = app.runtime.block_on(async { usbridge_rt::timeout(FAREWELL, work).await });
     }
 }
 

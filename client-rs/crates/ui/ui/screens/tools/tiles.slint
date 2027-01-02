@@ -1,7 +1,7 @@
 // All the tools of a session, as tiles of a menu.
 
 import { Fade, Icon, Icons, Meter, Mono, Palette, Size, Small, Space, Type, Viewport } from "../../kit.slint";
-import { Bench, Dialog, Game, Host, HostPage, Mcp, Scripts, Session, SessionMenu, SessionPhase } from "../../state.slint";
+import { Bench, Dialog, Game, Host, HostPage, Mcp, Scripts, Session, SessionMenu, SessionPhase, Shell } from "../../state.slint";
 import { KeepAlive, MenuSizes, Menus } from "menus.slint";
 
 export component Tile inherits Rectangle {
@@ -102,9 +102,9 @@ export component Tools inherits VerticalLayout {
         Tile { width: root.tile; icon: Icons.coffee; text: Session.keep-alive > 0 ? KeepAlive.status : @tr("Keep-alive"); active: Session.keep-alive > 0; clicked => { Menus.open(SessionMenu.keep-alive); } }
     }
     TileRow {
-        Tile { width: root.tile; icon: Icons.gauge; text: @tr("Benchmark"); active: Bench.running; clicked => { Menus.benchmark(); } }
+        Tile { width: root.tile; icon: Icons.gauge; text: @tr("Benchmark"); enabled: !Shell.in-browser; active: Bench.running; clicked => { Menus.benchmark(); } }
         Tile { width: root.tile; icon: Icons.wifi; text: @tr("Wi-Fi"); enabled: Session.wifi; clicked => { Menus.open(SessionMenu.wifi); } }
-        Tile { width: root.tile; icon: Icons.bot; text: @tr("MCP"); active: Mcp.running; clicked => { Menus.dialog(Dialog.mcp); } }
+        Tile { width: root.tile; icon: Icons.bot; text: @tr("MCP"); enabled: !Shell.in-browser; active: Mcp.running; clicked => { Menus.dialog(Dialog.mcp); } }
         Tile { width: root.tile; icon: Icons.maximize; text: @tr("Fullscreen"); active: Session.fullscreen; enabled: root.live; clicked => { Menus.fullscreen(); } }
     }
     if MenuSizes.kvm: TileRow {

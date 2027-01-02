@@ -1,10 +1,18 @@
 //! One clipboard for this computer and the machine, while a session lasts.
 
-use std::{future::pending, io, sync::{Arc, Mutex}, time::{Duration, Instant}};
+#[cfg(target_arch = "wasm32")]
+mod channel;
+#[cfg(target_arch = "wasm32")]
+use channel::{ClipboardLine, Machine};
 
-use tokio::{sync::mpsc, task::{AbortHandle, spawn_blocking}, time::{sleep, sleep_until}};
+use std::{future::pending, io, sync::{Arc, Mutex}, time::Duration};
+
+use tokio::sync::mpsc;
 use usbridge_clipboard::{Change, Content, Event, Watch};
-use usbridge_core::api::{AgentClient, ApiError, ClipboardLine};
+use usbridge_core::api::ApiError;
+#[cfg(not(target_arch = "wasm32"))]
+use usbridge_core::api::{AgentClient as Machine, ClipboardLine};
+use usbridge_rt::{AbortHandle, Instant, sleep, sleep_until, spawn_blocking};
 
 use crate::{app::{App, lock}, platform};
 
@@ -40,13 +48,17 @@ impl Default for Clipboard {
 
 /// Goes on through restarts of the stream.
 pub fn start(app: &Arc<App>) {
-    let Some(agent) = app.remote.target().and_then(|t| t.agent.clone()) else { return };
+    #[cfg(not(target_arch = "wasm32"))]
+    let machine = app.remote.target().and_then(|t| t.agent.clone());
+    #[cfg(target_arch = "wasm32")]
+    let machine = Machine::of(app);
+    let Some(machine) = machine else { return };
     let mut link = lock(&app.clipboard.link);
     if link.is_none() {
         let (asks, asked) = mpsc::unbounded_channel();
         let me = app.me();
         let share = Share {
-            agent,
+            machine,
             watch: app.clipboard.watch.clone(),
             by_itself: Box::new({
                 let me = me.clone();
@@ -76,7 +88,7 @@ pub fn ask(app: &Arc<App>, what: Ask) {
 }
 
 struct Share {
-    agent: AgentClient,
+    machine: Machine,
     watch: Watch,
     /// Whether changes go over without being asked for.
     by_itself: Box<dyn Fn() -> bool + Send + Sync>,
@@ -87,7 +99,7 @@ impl Share {
     async fn run(self, mut asks: mpsc::UnboundedReceiver<Ask>) {
         let mut wait = FIRST_WAIT;
         loop {
-            let problem = match self.agent.clipboard().await {
+            let problem = match self.machine.clipboard().await {
                 Ok(line) => {
                     wait = FIRST_WAIT;
                     let error = self.share(line, &mut asks).await.err();
@@ -163,7 +175,7 @@ impl Share {
             let deadline = asked;
             let too_late = async {
                 match deadline {
-                    Some(at) => sleep_until(at.into()).await,
+                    Some(at) => sleep_until(at).await,
                     None => pending().await,
                 }
             };
@@ -282,13 +294,13 @@ mod tests {
             }))
             .with_state(there.clone());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let agent = AgentClient::new(&listener.local_addr().unwrap().to_string(), "key");
+        let agent = Machine::new(&listener.local_addr().unwrap().to_string(), "key");
         tokio::spawn(async move { axum::serve(listener, router).await });
 
         let (here, told, by_itself) = (Memory::default(), Arc::new(Mutex::new(Vec::new())), Arc::new(AtomicBool::new(true)));
         here.copy(Raw::Text("copied here".into()));
         let share = Share {
-            agent,
+            machine: agent,
             watch: Watch::new(Box::new(here.clone()), LIMIT),
             by_itself: Box::new({
                 let on = by_itself.clone();

@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 exclude = ["vendor"]
-members = ["crates/core", "crates/addrmon", "crates/clipboard", "crates/tailnet", "crates/stream", "crates/nbd", "crates/usb", "crates/usbip", "crates/vision", "crates/ui", "crates/app", "crates/awdl", "crates/android", "../agent-rs/crates/admin", "../agent-rs/crates/app", "../agent-rs/crates/bench", "../agent-rs/crates/engine", "../agent-rs/crates/host"]
+members = ["crates/core", "crates/addrmon", "crates/clipboard", "crates/tailnet", "crates/stream", "crates/nbd", "crates/usb", "crates/usbip", "crates/vision", "crates/ui", "crates/app", "crates/awdl", "crates/rt", "crates/android", "../agent-rs/crates/admin", "../agent-rs/crates/app", "../agent-rs/crates/bench", "../agent-rs/crates/engine", "../agent-rs/crates/host"]
 
 [workspace.package]
 version = "4.0.0-alpha.1"
@@ -28,6 +28,7 @@ usbridge-client = { path = "crates/app" }
 usbridge-core = { path = "crates/core" }
 usbridge-stream = { path = "crates/stream" }
 usbridge-tailnet = { path = "crates/tailnet" }
+usbridge-rt = { path = "crates/rt" }
 usbridge-nbd = { path = "crates/nbd" }
 usbridge-ui = { path = "crates/ui" }
 usbridge-usb = { path = "crates/usb" }
@@ -59,6 +60,7 @@ ts_netmon = "=0.8.1"
 ipnet = "2"
 if-addrs = "0.15"
 jni = "0.22"
+js-sys = "0.3"
 libc = "0.2"
 hex = { version = "0.4", features = ["serde"] }
 hmac = "0.12"
@@ -78,6 +80,7 @@ rqrr = { version = "0.11", default-features = false }
 rsa = { version = "0.9", features = ["sha2"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 semver = "1"
+send_wrapper = { version = "0.6", features = ["futures"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_yaml_ng = "0.10"
@@ -98,6 +101,10 @@ tokio-util = { version = "0.7", features = ["codec"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 url = "2"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = "0.3"
+web-time = "1"
 winresource = "0.1"
 zbus = "5"
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
@@ -133,6 +140,18 @@ opt-level = 2
 lto = "thin"
 codegen-units = 1
 strip = "debuginfo"
+
+# For browsers: every byte is loaded before the page shows anything.
+[profile.web]
+inherits = "release"
+opt-level = "s"
+lto = "fat"
+panic = "abort"
+strip = true
+
+# Draws, which has to be quick there too.
+[profile.web.package.femtovg]
+opt-level = 3
 
 # For trying things out: quick to build again, and quick enough to stream with.
 [profile.fast]

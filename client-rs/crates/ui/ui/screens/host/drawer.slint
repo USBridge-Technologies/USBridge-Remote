@@ -87,8 +87,8 @@ export component HostDrawer inherits Rectangle {
                     if !Host.available: VerticalLayout { padding: Space.lg; padding-top: Space.sm; Small { text: @tr("Devices and settings need the USBridge agent on the machine."); color: Palette.text-muted; wrap: word-wrap; } }
                     DrawerLine { }
                     HorizontalLayout { padding-left: Space.lg; padding-top: Space.xs; padding-bottom: Space.xs; Overline { name: @tr("More"); font-weight: 500; color: Palette.text-muted; } }
-                    NavRow { text: @tr("MCP"); icon: Icons.bot; tag: Mcp.running ? @tr("Running") : @tr("Stopped"); clicked => { root.dialog(Dialog.mcp); } }
-                    NavRow { text: @tr("Benchmark"); icon: Icons.gauge; group: true; quiet: true; open: root.bench-open; clicked => { root.bench-open = !root.bench-open; } }
+                    if !Shell.in-browser: NavRow { text: @tr("MCP"); icon: Icons.bot; tag: Mcp.running ? @tr("Running") : @tr("Stopped"); clicked => { root.dialog(Dialog.mcp); } }
+                    if !Shell.in-browser: NavRow { text: @tr("Benchmark"); icon: Icons.gauge; group: true; quiet: true; open: root.bench-open; clicked => { root.bench-open = !root.bench-open; } }
                     if root.bench-open: Nested {
                         TopicRow { topic: BenchTopic.overview; text: @tr("Overview"); }
                         TopicRow { topic: BenchTopic.smoothness; text: @tr("Smoothness"); }

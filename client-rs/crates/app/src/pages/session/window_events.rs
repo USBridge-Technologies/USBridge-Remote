@@ -15,7 +15,7 @@ use crate::{app::App, platform::{self, WindowEvent}, ui::{AppWindow, Dialog, Hos
 
 /// Returns whether that is not to happen.
 fn on_window_event(app: &Arc<App>, window: &AppWindow, event: WindowEvent) -> bool {
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))]
     if let WindowEvent::Placed | WindowEvent::Closing = event {
         platform::placement::changed(app, window, matches!(event, WindowEvent::Closing));
         // They are gone with the window, and what is on it has to go before.
@@ -63,7 +63,7 @@ fn on_window_event(app: &Arc<App>, window: &AppWindow, event: WindowEvent) -> bo
             let scale = window.window().scale_factor();
             return game::touched(app, window, finger, phase, (at.0 / scale, at.1 / scale));
         }
-        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        #[cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))]
         WindowEvent::Placed | WindowEvent::Closing => {}
     }
     false
