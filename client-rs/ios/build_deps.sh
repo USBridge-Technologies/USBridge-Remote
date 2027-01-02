@@ -27,7 +27,9 @@ build() {
         local src="$WORK/openssl-$OPENSSL_VERSION-$sdk"
         rm -rf "$src"; fetch "https://github.com/openssl/openssl/releases/download/openssl-$OPENSSL_VERSION/openssl-$OPENSSL_VERSION.tar.gz"
         mv "$WORK/openssl-$OPENSSL_VERSION" "$src"
-        (cd "$src" && IPHONEOS_DEPLOYMENT_TARGET=$MIN_IOS ./Configure "$openssl_target" --prefix="$out/openssl" --openssldir="$out/openssl" no-shared no-tests no-apps -fPIC >/dev/null \
+        # Without the oldest system the compiler takes the newest, and uses
+        # instructions that older devices do not have. `make` needs it too.
+        (cd "$src" && export IPHONEOS_DEPLOYMENT_TARGET=$MIN_IOS && ./Configure "$openssl_target" --prefix="$out/openssl" --openssldir="$out/openssl" no-shared no-tests no-apps -fPIC >/dev/null \
             && make -j"$NCPU" >/dev/null && make install_dev >/dev/null)
         rm -rf "$src"
         echo "OpenSSL for $sdk: $out/openssl"
