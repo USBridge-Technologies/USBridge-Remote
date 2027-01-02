@@ -35,8 +35,9 @@ export global MenuSizes {
     out property <length> wifi: (Session.wifi-driver ? 2 * self.told + self.divider : self.told) + self.around;
     out property <bool> types-clipboard: Viewport.compact || !Session.shares-clipboard;
     out property <length> clipboard: ((Session.shares-clipboard ? 3 : 0) + (self.types-clipboard ? 1 : 0)) * Viewport.main-menu-row + (Session.shares-clipboard ? self.divider : 0px) + self.around;
-    // A page has no benchmark.
-    out property <length> more: (Shell.in-browser ? 9 : 10) * Viewport.main-menu-row + self.divider + self.around;
+    // A page has no benchmark, a phone no assistant.
+    out property <int> before-keep-alive: Shell.assistants ? 1 : 0;
+    out property <length> more: (9 + self.before-keep-alive - (Shell.in-browser ? 1 : 0)) * Viewport.main-menu-row + self.divider + self.around;
     out property <length> keep-alive: 8 * Viewport.menu-row + self.divider + self.around;
     out property <length> note: 2 * self.line + 2 * Space.xs + self.around + (Viewport.compact ? Viewport.menu-row : 0px);
     out property <length> game-title: 48px;

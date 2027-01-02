@@ -15,6 +15,7 @@ fn run(android: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
 
     let runtime = tokio::runtime::Runtime::new()?;
     let window = AppWindow::new()?;
+    platform::answer_back(&window);
     let app = App::new(storage, log, runtime.handle().clone(), &window);
     app.start();
     window.run()?;

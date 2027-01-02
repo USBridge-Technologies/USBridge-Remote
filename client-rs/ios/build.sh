@@ -68,6 +68,8 @@ cat > "$APP/Info.plist" <<PLIST
     <key>UISupportedInterfaceOrientations~ipad</key><array>
         <string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationPortraitUpsideDown</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string>
     </array>
+    <!-- The sound of a machine, and with it the connection, goes on in the background. -->
+    <key>UIBackgroundModes</key><array><string>audio</string></array>
     <key>UIApplicationSupportsIndirectInputEvents</key><true/>
     <key>NSLocalNetworkUsageDescription</key><string>USBridge streams from computers and KVMs on this network.</string>
     <key>NSCameraUsageDescription</key><string>Scan QR code to connect to your USBridge device</string>

@@ -40,9 +40,11 @@ fn main() {
     }
     // What the app asks of UIKit: src/platform/ios.rs.
     if std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "ios") {
-        println!("cargo:rerun-if-changed=native/ios.m");
-        cc::Build::new().file("native/ios.m").flag("-fobjc-arc").opt_level(2).compile("usbridge-app-ios");
-        println!("cargo:rustc-link-lib=framework=UIKit");
-        println!("cargo:rustc-link-lib=framework=Foundation");
+        let sources = ["native/ios.m", "native/ios_controls.m", "../../../client/internal/gui/controller/qr_scanner_impl_ios.m"];
+        sources.iter().for_each(|source| println!("cargo:rerun-if-changed={source}"));
+        cc::Build::new().files(sources).flag("-fobjc-arc").opt_level(2).compile("usbridge-app-ios");
+        for framework in ["AVFoundation", "Foundation", "SafariServices", "UIKit"] {
+            println!("cargo:rustc-link-lib=framework={framework}");
+        }
     }
 }

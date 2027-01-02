@@ -1,4 +1,4 @@
-//! Only Android has a layer over the picture for fingers and the game controls.
+//! Only phones have a layer over the picture for fingers and the game controls.
 //! Elsewhere the app draws these itself.
 
 use usbridge_core::game::{Mark, Phase};

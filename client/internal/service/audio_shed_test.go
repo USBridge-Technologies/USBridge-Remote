@@ -42,6 +42,22 @@ int main(void) {
     EXPECT(120 + AUDIO_SHED_HEADROOM_MS <= AUDIO_QUEUE_MAX_MS);
     /* every level queues at least as much as the one before */
     for (int l = 1; l <= 4; l++) EXPECT(AUDIO_PREBUFFER_MS[l] >= AUDIO_PREBUFFER_MS[l - 1]);
+    /* squeezed above the target only, and then the same sound, a little shorter */
+    EXPECT(audio_squeezed(5760, 5760, 48000, 480) == 480);
+    EXPECT(audio_squeezed(5761, 5760, 48000, 480) == 478);
+    EXPECT(audio_squeezed(7000, 5760, 48000, 480) == 476);
+    EXPECT(audio_squeezed(5761, 5760, 48000, 120) == 120);
+    /* the target: up by 10 ms after an underrun, down by half of what was never used */
+    EXPECT(audio_next_target(1920, 0, 1, 48000, 1152, 5760) == 2400);
+    EXPECT(audio_next_target(5600, 0, 1, 48000, 1152, 5760) == 5760);
+    EXPECT(audio_next_target(1920, 976, 0, 48000, 1152, 5760) == 1720);
+    EXPECT(audio_next_target(1920, 300, 0, 48000, 1152, 5760) == 1920);
+    EXPECT(audio_next_target(1200, 1100, 0, 48000, 1152, 5760) == 1152);
+    int16_t pcm[960];
+    for (int i = 0; i < 480; i++) { pcm[i * 2] = (int16_t)(i * 60); pcm[i * 2 + 1] = (int16_t)(-i * 60); }
+    audio_squeeze(pcm, 480, 478, 2);
+    EXPECT(pcm[0] == 0 && pcm[477 * 2] == 479 * 60 && pcm[477 * 2 + 1] == -479 * 60);
+    for (int i = 1; i < 478; i++) EXPECT(pcm[i * 2] - pcm[i * 2 - 2] >= 59 && pcm[i * 2] - pcm[i * 2 - 2] <= 62 && pcm[i * 2] + pcm[i * 2 + 1] == 0);
     g_audio_smooth_level = 99; /* out of range clamps */
     EXPECT(audio_prebuffer_ms() == 120);
     return fails;
@@ -85,14 +101,14 @@ func TestAudioPlatformsUseShedRule(t *testing.T) {
 
 // TestAndroidAudioNoCrackleRegressions pins the three AAudio settings whose
 // loss was audible:
-//   - LOW_LATENCY as the starting mode: ~32 ms capacity underran 5-15x/s over
+//   - LOW_LATENCY with the room it has by itself: ~32 ms underran 5-15x/s over
 //     Wi-Fi (387 XRuns in a session's first 35 s) -> crackle.
 //   - shedding before the stream has played anything, or below its buffer
 //     size: a shared stream never starts -> silence right after connecting.
 func TestAndroidAudioNoCrackleRegressions(t *testing.T) {
 	src := readSource(t, "moonlight_cgo_android.go")
-	if !regexp.MustCompile(`g_aa_perf_mode\s*=\s*AAUDIO_PERFORMANCE_MODE_NONE;`).MatchString(src) {
-		t.Error("g_aa_perf_mode must start at AAUDIO_PERFORMANCE_MODE_NONE (LOW_LATENCY crackles over Wi-Fi)")
+	if !strings.Contains(src, "AAudioStreamBuilder_setBufferCapacityInFrames(") || !regexp.MustCompile(`LOW_LATENCY && capacity < sample_rate \* 80 / 1000\)`).MatchString(src) {
+		t.Error("LOW_LATENCY must ask for more room than it has by itself, and give way to NONE without it")
 	}
 	if !strings.Contains(src, "read > 0 && audio_should_shed(") {
 		t.Error("Android shed must wait until the stream has played (framesRead > 0)")

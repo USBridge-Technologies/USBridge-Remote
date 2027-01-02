@@ -14,7 +14,9 @@ pub fn show(toolbar: &Toolbar, window: &AppWindow) {
     let global = window.global::<Session>();
     global.set_tools(tools(toolbar));
     global.set_tools_preset(PRESETS.iter().position(|p| p == toolbar).map_or(-1, |i| i as i32));
-    let (on, off) = toolbar.inputs();
+    let (mut on, mut off) = toolbar.inputs();
+    on.retain(offered);
+    off.retain(offered);
     let all: Vec<_> = on.iter().map(|t| (t, true)).chain(off.iter().map(|t| (t, false))).map(|(t, on)| ToolChoice { tool: shown_tool(*t), on }).collect();
     global.set_input_tools(all.as_slice().into());
     global.set_input_tools_on(on.len() as i32);
@@ -29,6 +31,16 @@ pub fn show_bar(toolbar: &Toolbar, window: &AppWindow) {
     global.set_narrow_bar(shown(false));
 }
 
+/// An assistant reaches no app of a phone.
+fn offered(tool: &InputTool) -> bool {
+    !platform::HANDHELD || *tool != InputTool::Mcp
+}
+
+/// Where one of the tools that are shown is among all of the bar.
+fn place(toolbar: &Toolbar, shown: usize) -> usize {
+    toolbar.inputs().0.iter().enumerate().filter(|(_, tool)| offered(tool)).nth(shown).map_or(shown, |(place, _)| place)
+}
+
 /// The tools of the bar, each with whether a line is before it.
 fn bar(toolbar: &Toolbar, wifi: bool, kvm: bool, roomy: bool) -> Vec<(InputTool, bool)> {
     use InputTool::{Benchmark, Card, Clipboard, Keyboard, Layout, Mcp, Mouse, Network, Scripts, Wifi};
@@ -39,7 +51,7 @@ fn bar(toolbar: &Toolbar, wifi: bool, kvm: bool, roomy: bool) -> Vec<(InputTool,
         _ => 0,
     };
     let mut before = None;
-    let fits = |tool: &InputTool| !(platform::IN_BROWSER && matches!(tool, Benchmark | Mcp)) && (wifi || *tool != Wifi) && (kvm || !matches!(tool, Network | Card | Scripts)) && (roomy || matches!(tool, Keyboard | Layout | Mouse | Clipboard | Mcp));
+    let fits = |tool: &InputTool| !(platform::IN_BROWSER && matches!(tool, Benchmark | Mcp)) && offered(tool) && (wifi || *tool != Wifi) && (kvm || !matches!(tool, Network | Card | Scripts)) && (roomy || matches!(tool, Keyboard | Layout | Mouse | Clipboard | Mcp));
     toolbar.inputs().0.into_iter().filter(fits).map(|tool| {
         // Lines set the kinds apart.
         let line = before.replace(kind(tool)).is_some_and(|before| before != kind(tool));
@@ -76,7 +88,7 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
     on!(app, window, Session, on_switch_tool, |app, w, tool, on| set(app, w, |s| s.toolbar.switch(chosen_tool(tool), on)));
     on!(app, window, Session, on_move_tool, |app, w, from, to| {
         if let (Ok(from), Ok(to)) = (from.try_into(), to.try_into()) {
-            set(app, w, |s| s.toolbar.shift(from, to));
+            set(app, w, |s| s.toolbar.shift(place(&s.toolbar, from), place(&s.toolbar, to)));
         }
     });
     on!(app, window, Session, on_choose_preset, |app, w, preset| {

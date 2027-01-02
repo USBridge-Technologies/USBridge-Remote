@@ -1,6 +1,6 @@
 use std::ffi::c_int;
 
-use super::{Api, Hole, Input, Rect, Stats, VideoBackend, apple, shared::{Claim, flat, gpu_name, picture}};
+use super::{Api, Hole, Input, Look, Rect, Stats, VideoBackend, apple, arrow::{CURSOR_SCALE, arrow}, shared::{Claim, flat, gpu_name, picture}};
 use crate::ffi;
 
 /// A view over the app's window, as the Go client draws: VideoToolbox decodes
@@ -17,6 +17,9 @@ impl Overlay {
         if unsafe { ffi::us_ios_video_create(area.x, area.y, area.width, area.height) } == 0 {
             return None;
         }
+        // It shows three pixels of these in a point, on any screen.
+        let (mut pixels, width, height) = arrow(3.0 * CURSOR_SCALE);
+        unsafe { ffi::metal_video_set_cursor_image(pixels.as_mut_ptr(), width as c_int, height as c_int) };
         Some(Self { _claim: claim })
     }
 }
@@ -54,11 +57,21 @@ impl VideoBackend for Overlay {
         unsafe { ffi::us_ios_video_place(area.x, area.y, area.width, area.height) };
     }
 
-    fn set_visible(&self, visible: bool) {
-        apple::set_visible(visible);
+    fn cut(&self, [x, y, width, height]: [f32; 4]) -> bool {
+        unsafe { ffi::us_ios_video_cut(x, y, width, height) };
+        true
     }
 
-    /// A phone has no cursor of its own to hide.
+    fn set_look(&self, Look { zoom, pan, cursor }: Look) {
+        let (x, y) = cursor.unwrap_or_default();
+        unsafe { ffi::us_ios_video_look(zoom, pan.0, pan.1, x, y, cursor.is_some().into()) };
+    }
+
+    fn set_visible(&self, visible: bool) {
+        unsafe { ffi::us_ios_video_hide((!visible).into()) };
+    }
+
+    /// Its cursor is part of the look.
     fn set_cursor_visible(&self, _visible: bool) {}
 
     fn set_holes(&self, holes: &[Hole]) {
