@@ -10,6 +10,8 @@ export enum Level { info, warn, error }
 export enum SessionPhase { closed, ready, connecting, live, failed }
 export enum SessionMenu { none, size, rate, more, tools, keep-alive, note, display, layout, mouse, clipboard, wifi, game, game-quick, network, card }
 export enum KeyboardMode { keys, characters, clipboard }
+// Of this computer, of the machine, or of both.
+export enum Cursors { local, remote, both }
 // The modifiers held on the machine.
 export struct HeldKeys { shift: bool, control: bool, alt: bool, win: bool, caps: bool }
 // A screen of the machine; one without an id is made when it is chosen.
@@ -624,7 +626,7 @@ export global Session {
     in property <string> stats;
     in property <bool> fullscreen;
     in property <bool> muted;
-    in property <bool> remote-cursor;
+    in property <Cursors> cursors;
     in property <bool> mouse-captured;
     in property <bool> can-capture: true;
     // The mouse over the picture comes here, not to a window of the video.
@@ -718,7 +720,7 @@ export global Session {
     callback apply;
     callback forget-choices;
     callback toggle-sound;
-    callback toggle-cursor;
+    callback choose-cursors(Cursors);
     callback toggle-capture;
     callback toggle-fullscreen;
     callback type-clipboard;

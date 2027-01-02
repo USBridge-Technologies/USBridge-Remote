@@ -3,7 +3,7 @@
 use std::{fs, path::PathBuf};
 
 fn sources() -> Vec<(String, String)> {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ui");
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../ui/ui");
     let mut files = Vec::new();
     for folder in ["", "kit", "screens"] {
         for entry in fs::read_dir(root.join(folder)).unwrap() {

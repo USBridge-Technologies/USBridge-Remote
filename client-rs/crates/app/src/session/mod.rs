@@ -284,12 +284,13 @@ async fn run(
     let streamer = app.tailnet.streamer(&target.host, ports).await.ok_or(ConnectError::NoTailnet)?;
     let client = client(app, &streamer, target.agent.as_ref(), &target.host).await?;
     let stock = target.agent.is_none();
+    let (local_cursor, remote_cursor) = settings.cursors().shown(target.kvm, false);
     let options = LaunchOptions {
         app_id: app.remote.app.load(Ordering::Relaxed),
         width: video.width,
         height: video.height,
         fps: video.fps,
-        show_cursor: (!stock).then_some(settings.show_remote_cursor),
+        show_cursor: (!stock).then_some(remote_cursor),
         extra: if stock && video.hdr { vec![("hdrMode".into(), "1".into())] } else { Vec::new() },
     };
     let pairing = app.remote.pairing.lock().await;
@@ -318,6 +319,9 @@ async fn run(
         smooth_gaps: video.smooth_gaps,
         muted: settings.audio_muted,
         swap_win_alt: settings.swap_win_alt,
+        // Others are not told, and show theirs.
+        remote_cursor: stock || remote_cursor,
+        kvm: target.kvm,
         video,
         forward,
         turn,
@@ -338,7 +342,7 @@ async fn run(
     };
     let started = tokio::task::spawn_blocking(move || Media::start(request, listener, touched)).await;
     let media = started.map_err(|_| ConnectError::Stopped)??;
-    media.set_cursor_visible(!settings.show_remote_cursor);
+    media.show_local_cursor(local_cursor);
     Ok(media)
 }
 

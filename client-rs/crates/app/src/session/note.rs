@@ -6,7 +6,7 @@ use std::{collections::VecDeque, sync::OnceLock};
 use ab_glyph::{Font, FontRef, PxScale, ScaleFont, point};
 use usbridge_stream::video::NOTE_SIZE;
 
-static FONT: &[u8] = include_bytes!("../../ui/fonts/SplineSansMono.ttf");
+static FONT: &[u8] = include_bytes!("../../../ui/ui/fonts/SplineSansMono.ttf");
 const TEXT: f32 = 24.0;
 const MARGIN: f32 = 12.0;
 const GAP: usize = 8;

@@ -3,7 +3,7 @@
 use std::{cell::RefCell, sync::{Arc, atomic::Ordering}, time::{Duration, Instant}};
 
 use slint::{ComponentHandle, ModelRc, SharedString};
-use usbridge_core::{activity::{Category, Entry}, api::{ApiError, Capability}, benchmark::streamer_name, connection::{Route, SavedConnection}, gamestream::{self, Step}, settings::{Codec, InputTool, KeepAlive, KeyboardMode, Nudge, StatsOverlay, Toolbar, VideoPreferences}};
+use usbridge_core::{activity::{Category, Entry}, api::{ApiError, Capability}, benchmark::streamer_name, connection::{Route, SavedConnection}, gamestream::{self, Step}, settings::{Codec, Cursors, InputTool, KeepAlive, KeyboardMode, Nudge, StatsOverlay, Toolbar, VideoPreferences}};
 use usbridge_stream::{next_frame, uplink::Takes, video::{Hole, Input, Rect}};
 
 use super::{on, open_dialog};
@@ -122,7 +122,11 @@ fn show_choices(app: &App, window: &AppWindow) {
 fn show_switches(app: &App, window: &AppWindow) {
     let (global, settings) = (window.global::<Session>(), app.settings());
     global.set_muted(settings.audio_muted);
-    global.set_remote_cursor(settings.show_remote_cursor);
+    global.set_cursors(match settings.cursors() {
+        Cursors::Local => ui::Cursors::Local,
+        Cursors::Remote => ui::Cursors::Remote,
+        Cursors::Both => ui::Cursors::Both,
+    });
     global.set_clipboard_sync(settings.clipboard_sync);
     global.set_wifi_streaming(settings.wifi_streaming);
     global.set_keyboard_mode(match settings.keyboard_mode {
@@ -592,7 +596,9 @@ fn tell(app: &Arc<App>, window: &AppWindow, generation: u64, news: News) {
             set_fullscreen(app, window, window.window().is_fullscreen());
             if let Some(media) = app.remote.media() {
                 window.global::<Session>().set_pointer_here(!media.takes_pointer());
-                show_cursor(window, &media, !app.settings().show_remote_cursor);
+                // A streamer without an agent keeps its own until asked.
+                let told = app.remote.target().is_some_and(|t| t.agent.is_some());
+                show_cursors(app, window, &media, told);
             }
             measure(app, generation);
             keep_awake(app, generation);
@@ -706,10 +712,15 @@ fn leave_modes(app: &Arc<App>, window: &AppWindow) {
     set_fullscreen(app, window, false);
 }
 
-/// This computer's pointer over the picture.
-fn show_cursor(window: &AppWindow, media: &Media, visible: bool) {
-    media.set_cursor_visible(visible);
-    window.global::<Session>().set_pointer_hidden(!visible);
+/// The cursors over the picture, as chosen and as the mouse is used now.
+fn show_cursors(app: &App, window: &AppWindow, media: &Media, remote_too: bool) {
+    let captured = HOOKS.with_borrow(|h| h.mouse.is_some());
+    let (local, remote) = app.settings().cursors().shown(media.is_kvm(), captured);
+    media.show_local_cursor(local);
+    window.global::<Session>().set_pointer_hidden(!local);
+    if remote_too {
+        media.show_remote_cursor(remote);
+    }
 }
 
 pub(super) fn release_mouse(app: &App, window: &AppWindow) {
@@ -717,7 +728,7 @@ pub(super) fn release_mouse(app: &App, window: &AppWindow) {
         window.global::<Session>().set_mouse_captured(false);
         if let Some(media) = app.remote.media() {
             media.set_relative(false);
-            show_cursor(window, &media, !app.settings().show_remote_cursor);
+            show_cursors(app, window, &media, true);
         }
     }
 }
@@ -737,8 +748,8 @@ fn toggle_capture(app: &Arc<App>, window: &AppWindow) {
         return app.notify("The mouse could not be captured.");
     }
     media.set_relative(true);
-    show_cursor(window, &media, false);
     HOOKS.with_borrow_mut(|h| h.mouse = capture);
+    show_cursors(app, window, &media, true);
     window.global::<Session>().set_mouse_captured(true);
     app.notify("Mouse captured. Ctrl+Alt+Shift+Z releases it.");
 }
@@ -789,7 +800,7 @@ fn act(app: &Arc<App>, window: &AppWindow, hotkey: Hotkey) {
         Hotkey::LeaveFullscreen => set_fullscreen(app, window, false),
         Hotkey::MouseMode => toggle_capture(app, window),
         Hotkey::ReleaseMouse => release_mouse(app, window),
-        Hotkey::Cursor => toggle_cursor(app, window),
+        Hotkey::Cursor => next_cursors(app, window),
         Hotkey::TypeClipboard => type_clipboard(app),
         Hotkey::Stats => set_stats(app, window, |s| s.shown = !s.shown),
         Hotkey::Microphone => toggle_microphone(app, window),
@@ -813,17 +824,34 @@ fn toggle_microphone(app: &Arc<App>, window: &AppWindow) {
     });
 }
 
-/// The streamer has no call for it, only the combination.
-fn toggle_cursor(app: &App, window: &AppWindow) {
+fn choose_cursors(app: &App, window: &AppWindow, cursors: Cursors) {
+    app.change_settings(|s| s.set_cursors(cursors));
+    show_switches(app, window);
     if let Some(media) = app.remote.media() {
-        // Ctrl+Alt+Shift+N.
-        media.press_together(&[0xA2, 0xA4, 0xA0, b'N']);
-        app.change_settings(|s| s.show_remote_cursor = !s.show_remote_cursor);
-        show_switches(app, window);
-        if HOOKS.with_borrow(|h| h.mouse.is_none()) {
-            show_cursor(window, &media, !app.settings().show_remote_cursor);
-        }
+        show_cursors(app, window, &media, true);
     }
+}
+
+fn next_cursors(app: &Arc<App>, window: &AppWindow) {
+    let Some(media) = app.remote.media() else { return };
+    if HOOKS.with_borrow(|h| h.mouse.is_some()) {
+        return app.notify("A captured mouse has only the machine's cursor.");
+    }
+    let now = app.settings().cursors();
+    let next = if window.global::<Session>().get_can_capture() {
+        now.next(media.is_kvm())
+    } else if now == Cursors::Local {
+        // A phone has none of its own.
+        Cursors::Both
+    } else {
+        Cursors::Local
+    };
+    choose_cursors(app, window, next);
+    app.notify(match next {
+        Cursors::Local => "This computer's cursor is shown.",
+        Cursors::Remote => "The machine's cursor is shown.",
+        Cursors::Both => "Both cursors are shown.",
+    });
 }
 
 fn type_clipboard(app: &Arc<App>) {
@@ -960,7 +988,11 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
         }
         show_switches(app, w);
     });
-    on!(app, window, Session, on_toggle_cursor, |app, w| toggle_cursor(app, w));
+    on!(app, window, Session, on_choose_cursors, |app, w, cursors| choose_cursors(app, w, match cursors {
+        ui::Cursors::Local => Cursors::Local,
+        ui::Cursors::Remote => Cursors::Remote,
+        ui::Cursors::Both => Cursors::Both,
+    }));
     on!(app, window, Session, on_toggle_capture, |app, w| toggle_capture(app, w));
     on!(app, window, Session, on_toggle_fullscreen, |app, w| set_fullscreen(app, w, !w.window().is_fullscreen()));
     on!(app, window, Session, on_type_clipboard, |app, _w| type_clipboard(app));

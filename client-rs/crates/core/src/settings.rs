@@ -276,6 +276,34 @@ pub struct Microphone {
     pub name: String,
 }
 
+/// Whose mouse cursors are seen over the picture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cursors {
+    Local,
+    Remote,
+    Both,
+}
+
+impl Cursors {
+    /// Whether this computer's is shown, and whether the machine's is. A
+    /// captured mouse has no place here, so only the machine's can tell where
+    /// it is. A KVM's picture always has one.
+    pub fn shown(self, kvm: bool, captured: bool) -> (bool, bool) {
+        if captured { (false, true) } else { (self != Self::Remote, kvm || self != Self::Local) }
+    }
+
+    /// The one after it, of those that look different.
+    pub fn next(self, kvm: bool) -> Self {
+        match self {
+            Self::Local if kvm => Self::Remote,
+            Self::Local => Self::Both,
+            Self::Both => Self::Remote,
+            Self::Remote if kvm => Self::Both,
+            Self::Remote => Self::Local,
+        }
+    }
+}
+
 /// Every field has a default, so files from older and newer builds load.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -295,6 +323,8 @@ pub struct Settings {
     /// something is streamed.
     pub wifi_streaming: bool,
     pub show_remote_cursor: bool,
+    /// Beside the machine's: without that one it is always shown.
+    pub show_local_cursor: bool,
     pub audio_muted: bool,
     pub video: VideoPreferences,
     pub keep_alive: KeepAlive,
@@ -327,6 +357,7 @@ impl Default for Settings {
             keyboard_mode: KeyboardMode::default(),
             wifi_streaming: true,
             show_remote_cursor: false,
+            show_local_cursor: true,
             audio_muted: false,
             video: VideoPreferences::default(),
             keep_alive: KeepAlive::default(),
@@ -341,9 +372,37 @@ impl Default for Settings {
     }
 }
 
+impl Settings {
+    pub fn cursors(&self) -> Cursors {
+        match (self.show_local_cursor, self.show_remote_cursor) {
+            (_, false) => Cursors::Local,
+            (false, true) => Cursors::Remote,
+            (true, true) => Cursors::Both,
+        }
+    }
+
+    pub fn set_cursors(&mut self, cursors: Cursors) {
+        (self.show_local_cursor, self.show_remote_cursor) = cursors.shown(false, false);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cursors_are_kept_and_a_captured_mouse_has_only_the_machine_s() {
+        let mut settings = Settings::default();
+        assert_eq!(settings.cursors(), Cursors::Local);
+        for (cursors, shown, on_kvm) in [(Cursors::Local, (true, false), (true, true)), (Cursors::Remote, (false, true), (false, true)), (Cursors::Both, (true, true), (true, true))] {
+            settings.set_cursors(cursors);
+            assert_eq!(settings.cursors(), cursors);
+            assert_eq!((cursors.shown(false, false), cursors.shown(true, false)), (shown, on_kvm));
+            assert_eq!((cursors.shown(false, true), cursors.shown(true, true)), ((false, true), (false, true)));
+            assert_ne!(cursors.shown(true, false), cursors.next(true).shown(true, false));
+            assert_eq!(cursors.next(false).next(false).next(false), cursors);
+        }
+    }
 
     #[test]
     fn partial_files_fill_from_defaults() {

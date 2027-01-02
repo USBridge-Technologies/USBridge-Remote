@@ -37,6 +37,9 @@ pub struct Request {
     pub smooth_gaps: bool,
     pub muted: bool,
     pub swap_win_alt: bool,
+    /// The host begins with its cursor in the picture.
+    pub remote_cursor: bool,
+    pub kvm: bool,
     pub video: VideoPreferences,
     pub forward: Option<Forward>,
     /// Held until all of this is gone: the library runs one stream at a time.
@@ -59,6 +62,9 @@ pub struct Media {
     graph: Mutex<Option<note::Graph>>,
     /// The mouse goes to the host as movement, not as a place.
     relative: AtomicBool,
+    /// The host's cursor is in the picture now.
+    remote_cursor: AtomicBool,
+    kvm: bool,
     pads: Arc<Mutex<Numbers>>,
     stopping: AtomicBool,
     input: Mutex<Option<JoinHandle<()>>>,
@@ -163,6 +169,8 @@ impl Media {
             pointer: Mutex::default(),
             graph: Mutex::default(),
             relative: AtomicBool::new(false),
+            remote_cursor: AtomicBool::new(request.remote_cursor),
+            kvm: request.kvm,
             pads,
             stopping: AtomicBool::new(false),
             input: Mutex::default(),
@@ -435,8 +443,21 @@ impl Media {
         self.session.set_muted(muted);
     }
 
-    pub fn set_cursor_visible(&self, visible: bool) {
-        self.overlay.set_cursor_visible(visible);
+    pub fn show_local_cursor(&self, shown: bool) {
+        self.overlay.set_cursor_visible(shown);
+    }
+
+    /// The streamer has no call for it, only a combination that switches it.
+    /// A KVM would type that on the computer it is plugged into.
+    pub fn show_remote_cursor(&self, shown: bool) {
+        if !self.kvm && self.remote_cursor.swap(shown, Ordering::Relaxed) != shown {
+            // Ctrl+Alt+Shift+N.
+            self.press_together(&[0xA2, 0xA4, 0xA0, b'N']);
+        }
+    }
+
+    pub fn is_kvm(&self) -> bool {
+        self.kvm
     }
 
     /// Whether the mouse over the picture is not the app's.

@@ -7978,7 +7978,6 @@ dependencies = [
  "serde_json",
  "sha2",
  "slint",
- "slint-build",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -7989,6 +7988,7 @@ dependencies = [
  "usbridge-nbd",
  "usbridge-stream",
  "usbridge-tailnet",
+ "usbridge-ui",
  "usbridge-usb",
  "usbridge-usbip",
  "usbridge-vision",
@@ -8088,6 +8088,14 @@ dependencies = [
  "tracing",
  "ts_runtime",
  "url",
+]
+
+[[package]]
+name = "usbridge-ui"
+version = "4.0.0-alpha.1"
+dependencies = [
+ "slint",
+ "slint-build",
 ]
 
 [[package]]

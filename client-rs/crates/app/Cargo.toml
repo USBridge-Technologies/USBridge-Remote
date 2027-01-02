@@ -15,6 +15,7 @@ usbridge-core.workspace = true
 usbridge-nbd.workspace = true
 usbridge-stream.workspace = true
 usbridge-tailnet.workspace = true
+usbridge-ui.workspace = true
 usbridge-usb.workspace = true
 usbridge-usbip.workspace = true
 usbridge-vision.workspace = true
@@ -59,7 +60,6 @@ tempfile.workspace = true
 
 [build-dependencies]
 cc.workspace = true
-slint-build.workspace = true
 winresource.workspace = true
 
 [lib]

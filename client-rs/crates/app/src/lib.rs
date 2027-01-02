@@ -10,6 +10,4 @@ mod tailnet;
 
 pub use pages::{benchmark::fill as fill_benchmark, game::touched, host::fill as fill_host};
 
-pub mod ui {
-    slint::include_modules!();
-}
+pub use usbridge_ui as ui;

@@ -3,7 +3,7 @@
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::{ComponentHandle, LogicalSize};
 use usbridge_client::{app::App, ui::{self, *}};
-use usbridge_core::{logs::LogBuffer, settings::{self, KeyboardMode, Nudge, Settings, Toolbar}, storage::Storage};
+use usbridge_core::{logs::LogBuffer, settings::{self, Cursors, KeyboardMode, Nudge, Settings, Toolbar}, storage::Storage};
 
 fn control(window: &AppWindow, label: &str) -> Option<ElementHandle> {
     ElementHandle::find_by_accessible_label(window, label).filter(|e| e.accessible_role() != Some(AccessibleRole::Text)).last()
@@ -149,7 +149,20 @@ fn every_entry_does_something() {
     assert_eq!((saved().clipboard_sync, session.get_clipboard_sync()), (!sync, !sync));
     session.set_menu(SessionMenu::None);
     press("Mouse mode");
-    assert!(control(&window, "Show Mouse").is_some() && control(&window, "Absolute").is_some());
+    assert!(control(&window, "Absolute").is_some());
+    assert!(control(&window, "Local Cursor").is_none(), "a KVM's picture always has the machine's");
+    host.set_kvm(false);
+    for (choice, chosen, seen) in [("Both Cursors", Cursors::Both, ui::Cursors::Both), ("Remote Cursor", Cursors::Remote, ui::Cursors::Remote), ("Local Cursor", Cursors::Local, ui::Cursors::Local)] {
+        session.set_menu(SessionMenu::Mouse);
+        press(choice);
+        assert!(saved().cursors() == chosen && session.get_cursors() == seen && session.get_menu() == SessionMenu::None, "{choice}");
+    }
+    session.set_mouse_captured(true);
+    session.set_menu(SessionMenu::Mouse);
+    press("Both Cursors");
+    assert_eq!(saved().cursors(), Cursors::Local, "a captured mouse has only the machine's");
+    session.set_mouse_captured(false);
+    host.set_kvm(true);
     session.set_menu(SessionMenu::None);
     press("Virtual keyboard");
     assert!(session.get_keyboard() && control(&window, "F12").is_some());

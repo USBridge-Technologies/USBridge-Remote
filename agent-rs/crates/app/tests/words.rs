@@ -19,7 +19,7 @@ fn files(folder: &Path, kind: &str) -> Vec<PathBuf> {
 #[test]
 fn every_text_is_translated() {
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let kit = here.join("../../../client-rs/crates/app/ui/kit");
+    let kit = here.join("../../../client-rs/crates/ui/ui/kit");
     let said = Regex::new(r#"(?:@tr\(|\btr!\(|\btext!\()\s*"((?:[^"\\]|\\.)*)""#).unwrap();
     let mut texts = BTreeSet::new();
     for file in [files(&here.join("ui"), "slint"), files(&kit, "slint"), files(&here.join("src"), "rs")].concat() {

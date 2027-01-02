@@ -3,7 +3,7 @@ use std::{collections::HashMap, path::PathBuf};
 fn main() {
     let debug = std::env::var("PROFILE").is_ok_and(|p| p == "debug");
     // The client's design system: both apps are made of the same parts.
-    let kit = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../client-rs/crates/app/ui");
+    let kit = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../client-rs/crates/ui/ui");
     let config = slint_build::CompilerConfiguration::new()
         .with_style("fluent-dark".into())
         .with_library_paths(HashMap::from([("usbridge".to_owned(), kit)]))

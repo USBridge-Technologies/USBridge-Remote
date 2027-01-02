@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 exclude = ["vendor"]
-members = ["crates/core", "crates/addrmon", "crates/clipboard", "crates/tailnet", "crates/stream", "crates/nbd", "crates/usb", "crates/usbip", "crates/vision", "crates/app", "crates/android", "../agent-rs/crates/admin", "../agent-rs/crates/app", "../agent-rs/crates/bench", "../agent-rs/crates/engine", "../agent-rs/crates/host"]
+members = ["crates/core", "crates/addrmon", "crates/clipboard", "crates/tailnet", "crates/stream", "crates/nbd", "crates/usb", "crates/usbip", "crates/vision", "crates/ui", "crates/app", "crates/android", "../agent-rs/crates/admin", "../agent-rs/crates/app", "../agent-rs/crates/bench", "../agent-rs/crates/engine", "../agent-rs/crates/host"]
 
 [workspace.package]
 version = "4.0.0-alpha.1"
@@ -28,6 +28,7 @@ usbridge-core = { path = "crates/core" }
 usbridge-stream = { path = "crates/stream" }
 usbridge-tailnet = { path = "crates/tailnet" }
 usbridge-nbd = { path = "crates/nbd" }
+usbridge-ui = { path = "crates/ui" }
 usbridge-usb = { path = "crates/usb" }
 usbridge-usbip = { path = "crates/usbip" }
 usbridge-vision = { path = "crates/vision" }
@@ -110,6 +111,14 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 opt-level = 1
+debug = false
+
+# Made by Slint, and huge. Nobody steps through it, and a change of the window
+# changes most of it: what is kept for the next build would be gigabytes, for
+# little.
+[profile.dev.package.usbridge-ui]
+debug = false
+incremental = false
 
 # Goes over every pixel.
 [profile.dev.package.usbridge-vision]
@@ -137,3 +146,6 @@ opt-level = 2
 
 [profile.fast.package.usbridge-vision]
 opt-level = 2
+
+[profile.fast.package.usbridge-ui]
+incremental = false

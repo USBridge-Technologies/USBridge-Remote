@@ -1,7 +1,7 @@
 // What the bars and the menus of a session are made of.
 
 import { Palette, Fade, Space, Size, Icons, Icon, Title, Small, Mono, Dot, CloseButton, IconButton, Motion, Toolbar, ToolDivider, ToolValue, MenuItem, MenuDivider, Toggle, Type, Divider, SliderLine, Meter, Viewport } from "../kit.slint";
-import { Shell, Dialog, Session, SessionPhase, SessionMenu, KeyboardMode, Host, HostPage, Mcp, Scripts, Snapshots, Game, Bench, BenchTopic, InputTool, BarTool } from "../state.slint";
+import { Shell, Dialog, Session, SessionPhase, SessionMenu, KeyboardMode, Cursors, Host, HostPage, Mcp, Scripts, Snapshots, Game, Bench, BenchTopic, InputTool, BarTool } from "../state.slint";
 
 export global KeepAlive {
     out property <[string]> times: [@tr("After 30 s idle"), @tr("After 1 min idle"), @tr("After 2 min idle"), @tr("After 5 min idle"), @tr("After 10 min idle")];
@@ -37,7 +37,8 @@ export global MenuSizes {
     out property <length> card: self.card-state + self.divider + Viewport.main-menu-row + self.around;
     out property <length> tools: self.tile-rows * self.tile + (self.tile-rows - 1) * self.tile-gap + 2 * self.tiles-padding + 2px;
     out property <length> layout: 3 * Viewport.main-menu-row + self.around;
-    out property <length> mouse: (Session.can-capture ? 3 : 2) * Viewport.main-menu-row + self.divider + self.around;
+    private property <int> cursors: !Session.can-capture ? (Host.kvm ? 0 : 1) : Host.kvm ? 2 : 3;
+    out property <length> mouse: ((Session.can-capture ? 2 : 1) + self.cursors) * Viewport.main-menu-row + (self.cursors > 0 ? self.divider : 0px) + self.around;
     // Entries that explain themselves.
     out property <length> told: 70px;
     out property <length> wifi: (Session.wifi-driver ? 2 * self.told + self.divider : self.told) + self.around;
@@ -500,6 +501,21 @@ export component LayoutEntries inherits VerticalLayout {
     Mode { mode: KeyboardMode.clipboard; text: @tr("Clipboard (Paste Text)"); }
 }
 
+component Seen inherits MenuItem {
+    in property <Cursors> cursors;
+    // A captured mouse has only the machine's, and a KVM's picture always has it.
+    private property <Cursors> now: Session.mouse-captured ? Cursors.remote
+        : Host.kvm && Session.cursors == Cursors.local ? Cursors.both : Session.cursors;
+    choice: true;
+    prominent: true;
+    enabled: !Session.mouse-captured;
+    selected: self.now == root.cursors;
+    clicked => {
+        Session.menu = SessionMenu.none;
+        Session.choose-cursors(root.cursors);
+    }
+}
+
 export component MouseEntries inherits VerticalLayout {
     function capture(on: bool) {
         Session.menu = SessionMenu.none;
@@ -507,8 +523,12 @@ export component MouseEntries inherits VerticalLayout {
     }
     MenuItem { choice: true; prominent: true; text: @tr("Absolute"); selected: !Session.mouse-captured; clicked => { root.capture(false); } }
     if Session.can-capture: MenuItem { choice: true; prominent: true; text: @tr("Capture"); selected: Session.mouse-captured; clicked => { root.capture(true); } }
-    MenuDivider { }
-    MenuItem { prominent: true; text: @tr("Show Mouse"); switchable: true; checked: Session.remote-cursor; clicked => { Session.toggle-cursor(); } }
+    if Session.can-capture || !Host.kvm: MenuDivider { }
+    if Session.can-capture && !Host.kvm: Seen { cursors: Cursors.local; text: @tr("Local Cursor"); }
+    if Session.can-capture: Seen { cursors: Cursors.remote; text: @tr("Remote Cursor"); }
+    if Session.can-capture: Seen { cursors: Cursors.both; text: @tr("Both Cursors"); }
+    // A phone has none of its own.
+    if !Session.can-capture && !Host.kvm: MenuItem { prominent: true; text: @tr("Show Mouse"); switchable: true; checked: Session.cursors != Cursors.local; clicked => { Session.choose-cursors(Session.cursors == Cursors.local ? Cursors.both : Cursors.local); } }
 }
 
 export component ClipboardEntries inherits VerticalLayout {
