@@ -13,6 +13,7 @@ mod model;
 mod outline;
 mod picture;
 mod text;
+mod watch;
 
 use std::sync::Mutex;
 
@@ -24,6 +25,7 @@ pub use files::{Files, download, missing};
 pub use glance::Glance;
 pub use outline::Element;
 pub use picture::Picture;
+pub use watch::Watch;
 
 use area::crowded;
 use decode::{ANCHORS, ICON_SIZE};
@@ -90,7 +92,7 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 /// Hex numbers over both, as an assistant names them.
-fn number(icons: &mut [Icon], text: &mut [Text]) {
+pub fn number(icons: &mut [Icon], text: &mut [Text]) {
     let ids = icons.iter_mut().map(|i| &mut i.id).chain(text.iter_mut().map(|t| &mut t.id));
     ids.enumerate().for_each(|(n, id)| *id = format!("{n:02X}"));
 }
@@ -138,7 +140,7 @@ impl Finder {
         if picture.is_empty() {
             return Ok(Vec::new());
         }
-        let (square, place) = picture.clearer(true).boxed(ICON_SIZE);
+        let (square, place) = picture.boxed_clearer(ICON_SIZE);
         let mut input = Vec::new();
         square.planes(&mut input);
         let mut found = decode::icons(&lock(&self.icons).run(input, 1)?);
@@ -165,15 +167,17 @@ impl Finder {
 
     /// For a look at a moving picture: all of it, or only what may name an icon
     /// where reading takes long. `placed` gets the lines before they are read,
-    /// where that takes long.
+    /// where that takes long. They have no numbers yet.
     pub fn text(&self, picture: &Picture, mut placed: impl FnMut(Vec<Text>)) -> Result<Vec<Text>, Error> {
         const NEAR: f64 = 80.0;
-        let mut icons = self.icons(picture)?;
-        let all = self.reader.is_quick() || icons.is_empty();
-        let wanted = |line: &Area| all || icons.iter().any(|i| i.bbox.grown(NEAR).touches(line));
-        let mut text = self.reader.read(picture, &wanted, &mut placed)?;
-        number(&mut icons, &mut text);
-        Ok(text)
+        let icons = if self.reader.is_quick() { Vec::new() } else { self.icons(picture)? };
+        let wanted = |line: &Area| icons.is_empty() || icons.iter().any(|i| i.bbox.grown(NEAR).touches(line));
+        self.reader.read(picture, &wanted, &mut placed)
+    }
+
+    /// Whether a whole screen of text takes less than a second.
+    pub fn reads_quickly(&self) -> bool {
+        self.reader.is_quick()
     }
 }
 

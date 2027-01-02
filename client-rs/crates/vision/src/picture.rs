@@ -14,6 +14,10 @@ fn byte(value: f32) -> u8 {
     (value + 0.5) as u8
 }
 
+fn gray([r, g, b]: [f32; 3]) -> u8 {
+    byte(0.299 * r + 0.587 * g + 0.114 * b)
+}
+
 /// Lets every core work on some of the rows of `out`, each `row` long.
 pub(crate) fn by_rows<T: Send>(out: &mut [T], row: usize, work: impl Fn(usize, &mut [T]) + Sync) {
     if out.is_empty() || row == 0 {
@@ -112,6 +116,11 @@ impl Picture {
     }
 
     pub(crate) fn resize(&self, width: usize, height: usize) -> Self {
+        self.resize_as(width, height, |_, _, pixel| pixel)
+    }
+
+    /// `seen` says what the pixel of a place is taken for.
+    fn resize_as(&self, width: usize, height: usize, seen: impl Fn(usize, usize, [f32; 3]) -> [f32; 3] + Sync) -> Self {
         let (width, height) = (width.max(1), height.max(1));
         let mut out = Self::new(width, height, 0);
         if self.is_empty() {
@@ -126,15 +135,15 @@ impl Picture {
         let columns: Vec<_> = (0..width).map(|x| between(x, width, self.width)).collect();
         by_rows(&mut out.pixels, width * 3, |y, line| {
             let (above, below, down) = between(y, height, self.height);
-            let row = |y: usize| &self.pixels[y * self.width * 3..][..self.width * 3];
-            let (above, below) = (row(above), row(below));
+            let at = |x: usize, y: usize| {
+                let pixel = &self.pixels[(y * self.width + x) * 3..][..3];
+                seen(x, y, [f32::from(pixel[0]), f32::from(pixel[1]), f32::from(pixel[2])])
+            };
             for (pixel, (left, right, along)) in line.chunks_exact_mut(3).zip(&columns) {
+                let corners = [at(*left, above), at(*right, above), at(*left, below), at(*right, below)];
                 for (c, value) in pixel.iter_mut().enumerate() {
-                    let mix = |row: &[u8]| {
-                        let (a, b) = (f32::from(row[left * 3 + c]), f32::from(row[right * 3 + c]));
-                        a + (b - a) * along
-                    };
-                    let (top, bottom) = (mix(above), mix(below));
+                    let [a, b, d, e] = corners.map(|corner| corner[c]);
+                    let (top, bottom) = (a + (b - a) * along, d + (e - d) * along);
                     *value = byte(top + (bottom - top) * down);
                 }
             }
@@ -168,15 +177,35 @@ impl Picture {
     }
 
     pub(crate) fn gray(&self) -> Vec<u8> {
-        let gray = |p: &[u8]| byte(0.299 * f32::from(p[0]) + 0.587 * f32::from(p[1]) + 0.114 * f32::from(p[2]));
-        self.pixels.chunks_exact(3).map(gray).collect()
+        let mut out = vec![0; self.width * self.height];
+        by_rows(&mut out, self.width, |y, line| {
+            let row = self.pixels[y * self.width * 3..].chunks_exact(3);
+            line.iter_mut().zip(row).for_each(|(to, p)| *to = gray([f32::from(p[0]), f32::from(p[1]), f32::from(p[2])]));
+        });
+        out
     }
 
     /// Fits it into a gray square, and tells how to get back.
     pub(crate) fn boxed(&self, size: usize) -> (Self, Boxed) {
+        self.boxed_as(size, |width, height| self.resize(width, height))
+    }
+
+    /// As `clearer(true)` and then `boxed`, without the work on all the pixels
+    /// that do not get into the box.
+    pub(crate) fn boxed_clearer(&self, size: usize) -> (Self, Boxed) {
+        let curves = Curves::of(&self.gray(), self.width);
+        let clear = |x: usize, y: usize, pixel: [f32; 3]| {
+            let was = gray(pixel);
+            let gain = if was > 1 { f32::from(curves.at(x, y, was)) / f32::from(was) } else { 1.0 };
+            pixel.map(|v| f32::from(byte(v * gain)))
+        };
+        self.boxed_as(size, |width, height| self.resize_as(width, height, clear))
+    }
+
+    fn boxed_as(&self, size: usize, resized: impl FnOnce(usize, usize) -> Self) -> (Self, Boxed) {
         let scale = (size as f64 / self.height as f64).min(size as f64 / self.width as f64);
         let fit = |v: usize| ((v as f64 * scale + 0.5) as usize).clamp(1, size);
-        let small = self.resize(fit(self.width), fit(self.height));
+        let small = resized(fit(self.width), fit(self.height));
         let (left, top) = ((size - small.width) / 2, (size - small.height) / 2);
         let mut out = Self::new(size, size, 114);
         for (y, line) in small.pixels.chunks_exact(small.width * 3).enumerate() {
@@ -196,11 +225,12 @@ impl Picture {
     /// what is faint. Keeps the colours only where asked.
     pub(crate) fn clearer(&self, colors: bool) -> Self {
         let gray = self.gray();
-        let even = even_out(&gray, self.width);
+        let curves = Curves::of(&gray, self.width);
         let mut out = self.clone();
         by_rows(&mut out.pixels, self.width * 3, |y, line| {
             for (x, pixel) in line.chunks_exact_mut(3).enumerate() {
-                let (was, now) = (gray[y * self.width + x], even[y * self.width + x]);
+                let was = gray[y * self.width + x];
+                let now = curves.at(x, y, was);
                 let gain = if was > 1 { f32::from(now) / f32::from(was) } else { 1.0 };
                 for value in pixel {
                     *value = if colors { byte(f32::from(*value) * gain) } else { now };
@@ -224,54 +254,62 @@ impl Boxed {
     }
 }
 
-/// Contrast limited adaptive histogram equalisation, limit 2.
-fn even_out(gray: &[u8], width: usize) -> Vec<u8> {
+/// Contrast limited adaptive histogram equalisation, limit 2: what becomes of
+/// each gray in each part of a picture.
+struct Curves {
+    curves: Vec<[u8; 256]>,
+    /// Between the middles of which two parts each column and row lies.
+    columns: Vec<(usize, usize, f32)>,
+    rows: Vec<(usize, usize, f32)>,
+}
+
+impl Curves {
     const PARTS: usize = 8;
-    const LIMIT: usize = 2;
-    let height = gray.len() / width.max(1);
-    let (across, down) = (width.div_ceil(PARTS), height.div_ceil(PARTS));
-    let mut curves = vec![[0u8; 256]; PARTS * PARTS];
-    by_rows(&mut curves, PARTS, |py, line| {
-        for (px, curve) in line.iter_mut().enumerate() {
-            let mut counts = [0usize; 256];
-            let (from, to) = ((px * across).min(width), ((px + 1) * across).min(width));
-            for y in py * down..((py + 1) * down).min(height) {
-                for value in &gray[y * width + from..y * width + to] {
-                    counts[usize::from(*value)] += 1;
+
+    fn of(gray: &[u8], width: usize) -> Self {
+        const PARTS: usize = Curves::PARTS;
+        const LIMIT: usize = 2;
+        let height = gray.len() / width.max(1);
+        let (across, down) = (width.div_ceil(PARTS), height.div_ceil(PARTS));
+        let mut curves = vec![[0u8; 256]; PARTS * PARTS];
+        by_rows(&mut curves, PARTS, |py, line| {
+            for (px, curve) in line.iter_mut().enumerate() {
+                let mut counts = [0usize; 256];
+                let (from, to) = ((px * across).min(width), ((px + 1) * across).min(width));
+                for y in py * down..((py + 1) * down).min(height) {
+                    for value in &gray[y * width + from..y * width + to] {
+                        counts[usize::from(*value)] += 1;
+                    }
+                }
+                let all: usize = counts.iter().sum();
+                if all == 0 {
+                    *curve = std::array::from_fn(|i| i as u8);
+                    continue;
+                }
+                let most = (LIMIT * all / 256).max(1);
+                let excess: usize = counts.iter().map(|c| c.saturating_sub(most)).sum();
+                let mut sum = 0;
+                for (i, count) in counts.iter().enumerate() {
+                    sum += (*count).min(most) + excess / 256 + usize::from(i < excess % 256);
+                    curve[i] = byte(sum as f32 * 255.0 / all as f32);
                 }
             }
-            let all: usize = counts.iter().sum();
-            if all == 0 {
-                *curve = std::array::from_fn(|i| i as u8);
-                continue;
-            }
-            let most = (LIMIT * all / 256).max(1);
-            let excess: usize = counts.iter().map(|c| c.saturating_sub(most)).sum();
-            let mut sum = 0;
-            for (i, count) in counts.iter().enumerate() {
-                sum += (*count).min(most) + excess / 256 + usize::from(i < excess % 256);
-                curve[i] = byte(sum as f32 * 255.0 / all as f32);
-            }
-        }
-    });
-    // Between the middles of which two parts it lies.
-    let between = |at: usize, part: usize| {
-        let place = at as f32 / part as f32 - 0.5;
-        let first = (place.max(0.0) as usize).min(PARTS - 1);
-        (first, (first + 1).min(PARTS - 1), (place - first as f32).clamp(0.0, 1.0))
-    };
-    let columns: Vec<_> = (0..width).map(|x| between(x, across)).collect();
-    let mut out = vec![0; gray.len()];
-    by_rows(&mut out, width, |y, line| {
-        let (above, below, lower) = between(y, down);
-        for ((value, was), (left, right, along)) in line.iter_mut().zip(&gray[y * width..]).zip(&columns) {
-            let curve = |py: usize, px: usize| f32::from(curves[py * PARTS + px][usize::from(*was)]);
-            let mix = |py: usize| curve(py, *left) + (curve(py, *right) - curve(py, *left)) * along;
-            let (top, bottom) = (mix(above), mix(below));
-            *value = byte(top + (bottom - top) * lower);
-        }
-    });
-    out
+        });
+        let between = |at: usize, part: usize| {
+            let place = at as f32 / part as f32 - 0.5;
+            let first = (place.max(0.0) as usize).min(PARTS - 1);
+            (first, (first + 1).min(PARTS - 1), (place - first as f32).clamp(0.0, 1.0))
+        };
+        Self { curves, columns: (0..width).map(|x| between(x, across)).collect(), rows: (0..height).map(|y| between(y, down)).collect() }
+    }
+
+    fn at(&self, x: usize, y: usize, was: u8) -> u8 {
+        let ((left, right, along), (above, below, lower)) = (self.columns[x], self.rows[y]);
+        let curve = |py: usize, px: usize| f32::from(self.curves[py * Self::PARTS + px][usize::from(was)]);
+        let mix = |py: usize| curve(py, left) + (curve(py, right) - curve(py, left)) * along;
+        let (top, bottom) = (mix(above), mix(below));
+        byte(top + (bottom - top) * lower)
+    }
 }
 
 #[cfg(test)]
@@ -320,6 +358,15 @@ mod tests {
         // Dark on one side only.
         padded.pixels[..10 * 600].fill(90);
         assert_eq!(padded.without_bars().height, 120);
+    }
+
+    #[test]
+    fn what_is_cleared_in_a_box_is_what_it_was_before() {
+        let mut picture = gradient(333, 187);
+        picture.pixels.iter_mut().enumerate().for_each(|(i, v)| *v = v.wrapping_add((i * i % 91) as u8));
+        for size in [64, 640] {
+            assert!(picture.boxed_clearer(size).0.pixels == picture.clearer(true).boxed(size).0.pixels, "{size}");
+        }
     }
 
     #[test]
