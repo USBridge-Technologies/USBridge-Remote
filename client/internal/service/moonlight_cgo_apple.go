@@ -9,6 +9,7 @@ package service
 #include <AudioToolbox/AudioToolbox.h>
 #include <dispatch/dispatch.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -426,6 +427,14 @@ void platform_ar_decode(const opus_int16 *pcm, int byte_count, int samples) {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 static VTDecompressionSessionRef   g_vt_session  = NULL;
+
+static void vt_end_session(void) {
+    if (!g_vt_session) return;
+    VTDecompressionSessionWaitForAsynchronousFrames(g_vt_session);
+    VTDecompressionSessionInvalidate(g_vt_session);
+    CFRelease(g_vt_session);
+    g_vt_session = NULL;
+}
 static CMVideoFormatDescriptionRef g_vt_fmt_desc = NULL;
 static uint8_t g_vps_data[2048]; static size_t g_vps_len = 0; // H.265 VPS
 static uint8_t g_sps_data[1024]; static size_t g_sps_len = 0;
@@ -532,12 +541,7 @@ static void vt_invalidate(void) {
         pthread_mutex_unlock(&g_vt_shadow_mu);
     }
 #endif
-    if (g_vt_session) {
-        VTDecompressionSessionWaitForAsynchronousFrames(g_vt_session);
-        VTDecompressionSessionInvalidate(g_vt_session);
-        CFRelease(g_vt_session);
-        g_vt_session = NULL;
-    }
+    vt_end_session();
     if (g_vt_fmt_desc) { CFRelease(g_vt_fmt_desc); g_vt_fmt_desc = NULL; }
     g_vps_len = 0; g_sps_len = 0; g_pps_len = 0; g_vt_frame_count = 0;
     g_vt_fps_frames = 0; g_vt_fps_start = 0.0;
@@ -851,11 +855,7 @@ static int vt_create_fmt_desc(void) {
 }
 
 static int vt_create_session_for_desc(CMVideoFormatDescriptionRef fmt_desc) {
-    if (g_vt_session) {
-        VTDecompressionSessionWaitForAsynchronousFrames(g_vt_session);
-        VTDecompressionSessionInvalidate(g_vt_session);
-        CFRelease(g_vt_session); g_vt_session = NULL;
-    }
+    vt_end_session();
     if (!fmt_desc) return -1;
 
     // 10-bit HDR sessions decode straight to the 10-bit 4:2:0 YCbCr format
@@ -1175,12 +1175,7 @@ static void *vt_shadow_worker(void *arg) {
         }
         CFRelease(item.sample);
     }
-    if (g_vt_session) {
-        VTDecompressionSessionWaitForAsynchronousFrames(g_vt_session);
-        VTDecompressionSessionInvalidate(g_vt_session);
-        CFRelease(g_vt_session);
-        g_vt_session = NULL;
-    }
+    vt_end_session();
     if (active_fmt_desc) {
         CFRelease(active_fmt_desc);
     }
@@ -1238,9 +1233,22 @@ static void vt_bench_shadow(CMSampleBufferRef sample, int idr) {
 }
 #endif
 
+#if TARGET_OS_IPHONE
+static atomic_int g_vt_background = 0;
+void vt_set_background(int on) { atomic_store(&g_vt_background, on); }
+#endif
+
 int platform_dr_submit(PDECODE_UNIT du) {
 #if TARGET_OS_MAC && !TARGET_OS_IPHONE
     if (g_video_format & VIDEO_FORMAT_MASK_PYROWAVE) return pyrowave_submit(du);
+#endif
+
+#if TARGET_OS_IPHONE
+    // iOS takes the decoder away from an app in the background. Sound goes on
+    // there; the picture begins anew, with a decoder of its own, after it.
+    static int was_in_background = 0;
+    if (atomic_load(&g_vt_background)) { was_in_background = 1; return DR_OK; }
+    if (was_in_background) { was_in_background = 0; vt_end_session(); return DR_NEED_IDR; }
 #endif
 
     int total = 0;

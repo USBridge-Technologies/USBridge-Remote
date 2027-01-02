@@ -400,7 +400,7 @@ export component SessionScreen inherits FocusScope {
         visible: Session.menu == SessionMenu.more && Session.submenu != SessionMenu.none;
         // Beside the entry that opened it.
         x: min(menu.x + menu.width + Space.xs, root.width - self.width - Space.sm);
-        y: min(menu.y + MenuSizes.entry(self.awake ? 1 : 2), root.height - self.height - Space.sm);
+        y: min(menu.y + MenuSizes.entry(MenuSizes.before-keep-alive + (self.awake ? 0 : 1)), root.height - self.height - Space.sm);
         width: self.awake ? 240px : 292px;
         height: self.awake ? MenuSizes.keep-alive : MenuSizes.note;
         changed visible => { root.cover(); }

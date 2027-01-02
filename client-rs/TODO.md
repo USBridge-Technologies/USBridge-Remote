@@ -74,14 +74,15 @@ Arch package, Flatpak and snap; GitHub does the same (`client-rs-linux`).
       wants it fixed by February 2027. Needs rules that keep what native code
       calls by name, as in `client/android/app/proguard-rules.pro`, and a try
       on a real phone: what is missing only shows as a crash there.
-- [ ] iOS: runs and streams in the Simulator (`ios/build.sh simulator --run`,
+- [ ] iOS: the app starts in the Simulator (`ios/build.sh simulator --run`,
       after `ios/build_deps.sh`): Skia on Metal draws the UI, the Go client's
-      `metal_video_impl_ios.m` the picture. Still to do: try it on a phone,
-      a release workflow for TestFlight (`ios/build.sh device` signs with
-      `IOS_SIGN_IDENTITY` and `IOS_PROFILE`), scanning QR codes, the keyboard
-      of the system for typing, coming back by itself after a sign-in (it is
-      done in Safari; a `SFSafariViewController` could be closed), the touchpad and gamepad modes, and
-      `usbridge://` links.
+      `metal_video_impl_ios.m` the picture. Written like on Android, but not
+      yet tried with a stream: the cursor that a finger moves, zoom, the game
+      controls (`native/ios_controls.m`), scanning QR codes, signing in over
+      the app, and sound in the background. Still to do: a release workflow for
+      TestFlight (`ios/build.sh device` signs with `IOS_SIGN_IDENTITY` and
+      `IOS_PROFILE`), the keyboard of the system for typing, and `usbridge://`
+      links.
 
 ## Every system: what the Go client has and this one does not
 
@@ -110,10 +111,9 @@ Devices of this computer for the machine:
 
 Session:
 
-- [ ] Phone: the gyroscope as a mouse. Android has a cursor that a finger moves,
-      scrolling with two fingers and zoom, or a finger that is the mouse; on iOS
-      and in the browser of a phone it is only that.
-- [ ] Black bars that the streamer adds are only cut off on Android; elsewhere
+- [ ] Phone: the gyroscope as a mouse. In the browser of a phone a finger is
+      only the mouse itself; Android and iOS also have a cursor that it moves.
+- [ ] Black bars that the streamer adds are only cut off on Android and iOS; elsewhere
       the mouse knows of them, but they are seen.
 - [ ] Game Mode: try it on a phone against a real streamer, with several
       fingers. Also on a Windows tablet.

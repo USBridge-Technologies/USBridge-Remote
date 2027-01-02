@@ -6,7 +6,7 @@ mod shared;
 mod apple;
 #[cfg(any(windows, target_os = "android", target_os = "linux"))]
 mod vulkan;
-#[cfg(any(test, target_os = "android"))]
+#[cfg(any(test, target_os = "android", target_os = "ios"))]
 mod arrow;
 #[cfg(any(test, target_os = "android", target_os = "linux"))]
 mod rows;

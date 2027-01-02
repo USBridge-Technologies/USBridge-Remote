@@ -3,13 +3,8 @@
 use super::shared::whole_note;
 use crate::ffi;
 
-pub fn set_visible(visible: bool) {
-    // SAFETY: safe from any thread while the view exists.
-    unsafe { ffi::metal_video_set_hidden((!visible).into()) };
-}
-
 pub fn set_note(note: Option<&[u8]>, scale: f32) {
-    // SAFETY, here and below: as above; the renderer copies the pixels.
+    // SAFETY, here and below: safe from any thread while the view exists; the renderer copies the pixels.
     let Some((note, width, height)) = whole_note(note) else { return unsafe { ffi::metal_video_clear_hud_overlay() } };
     // Core Graphics wants the colours multiplied by the opacity.
     let through = |c: u8, a: u8| (u16::from(c) * u16::from(a) / 255) as u8;

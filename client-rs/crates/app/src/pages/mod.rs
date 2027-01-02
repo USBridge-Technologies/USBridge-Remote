@@ -49,6 +49,7 @@ pub fn bind(app: &Arc<App>, window: &AppWindow) {
     shell.set_version(env!("USBRIDGE_VERSION").into());
     shell.set_sells(platform::SELLS);
     shell.set_in_browser(platform::IN_BROWSER);
+    shell.set_assistants(!platform::HANDHELD);
     shell.on_open_url({
         let app = app.clone();
         move |url| open_url(&app, &url)

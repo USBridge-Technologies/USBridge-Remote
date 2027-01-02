@@ -17,19 +17,95 @@ static double us_scale(void) {
 
 static double g_us_scale = 1.0;
 
+void us_ios_video_place(int x, int y, int w, int h);
+void us_ios_video_look(float zoom, float pan_x, float pan_y, float cursor_x, float cursor_y, int cursor_on);
+void us_ios_video_hide(int hidden);
+
+// Of the decoder, in moonlight_cgo_apple.go.
+extern void vt_set_background(int on);
+
+static void us_watch_background(void) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+        [center addObserverForName:UIApplicationDidEnterBackgroundNotification object:nil queue:nil usingBlock:^(NSNotification *note) { vt_set_background(1); }];
+        [center addObserverForName:UIApplicationWillEnterForegroundNotification object:nil queue:nil usingBlock:^(NSNotification *note) { vt_set_background(0); }];
+    });
+}
+
 int us_ios_video_create(int x, int y, int w, int h) {
     g_us_scale = us_scale();
+    us_watch_background();
     float s = (float)g_us_scale;
     // The screen stays on, and the decoder at full speed, while it streams.
     set_streaming_active(1);
     int ok = metal_video_create(0, x / s, y / s, w / s, h / s);
+    us_ios_video_look(1, 0, 0, 0, 0, 0);
+    us_ios_video_hide(0);
+    us_ios_video_place(x, y, w, h);
     if (!ok) set_streaming_active(0);
     return ok;
 }
 
+// What is seen of the picture. Main thread only.
+static CGRect  g_us_area;                          // the view, in points of the window
+static CGRect  g_us_part = {{0, 0}, {1, 1}};       // of each frame
+static CGFloat g_us_zoom = 1;
+static CGPoint g_us_pan, g_us_cursor;              // points; parts of the frame
+static BOOL    g_us_cursor_on, g_us_hidden;
+
+static void us_look(void) {
+    if (!g_view || !g_layer) return;
+    CGRect area = g_us_area, part = g_us_part;
+    CGSize size = CGSizeMake(area.size.width * g_us_zoom, area.size.height * g_us_zoom);
+    CGPoint middle = CGPointMake(CGRectGetMidX(area) + g_us_pan.x, CGRectGetMidY(area) + g_us_pan.y);
+    metal_video_update_layout(area.origin.x, area.origin.y, area.size.width, area.size.height, middle.x - size.width / 2, middle.y - size.height / 2, size.width, size.height);
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    g_layer.contentsRect = part;
+    [CATransaction commit];
+
+    BOOL shown = g_us_cursor_on && !g_us_hidden;
+    CGFloat wide = g_lastW * part.size.width, high = g_lastH * part.size.height;
+    if (wide <= 0 || high <= 0) {
+        // Where the cursor is depends on the first frame.
+        if (shown) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ us_look(); });
+        return;
+    }
+    CGFloat fit = MIN(size.width / wide, size.height / high);
+    CGPoint at = CGPointMake(middle.x + ((g_us_cursor.x - part.origin.x) / part.size.width - 0.5) * wide * fit, middle.y + ((g_us_cursor.y - part.origin.y) / part.size.height - 0.5) * high * fit);
+    metal_video_update_cursor(at.x, at.y, shown);
+}
+
+static void us_on_main(dispatch_block_t block) {
+    if ([NSThread isMainThread]) block(); else dispatch_async(dispatch_get_main_queue(), block);
+}
+
 void us_ios_video_place(int x, int y, int w, int h) {
-    float s = (float)g_us_scale;
-    metal_video_update_frame(x / s, y / s, w / s, h / s);
+    CGFloat s = g_us_scale;
+    us_on_main(^{ g_us_area = CGRectMake(x / s, y / s, w / s, h / s); us_look(); });
+}
+
+// The part of each frame that is shown.
+void us_ios_video_cut(float x, float y, float w, float h) {
+    us_on_main(^{ g_us_part = CGRectMake(x, y, w, h); us_look(); });
+}
+
+// The pan is in pixels, the cursor in parts of the frame.
+void us_ios_video_look(float zoom, float pan_x, float pan_y, float cursor_x, float cursor_y, int cursor_on) {
+    CGFloat s = g_us_scale;
+    us_on_main(^{
+        g_us_zoom = zoom;
+        g_us_pan = CGPointMake(pan_x / s, pan_y / s);
+        g_us_cursor = CGPointMake(cursor_x, cursor_y);
+        g_us_cursor_on = cursor_on != 0;
+        us_look();
+    });
+}
+
+void us_ios_video_hide(int hidden) {
+    metal_video_set_hidden(hidden);
+    us_on_main(^{ g_us_hidden = hidden != 0; us_look(); });
 }
 
 void us_ios_video_set_holes(const int *xywhr, int n) {

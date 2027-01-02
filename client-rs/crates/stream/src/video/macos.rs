@@ -61,7 +61,7 @@ impl VideoBackend for Overlay {
     }
 
     fn set_visible(&self, visible: bool) {
-        apple::set_visible(visible);
+        unsafe { ffi::metal_video_set_hidden((!visible).into()) };
     }
 
     fn set_cursor_visible(&self, visible: bool) {

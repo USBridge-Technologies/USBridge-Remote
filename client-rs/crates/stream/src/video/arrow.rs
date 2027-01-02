@@ -3,6 +3,9 @@
 
 const SIZE: (f32, f32) = (18.0, 24.0);
 const CORNERS: [(f32, f32); 7] = [(1.0, 1.0), (1.0, 18.0), (5.0, 14.0), (8.0, 22.0), (11.0, 21.0), (8.0, 13.0), (14.0, 13.0)];
+/// How large it is on a phone.
+#[cfg(any(target_os = "android", target_os = "ios"))]
+pub const CURSOR_SCALE: f32 = 0.7;
 const FILL: [u8; 4] = [0x93, 0xC5, 0x72, 0xFF];
 const EDGE: [u8; 4] = [0, 0, 0, 0xFF];
 /// To either side of the outline.

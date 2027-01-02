@@ -3,7 +3,6 @@
 use std::{io, sync::OnceLock};
 
 use jni::{Env, EnvUnowned, JavaVM, errors::LogErrorAndDefault, jni_sig, jni_str, objects::{JClass, JFloatArray, JObject, JString, JValue}, refs::Global};
-use usbridge_core::game::{Mark, Phase};
 
 use super::WindowEvent;
 use crate::ui::AppWindow;
@@ -136,33 +135,10 @@ pub fn buzz() {
     }
 }
 
-/// A layer of the system lies over the picture. It draws the game controls,
-/// if there are any, and tells of every finger: the UI toolkit knows of one
-/// at a time.
-pub const GAME_LAYER: bool = true;
-
-/// The picture can be zoomed, and has a cursor that a finger moves.
-pub const TOUCH_CURSOR: bool = true;
-
-type OnTouch = Box<dyn Fn(i32, Phase, (f32, f32)) -> Vec<Mark> + Send + Sync>;
-static ON_TOUCH: OnceLock<OnTouch> = OnceLock::new();
-
-pub fn on_controls_touched(listener: impl Fn(i32, Phase, (f32, f32)) -> Vec<Mark> + Send + Sync + 'static) {
-    let _ = ON_TOUCH.set(Box::new(listener));
-}
-
-/// `GameControls.touch`. Fills `marks` with five numbers for each control:
-/// whether it is lit, where its knob is, and where its middle went.
+/// `GameControls.touch`. Fills `marks`.
 #[unsafe(no_mangle)]
 extern "system" fn Java_io_usbridge_client_GameControls_touch<'a>(mut env: EnvUnowned<'a>, _class: JClass<'a>, finger: i32, phase: i32, x: f32, y: f32, marks: JFloatArray<'a>) {
-    let Some(listener) = ON_TOUCH.get() else { return };
-    let phase = match phase {
-        0 => Phase::Down,
-        1 => Phase::Moved,
-        2 => Phase::Up,
-        _ => Phase::Lost,
-    };
-    let mut numbers: Vec<f32> = listener(finger, phase, (x, y)).into_iter().flat_map(|m| [f32::from(u8::from(m.lit)), m.knob.0, m.knob.1, m.base.0, m.base.1]).collect();
+    let mut numbers = super::touch_layer::touched(finger, phase, (x, y));
     env.with_env(|env| {
         // The layout may just have changed.
         numbers.truncate(marks.len(env)?);
