@@ -3,8 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// Like 4.0.3129-alpha, from scripts/version.sh.
-val version = providers.exec { commandLine("bash", rootDir.resolve("../../scripts/version.sh").path) }.standardOutput.asText.get().trim()
+// Like 4.0.3129-alpha, from scripts/version.sh. On Windows build.sh has to say
+// it: the bash that is found from here is the one of WSL.
+val version = providers.environmentVariable("USBRIDGE_APP_VERSION")
+    .orElse(providers.exec { commandLine("bash", rootDir.resolve("../../scripts/version.sh").path) }.standardOutput.asText).get().trim()
 
 val goClient = rootDir.resolve("../../client/android/app/src/main")
 

@@ -28,7 +28,8 @@ def size(path):
         return sum(size(p) for p in path.iterdir())
     info = path.lstat()
     # Cargo links its programs to a second place: gone only with the last one.
-    return info.st_blocks * 512 if info.st_nlink == 1 else 0
+    # Windows does not tell how many blocks a file takes.
+    return (info.st_blocks * 512 if hasattr(info, "st_blocks") else info.st_size) if info.st_nlink == 1 else 0
 
 
 def stale(folder, since):

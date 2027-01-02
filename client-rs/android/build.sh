@@ -56,7 +56,7 @@ if [ "$KIND" = release ]; then APK=release; TASK=assembleRelease; fi
 (cd .. && cargo build -p usbridge-android --target "$TARGET" --target-dir target/cross --profile "$PROFILE")
 mkdir -p app/src/main/jniLibs/arm64-v8a
 "$BIN/llvm-strip$EXE" --strip-debug -o app/src/main/jniLibs/arm64-v8a/libusbridge.so "../target/cross/$TARGET/$FOLDER/libusbridge.so"
-bash ./gradlew --console=plain -q "$TASK"
+USBRIDGE_APP_VERSION="$(bash ../../scripts/version.sh)" bash ./gradlew --console=plain -q "$TASK"
 command -v python3 >/dev/null && python3 ../../scripts/tidy_builds.py
 APK="$(ls app/build/outputs/apk/"$APK"/*.apk | grep -v -- -installed)"
 ls -lh "$APK"
