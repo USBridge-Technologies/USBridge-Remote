@@ -63,7 +63,8 @@ mod tests {
 
     #[test]
     fn the_bridge_is_the_one_there_is() {
-        let bridge = include_bytes!("../../../../client/web/mcp-bridge/bin/bridge.cjs");
+        // Git on Windows may end its lines in another way than what is downloaded.
+        let bridge = include_str!("../../../../client/web/mcp-bridge/bin/bridge.cjs").replace("\r\n", "\n");
         assert_eq!(hex::encode(Sha256::digest(bridge)), SHA256);
         let token = new_token();
         let config: Value = serde_json::from_str(&config(&token)).unwrap();
