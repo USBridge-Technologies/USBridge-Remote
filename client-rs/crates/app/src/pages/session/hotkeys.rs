@@ -5,7 +5,7 @@ use std::sync::Arc;
 use slint::ComponentHandle;
 use usbridge_stream::uplink::Takes;
 
-use super::{clipboard::type_clipboard, cursors::next_cursors, fullscreen::set_fullscreen, keyboard::show_held, lifecycle::disconnect, mouse::{release_mouse, toggle_capture}, statistics::set_stats};
+use super::{clipboard::type_clipboard, cursors::next_cursors, fullscreen::{is_fullscreen, set_fullscreen}, keyboard::show_held, lifecycle::disconnect, mouse::{release_mouse, toggle_capture}, statistics::set_stats};
 use crate::{app::App, session::{keyboard::Hotkey, uplink}, ui::{AppWindow, Host}};
 
 pub(super) fn act(app: &Arc<App>, window: &AppWindow, hotkey: Hotkey) {
@@ -13,7 +13,7 @@ pub(super) fn act(app: &Arc<App>, window: &AppWindow, hotkey: Hotkey) {
     show_held(window, None);
     match hotkey {
         Hotkey::Quit => disconnect(app, window),
-        Hotkey::Fullscreen => set_fullscreen(app, window, !window.window().is_fullscreen()),
+        Hotkey::Fullscreen => set_fullscreen(app, window, !is_fullscreen(window)),
         Hotkey::LeaveFullscreen => set_fullscreen(app, window, false),
         Hotkey::MouseMode => toggle_capture(app, window),
         Hotkey::ReleaseMouse => release_mouse(app, window),

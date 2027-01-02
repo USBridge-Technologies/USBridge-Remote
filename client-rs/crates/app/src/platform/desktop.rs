@@ -3,7 +3,7 @@ pub use usbridge_stream::input::{KeyGrab, MouseCapture};
 
 pub use super::{game_layer::*, keys::{on_window_event, window_handle}};
 
-pub fn fullscreen_changed(_on: bool) {}
+pub fn fullscreen_changed(_window: &crate::ui::AppWindow, _on: bool) {}
 
 /// Can read QR codes with a camera.
 pub const SCANS_QR: bool = super::camera::AVAILABLE;

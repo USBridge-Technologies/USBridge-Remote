@@ -12,10 +12,16 @@ thread_local! {
     static GRAB: RefCell<Option<KeyGrab>> = RefCell::default();
 }
 
+/// On iOS every app that fills the screen counts as fullscreen for the
+/// toolkit, so what matters there is whether the bars are away.
+pub fn is_fullscreen(window: &AppWindow) -> bool {
+    if cfg!(target_os = "ios") { window.global::<Session>().get_fullscreen() } else { window.window().is_fullscreen() }
+}
+
 pub fn set_fullscreen(app: &App, window: &AppWindow, on: bool) {
-    if window.window().is_fullscreen() != on {
+    if is_fullscreen(window) != on {
         window.window().set_fullscreen(on);
-        platform::fullscreen_changed(on);
+        platform::fullscreen_changed(window, on);
     }
     window.global::<Session>().set_fullscreen(on);
     let media = app.remote.media();
@@ -56,5 +62,5 @@ pub fn forget_grab() {
 }
 
 pub fn bind(app: &Arc<App>, window: &AppWindow) {
-    on!(app, window, Session, on_toggle_fullscreen, |app, w| set_fullscreen(app, w, !w.window().is_fullscreen()));
+    on!(app, window, Session, on_toggle_fullscreen, |app, w| set_fullscreen(app, w, !is_fullscreen(w)));
 }
